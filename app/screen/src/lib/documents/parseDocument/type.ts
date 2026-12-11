@@ -1,0 +1,10 @@
+/** One source file the app knows, and the WORK folder its slicing lives in. */
+export type Document = {
+  id: number;
+  name: string;
+  /** Absolute path of the app's copy of the source file; empty for a document recorded before uploads. */
+  file: string;
+  /** Absolute path of the WORK folder. */
+  work: string;
+  createdAt: Date;
+};

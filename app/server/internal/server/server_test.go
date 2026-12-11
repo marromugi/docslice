@@ -208,7 +208,7 @@ func TestListsDocumentsOnlyOnGET(t *testing.T) {
 
 func TestListsDocuments(t *testing.T) {
 	created := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
-	h := handler(documents{docs: []store.Document{{ID: 3, Name: "deck.pptx", Work: "/w/deck", CreatedAt: created}}})
+	h := handler(documents{docs: []store.Document{{ID: 3, Name: "deck.pptx", File: "/d/deck.pptx", Work: "/w/deck", CreatedAt: created}}})
 
 	res := get(t, h, host, "/"+token+"/api/documents")
 	if res.StatusCode != http.StatusOK {
@@ -223,7 +223,7 @@ func TestListsDocuments(t *testing.T) {
 	if err := json.Unmarshal([]byte(body(t, res)), &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	want := map[string]any{"id": 3.0, "name": "deck.pptx", "work": "/w/deck", "createdAt": "2026-12-11T08:00:00Z"}
+	want := map[string]any{"id": 3.0, "name": "deck.pptx", "file": "/d/deck.pptx", "work": "/w/deck", "createdAt": "2026-12-11T08:00:00Z"}
 	if len(got.Documents) != 1 {
 		t.Fatalf("documents = %v, want one", got.Documents)
 	}

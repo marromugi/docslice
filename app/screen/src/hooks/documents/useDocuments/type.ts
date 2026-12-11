@@ -1,4 +1,5 @@
-import type { Document, ListFailure } from "@/lib/documents/listDocuments";
+import type { ListFailure } from "@/lib/documents/listDocuments";
+import type { Document } from "@/lib/documents/parseDocument";
 
 export type DocumentsState =
   | { status: "loading" }

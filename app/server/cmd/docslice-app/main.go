@@ -1,6 +1,7 @@
-// Command docslice-app is docslice's screen: a local web app that lists the documents it knows and how their runs of
-// the docslice CLI went, read from each one's WORK/events.jsonl. It listens on 127.0.0.1 at a random port and prints
-// the one URL that opens it; that URL carries a token made anew on every run.
+// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones, and
+// reads how their runs of the docslice CLI went from each one's WORK/events.jsonl. It listens on 127.0.0.1 at a
+// random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
+// and their WORK folders are kept in the folder documents beside the database.
 //
 //	docslice-app [-db PATH]
 package main
@@ -25,6 +26,7 @@ import (
 	"github.com/marromugi/docslice/app/internal/events"
 	"github.com/marromugi/docslice/app/internal/server"
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/upload"
 	"github.com/marromugi/docslice/app/screen"
 )
 
@@ -59,6 +61,10 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 		}
 		dbPath = filepath.Join(dir, "docslice", "app.db")
 	}
+	dbPath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return fmt.Errorf("resolve the database path: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return fmt.Errorf("make the database's folder: %w", err)
 	}
@@ -84,7 +90,7 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(filepath.Dir(dbPath), "documents"), st), Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,

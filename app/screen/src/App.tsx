@@ -1,11 +1,15 @@
+import { CommandLine } from "@/components/documents/CommandLine";
+import { UploadBox } from "@/components/documents/UploadBox";
 import { useDocuments } from "@/hooks/documents/useDocuments";
 import { failureMessage } from "@/lib/documents/failureMessage";
+import { sliceCommand } from "@/lib/documents/sliceCommand";
 
 export function App() {
-  const documents = useDocuments();
+  const { documents, reload } = useDocuments();
   return (
     <main>
       <h1>Documents</h1>
+      <UploadBox onAdded={reload} />
       {documents.status === "loading" ? <p className="note">Loading…</p> : null}
       {documents.status === "failed" ? <p className="note error">{failureMessage(documents.failure)}</p> : null}
       {documents.status === "loaded" ? (
@@ -17,7 +21,7 @@ export function App() {
               <tr>
                 <th>Name</th>
                 <th>Added</th>
-                <th>WORK folder</th>
+                <th>To slice it, paste into Claude Code</th>
               </tr>
             </thead>
             <tbody>
@@ -25,7 +29,7 @@ export function App() {
                 <tr key={d.id}>
                   <td>{d.name}</td>
                   <td>{d.createdAt.toLocaleString()}</td>
-                  <td className="path">{d.work}</td>
+                  <td>{d.file === "" ? <span className="note">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} />}</td>
                 </tr>
               ))}
             </tbody>

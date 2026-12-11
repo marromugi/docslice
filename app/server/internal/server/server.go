@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -17,12 +18,18 @@ import (
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/upload"
 )
 
 // Documents is what the server reads the documents and their progress from.
 type Documents interface {
 	Documents(ctx context.Context) ([]store.Document, error)
 	Progress(ctx context.Context, doc int64) (store.Progress, error)
+}
+
+// Uploads is what the server hands an uploaded source file to.
+type Uploads interface {
+	Add(ctx context.Context, name string, content io.Reader) (store.Document, bool, error)
 }
 
 // Config is what a Handler needs.
@@ -33,6 +40,7 @@ type Config struct {
 	// Token is this run's secret; every request's path starts with /Token/.
 	Token     string
 	Documents Documents
+	Uploads   Uploads
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -47,6 +55,7 @@ func New(c Config) http.Handler {
 	prefix := "/" + c.Token
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
+	routes.HandleFunc("POST "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { addDocument(w, r, c.Uploads) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/progress", func(w http.ResponseWriter, r *http.Request) {
 		documentProgress(w, r, c.Documents)
 	})
@@ -113,8 +122,13 @@ func validToken(t string) bool {
 type document struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
+	File      string    `json:"file"`
 	Work      string    `json:"work"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+func documentOf(d store.Document) document {
+	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, CreatedAt: d.CreatedAt}
 }
 
 func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
@@ -128,9 +142,75 @@ func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
 		Documents []document `json:"documents"`
 	}{Documents: make([]document, len(docs))}
 	for i, d := range docs {
-		out.Documents[i] = document{ID: d.ID, Name: d.Name, Work: d.Work, CreatedAt: d.CreatedAt}
+		out.Documents[i] = documentOf(d)
 	}
-	reply(w, out, "the document list")
+	writeJSON(w, http.StatusOK, out, "the document list")
+}
+
+// multipartSlack is what a multipart body may hold beyond the file: its boundaries and part headers.
+const multipartSlack = 1 << 20
+
+// maxNameBytes is the longest file name taken in a name part.
+const maxNameBytes = 4096
+
+// addDocument takes one source file, sent as multipart/form-data in a part named "file". Its name is the text of a
+// part named "name" before it, or else the part's filename: browsers percent-encode '"', CR and LF in a filename,
+// and a text part carries the name as it is. It answers 201 with the document made, or 200 with the one already
+// recorded for the same content.
+func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
+	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxSize+multipartSlack)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		http.Error(w, "send the file as multipart/form-data, in a part named file", http.StatusBadRequest)
+		return
+	}
+	var part io.Reader
+	name, named := "", false
+	for part == nil {
+		p, err := mr.NextPart()
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooLarge):
+			http.Error(w, upload.ErrTooLarge.Error(), http.StatusRequestEntityTooLarge)
+			return
+		case err != nil:
+			http.Error(w, "send the file as multipart/form-data, in a part named file", http.StatusBadRequest)
+			return
+		case p.FormName() == "name":
+			b, err := io.ReadAll(io.LimitReader(p, maxNameBytes+1))
+			if err != nil || len(b) > maxNameBytes {
+				http.Error(w, "send the file's name as text of at most 4096 bytes, in a part named name", http.StatusBadRequest)
+				return
+			}
+			name, named = string(b), true
+		case p.FormName() == "file":
+			part = p
+			if !named {
+				name = p.FileName()
+			}
+		}
+	}
+	doc, created, err := to.Add(r.Context(), name, part)
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.Is(err, upload.ErrTooLarge) || errors.As(err, &tooLarge):
+		http.Error(w, upload.ErrTooLarge.Error(), http.StatusRequestEntityTooLarge)
+		return
+	case errors.Is(err, upload.ErrUnsupported):
+		http.Error(w, upload.ErrUnsupported.Error(), http.StatusUnsupportedMediaType)
+		return
+	case err != nil:
+		log.Printf("add document %q: %v", name, err)
+		http.Error(w, "the file could not be added", http.StatusInternalServerError)
+		return
+	}
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, struct {
+		Document document `json:"document"`
+	}{documentOf(doc)}, "the added document")
 }
 
 type run struct {
@@ -182,13 +262,13 @@ func documentProgress(w http.ResponseWriter, r *http.Request, from Documents) {
 			out.Runs[i].Error = &r.Error
 		}
 	}
-	reply(w, out, "a document's progress")
+	writeJSON(w, http.StatusOK, out, "a document's progress")
 }
 
-// reply writes out as JSON; what is a name for it in the log.
-func reply(w http.ResponseWriter, out any, what string) {
+func writeJSON(w http.ResponseWriter, status int, v any, what string) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(out); err != nil {
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
 		log.Printf("write %s: %v", what, err)
 	}
 }

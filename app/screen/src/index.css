@@ -40,7 +40,49 @@ th {
   color: #59636e;
 }
 
-.path {
+.upload {
+  border: 1px dashed #d1d9e0;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  margin: 0 0 1.5rem;
+}
+
+.upload.dragging {
+  border-color: #0969da;
+  background: #ddf4ff;
+}
+
+.upload p {
+  margin: 0;
+}
+
+.upload p + p {
+  margin-top: 0.5rem;
+  min-height: 1.25rem;
+}
+
+.choose {
+  color: #0969da;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.choose input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.command code {
   font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  word-break: break-all;
 }
