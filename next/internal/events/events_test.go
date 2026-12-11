@@ -1,0 +1,79 @@
+package events_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/marromugi/docslice/internal/events"
+	"github.com/marromugi/docslice/internal/work"
+)
+
+// Runs side by side append whole lines: none is cut into or mixed with another.
+func TestRunsSideBySideKeepTheirLinesWhole(t *testing.T) {
+	dir := t.TempDir()
+	const runs, each = 8, 200
+	long := strings.Repeat("x", 4000)
+	var wg sync.WaitGroup
+	for i := 0; i < runs; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log := events.For(work.Folder(dir), "answer")
+			for j := 0; j < each; j++ {
+				log.Write(events.Page, struct {
+					N    int    `json:"n"`
+					Long string `json:"long"`
+				}{j, long})
+			}
+		}()
+	}
+	wg.Wait()
+	data, err := os.ReadFile(filepath.Join(dir, events.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != runs*each {
+		t.Fatalf("%d lines; want %d", len(lines), runs*each)
+	}
+	seen := map[string]int{}
+	for _, l := range lines {
+		var got struct {
+			Run  string
+			N    int
+			Long string
+		}
+		if err := json.Unmarshal([]byte(l), &got); err != nil || got.Long != long || got.N != seen[got.Run] {
+			t.Fatalf("%v: %.80s", err, l)
+		}
+		seen[got.Run]++
+	}
+	if len(seen) != runs {
+		t.Errorf("%d run ids; want %d", len(seen), runs)
+	}
+}
+
+func TestALineWithNoFactsHasTheCommonFields(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not yet made")
+	events.For(work.Folder(dir), "arrange list").Write(events.Start, nil)
+	data, err := os.ReadFile(filepath.Join(dir, events.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 5 || got["v"] != 1.0 || got["cmd"] != "arrange list" || got["event"] != "start" {
+		t.Errorf("%s", data)
+	}
+}
+
+func TestANilLogWritesNothing(t *testing.T) {
+	var log *events.Log
+	log.Write(events.Done, nil)
+}
