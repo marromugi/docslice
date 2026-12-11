@@ -296,19 +296,23 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 		if xf == nil {
 			return
 		}
-		inside := box
-		if inside == nil {
-			r := s.rect(xf)
-			inside = &r
+		var inside rect
+		if box == nil {
+			inside = s.rect(xf)
+		} else {
+			inside = unturned(xf, *box)
 		}
-		inner := inGroup(xf, *inside)
+		inner := inGroup(xf, inside)
 		for _, k := range el.Children {
 			c.drawNode(k, inner, nil)
 		}
 		return
 	case "graphicFrame":
-		frame := box
-		if xf := el.Child("xfrm"); frame == nil && xf != nil {
+		var frame *rect
+		if xf := el.Child("xfrm"); box != nil {
+			r := unturned(xf, *box)
+			frame = &r
+		} else if xf != nil {
 			r := s.rect(xf)
 			frame = &r
 		}
