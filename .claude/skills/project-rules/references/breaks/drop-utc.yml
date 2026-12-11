@@ -1,0 +1,7 @@
+id: drop-utc
+language: Go
+rule:
+  pattern: $T.UTC()
+fix: $T
+ignores:
+  - "**/*_test.go"

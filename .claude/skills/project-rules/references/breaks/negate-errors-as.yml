@@ -1,0 +1,7 @@
+id: negate-errors-as
+language: Go
+rule:
+  pattern: errors.As($E, $T)
+fix: "!errors.As($E, $T)"
+ignores:
+  - "**/*_test.go"
