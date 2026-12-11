@@ -2,6 +2,7 @@ package ooxml
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -263,9 +264,13 @@ func Geometry(sp *Node) (string, *Node) {
 // a14 is the namespace of Office 2010's drawing additions, among them the cameraTool that marks a linked picture.
 const a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
 
+// readable names the elements of a drawing that its readers read: a sheet's anchors, and the shapes.
+var readable = map[string]bool{"twoCellAnchor": true, "oneCellAnchor": true, "absoluteAnchor": true,
+	"sp": true, "cxnSp": true, "pic": true, "grpSp": true, "graphicFrame": true}
+
 // Chosen returns n's child elements with each mc:AlternateContent among them replaced by the elements its chosen
-// branch holds, chosen the same way: its first Choice that holds any element, else its Fallback. The facts and the
-// drawing both read a drawing's elements through it, so the two show the same branch.
+// branch holds, chosen the same way: its first Choice that holds an element named in readable, else its Fallback. The
+// facts and the drawing both read a drawing's elements through it, so the two show the same branch.
 func Chosen(n *Node) []*Node {
 	var out []*Node
 	for _, el := range n.Kids() {
@@ -275,7 +280,7 @@ func Chosen(n *Node) []*Node {
 		}
 		var pick *Node
 		for _, c := range el.Children {
-			if c.Local == "Choice" && len(c.Children) > 0 {
+			if c.Local == "Choice" && slices.ContainsFunc(Chosen(c), func(k *Node) bool { return readable[k.Local] }) {
 				pick = c
 				break
 			}

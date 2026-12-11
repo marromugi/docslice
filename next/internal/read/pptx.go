@@ -214,7 +214,7 @@ func pageNumberOnly(paras []ooxml.Para) bool {
 func (s *slide) inherited(ph *ooxml.Node) (model.Box, bool) {
 	idx, _ := ph.Attr("idx")
 	for _, t := range s.above {
-		for _, cand := range t.Kids() {
+		for _, cand := range ooxml.Chosen(t) {
 			cp := placeholder(cand)
 			if cp == nil {
 				continue
