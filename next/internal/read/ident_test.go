@@ -41,7 +41,7 @@ func sameIdents(t *testing.T, pg *model.Page) {
 	for _, s := range pg.Shapes {
 		shapes = append(shapes, got{s.ID, s.Group, s.Text})
 	}
-	want := []got{{"noid-2", "noid-1", "A"}, {"noid-3", "noid-1", "B"}, {"noid-4", "", "E"}, {"5", "", "C"}}
+	want := []got{{"noid-1", "", "A"}, {"noid-2", "", "B"}, {"noid-3", "", "E"}, {"5", "", "C"}}
 	if !reflect.DeepEqual(shapes, want) {
 		t.Errorf("shapes = %v, want %v", shapes, want)
 	}
@@ -52,14 +52,14 @@ func sameIdents(t *testing.T, pg *model.Page) {
 		}
 		owners[p.Owner] = p.Text
 	}
-	if want := map[string]string{"noid-2": "A", "noid-3": "B", "noid-4": "E", "5": "C"}; !reflect.DeepEqual(owners, want) {
+	if want := map[string]string{"noid-1": "A", "noid-2": "B", "noid-3": "E", "5": "C"}; !reflect.DeepEqual(owners, want) {
 		t.Errorf("paragraph owners = %v, want %v", owners, want)
 	}
 	if len(pg.Lines) != 1 {
 		t.Fatalf("lines = %v, want one", pg.Lines)
 	}
-	if ln := pg.Lines[0]; ln.ID != "noid-5" || ln.Connects != [2]string{"5", ""} {
-		t.Errorf("line = %s tied to %q, want noid-5 tied to [5 \"\"]", ln.ID, ln.Connects)
+	if ln := pg.Lines[0]; ln.ID != "noid-4" || ln.Connects != [2]string{"5", ""} {
+		t.Errorf("line = %s tied to %q, want noid-4 tied to [5 \"\"]", ln.ID, ln.Connects)
 	}
 }
 

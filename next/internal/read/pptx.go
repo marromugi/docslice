@@ -102,18 +102,13 @@ type slide struct {
 // walk adds what an element of the shape tree draws.
 func (s *slide) walk(el *ooxml.Node, m ooxml.Map, top string) {
 	switch el.Local {
-	case "grpSp", "graphicFrame", "sp", "cxnSp", "pic":
-	default:
-		return
-	}
-	id := s.ids.ident(el)
-	switch el.Local {
 	case "grpSp":
+		id, _ := ooxml.Ident(el)
 		s.group(el, m, top, id)
 	case "graphicFrame":
-		s.frame(el, m, top, id)
+		s.frame(el, m, top, s.ids.ident(el))
 	case "sp", "cxnSp", "pic":
-		s.shape(el, m, top, id)
+		s.shape(el, m, top, s.ids.ident(el))
 	}
 }
 

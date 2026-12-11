@@ -43,16 +43,11 @@ func (d *sheetDrawing) walk(el *ooxml.Node, m ooxml.Map, top string, anchor *mod
 		}
 	}
 	switch el.Local {
-	case "grpSp", "sp", "cxnSp", "pic", "graphicFrame":
-	default:
-		return
+	case "grpSp":
+		d.group(el, m, top, anchor)
+	case "sp", "cxnSp", "pic", "graphicFrame":
+		d.thing(el, m, top, d.ids.ident(el), anchor)
 	}
-	id := d.ids.ident(el)
-	if el.Local == "grpSp" {
-		d.group(el, m, top, id, anchor)
-		return
-	}
-	d.thing(el, m, top, id, anchor)
 }
 
 // placed returns the box of what an anchor holds itself: the anchor's, set upright when the xfrm turns it onto
@@ -70,7 +65,7 @@ func placed(xfrm *ooxml.Node, m ooxml.Map, anchor *model.Box) (model.Box, bool) 
 	return *anchor, true
 }
 
-func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top, id string, anchor *model.Box) {
+func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
 	xf := el.Child("grpSpPr").Child("xfrm")
 	if xf == nil {
 		return
@@ -79,6 +74,7 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	if !ok {
 		return
 	}
+	id, _ := ooxml.Ident(el)
 	inner, top := enterGroup(m, xf, box, top, id)
 	for _, c := range el.Children {
 		d.walk(c, inner, top, nil)

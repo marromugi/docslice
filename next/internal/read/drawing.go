@@ -38,8 +38,8 @@ func imageOf(pic *ooxml.Node, images map[string]string) string {
 	return images[embed]
 }
 
-// unnamed numbers what a page's file gives no id, or an empty one: noid-1, noid-2, … in the order the page's walk
-// meets them. The prefix keeps them apart from the file's ids, which are numbers.
+// unnamed numbers the shapes, lines, pictures and frames a page's file gives no id, or an empty one: noid-1,
+// noid-2, … in the order the page's walk meets them. The prefix keeps them apart from the file's ids, which are numbers.
 type unnamed int
 
 // ident returns the id the file gives a shape, or the next number of u.
