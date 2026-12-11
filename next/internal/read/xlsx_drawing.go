@@ -9,26 +9,20 @@ import (
 	"github.com/marromugi/docslice/internal/pynum"
 )
 
-// over reads the drawing of a sheet: each anchored thing, with the box place gives its anchor. It returns the
-// anchors that put a shape or a line on the page.
-func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) (model.Box, bool)) (drawn []*ooxml.Node) {
+// over reads the drawing of a sheet: each anchored thing, with the box place gives its anchor.
+func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) (model.Box, bool)) {
 	dr := x.z.RelsOf(part).First("drawing")
 	if dr == "" {
-		return nil
+		return
 	}
 	d := &sheetDrawing{pg: pg, images: imageNames(x.z.RelsOf(dr)), sheets: x.sheets()}
 	for _, an := range ooxml.Anchors(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
-			before := len(pg.Shapes) + len(pg.Lines)
 			for _, el := range an.Children {
 				d.walk(el, ooxml.Page(), "", &box)
 			}
-			if len(pg.Shapes)+len(pg.Lines) > before {
-				drawn = append(drawn, an)
-			}
 		}
 	}
-	return drawn
 }
 
 // sheetDrawing gathers what lies over one sheet.
