@@ -6,20 +6,23 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
-// Documents is what the server reads the document list from.
+// Documents is what the server reads the documents and their progress from.
 type Documents interface {
 	Documents(ctx context.Context) ([]store.Document, error)
+	Progress(ctx context.Context, doc int64) (store.Progress, error)
 }
 
 // Config is what a Handler needs.
@@ -44,6 +47,9 @@ func New(c Config) http.Handler {
 	prefix := "/" + c.Token
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/progress", func(w http.ResponseWriter, r *http.Request) {
+		documentProgress(w, r, c.Documents)
+	})
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
 	})
@@ -125,6 +131,58 @@ func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
 		out.Documents[i] = document{ID: d.ID, Name: d.Name, Work: d.Work, CreatedAt: d.CreatedAt}
 	}
 	reply(w, out, "the document list")
+}
+
+type run struct {
+	Run       string     `json:"run"`
+	Cmd       string     `json:"cmd"`
+	State     string     `json:"state"`
+	StartedAt time.Time  `json:"startedAt"`
+	LastAt    time.Time  `json:"lastAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	Error     *string    `json:"error"`
+	Pages     []int      `json:"pages"`
+	PagesDone []int      `json:"pagesDone"`
+}
+
+type progress struct {
+	State        string `json:"state"`
+	Running      int    `json:"running"`
+	Done         int    `json:"done"`
+	Failed       int    `json:"failed"`
+	SkippedLines int    `json:"skippedLines"`
+	Runs         []run  `json:"runs"`
+}
+
+func documentProgress(w http.ResponseWriter, r *http.Request, from Documents) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "there is no such document", http.StatusNotFound)
+		return
+	}
+	p, err := from.Progress(r.Context(), id)
+	if errors.Is(err, store.ErrNoDocument) {
+		http.Error(w, "there is no such document", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("progress of document %d: %v", id, err)
+		http.Error(w, "the document's progress could not be read from the database", http.StatusInternalServerError)
+		return
+	}
+	out := progress{State: string(p.State), Running: p.Running, Done: p.Done, Failed: p.Failed, SkippedLines: p.Skipped,
+		Runs: make([]run, len(p.Runs))}
+	for i, r := range p.Runs {
+		out.Runs[i] = run{Run: r.Run, Cmd: r.Cmd, State: string(r.State), StartedAt: r.StartedAt, LastAt: r.LastAt,
+			Pages: r.Pages, PagesDone: r.PagesDone}
+		if r.State != store.Running {
+			out.Runs[i].EndedAt = &r.EndedAt
+		}
+		if r.State == store.Failed {
+			out.Runs[i].Error = &r.Error
+		}
+	}
+	reply(w, out, "a document's progress")
 }
 
 // reply writes out as JSON; what is a name for it in the log.

@@ -1,0 +1,136 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func withDocument(t *testing.T) (*Store, int64) {
+	t.Helper()
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	var id int64
+	err := s.db.QueryRow("INSERT INTO documents (name, work, created_at) VALUES ('a', '/w/a', '2026-12-11T10:00:00Z') RETURNING id").Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, id
+}
+
+func event(run string, kind Kind, second int) Event {
+	return Event{Run: run, Cmd: "build", Kind: kind, At: time.Date(2026, 12, 11, 10, 0, second, 0, time.UTC), Facts: []byte("{}")}
+}
+
+func record(t *testing.T, s *Store, doc int64, was, now EventsFile, events ...Event) bool {
+	t.Helper()
+	ok, err := s.ReadIn(context.Background(), doc, was, now, events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func TestReadInWritesNothingWhenTheFileWasReadFurtherMeanwhile(t *testing.T) {
+	s, doc := withDocument(t)
+	first := EventsFile{ReadTo: 10, Head: "h"}
+	if !record(t, s, doc, EventsFile{}, first, event("a", EventStart, 1)) {
+		t.Fatal("first ReadIn refused")
+	}
+	if record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 20, Head: "h"}, event("b", EventStart, 2)) {
+		t.Error("ReadIn from a stale record went through")
+	}
+	if got, _ := s.EventsFile(context.Background(), doc); got != first {
+		t.Errorf("record = %+v, want %+v", got, first)
+	}
+	if p, _ := s.Progress(context.Background(), doc); len(p.Runs) != 1 {
+		t.Errorf("runs = %+v, want only a", p.Runs)
+	}
+}
+
+func TestTheFirstLineThatEndsARunCounts(t *testing.T) {
+	s, doc := withDocument(t)
+	failed := event("a", EventFailed, 3)
+	failed.Error = "boom"
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1), event("a", EventDone, 2), failed)
+	p, err := s.Progress(context.Background(), doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := p.Runs[0]
+	if r.State != Done || r.Error != "" || !r.EndedAt.Equal(time.Date(2026, 12, 11, 10, 0, 2, 0, time.UTC)) || !r.LastAt.Equal(failed.At) {
+		t.Errorf("run = %+v, want done at :02 with its last line at :03", r)
+	}
+}
+
+func TestARunWithoutAStartLineStartsAtItsEarliestLine(t *testing.T) {
+	s, doc := withDocument(t)
+	page := event("a", EventPage, 5)
+	page.Page = 2
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, page)
+	record(t, s, doc, EventsFile{ReadTo: 1}, EventsFile{ReadTo: 2}, event("a", EventStart, 4))
+	p, _ := s.Progress(context.Background(), doc)
+	r := p.Runs[0]
+	if !r.StartedAt.Equal(time.Date(2026, 12, 11, 10, 0, 4, 0, time.UTC)) || !r.LastAt.Equal(page.At) || r.State != Running {
+		t.Errorf("run = %+v, want started :04, last :05, running", r)
+	}
+}
+
+func TestProgressListsTheNewestRunsFirst(t *testing.T) {
+	s, doc := withDocument(t)
+	var events []Event
+	for i := range RecentRuns + 5 {
+		e := event(fmt.Sprintf("r%02d", i), EventStart, i)
+		e.Facts = []byte(`{"pages":[1]}`)
+		p := event(e.Run, EventPage, i)
+		p.Page = 1
+		events = append(events, e, p, event(e.Run, EventDone, i))
+	}
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, events...)
+	p, err := s.Progress(context.Background(), doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Done != RecentRuns+5 || len(p.Runs) != RecentRuns || p.Runs[0].Run != fmt.Sprintf("r%02d", RecentRuns+4) || p.Runs[RecentRuns-1].Run != "r05" {
+		t.Fatalf("progress: done %d, %d runs from %s to %s", p.Done, len(p.Runs), p.Runs[0].Run, p.Runs[len(p.Runs)-1].Run)
+	}
+	for _, r := range p.Runs {
+		if len(r.PagesDone) != 1 {
+			t.Errorf("run %s pages done %v, want [1]", r.Run, r.PagesDone)
+		}
+	}
+}
+
+func TestRunsOfTheSameTimeListInTheOrderRead(t *testing.T) {
+	s, doc := withDocument(t)
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("first", EventStart, 1), event("second", EventStart, 1))
+	p, _ := s.Progress(context.Background(), doc)
+	if p.Runs[0].Run != "second" {
+		t.Errorf("newest = %s, want the one read last", p.Runs[0].Run)
+	}
+}
+
+func TestProgressOfNoSuchDocument(t *testing.T) {
+	s, doc := withDocument(t)
+	if _, err := s.Progress(context.Background(), doc+1); !errors.Is(err, ErrNoDocument) {
+		t.Errorf("Progress = %v, want ErrNoDocument", err)
+	}
+}
+
+func TestRunsGoWithTheirDocument(t *testing.T) {
+	s, doc := withDocument(t)
+	page := event("a", EventPage, 1)
+	page.Page = 1
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, page)
+	if _, err := s.db.Exec("DELETE FROM documents WHERE id = ?", doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"runs", "run_pages", "event_files"} {
+		var n int
+		if err := s.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s holds %d rows (%v), want none", table, n, err)
+		}
+	}
+}

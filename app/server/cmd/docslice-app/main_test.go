@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/marromugi/docslice/app/internal/store"
 )
 
 // start runs the app on the database at dbPath and returns the URL it printed.
@@ -161,5 +164,49 @@ func TestRunRefusesOptionsStar(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("OPTIONS *: status %d, want 403", res.StatusCode)
+	}
+}
+
+func TestRunReadsEventsAddedWhileItServes(t *testing.T) {
+	dir := t.TempDir()
+	dbPath, work := filepath.Join(dir, "app.db"), filepath.Join(dir, "WORK")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("INSERT INTO documents (id, name, work, created_at) VALUES (1, 'book.xlsx', ?, '2026-12-11T10:00:00Z')", work)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := start(t, dbPath)
+
+	line := `{"v":1,"at":"2026-12-11T10:18:48.944Z","run":"d657fcea00a73fbc","cmd":"document","event":"start"}` + "\n"
+	if err := os.WriteFile(filepath.Join(work, "events.jsonl"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		res, err := http.Get(u.String() + "api/documents/1/progress")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if strings.Contains(string(b), `"state":"running"`) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("progress after 5 s: %d %s; want the run written after start read in", res.StatusCode, b)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

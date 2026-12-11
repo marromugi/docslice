@@ -31,6 +31,10 @@ type documents struct {
 
 func (d documents) Documents(context.Context) ([]store.Document, error) { return d.docs, d.err }
 
+func (d documents) Progress(context.Context, int64) (store.Progress, error) {
+	return store.Progress{}, errors.New("documents has no progress")
+}
+
 var screen = fstest.MapFS{
 	"index.html":       {Data: []byte("<!doctype html><title>docslice</title>")},
 	"assets/index.js":  {Data: []byte("console.log(1)")},
