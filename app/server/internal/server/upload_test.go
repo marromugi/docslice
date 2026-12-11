@@ -1,0 +1,346 @@
+package server
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/upload"
+)
+
+// workbook returns the bytes of a zip that reads as an .xlsx.
+func workbook(t *testing.T, marker string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, n := range []string{"xl/workbook.xml", marker} {
+		if _, err := z.Create(n); err != nil {
+			t.Fatalf("zip: %v", err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	return b.Bytes()
+}
+
+// form returns a multipart body with one part named field holding content as the file name.
+func form(t *testing.T, field, name string, content []byte) (string, io.Reader) {
+	t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	p, err := m.CreateFormFile(field, name)
+	if err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p.Write(content)
+	if err := m.Close(); err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	return m.FormDataContentType(), &b
+}
+
+type app struct {
+	h   http.Handler
+	dir string
+	st  *store.Store
+}
+
+func uploadApp(t *testing.T) app {
+	t.Helper()
+	base := t.TempDir()
+	st, err := store.Open(context.Background(), filepath.Join(base, "app.db"))
+	if err != nil {
+		t.Fatalf("open the store: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	dir := filepath.Join(base, "documents")
+	return app{New(Config{Host: host, Token: token, Documents: st, Uploads: upload.New(dir, st), Screen: screen}), dir, st}
+}
+
+func post(t *testing.T, h http.Handler, reqHost, path, contentType string, body io.Reader) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, "http://"+reqHost+path, body)
+	r.Header.Set("Content-Type", contentType)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+type added struct {
+	Document map[string]any `json:"document"`
+}
+
+func decodeAdded(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", ct)
+	}
+	var a added
+	if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
+		t.Fatalf("decode %q: %v", w.Body.String(), err)
+	}
+	return a.Document
+}
+
+func folders(t *testing.T, dir string) int {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	return len(es)
+}
+
+func TestUploadMakesTheFolderAndTheRow(t *testing.T) {
+	a := uploadApp(t)
+	content := workbook(t, "one")
+	ct, sent := form(t, "file", "book.xlsx", content)
+	w := post(t, a.h, host, "/"+token+"/api/documents", ct, sent)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("POST a workbook: status %d %q, want 201", w.Code, w.Body.String())
+	}
+	doc := decodeAdded(t, w)
+	file, _ := doc["file"].(string)
+	work, _ := doc["work"].(string)
+	if doc["name"] != "book.xlsx" || filepath.Base(file) != "book.xlsx" || filepath.Dir(filepath.Dir(file)) != a.dir || work != filepath.Join(filepath.Dir(file), "work") {
+		t.Errorf("document = %v; want book.xlsx and work in one folder under %s", doc, a.dir)
+	}
+	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, content) {
+		t.Errorf("the copy differs from what was sent (err %v)", err)
+	}
+	if fi, err := os.Stat(work); err != nil || !fi.IsDir() {
+		t.Errorf("WORK folder %s: %v", work, err)
+	}
+	docs, err := a.st.Documents(context.Background())
+	if err != nil || len(docs) != 1 || docs[0].File != file || docs[0].Work != work {
+		t.Errorf("recorded %#v, %v; want the uploaded document", docs, err)
+	}
+
+	res := get(t, a.h, host, "/"+token+"/api/documents")
+	if b := body(t, res); !strings.Contains(b, `"name":"book.xlsx"`) {
+		t.Errorf("the list after the upload = %s, want book.xlsx in it", b)
+	}
+}
+
+func TestUploadOfTheSameContentAnswersTheDocumentAlreadyThere(t *testing.T) {
+	a := uploadApp(t)
+	content := workbook(t, "one")
+	ct, body := form(t, "file", "book.xlsx", content)
+	first := decodeAdded(t, post(t, a.h, host, "/"+token+"/api/documents", ct, body))
+
+	ct, body = form(t, "file", "book (1).xlsx", content)
+	w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST the same content again: status %d, want 200", w.Code)
+	}
+	if again := decodeAdded(t, w); again["id"] != first["id"] || again["name"] != "book.xlsx" {
+		t.Errorf("POST the same content again = %v, want the first document %v", again, first)
+	}
+	if n := folders(t, a.dir); n != 1 {
+		t.Errorf("documents folder holds %d folders, want 1", n)
+	}
+}
+
+func TestUploadRefusesWhatItDoesNotTake(t *testing.T) {
+	for what, c := range map[string]struct {
+		field, name string
+		content     []byte
+		want        int
+	}{
+		"a text file":              {"file", "notes.txt", []byte("hello"), http.StatusUnsupportedMediaType},
+		"a .docx":                  {"file", "letter.docx", []byte("PK"), http.StatusUnsupportedMediaType},
+		"text named .xlsx":         {"file", "book.xlsx", []byte("a,b\n1,2\n"), http.StatusUnsupportedMediaType},
+		"the file in another part": {"upload", "book.xlsx", nil, http.StatusBadRequest},
+	} {
+		t.Run(what, func(t *testing.T) {
+			a := uploadApp(t)
+			content := c.content
+			if content == nil {
+				content = workbook(t, "one")
+			}
+			ct, body := form(t, c.field, c.name, content)
+			w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+			if w.Code != c.want {
+				t.Errorf("status %d %q, want %d", w.Code, w.Body.String(), c.want)
+			}
+			if n := folders(t, a.dir); n != 0 {
+				t.Errorf("left %d folders behind", n)
+			}
+		})
+	}
+}
+
+func TestUploadRefusesABodyThatIsNotMultipart(t *testing.T) {
+	a := uploadApp(t)
+	for _, ct := range []string{"application/octet-stream", "application/json", ""} {
+		w := post(t, a.h, host, "/"+token+"/api/documents", ct, bytes.NewReader(workbook(t, "one")))
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("POST as %q: status %d, want 400", ct, w.Code)
+		}
+	}
+}
+
+func TestUploadTakesAFileOfTheLimit(t *testing.T) {
+	a := uploadApp(t)
+	content := workbook(t, "one")
+	big := append(bytes.Repeat([]byte{0}, upload.MaxSize-len(content)), content...)
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	m.WriteField("name", "book.xlsx")
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p.Write(big)
+	m.Close()
+	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
+	if w.Code != http.StatusCreated {
+		t.Errorf("POST %d bytes: status %d %q, want 201", len(big), w.Code, w.Body.String())
+	}
+}
+
+func TestUploadRefusesAFileOverTheLimit(t *testing.T) {
+	a := uploadApp(t)
+	content := workbook(t, "one")
+	big := append(bytes.Repeat([]byte{0}, upload.MaxSize+1-len(content)), content...)
+	ct, body := form(t, "file", "book.xlsx", big)
+	w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+	if w.Code != http.StatusRequestEntityTooLarge || w.Body.String() != "the file is larger than 100 MiB\n" {
+		t.Errorf("POST %d bytes: status %d %q, want 413 saying the limit", len(big), w.Code, w.Body.String())
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
+	}
+}
+
+func TestUploadRefusesABodyPastTheLimitBeforeTheFile(t *testing.T) {
+	a := uploadApp(t)
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	f, _ := m.CreateFormField("padding")
+	f.Write(bytes.Repeat([]byte{'x'}, upload.MaxSize+multipartSlack))
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p.Write(workbook(t, "one"))
+	m.Close()
+	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status %d, want 413", w.Code)
+	}
+}
+
+func TestUploadRefusesABodyThatRunsPastTheLimitInTheFile(t *testing.T) {
+	a := uploadApp(t)
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	f, _ := m.CreateFormField("padding")
+	f.Write(bytes.Repeat([]byte{'x'}, multipartSlack))
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	content := workbook(t, "one")
+	p.Write(append(bytes.Repeat([]byte{0}, upload.MaxSize-len(content)), content...))
+	m.Close()
+	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status %d %q, want 413", w.Code, w.Body.String())
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
+	}
+}
+
+// named returns a multipart body with a name part holding name, then the file part with filename sent.
+func named(t *testing.T, name, sent string, content []byte) (string, io.Reader) {
+	t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	if err := m.WriteField("name", name); err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p, err := m.CreateFormFile("file", sent)
+	if err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p.Write(content)
+	m.Close()
+	return m.FormDataContentType(), &b
+}
+
+func TestUploadTakesTheNameFromTheNamePart(t *testing.T) {
+	for _, name := range []string{`q"uote.xlsx`, "100%22.xlsx", `back\slash.xlsx`, "売上 表.xlsx"} {
+		a := uploadApp(t)
+		// Chrome's encoding of the filename: '"' as %22.
+		ct, body := named(t, name, strings.ReplaceAll(name, `"`, "%22"), workbook(t, "one"))
+		w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("POST %q: status %d %q, want 201", name, w.Code, w.Body.String())
+		}
+		doc := decodeAdded(t, w)
+		if file, _ := doc["file"].(string); doc["name"] != name || filepath.Base(file) != name {
+			t.Errorf("POST %q: document %v, want the name as sent in the name part", name, doc)
+		}
+	}
+}
+
+func TestUploadRefusesANameWithALineBreak(t *testing.T) {
+	a := uploadApp(t)
+	ct, body := named(t, "line\nbreak.xlsx", "line%0Abreak.xlsx", workbook(t, "one"))
+	if w := post(t, a.h, host, "/"+token+"/api/documents", ct, body); w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("status %d, want 415", w.Code)
+	}
+}
+
+func TestUploadRefusesANamePartPastItsLimit(t *testing.T) {
+	a := uploadApp(t)
+	ct, body := named(t, strings.Repeat("a", maxNameBytes+1)+".xlsx", "a.xlsx", workbook(t, "one"))
+	if w := post(t, a.h, host, "/"+token+"/api/documents", ct, body); w.Code != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", w.Code)
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
+	}
+}
+
+func TestUploadKeepsTheTokenAndHostCheck(t *testing.T) {
+	a := uploadApp(t)
+	for _, c := range []struct{ host, path string }{
+		{host, "/api/documents"},
+		{host, "/WRONGTOKENWRONGTOKENWRONGT/api/documents"},
+		{host, "/" + escapedToken + "/api/documents"},
+		{"localhost:52817", "/" + token + "/api/documents"},
+		{"evil.example:52817", "/" + token + "/api/documents"},
+	} {
+		ct, body := form(t, "file", "book.xlsx", workbook(t, "one"))
+		w := post(t, a.h, c.host, c.path, ct, body)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("POST %s with Host %s: status %d, want 403", c.path, c.host, w.Code)
+		}
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("a refused upload left %d folders", n)
+	}
+	if docs, _ := a.st.Documents(context.Background()); len(docs) != 0 {
+		t.Errorf("a refused upload recorded %d documents", len(docs))
+	}
+}
+
+type brokenUploads struct{}
+
+func (brokenUploads) Add(context.Context, string, io.Reader) (store.Document, bool, error) {
+	return store.Document{}, false, os.ErrPermission
+}
+
+func TestUploadReportsAFailureWithoutItsCause(t *testing.T) {
+	h := New(Config{Host: host, Token: token, Documents: documents{}, Uploads: brokenUploads{}, Screen: screen})
+	ct, body := form(t, "file", "book.xlsx", workbook(t, "one"))
+	w := post(t, h, host, "/"+token+"/api/documents", ct, body)
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "permission") {
+		t.Errorf("status %d %q; want 500 without the cause", w.Code, w.Body.String())
+	}
+}

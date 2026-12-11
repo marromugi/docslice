@@ -1,10 +1,14 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -161,5 +165,40 @@ func TestRunRefusesOptionsStar(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("OPTIONS *: status %d, want 403", res.StatusCode)
+	}
+}
+
+func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	u := start(t, filepath.Join("data", "app.db"))
+
+	var zipped bytes.Buffer
+	z := zip.NewWriter(&zipped)
+	if _, err := z.Create("xl/workbook.xml"); err != nil {
+		t.Fatal(err)
+	}
+	z.Close()
+	var body bytes.Buffer
+	m := multipart.NewWriter(&body)
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p.Write(zipped.Bytes())
+	m.Close()
+	res, err := http.Post(u.String()+"api/documents", m.FormDataContentType(), &body)
+	if err != nil {
+		t.Fatalf("POST a workbook: %v", err)
+	}
+	defer res.Body.Close()
+	var got struct {
+		Document struct{ File, Work string } `json:"document"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("POST a workbook: status %d, %v; want 201 with the document", res.StatusCode, err)
+	}
+	documents := filepath.Join(dir, "data", "documents")
+	for _, p := range []string{got.Document.File, got.Document.Work} {
+		if !filepath.IsAbs(p) || filepath.Dir(filepath.Dir(p)) != documents {
+			t.Errorf("recorded %s, want an absolute path in a folder under %s", p, documents)
+		}
 	}
 }
