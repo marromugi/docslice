@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -184,6 +185,42 @@ func TestTheFirstStartsPagesCount(t *testing.T) {
 	p := progressOf(t, s, doc)
 	if !slices.Equal(p.Runs[1].Pages, []int{1, 2}) || p.Runs[0].Pages != nil {
 		t.Errorf("pages = %v and %v, want [1 2] for a and none for b", p.Runs[1].Pages, p.Runs[0].Pages)
+	}
+}
+
+func TestAStartWithoutPagesKeepsALaterStartsPagesOut(t *testing.T) {
+	s, doc := withDocument(t)
+	later := event("a", EventStart, 2)
+	later.Pages = []int{1}
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1))
+	record(t, s, doc, EventsFile{ReadTo: 1}, EventsFile{ReadTo: 2}, later)
+	if p := progressOf(t, s, doc); p.Runs[0].Pages != nil {
+		t.Errorf("pages = %v, want none: the first start had none", p.Runs[0].Pages)
+	}
+}
+
+func TestOpenMigratesADatabaseOfTheFirstTwoVersions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(context.Background(), old, migrations()[:2]); err != nil {
+		t.Fatalf("the first two migrations on their own: %v", err)
+	}
+	var doc int64
+	err = old.QueryRow("INSERT INTO documents (name, work, created_at, file, sha256) VALUES ('a', '/w/a', '2026-12-11T10:00:00Z', '/f/a', 'x') RETURNING id").Scan(&doc)
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, path)
+	if got := userVersion(t, s); got != len(migrations()) {
+		t.Errorf("user_version = %d, want %d", got, len(migrations()))
+	}
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1))
+	if p := progressOf(t, s, doc); len(p.Runs) != 1 {
+		t.Errorf("runs = %+v, want the one read in", p.Runs)
 	}
 }
 

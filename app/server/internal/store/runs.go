@@ -29,7 +29,7 @@ type Event struct {
 	Kind  Kind
 	At    time.Time
 	Page  int             // the page an EventPage is about
-	Pages []int           // the pages an EventStart says the run is on; nil when it says none
+	Pages []int           // the pages an EventStart says the run is on; nil when it has no pages, [] when it names none
 	Facts json.RawMessage // what else is known of it: a JSON object
 	Error string          // why an EventFailed run failed
 }
@@ -146,7 +146,7 @@ type Run struct {
 	LastAt    time.Time // the time of its latest line read
 	EndedAt   time.Time // zero while running
 	Error     string    // what a failed run printed on stderr
-	Pages     []int     // the pages its EventStart said it is on; nil when it said none
+	Pages     []int     // the pages its first EventStart said it is on; nil when that had no pages
 	PagesDone []int     // the pages of its EventPages, in order
 }
 
@@ -227,8 +227,11 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 			}
 		}
 		if pages.Valid {
-			if err := json.Unmarshal([]byte(pages.String), &r.Pages); err != nil || r.Pages == nil {
-				return Progress{}, fmt.Errorf("run %s has malformed pages %q: %v", r.Run, pages.String, err)
+			if err := json.Unmarshal([]byte(pages.String), &r.Pages); err != nil {
+				return Progress{}, fmt.Errorf("run %s has malformed pages %q: %w", r.Run, pages.String, err)
+			}
+			if r.Pages == nil {
+				return Progress{}, fmt.Errorf("run %s has malformed pages %q: not a list", r.Run, pages.String)
 			}
 		}
 		r.PagesDone = []int{}

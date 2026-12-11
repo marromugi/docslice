@@ -34,7 +34,8 @@ const atLayout = "2006-01-02T15:04:05.000Z"
 // read once they are. The file is read from its start when it is shorter than was, or its first line is not the one
 // was read from. A line is counted as skipped, and not read in, when it is not a JSON object of a known v and event,
 // its at is not exactly in the CLI's form, a field its event needs is missing, null or of another type, or a start's
-// pages is not a list of page numbers. A last line not yet ended by a newline is left for a later read. A file not there is read as before.
+// pages is not a list of integers. A last line not yet ended by a newline is left for a later read. A file not there
+// is read as before.
 func Read(path string, was store.EventsFile) ([]store.Event, store.EventsFile, error) {
 	// O_NONBLOCK: a FIFO here must not hold the reader up waiting for a writer.
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -141,6 +142,7 @@ func parse(line []byte) (store.Event, bool) {
 		if pages != nil && e.Pages == nil {
 			e.Pages = []int{}
 		}
+		delete(fields, "pages") // kept as e.Pages
 	case store.EventPage:
 		if !field(fields, "page", &e.Page) {
 			return store.Event{}, false

@@ -6,7 +6,7 @@ CREATE TABLE runs (
     first_at TEXT NOT NULL, -- at of the run's earliest line read
     last_at TEXT NOT NULL,  -- at of its latest line read
     start TEXT,             -- the start line's own fields, a JSON object; NULL until it is read
-    pages TEXT,             -- the pages the start line named, a JSON array of integers; NULL when it named none
+    pages TEXT,             -- the pages the start line named, a JSON array of integers; NULL when it had no pages
     outcome TEXT CHECK (outcome IN ('done', 'failed')),
     ended_at TEXT,
     done TEXT,              -- the done line's own fields, a JSON object

@@ -3,6 +3,7 @@ package events
 import (
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,8 +45,8 @@ func TestTheCLIsLinesAreReadIn(t *testing.T) {
 		if e.Kind == store.EventPage {
 			pages[e.Cmd] = append(pages[e.Cmd], e.Page)
 		}
-		if e.Kind == store.EventStart && (e.Cmd == "grid" || e.Cmd == "build") && !strings.Contains(string(e.Facts), `"pages":[1,2,3]`) {
-			t.Errorf("%s start facts %s, want pages [1,2,3]", e.Cmd, e.Facts)
+		if e.Kind == store.EventStart && (e.Cmd == "grid" || e.Cmd == "build") && !slices.Equal(e.Pages, []int{1, 2, 3}) {
+			t.Errorf("%s start pages %v, want [1 2 3]", e.Cmd, e.Pages)
 		}
 		if e.Kind == store.EventFailed && e.Error == "" {
 			t.Errorf("%s failed with no error", e.Cmd)
