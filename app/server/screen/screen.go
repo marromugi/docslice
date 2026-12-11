@@ -17,7 +17,11 @@ var ErrNotBuilt = errors.New("the screen was not built into this binary: build i
 
 // Files returns the built SPA, with index.html at its root.
 func Files() (fs.FS, error) {
-	dist, err := fs.Sub(build, "build/dist")
+	return filesIn(build)
+}
+
+func filesIn(fsys fs.FS) (fs.FS, error) {
+	dist, err := fs.Sub(fsys, "build/dist")
 	if err != nil {
 		panic(fmt.Sprintf("screen: build/dist is a valid path: %v", err))
 	}

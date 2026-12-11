@@ -9,6 +9,8 @@ import (
 	"crypto/rand"
 	"flag"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -34,17 +36,19 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *dbFlag); err != nil {
+	files, err := screen.Files()
+	if err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+	if err := run(ctx, *dbFlag, files, os.Stdout); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, dbPath string) error {
-	files, err := screen.Files()
-	if err != nil {
-		return err
-	}
+// run serves until ctx ends, after writing the URL to open on out.
+func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	if dbPath == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
@@ -73,7 +77,10 @@ func run(ctx context.Context, dbPath string) error {
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	fmt.Printf("http://%s/%s/\n", host, token)
+	if _, err := fmt.Fprintf(out, "http://%s/%s/\n", host, token); err != nil {
+		srv.Close()
+		return fmt.Errorf("print the URL: %w", err)
+	}
 
 	select {
 	case err := <-served:
