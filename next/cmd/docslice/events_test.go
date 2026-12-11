@@ -408,6 +408,37 @@ func TestNoWorkFolderIsMade(t *testing.T) {
 	}
 }
 
+// A box drawn past the page's size has no JSON form: answer --from prints and exits as before, and its done line is
+// lost whole.
+func TestABoxWithNoJSONFormLosesOnlyItsLine(t *testing.T) {
+	book := testFile(t, "book.xlsx")
+	if _, err := draw.New("", book); err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	w := filepath.Join(dir, "w")
+	run(t, "grid", book, w)
+	write(t, filepath.Join(w, "p1", "areas.json"), `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`)
+	run(t, "build", book, w)
+	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"boxes":[{"at":[0,0,1e308,1e308],"kind":"table"}]}]`)
+	got := run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
+	want := "pages 3 | not built 1 | doubts 3 on 2 pages | areas -> areas.html\n" +
+		"text cells 18 | written 6 | hidden under a merged cell 0 | in no area 12 | omitted 0 | cells not found in the document 0 | shape texts 3 | shape texts only in a picture 0 | shape texts not found in the document 0 | shapes in no area 5\n" +
+		"open questions.html WORKURI/questions.html\n" +
+		"open areas.html WORKURI/areas.html\n" +
+		"answers 1 | taken 0 | written freely 0 | on flows 0 | on areas 1 | left open 0 | refused 0\n" +
+		"drawn over the areas, for the agent to check the areas against (kept in WORK/area_feedback.json; nothing was changed):\n" +
+		"  p1 (p1/drawn.png, areas built now in thin frames)\n" +
+		"    A table A1:M21 over areas 1\n"
+	if got.code != 0 || plain(got.stdout, w) != want || got.stderr != "" {
+		t.Errorf("exit %d\n%s%s\nwant\n%s", got.code, got.stdout, got.stderr, want)
+	}
+	all := runs(t, lines(t, w))
+	if last := all[len(all)-1]; last[0].Cmd != "answer" || !reflect.DeepEqual(eventsOf(last), []string{"start"}) {
+		t.Errorf("last run: %s %v; want answer [start]", last[0].Cmd, eventsOf(last))
+	}
+}
+
 // An events.jsonl nobody reads from, such as a pipe, does not hold the command up.
 func TestAPipeDoesNotHoldTheCommand(t *testing.T) {
 	dir := t.TempDir()

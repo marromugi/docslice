@@ -2,6 +2,8 @@ package events_test
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +88,15 @@ func TestFactsThatAreNotAnObjectStop(t *testing.T) {
 		}
 	}()
 	events.For(work.Folder(t.TempDir()), "grid").Write(events.Start, []int{1})
+}
+
+// A value with no JSON form loses the line, and the run goes on.
+func TestFactsWithNoJSONFormLoseTheLine(t *testing.T) {
+	dir := t.TempDir()
+	events.For(work.Folder(dir), "answer").Write(events.Done, struct{ Box [4]float64 }{[4]float64{0, 0, math.Inf(1), 1}})
+	if _, err := os.Stat(filepath.Join(dir, events.File)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("%s: %v", events.File, err)
+	}
 }
 
 func TestEmptyFactsAddNothing(t *testing.T) {
