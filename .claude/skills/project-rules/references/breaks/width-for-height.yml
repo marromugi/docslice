@@ -1,0 +1,8 @@
+id: width-for-height
+language: Go
+rule:
+  kind: field_identifier
+  regex: ^HeightOf$
+  inside:
+    kind: selector_expression
+fix: WidthOf
