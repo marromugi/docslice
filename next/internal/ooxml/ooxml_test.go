@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
@@ -370,11 +371,11 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 	fallback := `<mc:Fallback><x/></mc:Fallback>`
 	body := `<a/>`
 	want := []string{"a"}
-	for _, shape := range []string{"sp", "cxnSp", "pic", "grpSp", "graphicFrame"} {
+	for _, shape := range []string{"sp", "cxnSp", "pic", "graphicFrame"} {
 		body += ac(choice(`<`+shape+`/>`) + fallback)
 		want = append(want, shape)
 	}
-	for _, anchor := range []string{"twoCellAnchor", "oneCellAnchor", "absoluteAnchor"} {
+	for _, anchor := range []string{"twoCellAnchor", "oneCellAnchor", "absoluteAnchor", "grpSp"} {
 		body += ac(choice(`<`+anchor+`><sp/></`+anchor+`>`) + fallback)
 		want = append(want, anchor)
 	}
@@ -382,8 +383,10 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 		ac(choice(ac(choice(`<sp/>`)))+fallback) + // a Choice that holds another
 		ac(choice(`<contentPart/>`)+`<mc:Fallback><cxnSp/></mc:Fallback>`) + // ink in a shape's place
 		ac(choice(`<twoCellAnchor><contentPart/></twoCellAnchor>`)+`<mc:Fallback><oneCellAnchor><pic/></oneCellAnchor></mc:Fallback>`) + // ink in an anchor
-		ac(fallback+choice(`<contentPart/>`)+choice(`<grpSp/>`)+choice(`<y/>`)) + `<z/>`
-	want = append(want, "pic", "sp", "cxnSp", "oneCellAnchor", "grpSp", "z")
+		ac(choice(`<grpSp><contentPart/></grpSp>`)+`<mc:Fallback><absoluteAnchor><pic/></absoluteAnchor></mc:Fallback>`) + // ink in a group
+		ac(choice(`<twoCellAnchor>`+ac(choice(`<contentPart/>`)+`<mc:Fallback><pic/></mc:Fallback>`)+`</twoCellAnchor>`)+fallback) + // a branch in an anchor
+		ac(fallback+choice(`<contentPart/>`)+choice(`<grpSp><sp/></grpSp>`)+choice(`<y/>`)) + `<z/>`
+	want = append(want, "pic", "sp", "cxnSp", "oneCellAnchor", "absoluteAnchor", "twoCellAnchor", "grpSp", "z")
 	root := tree(t, `<wsDr xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+body+`</wsDr>`)
 	var got []string
 	for _, el := range ooxml.Chosen(root) {
@@ -391,6 +394,29 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// TestChosenLooksAtADeepNestingOnce nests AlternateContent 40 deep, through anchors and directly: looking a branch
+// over twice at each level would take hours.
+func TestChosenLooksAtADeepNestingOnce(t *testing.T) {
+	inner := `<sp/>`
+	for i := 0; i < 40; i++ {
+		if i%2 == 0 {
+			inner = `<twoCellAnchor>` + inner + `</twoCellAnchor>`
+		}
+		inner = `<mc:AlternateContent><mc:Choice>` + inner + `</mc:Choice><mc:Fallback><x/></mc:Fallback></mc:AlternateContent>`
+	}
+	root := tree(t, `<wsDr xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+inner+`</wsDr>`)
+	done := make(chan []*ooxml.Node)
+	go func() { done <- ooxml.Chosen(root) }()
+	select {
+	case got := <-done:
+		if len(got) != 1 || got[0].Local != "twoCellAnchor" {
+			t.Errorf("got %v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Chosen took over 5 s")
 	}
 }
 

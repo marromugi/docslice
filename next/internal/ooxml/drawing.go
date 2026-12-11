@@ -283,20 +283,32 @@ func Geometry(sp *Node) (string, *Node) {
 // a14 is the namespace of Office 2010's drawing additions, among them the cameraTool that marks a linked picture.
 const a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
 
-// The anchors of a sheet's drawing, and the shapes the drawing and the facts read.
+// The shapes the drawing and the facts read, and what holds them: a sheet's anchors and a group.
 var (
-	anchors = map[string]bool{"twoCellAnchor": true, "oneCellAnchor": true, "absoluteAnchor": true}
-	shapes  = map[string]bool{"sp": true, "cxnSp": true, "pic": true, "grpSp": true, "graphicFrame": true}
+	shapes  = map[string]bool{"sp": true, "cxnSp": true, "pic": true, "graphicFrame": true}
+	holders = map[string]bool{"twoCellAnchor": true, "oneCellAnchor": true, "absoluteAnchor": true, "grpSp": true}
 )
 
-// holdsShape reports whether n holds one of shapes, itself or in an anchor, read through Chosen.
+// holdsShape reports whether n holds one of shapes, itself or in what holds them. An mc:AlternateContent holds one
+// when any of its branches does, since Chosen takes a Choice that holds one before the Fallback. It looks at each
+// element below n once.
 func holdsShape(n *Node) bool {
-	return slices.ContainsFunc(Chosen(n), func(k *Node) bool { return shapes[k.Local] || anchors[k.Local] && holdsShape(k) })
+	return slices.ContainsFunc(n.Kids(), func(k *Node) bool {
+		switch {
+		case shapes[k.Local]:
+			return true
+		case holders[k.Local]:
+			return holdsShape(k)
+		case k.Local == "AlternateContent":
+			return slices.ContainsFunc(k.Kids(), func(b *Node) bool { return (b.Local == "Choice" || b.Local == "Fallback") && holdsShape(b) })
+		}
+		return false
+	})
 }
 
 // Chosen returns n's child elements with each mc:AlternateContent among them replaced by the elements its chosen
-// branch holds, chosen the same way: its first Choice that holds a shape, else its Fallback. The facts and the
-// drawing both read a drawing's elements through it, so the two show the same branch.
+// branch holds, chosen the same way: its first Choice that holds a shape, itself or in an anchor or group, else its
+// Fallback. The facts and the drawing both read a drawing's elements through it, so the two show the same branch.
 func Chosen(n *Node) []*Node {
 	var out []*Node
 	for _, el := range n.Kids() {
