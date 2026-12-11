@@ -2,7 +2,10 @@ package read_test
 
 import (
 	"errors"
+	"os"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/model"
@@ -66,9 +69,48 @@ func TestPptxPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	comparePages(t, pg, pageOne())
+}
+
+// TestPptxReadsALayoutThroughItsChosenBranch wraps the layout's title placeholder, and a group holding its logo,
+// in mc:AlternateContent: slide 1 reads the same as with the layout unwrapped.
+func TestPptxReadsALayoutThroughItsChosenBranch(t *testing.T) {
+	data, err := os.ReadFile("testdata/slides/ppt/slideLayouts/slideLayout1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := string(data)
+	title := regexp.MustCompile(`<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/>.*?</p:sp>`).FindString(layout)
+	logo := regexp.MustCompile(`<p:sp><p:nvSpPr><p:cNvPr id="3" name="Logo"/>.*?</p:sp>`).FindString(layout)
+	if title == "" || logo == "" {
+		t.Fatal("the layout has no title or logo")
+	}
+	choice := func(inner string) string {
+		return `<mc:AlternateContent><mc:Choice Requires="p14">` + inner + `</mc:Choice><mc:Fallback/></mc:AlternateContent>`
+	}
+	frame := `<a:off x="9525" y="19050"/><a:ext cx="952500" cy="285750"/>`
+	group := `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>` + frame +
+		`<a:chOff x="9525" y="19050"/><a:chExt cx="952500" cy="285750"/></a:xfrm></p:grpSpPr>` + choice(logo) + `</p:grpSp>`
+	layout = strings.Replace(layout, title, choice(title), 1)
+	layout = strings.Replace(layout, logo, choice(group), 1)
+	layout = strings.Replace(layout, `<p:sldLayout `, `<p:sldLayout xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" `, 1)
+	r, err := read.Open(zipDir(t, "slides", ".pptx", map[string]string{"ppt/slideLayouts/slideLayout1.xml": layout}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	pg, err := r.Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comparePages(t, pg, pageOne())
+}
+
+// pageOne is what slide 1 of testdata/slides reads as.
+func pageOne() *model.Page {
 	title := box(88.0, 38.333333333333336, 1104.0, 139.166719160105) // the layout's, by type
 	body := box(88.0, 191.66666666666669, 1104.0, 456.8333858267717) // the master's, by idx
-	want := &model.Page{
+	return &model.Page{
 		Number: 1, Width: 1280, Height: 720,
 		Paragraphs: []model.Paragraph{
 			{Frame: title, Text: "Quarterly  report", Owner: "2"},
@@ -101,7 +143,6 @@ func TestPptxPage(t *testing.T) {
 		Backdrop:        []model.Box{box(1, 2, 100, 30), box(0, 680, 1280, 1), box(10, 0, 1, 10), box(100, 640, 200, 40)},
 		BackdropTexts:   []model.BoxText{{Box: box(1, 2, 100, 30), Text: "CompanyLtd"}, {Box: box(110, 640, 100, 40), Text: "Footer"}},
 	}
-	comparePages(t, pg, want)
 }
 
 func TestPptxPageWithNoLayout(t *testing.T) {
@@ -141,7 +182,7 @@ func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
 		`xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/>` +
 		`<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
 		`<mc:AlternateContent><mc:Choice Requires="p14">` + sp("3", "") + `</mc:Choice><mc:Fallback>` + sp("4", "") + `</mc:Fallback></mc:AlternateContent>` +
-		sp("5", ` hidden="1"`) +
+		sp("5", ` hidden="1"`) + sp("9", ` hidden="true"`) +
 		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/>` +
 		`<a:ext cx="95250" cy="95250"/><a:chOff x="0" y="0"/><a:chExt cx="95250" cy="95250"/></a:xfrm></p:grpSpPr>` +
 		`<mc:AlternateContent><mc:Choice Requires="p14"/><mc:Fallback>` + sp("6", "") + `</mc:Fallback></mc:AlternateContent>` +

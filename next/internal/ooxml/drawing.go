@@ -132,6 +132,15 @@ func Ident(el *Node) (string, bool) {
 	return el.Children[0].Child("cNvPr").Attr("id")
 }
 
+// Hidden reports whether the file hides a shape or group: its cNvPr's hidden is true, written 1 or true.
+func Hidden(el *Node) bool {
+	if len(el.Children) == 0 {
+		return false
+	}
+	hidden, _ := el.Children[0].Child("cNvPr").Attr("hidden")
+	return hidden == "1" || hidden == "true"
+}
+
 // pi is a variable so that degree is worked out in float64, as the angles of the files' lines were settled with.
 var pi float64 = math.Pi
 var degree = pi / 180

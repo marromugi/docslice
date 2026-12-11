@@ -370,12 +370,12 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 		`<mc:AlternateContent><mc:Choice/><mc:Fallback><pic/></mc:Fallback></mc:AlternateContent><mc:AlternateContent><mc:Choice/></mc:AlternateContent>`+
 		`<mc:AlternateContent><mc:Choice><mc:AlternateContent><mc:Choice><twoCellAnchor/></mc:Choice></mc:AlternateContent></mc:Choice></mc:AlternateContent>`+
 		`<mc:AlternateContent><mc:Choice><contentPart/></mc:Choice><mc:Fallback><cxnSp/></mc:Fallback></mc:AlternateContent>`+
-		`<mc:AlternateContent><mc:Fallback><x/></mc:Fallback><mc:Choice><contentPart/></mc:Choice><mc:Choice><grpSp/></mc:Choice><mc:Choice><y/></mc:Choice></mc:AlternateContent></wsDr>`)
+		`<mc:AlternateContent><mc:Fallback><x/></mc:Fallback><mc:Choice><contentPart/></mc:Choice><mc:Choice><grpSp/></mc:Choice><mc:Choice><y/></mc:Choice></mc:AlternateContent><z/></wsDr>`)
 	var got []string
 	for _, an := range ooxml.Chosen(root) {
 		got = append(got, an.Local)
 	}
-	if !reflect.DeepEqual(got, []string{"a", "sp", "pic", "twoCellAnchor", "cxnSp", "grpSp"}) {
+	if !reflect.DeepEqual(got, []string{"a", "sp", "pic", "twoCellAnchor", "cxnSp", "grpSp", "z"}) {
 		t.Errorf("anchors %v", got)
 	}
 }

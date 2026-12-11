@@ -39,10 +39,8 @@ type sheetDrawing struct {
 // walk adds what an element draws. anchor is the anchor's box for what the anchor holds itself, and nil for what
 // lies in a group.
 func (d *sheetDrawing) walk(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
-	if len(el.Children) > 0 {
-		if hidden, _ := el.Children[0].Child("cNvPr").Attr("hidden"); hidden == "1" { // not drawn either
-			return
-		}
+	if ooxml.Hidden(el) { // not drawn either
+		return
 	}
 	switch el.Local {
 	case "grpSp":

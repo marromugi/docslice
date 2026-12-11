@@ -276,10 +276,10 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 	if len(el.Children) == 0 {
 		ooxml.Fail("<%s> is empty", el.Local)
 	}
-	nv := el.Children[0]
-	if hidden, _ := nv.Child("cNvPr").Attr("hidden"); hidden == "1" {
+	if ooxml.Hidden(el) {
 		return
 	}
+	nv := el.Children[0]
 	switch el.Local {
 	case "grpSp":
 		xf := el.Child("grpSpPr").Child("xfrm")
