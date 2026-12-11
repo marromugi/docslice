@@ -195,11 +195,11 @@ cd next
 go test ./...
 ```
 
-画面のアプリ（`app/`）は別に確かめる。
+画面のアプリ（`app/`）は別に、リポジトリの一番上から確かめる。
 
 ```bash
-cd app/server && go vet ./... && go test ./...
-cd app/screen && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
+(cd app/server && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
+(cd app/screen && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build)
 ```
 
 ## ライセンス

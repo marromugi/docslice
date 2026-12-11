@@ -19,12 +19,13 @@ it("shows its children when they render", () => {
 });
 
 it("shows a message for people when a child throws", () => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
   render(
     <ErrorBoundary>
       <Throws />
     </ErrorBoundary>,
   );
   expect(screen.getByText(/Something went wrong on this page/)).toBeDefined();
+  expect(logged).toHaveBeenCalledWith(expect.objectContaining({ message: "broken" }), expect.any(String));
   vi.restoreAllMocks();
 });
