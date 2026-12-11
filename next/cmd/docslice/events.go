@@ -9,7 +9,8 @@ import (
 )
 
 // The fields each line of WORK/events.jsonl carries beside the common ones: the results the commands print, without
-// a doubt's text, Markdown, or what a person wrote as an answer or feedback (#53).
+// a doubt's text, Markdown, or what a person wrote as feedback (#53). A failed run's error is the text it prints on
+// stderr, which can quote an answer typed on the command line.
 
 // logged returns the log of a command whose runs are recorded, and nil for any other.
 func logged(a args) *events.Log {
