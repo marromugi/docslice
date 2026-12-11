@@ -10,8 +10,8 @@ import (
 	"github.com/marromugi/docslice/internal/pyjson"
 )
 
-// ReadFlow reads the flow of area n inside a box, with the answers given to it, and returns the flow (nil when no
-// line there is tied to a shape) and its doubts. The keys of the answers it used go into applied, and why each answer
+// ReadFlow reads the flow of area n inside a box, with the answers given to it, and returns the flow (nil when
+// flow.Build reads none) and its doubts. The keys of the answers it used go into applied, and why each answer
 // that could not be read was refused into refused.
 func ReadFlow(page *model.Page, n int, box model.Box, form string, answers Answers, others, hidden map[string]bool,
 	applied map[string]bool, refused map[string]string) (*flow.Flow, []Doubt) {

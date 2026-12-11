@@ -112,8 +112,7 @@ func TestEveryAcceptedAnswerIsSettledOrNotApplied(t *testing.T) {
 			if settled && open[id] {
 				t.Errorf("%s: %s is settled and still open", c.Name, id)
 			}
-			// A grid doubt takes no answer, yet one that accepts it settles it: the first implementation lists it in both.
-			if settled && stale && !strings.HasPrefix(id, "grid-") {
+			if settled && stale {
 				t.Errorf("%s: %s is settled and not applied", c.Name, id)
 			}
 		}
@@ -153,23 +152,28 @@ func answers(t *testing.T, s string) doubt.Answers {
 	return a
 }
 
-// docslice#8: the first implementation falls over when an answer sends what is loose into an area another answer
-// takes away. Here what is loose stays loose, and is asked about.
-func TestLooseSentIntoADroppedAreaStaysLoose(t *testing.T) {
-	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "L7", To: "L7", Ranged: true, Kind: "text"}}}
-	p := place.Put(onePage(), nil, hint, answers(t, `{"loose": {"choice": "into", "area": 1}, "empty-1": {"choice": "drop"}}`), nil)
-	p.Close(write.NotFound(p, write.Markdown(p)))
-	if len(p.Areas) != 0 {
-		t.Errorf("areas = %d, want the one dropped", len(p.Areas))
-	}
-	if len(p.Loose) != 1 || p.Loose[0].Text != "どこにもない" {
-		t.Errorf("loose = %v", p.Loose)
-	}
-	if len(p.Doubts) != 2 || p.Doubts[0].ID != "loose" || p.Doubts[1].ID != "undrawn" {
-		t.Errorf("doubts = %v", p.Doubts)
-	}
-	if p.Text.InNoArea != 1 || !strings.Contains(write.Markdown(p), "どこにもない") {
-		t.Errorf("tally %+v, markdown %q", p.Text, write.Markdown(p))
+// docslice#8: an answer that sends what is loose into an area another answer takes away is not applied, and what
+// is loose stays loose, and is asked about.
+func TestLooseSentIntoAGoneAreaStaysLooseAndIsNotApplied(t *testing.T) {
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "L7", To: "L7", Ranged: true, Kind: "text"}, {From: "K7", To: "K7", Ranged: true, Kind: "text"}}}
+	for _, gone := range []string{`"empty-2": {"choice": "drop"}`, `"overlap-1-2": {"choice": "merge"}`, `"para-1-2": {"choice": "merge"}`, `"across-1-2": {"choice": "merge"}`} {
+		p := place.Put(onePage(), nil, hint, answers(t, `{"loose": {"choice": "into", "area": 2}, `+gone+`}`), nil)
+		p.Close(write.NotFound(p, write.Markdown(p)))
+		if len(p.Areas) != 1 {
+			t.Errorf("%s: areas = %d, want the one left", gone, len(p.Areas))
+		}
+		if len(p.Loose) != 1 || p.Loose[0].Text != "どこにもない" {
+			t.Errorf("%s: loose = %v", gone, p.Loose)
+		}
+		if !slices.ContainsFunc(p.Doubts, func(d doubt.Doubt) bool { return d.ID == "loose" }) {
+			t.Errorf("%s: doubts = %v, want loose open", gone, p.Doubts)
+		}
+		if !slices.Equal(p.AnswersNotApplied, []string{"loose"}) {
+			t.Errorf("%s: answers not applied = %v, want [loose]", gone, p.AnswersNotApplied)
+		}
+		if p.Text.InNoArea != 1 || !strings.Contains(write.Markdown(p), "どこにもない") {
+			t.Errorf("%s: tally %+v, markdown %q", gone, p.Text, write.Markdown(p))
+		}
 	}
 }
 
@@ -189,5 +193,21 @@ func TestNotFoundListsWhatTheTextLacks(t *testing.T) {
 	d := p.Doubts[len(p.Doubts)-1]
 	if d.ID != "missing" || len(d.Boxes) != 2 || p.Text.NotFound != 2 {
 		t.Errorf("doubt %+v, tally %+v", d, p.Text)
+	}
+}
+
+// docslice#10: a flow area that holds part of a line, and not the shape the line is tied to, has no box to draw. Its
+// kind and what it holds do not agree.
+func TestAFlowAreaWithALineButNoShapeIsNoFlow(t *testing.T) {
+	pg := &model.Page{Number: 1, Width: 300, Height: 200,
+		Shapes: []model.Shape{{ID: "s", Box: model.Box{X: 100, W: 40, H: 20}, Kind: model.KindShape, Text: "申請"}},
+		Lines:  []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A3", To: "L8", Ranged: true, Kind: "flow"}}}
+	p := place.Put(pg, nil, hint, doubt.Answers{}, nil)
+	if p.Areas[0].Flow != nil {
+		t.Errorf("read a flow: %+v", p.Areas[0].Flow)
+	}
+	if !slices.ContainsFunc(p.Doubts, func(d doubt.Doubt) bool { return d.ID == "kind-1" && d.What == "種類と中身が合わない" }) {
+		t.Errorf("doubts = %v", p.Doubts)
 	}
 }

@@ -289,22 +289,47 @@ func TestRenderALineTurnedAQuarterInTheOutlineItsAnchorHolds(t *testing.T) {
 	}
 }
 
-// Whether the anchor's outline swaps follows the turn rounded to whole degrees, half to even, taken modulo 180.
-func TestRenderSwapsTheAnchorForATurnThatRoundsToAQuarter(t *testing.T) {
+// Whether the anchor's outline swaps follows ooxml.Sideways: from 45° up to 135°, and from 225° up to 315°.
+func TestRenderSwapsTheAnchorForATurnThatLaysItSideways(t *testing.T) {
 	swapped, kept := `<g transform="translate(210.00 50.00) rotate(`, `<g transform="translate(160.00 100.00) rotate(`
 	for rot, want := range map[string]string{
-		"5400000":   swapped, // 90
-		"-5400000":  swapped, // -90
-		"-16200000": swapped, // -270
-		"27000000":  swapped, // 450
-		"5370000":   swapped, // 89.5 to 90
-		"5430000":   swapped, // 90.5 to 90
-		"5310000":   kept,    // 88.5 to 88
-		"5490000":   kept,    // 91.5 to 92
-		"10800000":  kept,    // 180
+		"5400000":  swapped, // 90
+		"-5400000": swapped, // -90
+		"2700000":  swapped, // 45
+		"2699999":  kept,    // just under 45
+		"8100000":  kept,    // 135
+		"10800000": kept,    // 180
+		"20820000": kept,    // 347
 	} {
 		if svg := drawnAt(t, elbow(rot)); !strings.Contains(svg, want) {
 			t.Errorf("rot %s: no %s", rot, want)
+		}
+	}
+}
+
+// A rect anchored (100,100)-(165,290) and turned 64° is drawn as Excel draws it: 190×65 before turning about the
+// anchor's center, so turned it covers 141.7 wide and 199.3 high.
+func TestRenderARectTurned64AsExcelDoes(t *testing.T) {
+	at := func(x, y int) string {
+		return "<xdr:col>0</xdr:col><xdr:colOff>" + emu(x) + "</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>" + emu(y) + "</xdr:rowOff>"
+	}
+	const ns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	rect := func(rot string) string {
+		return render(t, openSheet(t, map[string]string{
+			"xl/worksheets/sheet1.xml": `<worksheet ` + ns + `><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>図</t></is></c></row></sheetData><drawing r:id="rId1"/></worksheet>`,
+			"xl/drawings/drawing1.xml": `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+				`<xdr:twoCellAnchor><xdr:from>` + at(100, 100) + `</xdr:from><xdr:to>` + at(165, 290) + `</xdr:to>` +
+				`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="` + rot + `"><a:off x="0" y="0"/>` +
+				`<a:ext cx="` + emu(190) + `" cy="` + emu(65) + `"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>` +
+				`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
+		}), nil)
+	}
+	for rot, want := range map[string]string{
+		"3840000":  `<g transform="translate(37.50 162.50) rotate(64.00 95.00 32.50)">`,
+		"20820000": `<g transform="translate(100.00 100.00) rotate(347.00 32.50 95.00)">`,
+	} {
+		if svg := rect(rot); !strings.Contains(svg, want) {
+			t.Errorf("rot %s: no %s in\n%s", rot, want, svg)
 		}
 	}
 }
