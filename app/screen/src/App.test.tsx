@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -38,18 +38,19 @@ it("says it is loading, then that there are no documents", async () => {
   expect(screen.queryByText("Loading…")).toBeNull();
 });
 
-it("lists each document with its WORK folder", async () => {
+it("lists each document with the line that slices it in Claude Code", async () => {
   serve(
     JSON.stringify({
       documents: [
-        { id: 2, name: "deck.pptx", work: "/w/deck", createdAt: "2026-12-11T08:00:00Z" },
-        { id: 1, name: "book.xlsx", work: "/w/book", createdAt: "2026-12-10T08:00:00Z" },
+        { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", createdAt: "2026-12-11T08:00:00Z" },
+        { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-10T08:00:00Z" },
       ],
     }),
   );
   renderApp();
   expect(await screen.findByText("deck.pptx")).toBeDefined();
-  expect(screen.getByText("/w/deck")).toBeDefined();
+  expect(screen.getByText("/docslice:slice /d/2/deck.pptx /d/2/work")).toBeDefined();
+  expect(screen.getByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   expect(screen.getByText("book.xlsx")).toBeDefined();
   expect(screen.getAllByRole("row")).toHaveLength(3);
   expect(screen.queryByText("No documents yet.")).toBeNull();
@@ -59,4 +60,52 @@ it("tells the person what to do when the app refuses the page", async () => {
   serve("refused", 403);
   renderApp();
   expect(await screen.findByText(/Open the URL docslice-app printed/)).toBeDefined();
+});
+
+it("says to add again a document the app holds no copy of", async () => {
+  serve(JSON.stringify({ documents: [{ id: 1, name: "old.xlsx", file: "", work: "/w/old", createdAt: "2026-12-10T08:00:00Z" }] }));
+  renderApp();
+  expect(await screen.findByText("No copy of the file: add it again.")).toBeDefined();
+  expect(screen.queryByText(/docslice:slice/)).toBeNull();
+});
+
+it("lists the document added once the upload is done", async () => {
+  const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
+  let listed: unknown[] = [];
+  vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      listed = [added];
+      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ documents: listed })));
+  });
+  renderApp();
+  expect(await screen.findByText("No documents yet.")).toBeDefined();
+  const chooser = screen.getByLabelText("choose one");
+  fireEvent.change(chooser, { target: { files: [new File(["PK"], "book.xlsx")] } });
+  expect(await screen.findByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
+  expect(screen.queryByText("No documents yet.")).toBeNull();
+});
+
+it("shows the answer to the last list asked, not an earlier one that arrives late", async () => {
+  const answers: ((r: Response) => void)[] = [];
+  vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
+      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+    }
+    return new Promise<Response>((resolve) => answers.push(resolve));
+  });
+  renderApp();
+  fireEvent.change(screen.getByLabelText("choose one"), { target: { files: [new File(["PK"], "book.xlsx")] } });
+  await screen.findByText(/^Added book\.xlsx/);
+  // Strict Mode asked twice on mount; the upload asked once more.
+  const reloaded = answers.at(-1);
+  const first = answers.at(-2);
+  if (reloaded === undefined || first === undefined) throw new Error(`expected two list requests, got ${String(answers.length)}`);
+  reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" }] })));
+  expect(await screen.findByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
+  first(new Response('{"documents":[]}'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByText("No documents yet.")).toBeNull();
 });

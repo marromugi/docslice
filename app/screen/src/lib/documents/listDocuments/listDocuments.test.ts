@@ -4,8 +4,8 @@ import { listDocuments, parseDocuments } from "./listDocuments";
 describe("parseDocuments", () => {
   it("reads the documents the app sends", () => {
     expect(
-      parseDocuments({ documents: [{ id: 3, name: "deck.pptx", work: "/w/deck", createdAt: "2026-12-11T08:00:00Z" }] }),
-    ).toEqual([{ id: 3, name: "deck.pptx", work: "/w/deck", createdAt: new Date(Date.UTC(2026, 11, 11, 8)) }]);
+      parseDocuments({ documents: [{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", createdAt: "2026-12-11T08:00:00Z" }] }),
+    ).toEqual([{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", createdAt: new Date(Date.UTC(2026, 11, 11, 8)) }]);
   });
 
   it("reads an empty list", () => {
@@ -21,6 +21,7 @@ describe("parseDocuments", () => {
     ["an id not a number", { documents: [{ id: "3", name: "a", work: "/w", createdAt: "2026-12-11T08:00:00Z" }] }],
     ["an id JavaScript can't hold exactly", { documents: [{ id: 2 ** 53, name: "a", work: "/w", createdAt: "2026-12-11T08:00:00Z" }] }],
     ["an id not an integer", { documents: [{ id: 1.5, name: "a", work: "/w", createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a file missing", { documents: [{ id: 3, name: "a", work: "/w", createdAt: "2026-12-11T08:00:00Z" }] }],
     ["a name missing", { documents: [{ id: 3, work: "/w", createdAt: "2026-12-11T08:00:00Z" }] }],
     ["a work not a string", { documents: [{ id: 3, name: "a", work: 1, createdAt: "2026-12-11T08:00:00Z" }] }],
     ["a createdAt that is no date", { documents: [{ id: 3, name: "a", work: "/w", createdAt: "yesterday" }] }],
