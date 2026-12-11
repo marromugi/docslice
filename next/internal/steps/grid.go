@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -37,6 +38,7 @@ type GridPage struct {
 	Sheet     bool
 	Name      string // a sheet's name
 	Hidden    bool
+	NotDrawn  string // why a sheet's picture could not be made: nothing is kept for it
 }
 
 func isWorkbook(file string) bool {
@@ -82,6 +84,10 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 		case page.Cells != nil: // a sheet: areas are named by its own columns and rows
 			one.Sheet, one.Name, one.Hidden = true, page.Name, page.Cells.Hidden
 			pic, err := d.Picture(ask.File, n)
+			if notDrawn := (draw.NotDrawn{}); errors.As(err, &notDrawn) {
+				one.NotDrawn = notDrawn.Error()
+				break
+			}
 			if err != nil {
 				return err
 			}
