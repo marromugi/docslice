@@ -320,3 +320,22 @@ func TestALineTiedToAShapeOutsideTheBox(t *testing.T) {
 		}
 	}
 }
+
+// docslice#10: boxes the box holds that no line reaches and that are not left unlinked (no name, or named by another
+// area) are not drawn either, so the flow still has no box.
+func TestALineTiedOutsideBesideBoxesNotDrawn(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		others     map[string]bool
+	}{{"no name", "", nil}, {"named by another area", "受付", map[string]bool{"x": true}}} {
+		page := &model.Page{Number: 1, Width: 300, Height: 200,
+			Shapes: []model.Shape{{ID: "s", Box: model.Box{X: 100, W: 40, H: 20}, Kind: model.KindShape, Text: "申請"},
+				{ID: "x", Box: model.Box{X: 200, Y: 150, W: 40, H: 20}, Kind: model.KindShape, Text: c.text}},
+			Lines: []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
+		for _, form := range []string{kinds.Mermaid, kinds.Steps} {
+			if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, form, nil, c.others, nil); f != nil {
+				t.Errorf("%s, %s: read a flow with no box: %+v", c.name, form, f)
+			}
+		}
+	}
+}
