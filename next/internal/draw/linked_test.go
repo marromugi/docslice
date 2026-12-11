@@ -284,7 +284,7 @@ func TestARangeOfTheSheetThePictureIsOnIsReadThere(t *testing.T) {
 	}
 }
 
-func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) { // #32
+func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) {
 	drawing, _ := linkedBook{ref: "$A$6:$B$6", change: func(parts map[string]string) {
 		parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "</sheetData>", `<row r="4" hidden="1"/></sheetData>`, 1)
 	}}.drawn(t, nil)
@@ -296,6 +296,23 @@ func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) { // #
 	}
 	if !rows[v.Y] || !rows[v.Bottom()] {
 		t.Errorf("viewBox %v, rows drawn at %v", v, rows)
+	}
+}
+
+func TestAFrameEndingInHiddenColumnsToTheSheetsEndIsDrawnAsWideAsItIsRead(t *testing.T) {
+	for _, colOff := range []string{"0", "95250"} {
+		drawing, page := linkedBook{ref: "$A$6:$B$6", change: func(parts map[string]string) {
+			parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "<sheetData>", `<cols><col min="4" max="16384" hidden="1"/></cols><sheetData>`, 1)
+			parts["xl/drawings/drawing1.xml"] = strings.Replace(parts["xl/drawings/drawing1.xml"], anchorCell("to", 6, 6),
+				"<xdr:to><xdr:col>10</xdr:col><xdr:colOff>"+colOff+"</xdr:colOff><xdr:row>6</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>", 1)
+		}}.drawn(t, nil)
+		m := innerOpening.FindStringSubmatch(drawing)
+		if m == nil {
+			t.Fatalf("colOff %s: no range is drawn", colOff)
+		}
+		if want := fmt.Sprintf("%.2f", page.Shapes[0].Box.W); m[3] != want {
+			t.Errorf("colOff %s: drawn %s wide, read %s", colOff, m[3], want)
+		}
 	}
 }
 
