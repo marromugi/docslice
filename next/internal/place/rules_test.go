@@ -152,23 +152,28 @@ func answers(t *testing.T, s string) doubt.Answers {
 	return a
 }
 
-// docslice#8: the first implementation falls over when an answer sends what is loose into an area another answer
-// takes away. Here what is loose stays loose, and is asked about.
-func TestLooseSentIntoADroppedAreaStaysLoose(t *testing.T) {
-	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "L7", To: "L7", Ranged: true, Kind: "text"}}}
-	p := place.Put(onePage(), nil, hint, answers(t, `{"loose": {"choice": "into", "area": 1}, "empty-1": {"choice": "drop"}}`), nil)
-	p.Close(write.NotFound(p, write.Markdown(p)))
-	if len(p.Areas) != 0 {
-		t.Errorf("areas = %d, want the one dropped", len(p.Areas))
-	}
-	if len(p.Loose) != 1 || p.Loose[0].Text != "どこにもない" {
-		t.Errorf("loose = %v", p.Loose)
-	}
-	if len(p.Doubts) != 2 || p.Doubts[0].ID != "loose" || p.Doubts[1].ID != "undrawn" {
-		t.Errorf("doubts = %v", p.Doubts)
-	}
-	if p.Text.InNoArea != 1 || !strings.Contains(write.Markdown(p), "どこにもない") {
-		t.Errorf("tally %+v, markdown %q", p.Text, write.Markdown(p))
+// docslice#8: an answer that sends what is loose into an area another answer takes away is not applied, and what
+// is loose stays loose, and is asked about.
+func TestLooseSentIntoAGoneAreaStaysLooseAndIsNotApplied(t *testing.T) {
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "L7", To: "L7", Ranged: true, Kind: "text"}, {From: "K7", To: "K7", Ranged: true, Kind: "text"}}}
+	for _, gone := range []string{`"empty-2": {"choice": "drop"}`, `"overlap-1-2": {"choice": "merge"}`, `"para-1-2": {"choice": "merge"}`, `"across-1-2": {"choice": "merge"}`} {
+		p := place.Put(onePage(), nil, hint, answers(t, `{"loose": {"choice": "into", "area": 2}, `+gone+`}`), nil)
+		p.Close(write.NotFound(p, write.Markdown(p)))
+		if len(p.Areas) != 1 {
+			t.Errorf("%s: areas = %d, want the one left", gone, len(p.Areas))
+		}
+		if len(p.Loose) != 1 || p.Loose[0].Text != "どこにもない" {
+			t.Errorf("%s: loose = %v", gone, p.Loose)
+		}
+		if !slices.ContainsFunc(p.Doubts, func(d doubt.Doubt) bool { return d.ID == "loose" }) {
+			t.Errorf("%s: doubts = %v, want loose open", gone, p.Doubts)
+		}
+		if !slices.Equal(p.AnswersNotApplied, []string{"loose"}) {
+			t.Errorf("%s: answers not applied = %v, want [loose]", gone, p.AnswersNotApplied)
+		}
+		if p.Text.InNoArea != 1 || !strings.Contains(write.Markdown(p), "どこにもない") {
+			t.Errorf("%s: tally %+v, markdown %q", gone, p.Text, write.Markdown(p))
+		}
 	}
 }
 
