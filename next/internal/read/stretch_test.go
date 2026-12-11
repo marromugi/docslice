@@ -31,14 +31,14 @@ func TestReachStopsAtTheEndOfTheSheetWithoutTheHiddenColumnsBeforeIt(t *testing.
 	}
 }
 
-func TestReachKeepsTheHiddenColumnsThroughTheOneAShapeIsAnchoredIn(t *testing.T) {
+func TestReachKeepsTheHiddenColumnsUpToTheEdgeAShapeIsAnchoredBy(t *testing.T) {
 	width := func(i int) float64 { // columns from D on are hidden
 		if i < 3 {
 			return 64
 		}
 		return 0
 	}
-	if got, want := reach([]float64{0, 64}, 1000, 5, width, 10), []float64{0, 64, 128, 192, 192, 192, 192}; !slices.Equal(got, want) {
+	if got, want := reach([]float64{0, 64}, 1000, 5, width, 10), []float64{0, 64, 128, 192, 192, 192}; !slices.Equal(got, want) {
 		t.Errorf("edges %v, want %v", got, want)
 	}
 }

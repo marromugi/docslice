@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -285,7 +286,7 @@ func TestARangeOfTheSheetThePictureIsOnIsReadThere(t *testing.T) {
 }
 
 func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) {
-	drawing, _ := linkedBook{ref: "$A$6:$B$6", change: func(parts map[string]string) {
+	drawing, page := linkedBook{ref: "$A$6:$B$6", change: func(parts map[string]string) {
 		parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "</sheetData>", `<row r="4" hidden="1"/></sheetData>`, 1)
 	}}.drawn(t, nil)
 	v := viewBox(t, drawing)
@@ -296,6 +297,9 @@ func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) {
 	}
 	if !rows[v.Y] || !rows[v.Bottom()] {
 		t.Errorf("viewBox %v, rows drawn at %v", v, rows)
+	}
+	if want := []float64{0, 18, 36, 54, 54, 72, 90}; !slices.Equal(page.Cells.Ys, want) { // to the top of row 7, where the picture ends
+		t.Errorf("Ys %v, want %v", page.Cells.Ys, want)
 	}
 }
 
