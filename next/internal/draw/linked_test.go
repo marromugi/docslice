@@ -284,6 +284,24 @@ func TestARangeOfTheSheetThePictureIsOnIsReadThere(t *testing.T) {
 	}
 }
 
+func TestARangeOfThisSheetBelowAHiddenRowLiesOnTheDrawnRows(t *testing.T) { // #32
+	drawing, _ := linkedBook{ref: "$A$6:$B$6", change: func(parts map[string]string) {
+		parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "</sheetData>", `<row r="4" hidden="1"/></sheetData>`, 1)
+	}}.drawn(t, nil)
+	v := viewBox(t, drawing)
+	rows := map[float64]bool{}
+	for _, m := range drawnRow.FindAllStringSubmatch(drawing[innerOpening.FindStringIndex(drawing)[0]:], -1) {
+		y, _ := strconv.ParseFloat(m[1], 64)
+		rows[y] = true
+	}
+	if !rows[v.Y] || !rows[v.Bottom()] {
+		t.Errorf("viewBox %v, rows drawn at %v", v, rows)
+	}
+}
+
+// drawnRow is the line of the grid along the top of a row.
+var drawnRow = regexp.MustCompile(`M0,([0-9.]+)H`)
+
 func TestTheRangeIsDrawnThroughTheRowAndColumnAfterIt(t *testing.T) {
 	// D5 rules its left side and B6 its top: each lies on the edge of B5:C5 and only that cell writes it
 	for _, rows := range []string{`<row r="5"><c r="B5" t="inlineStr"><is><t>品目</t></is></c><c r="D5" s="2"/></row>`,
