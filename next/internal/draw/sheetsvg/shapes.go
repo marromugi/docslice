@@ -253,14 +253,9 @@ func adjustments(geom *ooxml.Node) map[string]int {
 	return adj
 }
 
-// unturned returns the box an anchor gives as the outline before turning: for a turn that rounds to 90 or 270
-// degrees the anchor holds the turned outline, so width and height swap about the same center.
+// unturned returns the box an anchor gives as the outline before turning, as ooxml.Sideways says.
 func unturned(xfrm *ooxml.Node, box rect) rect {
-	if xfrm == nil {
-		return box
-	}
-	deg := int(math.RoundToEven(float64(ooxml.Int(xfrm.AttrOr("rot", "0"))) / 60000))
-	if ((deg%180)+180)%180 != 90 {
+	if xfrm == nil || !ooxml.Sideways(xfrm) {
 		return box
 	}
 	return rect{box.x + box.w/2 - box.h/2, box.y + box.h/2 - box.w/2, box.h, box.w}
