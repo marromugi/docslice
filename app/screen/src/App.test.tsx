@@ -9,14 +9,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Answers api/documents with body, and rejects a request aborted before it is answered, as fetch does. */
+const notStarted = JSON.stringify({ state: "none", running: 0, done: 0, failed: 0, skippedLines: 0, runs: [] });
+
+/** Answers api/documents with body and each document's progress as not started, and rejects a request aborted before
+ * it is answered, as fetch does. */
 function serve(body: string, status = 200) {
-  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
     const { signal } = init;
     return new Promise<Response>((resolve, reject) => {
       setTimeout(() => {
         if (signal?.aborted === true) reject(new DOMException("aborted", "AbortError"));
-        else resolve(new Response(body, { status }));
+        else if (url === "api/documents") resolve(new Response(body, { status }));
+        else resolve(new Response(notStarted));
       }, 0);
     });
   });
@@ -72,11 +76,12 @@ it("says to add again a document the app holds no copy of", async () => {
 it("lists the document added once the upload is done", async () => {
   const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
   let listed: unknown[] = [];
-  vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       listed = [added];
       return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
     }
+    if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return Promise.resolve(new Response(JSON.stringify({ documents: listed })));
   });
   renderApp();
@@ -89,11 +94,12 @@ it("lists the document added once the upload is done", async () => {
 
 it("shows the answer to the last list asked, not an earlier one that arrives late", async () => {
   const answers: ((r: Response) => void)[] = [];
-  vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
       return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
     }
+    if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return new Promise<Response>((resolve) => answers.push(resolve));
   });
   renderApp();

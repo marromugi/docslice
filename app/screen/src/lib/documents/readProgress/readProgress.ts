@@ -47,7 +47,8 @@ export function parseProgress(body: unknown): Progress | undefined {
   }
 }
 
-/** Reads where the document with id stands from the app. A failure to reach it or to read it is returned, not thrown. */
+/** Reads where the document with id stands from the app. A failure to reach it or to read it is returned, not thrown;
+ * once signal is aborted, it throws. */
 export async function readProgress(id: number, signal: AbortSignal): Promise<ProgressResult> {
   let response: Response;
   try {
@@ -64,7 +65,10 @@ export async function readProgress(id: number, signal: AbortSignal): Promise<Pro
   try {
     body = await response.json();
   } catch (error) {
+    if (signal.aborted) throw error;
     if (error instanceof SyntaxError) return { ok: false, failure: "malformed" };
+    // The connection broke while the body was arriving.
+    if (error instanceof TypeError) return { ok: false, failure: "unreachable" };
     throw error;
   }
   const progress = parseProgress(body);

@@ -5,22 +5,39 @@ import type { ProgressState } from "./type";
 /** How long after one answer the progress is read again, in milliseconds. */
 const refreshInterval = 2000;
 
+/** How long a read may go unanswered before it is given up and the app called unreachable, in milliseconds. */
+const giveUpAfter = 10000;
+
 /** Reads the document's progress while the component is on screen, and again refreshInterval after each answer, so
  * one read is out at a time. */
 export function useProgress(id: number): ProgressState {
   const [progress, setProgress] = useState<ProgressState>({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let next: ReturnType<typeof setTimeout> | undefined;
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
     const read = () => {
-      readProgress(id, controller.signal).then(
+      const attempt = new AbortController();
+      giveUp = setTimeout(() => {
+        attempt.abort();
+      }, giveUpAfter);
+      const settle = (state: ProgressState) => {
+        setProgress(state);
+        next = setTimeout(read, refreshInterval);
+      };
+      readProgress(id, AbortSignal.any([controller.signal, attempt.signal])).then(
         (result) => {
+          clearTimeout(giveUp);
           if (controller.signal.aborted) return;
-          setProgress(result.ok ? { status: "loaded", progress: result.progress } : { status: "failed", failure: result.failure });
-          timer = setTimeout(read, refreshInterval);
+          settle(result.ok ? { status: "loaded", progress: result.progress } : { status: "failed", failure: result.failure });
         },
         (error: unknown) => {
+          clearTimeout(giveUp);
           if (controller.signal.aborted) return;
+          if (attempt.signal.aborted) {
+            settle({ status: "failed", failure: "unreachable" });
+            return;
+          }
           // Thrown from the updater so it surfaces at render, where the error boundary shows it.
           setProgress(() => {
             throw new Error(`reading the progress of document ${String(id)} failed in a way readProgress does not return`, { cause: error });
@@ -31,7 +48,8 @@ export function useProgress(id: number): ProgressState {
     read();
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      clearTimeout(next);
+      clearTimeout(giveUp);
     };
   }, [id]);
   return progress;

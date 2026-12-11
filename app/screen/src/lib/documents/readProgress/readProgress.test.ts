@@ -68,7 +68,12 @@ describe("parseProgress", () => {
     ["a state it doesn't know", answer("paused", run({ state: "paused" }))],
     ["a run with no cmd", answer("running", run({ cmd: undefined }))],
     ["pages not a list", answer("running", run({ pages: 3 }))],
-    ["a page not an integer", answer("running", run({ pages: [1, null] }))],
+    ["a page null", answer("running", run({ pages: [1, null] }))],
+    ["a page not an integer", answer("running", run({ pages: [1.5] }))],
+    ["a page not a number", answer("running", run({ pages: ["1"] }))],
+    ["a page past what JavaScript holds exactly", answer("running", run({ pages: [2 ** 53] }))],
+    ["a running run with no pages field", answer("running", run({ pages: undefined }))],
+    ["a failed run with no endedAt", answer("failed", run({ state: "failed", error: "boom" }))],
     ["pagesDone missing", answer("running", run({ pagesDone: undefined }))],
     ["a lastAt that is no date", answer("running", run({ lastAt: "soon" }))],
     ["a done run with no endedAt", answer("done", run({ state: "done" }))],
@@ -108,6 +113,44 @@ describe("readProgress", () => {
   ] as const)("returns %s", async (failure, response) => {
     respond(response);
     expect(await readProgress(1, new AbortController().signal)).toEqual({ ok: false, failure });
+  });
+
+  /** A 200 whose body fails with error once it is read. */
+  function bodyFailing(error: Error) {
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(error);
+        },
+      }),
+    );
+  }
+
+  it("returns unreachable when the connection breaks while the body arrives", async () => {
+    respond(bodyFailing(new TypeError("terminated")));
+    expect(await readProgress(1, new AbortController().signal)).toEqual({ ok: false, failure: "unreachable" });
+  });
+
+  it("throws a failure it doesn't know while the body arrives", async () => {
+    respond(bodyFailing(new RangeError("odd")));
+    await expect(readProgress(1, new AbortController().signal)).rejects.toThrow("odd");
+  });
+
+  it("throws when aborted while the body arrives, rather than calling it unreachable", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            pull(stream) {
+              controller.abort();
+              stream.error(new TypeError("aborted"));
+            },
+          }),
+        ),
+      ),
+    );
+    await expect(readProgress(1, controller.signal)).rejects.toThrow("aborted");
   });
 
   it("throws on a failure it doesn't know", async () => {

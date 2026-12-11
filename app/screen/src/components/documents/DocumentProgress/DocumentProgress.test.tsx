@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { DocumentProgress } from "./DocumentProgress";
 
 const notStarted = { state: "none", running: 0, done: 0, failed: 0, skippedLines: 0, runs: [] };
@@ -57,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -113,11 +115,19 @@ it("shows a running command that names no pages without a count", async () => {
   expect(screen.getByText("Running document")).toBeDefined();
 });
 
-it("shows a failed command with its error", async () => {
+it("shows a running command whose start named no pages without a count", async () => {
+  answer(answerWith("running", { cmd: "grid", pages: [], pagesDone: [] }));
+  show();
+  await wait(0);
+  expect(screen.getByText("Running grid")).toBeDefined();
+});
+
+it("shows a failed command with its error, in red", async () => {
   answer(failed);
   show();
   await wait(0);
-  expect(screen.getByText("Failed in arrange apply: arrange: there is no outline.json in the WORK folder")).toBeDefined();
+  const error = screen.getByText("Failed in arrange apply: arrange: there is no outline.json in the WORK folder");
+  expect(error.classList.contains("error")).toBe(true);
   expect(screen.getByText(/^Stopped /)).toBeDefined();
 });
 
@@ -174,7 +184,8 @@ it("says why the progress can't be had, and shows it again once it can", async (
   answer("the document's progress could not be read from the database", 500);
   show();
   await wait(0);
-  expect(screen.getByText("Progress unknown: the app couldn't read its database. Its terminal says why.")).toBeDefined();
+  const message = screen.getByText("Progress unknown: the app couldn't read its database. Its terminal says why.");
+  expect(message.classList.contains("error")).toBe(true);
 
   answer(running);
   await wait(2000);
@@ -200,4 +211,77 @@ it("stops reading once it is off screen", async () => {
   const before = asked.length;
   await wait(10000);
   expect(asked).toHaveLength(before);
+});
+
+it("says the app can't be reached when the request fails", async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+  show();
+  await wait(0);
+  expect(screen.getByText("Progress unknown: the app can't be reached. Check that docslice-app is still running.")).toBeDefined();
+});
+
+it("gives up on an answer that doesn't come in ten seconds, says the app can't be reached, and reads again", async () => {
+  answer(running);
+  show();
+  await wait(0);
+  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    asked.push(url);
+    return new Promise<Response>((_, reject) => {
+      init.signal?.addEventListener("abort", () => {
+        reject(new DOMException("aborted", "AbortError"));
+      });
+    });
+  });
+  await wait(2000);
+  const stuck = asked.length;
+  await wait(9999);
+  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  await wait(1);
+  expect(screen.getByText("Progress unknown: the app can't be reached. Check that docslice-app is still running.")).toBeDefined();
+  expect(asked).toHaveLength(stuck);
+  await wait(2000);
+  expect(asked).toHaveLength(stuck + 1);
+});
+
+it("reads no more once off screen, even when an answer comes after", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    asked.push(url);
+    return new Promise<Response>((resolve) => {
+      setTimeout(() => {
+        resolve(new Response(JSON.stringify(notStarted)));
+      }, 1000);
+    });
+  });
+  const { unmount } = show();
+  unmount();
+  const before = asked.length;
+  await wait(10000);
+  expect(asked).toHaveLength(before);
+});
+
+it("reads the new document's progress when its id changes", async () => {
+  const { rerender } = show(1);
+  await wait(0);
+  rerender(
+    <StrictMode>
+      <DocumentProgress id={2} />
+    </StrictMode>,
+  );
+  await wait(0);
+  expect(asked.at(-1)).toBe("api/documents/2/progress");
+  await wait(2000);
+  expect(asked.at(-1)).toBe("api/documents/2/progress");
+});
+
+it("lets the error boundary show a failure readProgress does not return", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("fetch", () => Promise.reject(new RangeError("odd")));
+  render(
+    <ErrorBoundary>
+      <DocumentProgress id={1} />
+    </ErrorBoundary>,
+  );
+  await wait(0);
+  expect(screen.getByText(/^Something went wrong on this page/)).toBeDefined();
 });

@@ -1,0 +1,7 @@
+id: drop-effect-deps
+language: TypeScript
+rule:
+  pattern: useEffect($FN, [$$$DEPS])
+fix: useEffect($FN, [])
+ignores:
+  - "**/*.test.ts"
