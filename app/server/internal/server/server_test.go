@@ -126,6 +126,15 @@ func TestServesTheScreenUnderTheToken(t *testing.T) {
 	}
 }
 
+func TestServesANameThatOnlyLooksEncodedOnce(t *testing.T) {
+	h := handler(documents{})
+	for _, p := range []string{"/" + token + "/%252e%252e", "/" + token + "/%252f"} {
+		if res := get(t, h, host, p); res.StatusCode == http.StatusForbidden {
+			t.Errorf("GET %s: refused, want it looked up as a name under the token", p)
+		}
+	}
+}
+
 func TestRedirectsKeepTheToken(t *testing.T) {
 	h := handler(documents{})
 	for _, path := range []string{
