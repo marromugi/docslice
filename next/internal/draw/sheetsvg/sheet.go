@@ -148,7 +148,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		if hidden, _ := col.Attr("hidden"); hidden != "1" {
 			w = math.RoundToEven(ooxml.Float(col.AttrOr("width", "8.38")) * digit)
 		}
-		for i := ooxml.Int(col.Must("min")) - 1; i < min(ooxml.Int(col.Must("max")), maxCols); i++ {
+		for i := ooxml.Int(col.Must("min")) - 1; i < min(ooxml.Int(col.Must("max")), model.SheetColumns); i++ {
 			s.colWidth[i] = w
 		}
 	}
@@ -158,13 +158,13 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	}
 	for _, row := range data.Children {
 		r := ooxml.Int(row.Must("r")) - 1
-		if r >= maxRows {
-			continue
-		}
 		if hidden, _ := row.Attr("hidden"); hidden == "1" {
 			s.rowHeight[r] = 0
 		} else if has(row, "ht") {
 			s.rowHeight[r] = ooxml.Float(row.Must("ht")) * pt
+		}
+		if r >= maxRows {
+			continue
 		}
 		for _, k := range row.Children {
 			ci := model.ColIndex(k.Must("r"))
@@ -211,18 +211,10 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	}
 	s.xs, s.ys = []float64{0}, []float64{0}
 	for i := 0; i < s.lastCol+2; i++ {
-		w, ok := s.colWidth[i]
-		if !ok {
-			w = s.defaultW
-		}
-		s.xs = append(s.xs, s.xs[len(s.xs)-1]+w)
+		s.xs = append(s.xs, s.xs[len(s.xs)-1]+s.width(i))
 	}
 	for i := 0; i < s.lastRow+2; i++ {
-		h, ok := s.rowHeight[i]
-		if !ok {
-			h = s.defaultH
-		}
-		s.ys = append(s.ys, s.ys[len(s.ys)-1]+h)
+		s.ys = append(s.ys, s.ys[len(s.ys)-1]+s.height(i))
 	}
 	corner := func(ref string) model.Cell {
 		digits := strings.Map(func(ch rune) rune {
@@ -254,14 +246,16 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 // drawCells draws the fills, the grid, the borders and the text, in that order.
 func (s *sheet) drawCells(c *context) {
 	W, H := s.xs[s.lastCol+1], s.ys[s.lastRow+1]
-	grid := `<path d="`
+	var path strings.Builder
+	path.WriteString(`<path d="`)
 	for _, x := range s.xs[:s.lastCol+2] {
-		grid += "M" + f1(x) + ",0V" + f1(H)
+		path.WriteString("M" + f1(x) + ",0V" + f1(H))
 	}
 	for _, y := range s.ys[:s.lastRow+2] {
-		grid += "M0," + f1(y) + "H" + f1(W)
+		path.WriteString("M0," + f1(y) + "H" + f1(W))
 	}
-	grid += `" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`
+	path.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
+	grid := path.String()
 	var fills, borders, texts []string
 	for _, k := range s.cells {
 		if k.row > s.lastRow || k.col > s.lastCol {
@@ -380,6 +374,34 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	return out
 }
 
+// width returns the width of column i, hidden or past the columns drawn.
+func (s *sheet) width(i int) float64 {
+	if w, ok := s.colWidth[i]; ok {
+		return w
+	}
+	return s.defaultW
+}
+
+// height returns the height of row i, hidden or past the rows drawn.
+func (s *sheet) height(i int) float64 {
+	if h, ok := s.rowHeight[i]; ok {
+		return h
+	}
+	return s.defaultH
+}
+
+// beyond returns edge i of edges, adding the sizes of the rows or columns past the last.
+func beyond(edges []float64, i int, size func(int) float64) float64 {
+	if i < len(edges) {
+		return edges[i]
+	}
+	var steps []float64
+	for k := len(edges) - 1; k < i; k++ {
+		steps = append(steps, size(k))
+	}
+	return edges[len(edges)-1] + pynum.Sum(steps)
+}
+
 // anchored returns where an anchor of the drawing puts what it holds; nil for an anchor that names no cell.
 func (s *sheet) anchored(an *ooxml.Node) *rect {
 	corner := func(e *ooxml.Node) (x, y float64) {
@@ -388,13 +410,7 @@ func (s *sheet) anchored(an *ooxml.Node) *rect {
 		if col < 0 || row < 0 {
 			ooxml.Fail("an anchor names column %d, row %d", col, row)
 		}
-		x, y = s.xs[min(col, len(s.xs)-1)], s.ys[min(row, len(s.ys)-1)]
-		if col >= len(s.xs) {
-			x = s.xs[len(s.xs)-1] + float64(float64(col-len(s.xs)+1)*s.defaultW)
-		}
-		if row >= len(s.ys) {
-			y = s.ys[len(s.ys)-1] + float64(float64(row-len(s.ys)+1)*s.defaultH)
-		}
+		x, y = beyond(s.xs, col, s.width), beyond(s.ys, row, s.height)
 		return x + float64(n("colOff"))/ooxml.EMU, y + float64(n("rowOff"))/ooxml.EMU
 	}
 	switch an.Local {

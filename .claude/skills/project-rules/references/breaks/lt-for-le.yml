@@ -1,0 +1,5 @@
+id: lt-for-le
+language: Go
+rule:
+  pattern: $A < $B
+fix: $A <= $B

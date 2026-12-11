@@ -1,0 +1,5 @@
+id: minus-one-dropped
+language: Go
+rule:
+  pattern: $A - 1
+fix: $A

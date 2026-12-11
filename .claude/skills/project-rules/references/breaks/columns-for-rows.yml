@@ -1,0 +1,6 @@
+id: columns-for-rows
+language: Go
+rule:
+  kind: selector_expression
+  regex: ^model\.SheetRows$
+fix: model.SheetColumns

@@ -89,7 +89,7 @@ func (x *xlsx) Page(number int) (pg *model.Page, err error) {
 	return pg, nil
 }
 
-// stretch adds columns and rows to the cells until they reach past every shape and line over them.
+// stretch adds columns and rows to the cells until they reach past every shape and line over them, or the sheet ends.
 func stretch(c *model.Cells, pg *model.Page) {
 	right, bottom := c.Xs[len(c.Xs)-1], c.Ys[len(c.Ys)-1]
 	for _, sh := range pg.Shapes {
@@ -98,18 +98,23 @@ func stretch(c *model.Cells, pg *model.Page) {
 	for _, ln := range pg.Lines {
 		right, bottom = math.Max(right, ln.Box.Right()), math.Max(bottom, ln.Box.Bottom())
 	}
-	or1 := func(f float64) float64 {
-		if f == 0 {
-			return 1
+	c.Xs = reach(c.Xs, right, c.WidthOf, model.SheetColumns)
+	c.Ys = reach(c.Ys, bottom, c.HeightOf, model.SheetRows)
+}
+
+// reach adds edges, each the size of the next of the sheet's n rows or columns on from the last, until the last
+// reaches to or the sheet ends. A hidden one adds its size, 0, as the sheet is drawn; those after the last that adds
+// anything are left off.
+func reach(edges []float64, to float64, size func(int) float64, n int) []float64 {
+	kept := len(edges)
+	for len(edges) <= n && edges[len(edges)-1] < to {
+		s := size(len(edges) - 1)
+		edges = append(edges, edges[len(edges)-1]+s)
+		if s != 0 {
+			kept = len(edges)
 		}
-		return f
 	}
-	for c.Xs[len(c.Xs)-1] < right {
-		c.Xs = append(c.Xs, c.Xs[len(c.Xs)-1]+or1(c.WidthOf(len(c.Xs)-1)))
-	}
-	for c.Ys[len(c.Ys)-1] < bottom {
-		c.Ys = append(c.Ys, c.Ys[len(c.Ys)-1]+or1(c.HeightOf(len(c.Ys)-1)))
-	}
+	return edges[:kept]
 }
 
 // SheetNumber returns the number of the workbook's sheet called name, or 0 when it has none.

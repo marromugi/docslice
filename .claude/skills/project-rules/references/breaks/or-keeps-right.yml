@@ -1,0 +1,5 @@
+id: or-keeps-right
+language: Go
+rule:
+  pattern: $A || $B
+fix: $B

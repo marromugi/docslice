@@ -1,0 +1,8 @@
+id: row-for-col
+language: Go
+rule:
+  kind: field_identifier
+  regex: ^Col$
+  inside:
+    kind: selector_expression
+fix: Row
