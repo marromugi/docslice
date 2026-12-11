@@ -82,7 +82,7 @@ func TestGridGoesOnPastASheetItCannotDraw(t *testing.T) {
 	if len(made) != 3 {
 		t.Fatalf("made %d pages, want 3: %+v", len(made), made)
 	}
-	if wide := made[0]; wide.Name != "Wide" || !strings.Contains(wide.NotDrawn, "sheet 1, ") || len(wide.Files) != 0 {
+	if wide := made[0]; wide.Name != "Wide" || !strings.HasPrefix(wide.NotDrawn, "sheet 1 could not be drawn") || len(wide.Files) != 0 {
 		t.Errorf("the wide sheet: %+v; want not drawn, nothing kept", wide)
 	}
 	data := made[1]

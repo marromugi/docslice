@@ -303,15 +303,14 @@ func sheet(path string, number int) (*model.Page, error) {
 	return r.Page(number)
 }
 
-// NotDrawn is a sheet the browser printed no PDF of.
+// NotDrawn is a sheet the browser printed no PDF of, though it said it had.
 type NotDrawn struct {
 	Number        int
 	Width, Height float64 // px
-	Why           string
 }
 
 func (e NotDrawn) Error() string {
-	return fmt.Sprintf("sheet %d, %.0f x %.0f px, could not be drawn: %s", e.Number, e.Width, e.Height, e.Why)
+	return fmt.Sprintf("sheet %d could not be drawn: the browser printed no PDF of its %.0f x %.0f px page, likely too large to print", e.Number, e.Width, e.Height)
 }
 
 // pdf returns the sheet as a PDF of one page, made once for the file as it is now, and how many chart holes it leaves.
@@ -346,13 +345,13 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 		defer cancel()
 		ran := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+out, "file://"+web)...).Run()
 		os.Remove(web)
-		if made, _ := os.Stat(out); ran != nil || made == nil || made.Size() == 0 {
+		if ran != nil {
 			os.Remove(out)
-			why := "made no PDF"
-			if ran != nil {
-				why = ran.Error()
-			}
-			return "", 0, NotDrawn{Number: number, Width: page.Width, Height: page.Height, Why: fmt.Sprintf("%s: %s", o.browser, why)}
+			return "", 0, fmt.Errorf("%s could not print sheet %d: %w", o.browser, number, ran)
+		}
+		if made, _ := os.Stat(out); made == nil || made.Size() == 0 {
+			os.Remove(out)
+			return "", 0, NotDrawn{Number: number, Width: page.Width, Height: page.Height}
 		}
 		if err := os.WriteFile(left, []byte(strconv.Itoa(holes)), 0o644); err != nil {
 			return "", 0, err

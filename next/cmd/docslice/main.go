@@ -144,12 +144,13 @@ func gridLine(p steps.GridPage) string {
 	switch {
 	case p.ChartOnly:
 		return fmt.Sprintf("p%d a chart and nothing else", p.Number)
-	case p.NotDrawn != "":
-		return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, p.Name, p.NotDrawn)
 	case p.Sheet:
 		hidden := ""
 		if p.Hidden {
 			hidden = "(hidden)"
+		}
+		if p.NotDrawn != "" {
+			return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, strings.TrimSpace(p.Name+" "+hidden), p.NotDrawn)
 		}
 		return fmt.Sprintf("p%d %s | %s %s", p.Number, strings.Join(p.Files, " "), p.Name, hidden)
 	}

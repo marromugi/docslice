@@ -364,26 +364,57 @@ func TestOwnDrawsASheet(t *testing.T) {
 	}
 }
 
-// A browser that prints no PDF, whether it says so or not, leaves the sheet not drawn, and nothing of it kept.
+// A browser that says it printed but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
+// kept.
 func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
-	for _, exit := range []string{"0", "1"} {
+	for _, printed := range []string{"", ": > \"$pdf\""} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
-		browser := filepath.Join(t.TempDir(), "browser")
-		if err := os.WriteFile(browser, []byte("#!/bin/sh\nexit "+exit+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
 		path := book(t)
-		_, err := (&Own{browser}).Picture(path, 1)
-		var notDrawn NotDrawn
-		if !errors.As(err, &notDrawn) || notDrawn.Number != 1 || notDrawn.Width != 637 || notDrawn.Height != 410 {
-			t.Errorf("exit %s: %v; want sheet 1, 637 x 410, not drawn", exit, err)
+		_, err := (&Own{fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
+		want := "sheet 1 could not be drawn: the browser printed no PDF of its 637 x 410 px page, likely too large to print"
+		if !errors.As(err, &NotDrawn{}) || err.Error() != want {
+			t.Errorf("printing %q: %v; want %q", printed, err, want)
 		}
-		kept, err := fileCache(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*")); len(left) != 0 {
-			t.Errorf("exit %s: kept %v", exit, left)
+		if left := keptOf(t, path); len(left) != 0 {
+			t.Errorf("printing %q: kept %v", printed, left)
 		}
 	}
+}
+
+// A browser that fails, or cannot be started, stops the drawing, and what it printed is not kept: it is not a sheet
+// too large to print.
+func TestABrowserThatFailsStops(t *testing.T) {
+	for _, browser := range []string{fakeBrowser(t, "echo half > \"$pdf\"\nexit 1"), filepath.Join(t.TempDir(), "no-browser")} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		path := book(t)
+		_, err := (&Own{browser}).Picture(path, 1)
+		if err == nil || errors.As(err, &NotDrawn{}) {
+			t.Errorf("%s: %v; want an error that is not NotDrawn", browser, err)
+		}
+		if left := keptOf(t, path); len(left) != 0 {
+			t.Errorf("%s: kept %v", browser, left)
+		}
+	}
+}
+
+// fakeBrowser is a program that runs the shell's lines, with $pdf the file it is asked to print to.
+func fakeBrowser(t *testing.T, lines string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "browser")
+	script := "#!/bin/sh\nfor a; do case $a in --print-to-pdf=*) pdf=${a#--print-to-pdf=};; esac; done\n" + lines + "\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// keptOf returns the files the own drawer keeps for sheet 1 of the file.
+func keptOf(t *testing.T, path string) []string {
+	t.Helper()
+	kept, err := fileCache(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*"))
+	return left
 }
