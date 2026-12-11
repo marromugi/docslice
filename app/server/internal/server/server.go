@@ -60,8 +60,9 @@ func New(c Config) http.Handler {
 			return
 		}
 		// The token must lead the path once cleaned both decoded, as the handlers read it, and escaped, as the mux
-		// cleans it for its redirects; otherwise a dot segment or an escape could route or redirect outside /Token/.
-		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(path.Clean(r.URL.EscapedPath()), c.Token) {
+		// cleans it for its redirects; and no '.', '/' or '\' may be percent-encoded, which browsers resolve as dot
+		// segments and Go does not. Otherwise a path could route or redirect outside /Token/.
+		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(path.Clean(r.URL.EscapedPath()), c.Token) || escapesASeparator(r.URL.EscapedPath()) {
 			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
 			return
 		}
@@ -73,6 +74,12 @@ func New(c Config) http.Handler {
 func leads(p, token string) bool {
 	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
 	return subtle.ConstantTimeCompare([]byte(first), []byte(token)) == 1
+}
+
+// escapesASeparator reports whether the escaped path percent-encodes '.', '/' or '\'.
+func escapesASeparator(escaped string) bool {
+	lower := strings.ToLower(escaped)
+	return strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
 }
 
 func validToken(t string) bool {

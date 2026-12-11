@@ -78,6 +78,10 @@ func TestRefusesARequestWithoutTheToken(t *testing.T) {
 		"/" + escapedToken + "/api/documents",
 		"/" + token + "/../" + escapedToken + "/",
 		"/" + token + "/../x/..%2f" + token,
+		"/" + token + "/%2e%2e/" + escapedToken + "/.",
+		"/" + token + "/" + token + "/%2e%2e",
+		"/" + token + "/assets%2Findex.js",
+		"/" + token + "/a%5Cb",
 	} {
 		res := get(t, h, host, path)
 		if res.StatusCode != http.StatusForbidden {
@@ -254,7 +258,7 @@ func TestNewRefusesAnEmptyHostOrAMalformedToken(t *testing.T) {
 // path under /TOKEN/.
 func TestNoPathIsAnsweredOrRedirectedOutsideTheToken(t *testing.T) {
 	h := handler(documents{docs: []store.Document{}})
-	pieces := []string{token, escapedToken, "..", "%2e%2e", ".", "", "x", "api", "documents", "..%2f" + token, "assets", "index.html"}
+	pieces := []string{token, escapedToken, "..", "%2e%2e", "%2E.", ".", "", "x", "api", "documents", "..%2f" + token, "a%5cb", "assets", "index.html"}
 	var walk func(p string, depth int)
 	walk = func(p string, depth int) {
 		if depth > 0 {
@@ -272,11 +276,12 @@ func TestNoPathIsAnsweredOrRedirectedOutsideTheToken(t *testing.T) {
 
 func check(t *testing.T, h http.Handler, p string) {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
-	r.URL = &url.URL{Path: "/"}
-	if err := r.URL.UnmarshalBinary([]byte(p)); err != nil {
-		return
+	u, err := url.ParseRequestURI(p)
+	if err != nil {
+		t.Fatalf("GET %s: not a request path: %v", p, err)
 	}
+	r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+	r.URL = u
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	under := func(q string) bool { return strings.HasPrefix(q, "/"+token+"/") || q == "/"+token }
