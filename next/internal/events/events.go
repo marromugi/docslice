@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,8 +50,8 @@ type common struct {
 	Event string `json:"event"`
 }
 
-// Write appends one line: the common fields, then the fields of facts, which is a struct or nil. Facts that are not
-// written as a JSON object are a bug, and stop the program. The line is lost when a value in the facts has no JSON form
+// Write appends one line: the common fields, then the fields of facts, which is a struct or nil. Facts of a type JSON
+// cannot write, or not written as a JSON object, are a bug, and stop the program. The line is lost when a value in the facts has no JSON form
 // (an infinite number), when the work folder is not there, or when the file cannot be opened without waiting.
 func (l *Log) Write(event string, facts any) {
 	if l == nil {
@@ -62,8 +63,12 @@ func (l *Log) Write(event string, facts any) {
 	}
 	if facts != nil {
 		more, err := json.Marshal(facts)
-		if err != nil {
+		var noForm *json.UnsupportedValueError
+		if errors.As(err, &noForm) {
 			return
+		}
+		if err != nil {
+			panic(err)
 		}
 		if len(more) < 2 || more[0] != '{' {
 			panic(fmt.Sprintf("the facts of an event are not an object: %s", more))

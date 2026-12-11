@@ -90,6 +90,16 @@ func TestFactsThatAreNotAnObjectStop(t *testing.T) {
 	events.For(work.Folder(t.TempDir()), "grid").Write(events.Start, []int{1})
 }
 
+// Facts of a type JSON cannot write are a bug in the command that writes them.
+func TestFactsOfATypeWithNoJSONFormStop(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("no panic")
+		}
+	}()
+	events.For(work.Folder(t.TempDir()), "grid").Write(events.Start, struct{ C chan int }{})
+}
+
 // A value with no JSON form loses the line, and the run goes on.
 func TestFactsWithNoJSONFormLoseTheLine(t *testing.T) {
 	dir := t.TempDir()
