@@ -88,7 +88,7 @@ func linkedSVG(path string, page *model.Page, ref string, w, h float64, metafile
 		rows = nil
 		for _, e := range ends {
 			n, err := strconv.Atoi(e[2])
-			if err != nil { // too many digits for a row
+			if err != nil || n < 1 { // too many digits for a row, or row 0, which no sheet has (docslice#9)
 				return "", nil
 			}
 			rows = append(rows, n-1)
@@ -105,11 +105,7 @@ func linkedSVG(path string, page *model.Page, ref string, w, h float64, metafile
 	if r2 >= sheetRows || c2 >= sheetColumns { // no sheet goes so far: only a broken file says so
 		return "", nil
 	}
-	box := read.RangeBox(src.Cells, max(r1, 0), c1, r2, c2)
-	if r1 < 0 { // row 0, which no sheet has: its top is the bottom of the rows in use, as the Python version takes it (#31)
-		top := src.Cells.Ys[len(src.Cells.Ys)-1]
-		box.Y, box.H = top, box.Bottom()-top
-	}
+	box := read.RangeBox(src.Cells, r1, c1, r2, c2)
 	if box.W <= 0 || box.H <= 0 {
 		return "", nil
 	}
