@@ -1,0 +1,15 @@
+id: strict-null-to-loose
+language: TypeScript
+rule:
+  pattern: "$A === null ? $B : $C"
+fix: "$A == null ? $B : $C"
+ignores:
+  - "**/*.test.ts"
+---
+id: strict-null-to-loose-tsx
+language: Tsx
+rule:
+  pattern: "$A === null ? $B : $C"
+fix: "$A == null ? $B : $C"
+ignores:
+  - "**/*.test.tsx"
