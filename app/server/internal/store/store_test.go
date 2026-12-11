@@ -259,3 +259,65 @@ func TestOpenAnUpToDateDatabaseWhileAnotherWriterHoldsTheLock(t *testing.T) {
 	}
 	s.Close()
 }
+
+func TestAddRecordsADocument(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	doc, created, err := s.Add(context.Background(), NewDocument{Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", SHA256: "aa", CreatedAt: at})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	want := Document{ID: doc.ID, Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", CreatedAt: at}
+	if !created || doc != want {
+		t.Errorf("Add = %#v, %v; want %#v, true", doc, created, want)
+	}
+	docs, err := s.Documents(context.Background())
+	if err != nil || len(docs) != 1 || docs[0] != want {
+		t.Errorf("Documents after Add = %#v, %v; want [%#v]", docs, err, want)
+	}
+}
+
+func TestAddReturnsTheDocumentWithTheSameContent(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	first, _, err := s.Add(context.Background(), NewDocument{Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", SHA256: "aa", CreatedAt: at})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	again, created, err := s.Add(context.Background(), NewDocument{Name: "copy.xlsx", File: "/d/2/copy.xlsx", Work: "/d/2/work", SHA256: "aa", CreatedAt: at.Add(time.Hour)})
+	if err != nil {
+		t.Fatalf("Add the same content again: %v", err)
+	}
+	if created || again != first {
+		t.Errorf("Add the same content again = %#v, %v; want %#v, false", again, created, first)
+	}
+	other, created, err := s.Add(context.Background(), NewDocument{Name: "book.xlsx", File: "/d/3/book.xlsx", Work: "/d/3/work", SHA256: "bb", CreatedAt: at})
+	if err != nil || !created || other.ID == first.ID {
+		t.Errorf("Add other content under the same name = %#v, %v, %v; want a new document", other, created, err)
+	}
+	if docs, _ := s.Documents(context.Background()); len(docs) != 2 {
+		t.Errorf("Documents = %d rows, want 2", len(docs))
+	}
+}
+
+func TestAddRefusesASecondDocumentForOneWorkFolder(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	if _, _, err := s.Add(context.Background(), NewDocument{Name: "a.xlsx", File: "/d/1/a.xlsx", Work: "/d/1/work", SHA256: "aa", CreatedAt: at}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if _, _, err := s.Add(context.Background(), NewDocument{Name: "b.xlsx", File: "/d/1/b.xlsx", Work: "/d/1/work", SHA256: "bb", CreatedAt: at}); err == nil {
+		t.Error("Add with a WORK folder already recorded was accepted")
+	}
+}
+
+func TestDocumentsReadsARowWithoutAFileAsEmpty(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	if _, err := s.db.Exec("INSERT INTO documents (name, work, created_at) VALUES ('a.pptx', '/w/a', '2026-12-01T00:00:00Z')"); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	docs, err := s.Documents(context.Background())
+	if err != nil || len(docs) != 1 || docs[0].File != "" {
+		t.Errorf("Documents = %#v, %v; want one row with an empty File", docs, err)
+	}
+}
