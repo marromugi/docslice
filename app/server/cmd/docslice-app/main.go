@@ -1,0 +1,89 @@
+// Command docslice-app is docslice's screen: a local web app that lists the documents it knows. It listens on
+// 127.0.0.1 at a random port and prints the one URL that opens it; that URL carries a token made anew on every run.
+//
+//	docslice-app [-db PATH]
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/marromugi/docslice/app/internal/server"
+	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/screen"
+)
+
+func main() {
+	log.SetFlags(0)
+	log.SetPrefix("docslice-app: ")
+	dbFlag := flag.String("db", "", "the database file (default: docslice/app.db in the user's config directory)")
+	flag.Parse()
+	if flag.NArg() > 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, *dbFlag); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, dbPath string) error {
+	files, err := screen.Files()
+	if err != nil {
+		return err
+	}
+	if dbPath == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			return fmt.Errorf("find where to keep the database (give one with -db): %w", err)
+		}
+		dbPath = filepath.Join(dir, "docslice", "app.db")
+	}
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+		return fmt.Errorf("make the database's folder: %w", err)
+	}
+	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("listen on 127.0.0.1: %w", err)
+	}
+	host := ln.Addr().String()
+	token := rand.Text()
+	srv := &http.Server{
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Screen: files}),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	fmt.Printf("http://%s/%s/\n", host, token)
+
+	select {
+	case err := <-served:
+		return fmt.Errorf("serve: %w", err)
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil {
+		return fmt.Errorf("stop serving: %w", err)
+	}
+	return nil
+}
