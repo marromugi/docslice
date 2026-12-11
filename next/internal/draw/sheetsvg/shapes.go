@@ -268,16 +268,6 @@ func unturned(xfrm *ooxml.Node, box rect) rect {
 
 // drawNode draws one element of a drawing and what it holds. box is where an anchor puts it; nil for where it says itself.
 func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
-	if el.Local == "AlternateContent" {
-		pick := el.Child("Fallback")
-		if pick == nil || len(pick.Children) == 0 {
-			pick = el.Child("Choice")
-		}
-		for _, k := range pick.Kids() {
-			c.drawNode(k, s, box)
-		}
-		return
-	}
 	switch el.Local {
 	case "sp", "cxnSp", "pic", "grpSp", "graphicFrame":
 	default:
@@ -302,7 +292,7 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 			inside = &r
 		}
 		inner := inGroup(xf, *inside)
-		for _, k := range el.Children {
+		for _, k := range ooxml.Chosen(el) {
 			c.drawNode(k, inner, nil)
 		}
 		return

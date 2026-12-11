@@ -22,7 +22,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 	d := &sheetDrawing{pg: pg, images: imageNames(x.z.RelsOf(dr)), sheets: x.sheets()}
 	for _, an := range ooxml.Chosen(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
-			for _, el := range an.Children {
+			for _, el := range ooxml.Chosen(an) {
 				d.walk(el, ooxml.Page(), "", &box)
 			}
 		}
@@ -78,7 +78,7 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *mo
 	}
 	id, _ := ooxml.Ident(el)
 	inner, top := enterGroup(m, xf, box, top, id)
-	for _, c := range el.Children {
+	for _, c := range ooxml.Chosen(el) {
 		d.walk(c, inner, top, nil)
 	}
 }
