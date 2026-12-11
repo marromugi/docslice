@@ -17,9 +17,13 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// migrations returns the SQL of each migration in order, element i bringing the schema to version i+1.
+// migrations returns the SQL of each embedded migration in order, element i bringing the schema to version i+1.
 func migrations() []string {
-	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	return migrationsIn(migrationFiles)
+}
+
+func migrationsIn(fsys fs.FS) []string {
+	names, err := fs.Glob(fsys, "migrations/*.sql")
 	if err != nil {
 		panic(fmt.Sprintf("store: the migrations pattern is malformed: %v", err))
 	}
@@ -29,7 +33,7 @@ func migrations() []string {
 		if want := fmt.Sprintf("%04d_", i+1); !strings.HasPrefix(path.Base(name), want) {
 			panic(fmt.Sprintf("store: migration %s is out of sequence: expected its name to start with %s", name, want))
 		}
-		b, err := migrationFiles.ReadFile(name)
+		b, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			panic(fmt.Sprintf("store: migration %s is embedded but unreadable: %v", name, err))
 		}
@@ -38,10 +42,9 @@ func migrations() []string {
 	return sqls
 }
 
-// migrate brings the database's schema up to the newest version this program knows, in one transaction.
-// The version is kept in SQLite's user_version.
-func migrate(ctx context.Context, db *sql.DB) error {
-	all := migrations()
+// migrate brings the database's schema up to the version of the last of all, in one transaction. The version is
+// kept in SQLite's user_version.
+func migrate(ctx context.Context, db *sql.DB, all []string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("start the schema migration: %w", err)
@@ -54,6 +57,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	}
 	if version > len(all) {
 		return fmt.Errorf("the database's schema is version %d, newer than this program knows (%d): use a newer docslice-app", version, len(all))
+	}
+	if version == len(all) {
+		return nil
 	}
 	for i := version; i < len(all); i++ {
 		if _, err := tx.ExecContext(ctx, all[i]); err != nil {

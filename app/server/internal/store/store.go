@@ -1,5 +1,5 @@
-// Package store keeps the app's own records in SQLite: which documents it knows, and later their progress, history
-// and feedback. The contents of a document stay in its WORK folder; the database only points at it.
+// Package store keeps the app's own records in SQLite. The contents of a document stay in its WORK folder; the
+// database only points at it.
 package store
 
 import (
@@ -41,7 +41,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open the database %s: %w", abs, err)
 	}
-	if err := migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db, migrations()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("prepare the database %s: %w", abs, err)
 	}

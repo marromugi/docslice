@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -111,4 +115,120 @@ func TestDocumentsReportsAMalformedCreatedAt(t *testing.T) {
 	if _, err := s.Documents(context.Background()); err == nil || !strings.Contains(err.Error(), "malformed created_at") {
 		t.Errorf("Documents with a malformed created_at: err = %v, want one naming created_at", err)
 	}
+}
+
+func TestOpenReadsAnUpToDateReadOnlyDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	open(t, path).Close()
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	s := open(t, path)
+	if _, err := s.Documents(context.Background()); err != nil {
+		t.Errorf("Documents on a read-only database: %v", err)
+	}
+}
+
+func TestOpenSetsTheConnectionPragmas(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	for pragma, want := range map[string]int{"foreign_keys": 1, "busy_timeout": 5000} {
+		var got int
+		if err := s.db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil {
+			t.Fatalf("read %s: %v", pragma, err)
+		}
+		if got != want {
+			t.Errorf("PRAGMA %s = %d, want %d", pragma, got, want)
+		}
+	}
+}
+
+func TestOpenAtOnceFromManyConnectionsMigratesOnce(t *testing.T) {
+	for round := range 20 {
+		path := filepath.Join(t.TempDir(), fmt.Sprintf("app%d.db", round))
+		var wg sync.WaitGroup
+		errs := make(chan error, 8)
+		for range 8 {
+			wg.Go(func() {
+				s, err := Open(context.Background(), path)
+				if err != nil {
+					errs <- err
+					return
+				}
+				s.Close()
+			})
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Errorf("round %d: Open at once: %v", round, err)
+		}
+	}
+}
+
+func TestDocumentsTableKeepsItsConstraints(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	var strict int
+	if err := s.db.QueryRow("SELECT strict FROM pragma_table_list WHERE name = 'documents'").Scan(&strict); err != nil {
+		t.Fatalf("read table_list: %v", err)
+	}
+	if strict != 1 {
+		t.Error("documents is not STRICT")
+	}
+	if _, err := s.db.Exec("INSERT INTO documents (name, work, created_at) VALUES ('a', '/w/a', '2026-12-01T00:00:00Z')"); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	for what, stmt := range map[string]string{
+		"a second row for one WORK folder": "INSERT INTO documents (name, work, created_at) VALUES ('b', '/w/a', '2026-12-01T00:00:00Z')",
+		"a row without a name":             "INSERT INTO documents (work, created_at) VALUES ('/w/b', '2026-12-01T00:00:00Z')",
+		"a row without a WORK folder":      "INSERT INTO documents (name, created_at) VALUES ('b', '2026-12-01T00:00:00Z')",
+		"a row without created_at":         "INSERT INTO documents (name, work) VALUES ('b', '/w/c')",
+	} {
+		if _, err := s.db.Exec(stmt); err == nil {
+			t.Errorf("%s was accepted", what)
+		}
+	}
+}
+
+func TestMigrateRollsBackAFailedMigration(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	err = migrate(context.Background(), db, []string{"CREATE TABLE a (x INTEGER)", "THIS IS NOT SQL"})
+	if err == nil || !strings.Contains(err.Error(), "version 2") {
+		t.Fatalf("migrate with a broken second migration: err = %v, want one naming version 2", err)
+	}
+	var version, tables int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name = 'a'").Scan(&tables); err != nil {
+		t.Fatalf("read schema: %v", err)
+	}
+	if version != 0 || tables != 0 {
+		t.Errorf("after a failed migration: user_version %d, table a present %d; want 0 and 0", version, tables)
+	}
+}
+
+func TestMigrationsInTakesFilesInNumberOrder(t *testing.T) {
+	got := migrationsIn(fstest.MapFS{
+		"migrations/0002_b.sql": {Data: []byte("B")},
+		"migrations/0001_a.sql": {Data: []byte("A")},
+	})
+	if len(got) != 2 || got[0] != "A" || got[1] != "B" {
+		t.Errorf("migrationsIn = %q, want [A B]", got)
+	}
+}
+
+func TestMigrationsInStopsOnAGap(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "out of sequence") {
+			t.Errorf("migrationsIn with a gap: recovered %v, want a panic naming the sequence", r)
+		}
+	}()
+	migrationsIn(fstest.MapFS{
+		"migrations/0001_a.sql": {Data: []byte("A")},
+		"migrations/0003_c.sql": {Data: []byte("C")},
+	})
 }
