@@ -734,7 +734,7 @@ func (b *building) label() {
 	}
 }
 
-// Build reads the flow inside a box, or returns nil when no line there is tied to a shape.
+// Build reads the flow inside a box, or returns nil when no line there is tied to a shape or the flow has no box.
 //
 // form is kinds.Mermaid (also when ""), or kinds.Steps. answers gives each question's key kinds.Accept or an answer written as
 // `name=3 A=2`; the key Every answers every question. others are the ids of shapes another area names: one that
@@ -782,6 +782,9 @@ func Build(page *model.Page, box model.Box, form string, answers map[string]stri
 		}
 	}
 	b.free = kept
+	if len(b.nodes) == 0 {
+		return nil
+	}
 	b.walk()
 	return b.write(form)
 }

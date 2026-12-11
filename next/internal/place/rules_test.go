@@ -191,3 +191,19 @@ func TestNotFoundListsWhatTheTextLacks(t *testing.T) {
 		t.Errorf("doubt %+v, tally %+v", d, p.Text)
 	}
 }
+
+// docslice#10: a flow area that holds part of a line, and not the shape the line is tied to, has no box to draw. Its
+// kind and what it holds do not agree.
+func TestAFlowAreaWithALineButNoShapeIsNoFlow(t *testing.T) {
+	pg := &model.Page{Number: 1, Width: 300, Height: 200,
+		Shapes: []model.Shape{{ID: "s", Box: model.Box{X: 100, W: 40, H: 20}, Kind: model.KindShape, Text: "申請"}},
+		Lines:  []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A3", To: "L8", Ranged: true, Kind: "flow"}}}
+	p := place.Put(pg, nil, hint, doubt.Answers{}, nil)
+	if p.Areas[0].Flow != nil {
+		t.Errorf("read a flow: %+v", p.Areas[0].Flow)
+	}
+	if !slices.ContainsFunc(p.Doubts, func(d doubt.Doubt) bool { return d.ID == "kind-1" && d.What == "種類と中身が合わない" }) {
+		t.Errorf("doubts = %v", p.Doubts)
+	}
+}

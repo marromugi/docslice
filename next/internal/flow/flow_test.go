@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/flow"
+	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
 )
@@ -307,14 +308,15 @@ func TestRefusalsSayWhyAsPythonQuotesIt(t *testing.T) {
 	}
 }
 
-// Both implementations fall over when the box holds part of a line whose tied shape lies outside it: the flow then
-// has a line but no box to draw, and the Mermaid chart takes the extent of no boxes.
+// docslice#10: the box holds part of a line whose tied shape lies outside it, so the flow has a line but no box to
+// draw. That is no flow.
 func TestALineTiedToAShapeOutsideTheBox(t *testing.T) {
-	t.Skip("falls over in both implementations (Go: index out of range in building.mermaid; Python: max() of nothing in _mermaid); docslice#10")
 	page := &model.Page{Number: 1, Width: 300, Height: 200,
 		Shapes: []model.Shape{{ID: "s", Box: model.Box{X: 100, W: 40, H: 20}, Kind: model.KindShape, Text: "申請"}},
 		Lines:  []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
-	if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, "", nil, nil, nil); f == nil {
-		t.Error("read no flow")
+	for _, form := range []string{kinds.Mermaid, kinds.Steps} {
+		if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, form, nil, nil, nil); f != nil {
+			t.Errorf("%s: read a flow with no box: %+v", form, f)
+		}
 	}
 }
