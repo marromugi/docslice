@@ -100,7 +100,7 @@ func render(z *ooxml.Zip, index int, x, y string, width, height float64, maxRows
 		dc := c.at(s.drawingPart)
 		for _, an := range s.anchors {
 			box := s.anchored(an)
-			for _, el := range an.Children {
+			for _, el := range ooxml.Chosen(an) {
 				dc.drawNode(el, pageScaling, box)
 			}
 		}
@@ -199,7 +199,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		}
 	}
 	if drawingPart != "" {
-		for _, an := range ooxml.Anchors(z.Tree(drawingPart)) {
+		for _, an := range ooxml.Chosen(z.Tree(drawingPart)) {
 			s.anchors = append(s.anchors, an)
 			for _, tag := range []string{"from", "to"} {
 				if e := an.Child(tag); e != nil {
