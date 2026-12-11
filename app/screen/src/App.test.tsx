@@ -109,3 +109,31 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByText("No documents yet.")).toBeNull();
 });
+
+it("shows each document's progress in its row", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url === "api/documents") {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            documents: [
+              { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", createdAt: "2026-12-11T08:00:00Z" },
+              { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-10T08:00:00Z" },
+            ],
+          }),
+        ),
+      );
+    }
+    const runs =
+      url === "api/documents/1/progress"
+        ? [{ run: "a", cmd: "grid", state: "done", startedAt: "2026-12-10T09:00:00Z", lastAt: "2026-12-10T09:00:01Z", endedAt: "2026-12-10T09:00:01Z", error: null, pages: [1], pagesDone: [1] }]
+        : [];
+    return Promise.resolve(new Response(JSON.stringify({ state: runs.length === 0 ? "none" : "done", running: 0, done: runs.length, failed: 0, skippedLines: 0, runs })));
+  });
+  renderApp();
+  expect(await screen.findByText("Done: grid")).toBeDefined();
+  const [, deck, book] = screen.getAllByRole("row");
+  expect(deck?.textContent).toContain("Not started");
+  expect(book?.textContent).toContain("Done: grid");
+  expect(screen.getByRole("columnheader", { name: "Progress" })).toBeDefined();
+});

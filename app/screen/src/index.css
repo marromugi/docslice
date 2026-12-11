@@ -86,3 +86,14 @@ th {
   font-size: 0.8125rem;
   word-break: break-all;
 }
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.progress .error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
