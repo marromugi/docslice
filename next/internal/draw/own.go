@@ -32,8 +32,8 @@ type Own struct{ browser string }
 var browsers = []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
 	"google-chrome", "chromium", "chromium-browser", "chrome"}
 
-// chartHole is the hole sheetsvg leaves for a chart.
-var chartHole = regexp.MustCompile(`<rect x="([0-9.-]+)" y="([0-9.-]+)" width="([0-9.]+)" height="([0-9.]+)" fill="#F3E8FF"[^>]*/><text[^>]*>\[未対応: chart\]</text>`)
+// chartHole is the hole sheetsvg leaves for a chart: its box, and the corner of its anchor when that is not the box's.
+var chartHole = regexp.MustCompile(`<rect x="([0-9.-]+)" y="([0-9.-]+)" width="([0-9.]+)" height="([0-9.]+)" fill="#F3E8FF"(?: data-anchor="([0-9.-]+) ([0-9.-]+)")?[^>]*/><text[^>]*>\[未対応: chart\]</text>`)
 
 const (
 	mostPixels    = 30e6  // a picture is drawn with at most about this many pixels
@@ -239,34 +239,18 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 		}
 		drawn = found[page.Number]
 	}
-	cellAt := func(edges []float64, v float64) int { // the cell whose edge is the last at or before v
-		return sort.Search(len(edges), func(i int) bool { return edges[i] > v }) - 1
-	}
 	drawing = chartHole.ReplaceAllStringFunc(drawing, func(hole string) string { // the hole takes LibreOffice's picture of the chart anchored at the same cell
 		if len(drawn) == 0 {
 			holes++
 			return hole
 		}
-		m := chartHole.FindStringSubmatch(hole)
-		var box [4]string
-		var at [2]float64
-		for i := range box {
-			f, perr := strconv.ParseFloat(m[i+1], 64)
-			if perr != nil && failed == nil {
-				failed = fmt.Errorf("a chart's hole lies at %q", m[i+1])
-			}
-			if i < 2 {
-				at[i] = f
-			}
-			box[i] = pynum.Repr(f)
+		at, nearest, perr := holeChart(hole, page.Cells, drawn)
+		if perr != nil && failed == nil {
+			failed = perr
 		}
-		r, c := cellAt(page.Cells.Ys, at[1]+0.5), cellAt(page.Cells.Xs, at[0]+0.5)
-		far := func(d chart) int { return abs(d.row-r) + abs(d.col-c) }
-		nearest := drawn[0]
-		for _, d := range drawn[1:] {
-			if far(d) < far(nearest) {
-				nearest = d
-			}
+		var box [4]string
+		for i, v := range at {
+			box[i] = pynum.Repr(v)
 		}
 		data, rerr := os.ReadFile(nearest.file)
 		if rerr != nil && failed == nil {
@@ -281,6 +265,35 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 	}
 	w, h := int(math.Ceil(page.Width)), int(math.Ceil(page.Height))
 	return `<!doctype html><meta charset="utf-8"><style>@page{size:` + strconv.Itoa(w) + `px ` + strconv.Itoa(h) + `px;margin:0}html,body{margin:0}svg{display:block}</style>` + drawing, holes, nil
+}
+
+// holeChart returns the box of a chart's hole, and the chart of drawn anchored at the cell nearest the hole's anchor.
+func holeChart(hole string, cells *model.Cells, drawn []chart) (box [4]float64, nearest chart, err error) {
+	m := chartHole.FindStringSubmatch(hole)
+	var nums [6]float64
+	for i := range nums {
+		if i >= 4 && m[i+1] == "" {
+			nums[i] = nums[i-4] // the anchor's corner is the box's
+			continue
+		}
+		f, perr := strconv.ParseFloat(m[i+1], 64)
+		if perr != nil && err == nil {
+			err = fmt.Errorf("a chart's hole lies at %q", m[i+1])
+		}
+		nums[i] = f
+	}
+	cellAt := func(edges []float64, v float64) int { // the cell whose edge is the last at or before v
+		return sort.Search(len(edges), func(i int) bool { return edges[i] > v }) - 1
+	}
+	r, c := cellAt(cells.Ys, nums[5]+0.5), cellAt(cells.Xs, nums[4]+0.5)
+	far := func(d chart) int { return abs(d.row-r) + abs(d.col-c) }
+	nearest = drawn[0]
+	for _, d := range drawn[1:] {
+		if far(d) < far(nearest) {
+			nearest = d
+		}
+	}
+	return [4]float64(nums[:4]), nearest, err
 }
 
 func abs(n int) int {

@@ -362,3 +362,36 @@ func TestOwnDrawsASheet(t *testing.T) {
 		t.Error("a chart sheet was drawn by its cells")
 	}
 }
+
+// A chart's hole takes the picture of the chart anchored at its anchor's cell: for a frame turned a quarter that is
+// the corner the hole names, not its own, and for any other its own, whatever chart lies at its swapped corner.
+func TestHoleChartFindsTheChartAtTheAnchor(t *testing.T) {
+	cells := &model.Cells{}
+	for i := 0; i <= 30; i++ {
+		cells.Xs = append(cells.Xs, float64(64*i))
+		cells.Ys = append(cells.Ys, float64(20*i))
+	}
+	hole := func(box, from string) string {
+		return `<rect ` + box + ` fill="#F3E8FF"` + from + ` stroke="#9333EA" stroke-dasharray="4 3"/><text x="0" y="0" font-size="10" fill="#9333EA">[未対応: chart]</text>`
+	}
+	for _, c := range []struct {
+		hole  string
+		drawn []chart
+		want  string
+	}{
+		{hole(`x="408.0" y="-80.0" width="80.0" height="640.0"`, ` data-anchor="128.0 200.0"`), // anchored at row 10, column 2
+			[]chart{{0, 8, "other"}, {10, 2, "own"}}, "own"},
+		{hole(`x="512.0" y="0.0" width="192.0" height="120.0"`, ""),
+			[]chart{{10, 2, "other"}, {0, 8, "own"}}, "own"},
+		{hole(`x="128.0" y="400.0" width="640.0" height="80.0"`, ""), // its swapped corner lies at row 6, column 6
+			[]chart{{6, 6, "other"}, {20, 2, "own"}}, "own"},
+	} {
+		_, got, err := holeChart(c.hole, cells, c.drawn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.file != c.want {
+			t.Errorf("%s took %s's picture", c.hole, got.file)
+		}
+	}
+}

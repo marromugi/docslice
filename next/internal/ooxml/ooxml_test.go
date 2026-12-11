@@ -379,3 +379,33 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 		t.Errorf("anchors %v", got)
 	}
 }
+
+// Excel holds a sideways outline in the anchor for a turn in [45°, 135°) or [225°, 315°), counted in 60000ths.
+func TestSideways(t *testing.T) {
+	for rot, want := range map[string]bool{
+		"":         false,
+		"2699999":  false, // just under 45
+		"2700000":  true,  // 45
+		"3840000":  true,  // 64
+		"5400000":  true,  // 90
+		"8099999":  true,  // just under 135
+		"8100000":  false, // 135
+		"10800000": false, // 180
+		"13500000": true,  // 225
+		"16200000": true,  // 270
+		"18900000": false, // 315
+		"20820000": false, // 347
+		"-5400000": true,  // -90
+		"-2700000": false, // -45, as 315
+		"-8100000": true,  // -135, as 225
+		"27000000": true,  // 450
+	} {
+		attrs := ""
+		if rot != "" {
+			attrs = ` rot="` + rot + `"`
+		}
+		if got := ooxml.Sideways(xfrm(t, attrs, "")); got != want {
+			t.Errorf("rot %q: %v, want %v", rot, got, want)
+		}
+	}
+}

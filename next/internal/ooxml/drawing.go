@@ -150,6 +150,16 @@ func Turn(xfrm *Node) float64 {
 	return float64(Int(xfrm.AttrOr("rot", "0"))) / 60000 * degree
 }
 
+// Sideways reports whether an anchor holds an xfrm's outline turned rather than as it is before turning: for a
+// turn in [45°, 135°) or [225°, 315°), Excel saves the anchor with width and height swapped about the same center.
+func Sideways(xfrm *Node) bool {
+	turn := Int(xfrm.AttrOr("rot", "0")) % (180 * 60000)
+	if turn < 0 {
+		turn += 180 * 60000
+	}
+	return turn >= 45*60000 && turn < 135*60000
+}
+
 // adjustments returns the adjustments a preset geometry is given, each as a part of the shape's width or height.
 func adjustments(geom *Node) map[string]float64 {
 	out := map[string]float64{}
