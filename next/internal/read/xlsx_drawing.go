@@ -1,7 +1,6 @@
 package read
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -9,9 +8,6 @@ import (
 	"github.com/marromugi/docslice/internal/ooxml"
 	"github.com/marromugi/docslice/internal/pynum"
 )
-
-// noID is the id of a thing over a sheet that the file gives none.
-const noID = "None"
 
 // over reads the drawing of a sheet: each anchored thing, with the box place gives its anchor.
 func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) (model.Box, bool)) {
@@ -34,6 +30,7 @@ type sheetDrawing struct {
 	pg     *model.Page
 	images map[string]string
 	sheets []sheet
+	ids    unnamed
 }
 
 // walk adds what an element draws. anchor is the anchor's box for what the anchor holds itself, and nil for what
@@ -48,7 +45,7 @@ func (d *sheetDrawing) walk(el *ooxml.Node, m ooxml.Map, top string, anchor *mod
 	case "grpSp":
 		d.group(el, m, top, anchor)
 	case "sp", "cxnSp", "pic", "graphicFrame":
-		d.thing(el, m, top, anchor)
+		d.thing(el, m, top, d.ids.ident(el), anchor)
 	}
 }
 
@@ -61,7 +58,7 @@ func placed(xfrm *ooxml.Node, m ooxml.Map, anchor *model.Box) (model.Box, bool) 
 		}
 		return m.Box(xfrm)
 	}
-	if xfrm != nil && quarterTurned(xfrm) {
+	if xfrm != nil && ooxml.Sideways(xfrm) {
 		return upright(*anchor), true
 	}
 	return *anchor, true
@@ -84,11 +81,7 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *mo
 }
 
 // thing adds a chart or other frame, a picture, a line, or a shape and its text.
-func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
-	id, ok := ooxml.Ident(el)
-	if !ok {
-		id = noID
-	}
+func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor *model.Box) {
 	sp := el.Child("spPr")
 	xf := sp.Child("xfrm")
 	if sp == nil {
@@ -153,12 +146,6 @@ func SplitRange(ref string) (name, cells string, ok bool) {
 		name = strings.ReplaceAll(name[1:max(1, len(name)-1)], "''", "'")
 	}
 	return name, cells, true
-}
-
-// quarterTurned reports whether an xfrm turns its shape onto its side: the anchor then holds the turned outline.
-func quarterTurned(xfrm *ooxml.Node) bool {
-	turns := int(math.RoundToEven(float64(ooxml.Int(xfrm.AttrOr("rot", "0"))) / 60000))
-	return ((turns%180)+180)%180 == 90
 }
 
 func upright(box model.Box) model.Box {

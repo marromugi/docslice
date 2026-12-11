@@ -11,9 +11,9 @@ import (
 
 // The expected pages are what the first implementation's reader gives for testdata/slides.
 
-func openSlides(t *testing.T) read.Reader {
+func openSlides(t *testing.T, replace ...map[string]string) read.Reader {
 	t.Helper()
-	r, err := read.Open(zipDir(t, "slides", ".pptx"))
+	r, err := read.Open(zipDir(t, "slides", ".pptx", replace...))
 	if err != nil {
 		t.Fatal(err)
 	}

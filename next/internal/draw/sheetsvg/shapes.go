@@ -177,7 +177,12 @@ func (c *context) imageURI(rid string) (uri, name string) {
 
 // hole marks a place whose content is not drawn, with a label saying what it is.
 func (c *context) hole(box rect, label string) {
-	c.add(`<rect x="` + f1(box.x) + `" y="` + f1(box.y) + `" width="` + f1(box.w) + `" height="` + f1(box.h) + `" fill="#F3E8FF" ` +
+	c.holeFrom(box, label, "")
+}
+
+// holeFrom is hole with attrs, each led by a space, added to the rect.
+func (c *context) holeFrom(box rect, label, attrs string) {
+	c.add(`<rect x="` + f1(box.x) + `" y="` + f1(box.y) + `" width="` + f1(box.w) + `" height="` + f1(box.h) + `" fill="#F3E8FF"` + attrs + ` ` +
 		`stroke="#9333EA" stroke-dasharray="4 3"/>` +
 		`<text x="` + f1(box.x+4) + `" y="` + f1(box.y+13) + `" font-size="10" fill="#9333EA">` + escape(label) + `</text>`)
 }
@@ -253,14 +258,9 @@ func adjustments(geom *ooxml.Node) map[string]int {
 	return adj
 }
 
-// unturned returns the box an anchor gives as the outline before turning: for a turn that rounds to 90 or 270
-// degrees the anchor holds the turned outline, so width and height swap about the same center.
+// unturned returns the box an anchor gives as the outline before turning, as ooxml.Sideways says.
 func unturned(xfrm *ooxml.Node, box rect) rect {
-	if xfrm == nil {
-		return box
-	}
-	deg := int(math.RoundToEven(float64(ooxml.Int(xfrm.AttrOr("rot", "0"))) / 60000))
-	if ((deg%180)+180)%180 != 90 {
+	if xfrm == nil || !ooxml.Sideways(xfrm) {
 		return box
 	}
 	return rect{box.x + box.w/2 - box.h/2, box.y + box.h/2 - box.w/2, box.h, box.w}
@@ -296,19 +296,23 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 		if xf == nil {
 			return
 		}
-		inside := box
-		if inside == nil {
-			r := s.rect(xf)
-			inside = &r
+		var inside rect
+		if box == nil {
+			inside = s.rect(xf)
+		} else {
+			inside = unturned(xf, *box)
 		}
-		inner := inGroup(xf, *inside)
+		inner := inGroup(xf, inside)
 		for _, k := range el.Children {
 			c.drawNode(k, inner, nil)
 		}
 		return
 	case "graphicFrame":
-		frame := box
-		if xf := el.Child("xfrm"); frame == nil && xf != nil {
+		var frame *rect
+		if xf := el.Child("xfrm"); box != nil {
+			r := unturned(xf, *box)
+			frame = &r
+		} else if xf != nil {
 			r := s.rect(xf)
 			frame = &r
 		}
@@ -321,7 +325,11 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 			return
 		}
 		uri := gd.AttrOr("uri", "?")
-		c.hole(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]")
+		from := ""
+		if box != nil && *frame != *box {
+			from = ` data-anchor="` + f1(box.x) + ` ` + f1(box.y) + `"`
+		}
+		c.holeFrom(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]", from)
 		return
 	}
 	spPr, style := el.Child("spPr"), el.Child("style")
