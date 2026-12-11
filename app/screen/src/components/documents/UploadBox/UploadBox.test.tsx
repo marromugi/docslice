@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UploadBox } from "./UploadBox";
 
@@ -54,6 +54,7 @@ it("says it is adding the chosen file, then that it is added, and tells the list
 
   answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
+  expect(screen.getByRole("status").className).not.toContain("error");
   expect(onAdded).toHaveBeenCalledTimes(1);
   expect(input().disabled).toBe(false);
 });
@@ -81,12 +82,45 @@ it("takes a dropped file", async () => {
   expect(await screen.findByText(/^Added book\.xlsx\./)).toBeDefined();
 });
 
+it("keeps the drop from opening the file in the browser, and clears the highlight when the drag leaves", () => {
+  holdAnswer();
+  render(<UploadBox onAdded={vi.fn()} />);
+  const box = screen.getByRole("region", { name: "Add a document" });
+  expect(fireEvent.dragOver(box, { dataTransfer: { files: [book] } })).toBe(false);
+  expect(box.className).toContain("dragging");
+  fireEvent.dragLeave(box, { relatedTarget: document.body });
+  expect(box.className).not.toContain("dragging");
+  expect(fireEvent.drop(box, { dataTransfer: { files: [book] } })).toBe(false);
+});
+
+it("lets the same file be chosen again", () => {
+  holdAnswer();
+  render(<UploadBox onAdded={vi.fn()} />);
+  const chooser = input();
+  const value = vi.spyOn(chooser, "value", "set");
+  fireEvent.change(chooser, { target: { files: [book] } });
+  expect(value).toHaveBeenCalledWith("");
+});
+
+it("sends one file when two are dropped before the page shows the first", () => {
+  const { fetch } = holdAnswer();
+  render(<UploadBox onAdded={vi.fn()} />);
+  const box = screen.getByRole("region", { name: "Add a document" });
+  act(() => {
+    fireEvent.drop(box, { dataTransfer: { files: [book] } });
+    fireEvent.drop(box, { dataTransfer: { files: [new File(["PK"], "deck.pptx")] } });
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status").textContent).toBe("Adding book.xlsx…");
+});
+
 it("sends nothing when more than one file is dropped, and says why", () => {
   const { fetch } = holdAnswer();
   render(<UploadBox onAdded={vi.fn()} />);
   fireEvent.drop(screen.getByRole("region", { name: "Add a document" }), { dataTransfer: { files: [book, new File(["PK"], "deck.pptx")] } });
   expect(fetch).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toBe("Drop one file at a time.");
+  expect(screen.getByRole("status").className).toContain("error");
 });
 
 it("sends nothing while a file is still being added", () => {
@@ -111,6 +145,7 @@ it.each([
   fireEvent.change(input(), { target: { files: [new File(["x"], "notes.txt")] } });
   answer(new Response("refused", { status }));
   expect(await screen.findByText(message)).toBeDefined();
+  expect(screen.getByRole("status").className).toContain("error");
   expect(onAdded).not.toHaveBeenCalled();
   expect(input().disabled).toBe(false);
 });
