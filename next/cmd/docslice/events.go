@@ -8,10 +8,10 @@ import (
 	"github.com/marromugi/docslice/internal/work"
 )
 
-// The fields each line of WORK/events.jsonl carries beside the common ones. They are the facts of the results the
-// commands print, without what a person or the file wrote: no doubt's text, no Markdown, no words written as feedback.
+// The fields each line of WORK/events.jsonl carries beside the common ones: the results the commands print, without
+// a doubt's text, Markdown, or what a person wrote as an answer or feedback (#53).
 
-// logged returns the log of a command that changes the work folder, and nil for one that does not.
+// logged returns the log of a command whose runs are recorded, and nil for any other.
 func logged(a args) *events.Log {
 	cmd := a.command
 	switch a.command {
@@ -56,12 +56,18 @@ func gridPageOf(p steps.GridPage) gridPage {
 	return gridPage{p.Number, list(p.Files), p.ChartOnly, p.Sheet, p.Name, p.Hidden}
 }
 
+type openDoubt struct {
+	ID     string `json:"id"`
+	Areas  []int  `json:"areas"`
+	Within int    `json:"within"` // of a question of a flow: the flow's area
+}
+
 type report struct {
-	Areas             int      `json:"areas"`
-	Doubts            []string `json:"doubts"` // ids of the doubts left open
-	Settled           []string `json:"settled"`
-	AnswersNotApplied []string `json:"answers_not_applied"`
-	Refused           []string `json:"refused"` // ids of the doubts whose answer was refused
+	Areas             int         `json:"areas"`
+	Doubts            []openDoubt `json:"doubts"` // the doubts left open
+	Settled           []string    `json:"settled"`
+	AnswersNotApplied []string    `json:"answers_not_applied"`
+	Refused           []string    `json:"refused"` // ids of the doubts whose answer was refused
 }
 
 type builtPage struct {
@@ -80,7 +86,11 @@ func builtPageOf(p steps.BuiltPage) builtPage {
 			refused = append(refused, id)
 		}
 		sort.Strings(refused)
-		b.Report = &report{r.Areas, list(r.DoubtIDs()), list(r.Settled), list(r.AnswersNotApplied), refused}
+		doubts := make([]openDoubt, len(r.Doubts))
+		for i, d := range r.Doubts {
+			doubts[i] = openDoubt{d.ID, list(d.Areas), d.Within}
+		}
+		b.Report = &report{r.Areas, doubts, list(r.Settled), list(r.AnswersNotApplied), refused}
 	}
 	return b
 }
@@ -142,15 +152,16 @@ type onFlow struct {
 }
 
 type box struct {
-	Letter  string  `json:"letter"`
-	Kind    string  `json:"kind"`
-	Range   string  `json:"range"`
-	Parts   []int   `json:"parts"`
-	Over    []int   `json:"over"`
-	As      string  `json:"as"`
-	ToBox   string  `json:"to_box"`
-	ToArea  int     `json:"to_area"`
-	ToRange *string `json:"to_range"`
+	Letter  string     `json:"letter"`
+	Box     [4]float64 `json:"box"` // x, y, width, height
+	Kind    string     `json:"kind"`
+	Range   string     `json:"range"`
+	Parts   []int      `json:"parts"`
+	Over    []int      `json:"over"`
+	As      string     `json:"as"`
+	ToBox   string     `json:"to_box"`
+	ToArea  int        `json:"to_area"`
+	ToRange *string    `json:"to_range"`
 }
 
 type onAreas struct {
@@ -183,12 +194,14 @@ func takenOf(t *steps.Taken) taken {
 	for i, k := range t.OnAreas {
 		boxes := make([]box, len(k.Boxes))
 		for j, b := range k.Boxes {
-			boxes[j] = box{b.Letter, b.Kind, b.Range, list(b.Parts), list(b.Over), b.As, b.ToBox, b.ToArea, b.ToRange}
+			boxes[j] = box{b.Letter, [4]float64{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}, b.Kind, b.Range, list(b.Parts), list(b.Over), b.As, b.ToBox, b.ToArea, b.ToRange}
 		}
 		out.OnAreas[i] = onAreas{k.Page, k.Ordered, k.Picture, boxes}
 	}
 	return out
 }
+
+func listingOf(l *steps.Listing) listing { return listing{l.Pieces, l.Pages, l.Path} }
 
 type listing struct {
 	Pieces int    `json:"pieces"`

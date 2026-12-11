@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -18,14 +19,18 @@ import (
 
 // The tests run the built program, as an agent does, and read the lines it appends to WORK/events.jsonl.
 
-var program string
+// program is the built command, run in the folder here.
+var program, here string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "docslice-test")
 	if err != nil {
 		panic(err)
 	}
-	program = filepath.Join(dir, "docslice")
+	program, here = filepath.Join(dir, "docslice"), filepath.Join(dir, "here")
+	if err := os.Mkdir(here, 0o755); err != nil {
+		panic(err)
+	}
 	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
 		panic(string(out))
 	}
@@ -42,7 +47,7 @@ type ran struct {
 func run(t *testing.T, argv ...string) ran {
 	t.Helper()
 	cmd := exec.Command(program, argv...)
-	cmd.Env = append(os.Environ(), "DOCSLICE_IMAGE=")
+	cmd.Env, cmd.Dir = append(os.Environ(), "DOCSLICE_IMAGE="), here
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -205,7 +210,7 @@ func TestEachCommandAppendsItsRun(t *testing.T) {
 		{grid[1], "files", `["grid.png","facts.md"]`},
 		{grid[2], "hidden", "true"},
 		{grid[3], "chart_only", "true"},
-		{build[1], "report", `{"answers_not_applied":[],"areas":2,"doubts":["charts","kind-2"],"refused":[],"settled":[]}`},
+		{build[1], "report", `{"answers_not_applied":[],"areas":2,"doubts":[{"areas":[],"id":"charts","within":0},{"areas":[2],"id":"kind-2","within":0}],"refused":[],"settled":[]}`},
 		{build[2], "no_areas", "true"},
 		{answer[0], "pages", "[1]"},
 		{answer[1], "settled", `["kind-2"]`},
@@ -214,6 +219,7 @@ func TestEachCommandAppendsItsRun(t *testing.T) {
 		{document[1], "doubts", "2"},
 		{replies[1], "noted", `[{"doubt":"charts","page":1,"picture":"` + filepath.Join(w, "p1", "doubt_charts.png") + `"}]`},
 		{list[1], "pieces", "4"},
+		{list[1], "path", mustJSON(filepath.Join(w, "blocks.md"))},
 		{apply[1], "placed", "2"},
 	} {
 		if got := field(t, c.l, c.name); got != c.value {
@@ -317,6 +323,13 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 		{"a broken doubts.json", func(dir string) []string { return []string{"document", slides, dir} }, 1, "document", []string{"start", "failed"}},
 		{"a page that is not a number", func(dir string) []string { return []string{"answer", slides, dir, "x", "kind-2", "accept"} }, 2, "answer", []string{"failed"}},
 		{"no outline", func(dir string) []string { return []string{"arrange", "apply", slides, dir} }, 1, "arrange apply", []string{"start", "failed"}},
+		{"no file to list", func(dir string) []string { return []string{"arrange", "list", filepath.Join(dir, "none.pptx"), dir} }, 1, "arrange list", []string{"start", "failed"}},
+		{"an answer on a broken doubts.json", func(dir string) []string { return []string{"answer", slides, dir, "1", "kind-2", "accept"} }, 1, "answer", []string{"start", "failed"}},
+		{"no replies", func(dir string) []string {
+			return []string{"answer", slides, dir, "--from", filepath.Join(dir, "none.json")}
+		}, 1, "answer", []string{"start", "failed"}},
+		{"grid, a page there is not", func(dir string) []string { return []string{"grid", slides, dir, "--pages", "9"} }, 1, "grid", []string{"failed"}},
+		{"build, a page there is not", func(dir string) []string { return []string{"build", slides, dir, "--pages", "9"} }, 1, "build", []string{"failed"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			for _, blocked := range []bool{false, true} {
@@ -355,9 +368,81 @@ func mustJSON(v any) string {
 // The commands that change nothing in the work folder write no events.
 func TestLookingWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	run(t, "pages", testFile(t, "slides.pptx"))
-	run(t, "arrange", "bogus", testFile(t, "slides.pptx"), dir)
-	if _, err := os.Stat(filepath.Join(dir, "events.jsonl")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("events.jsonl: %v", err)
+	slides := testFile(t, "slides.pptx")
+	run(t, "pages", slides)
+	run(t, "look", slides, "1", "A1")
+	run(t, "arrange", "bogus", slides, dir)
+	if got := run(t, "grid", slides, dir, "--bogus"); got.code != 2 {
+		t.Errorf("an option there is not: exit %d", got.code)
+	}
+	for _, d := range []string{dir, here} {
+		if _, err := os.Stat(filepath.Join(d, "events.jsonl")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %v", d, err)
+		}
+	}
+}
+
+// A work folder that is not there is not made for the events: the commands fail as they did.
+func TestNoWorkFolderIsMade(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "replies.json"), "[]")
+	book := testFile(t, "book.xlsx")
+	for _, argv := range [][]string{
+		{"document", book},
+		{"arrange", "list", book},
+		{"arrange", "apply", book},
+		{"answer", book, "--from", filepath.Join(dir, "replies.json")},
+		{"answer", filepath.Join(dir, "none.xlsx"), "1", "kind-2", "accept"},
+	} {
+		w := filepath.Join(dir, "w")
+		argv = append(argv[:2:2], append([]string{w}, argv[2:]...)...)
+		if argv[0] == "arrange" {
+			argv = []string{argv[0], argv[1], argv[3], w}
+		}
+		if got := run(t, argv...); got.code != 1 {
+			t.Errorf("%v: exit %d\n%s", argv, got.code, got.stdout)
+		}
+		if _, err := os.Stat(w); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%v made the work folder", argv)
+		}
+	}
+}
+
+// An events.jsonl nobody reads from, such as a pipe, does not hold the command up.
+func TestAPipeDoesNotHoldTheCommand(t *testing.T) {
+	dir := t.TempDir()
+	if err := exec.Command("mkfifo", filepath.Join(dir, "events.jsonl")).Run(); err != nil {
+		t.Skip(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, "document", testFile(t, "book.xlsx"), dir)
+	cmd.Env, cmd.Dir = append(os.Environ(), "DOCSLICE_IMAGE="), here
+	if out, err := cmd.CombinedOutput(); ctx.Err() != nil {
+		t.Fatal("document waits on events.jsonl")
+	} else if err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// grid and build start with the pages they will work on and the hidden sheets they leave out.
+func TestHiddenSheetsLeftOut(t *testing.T) {
+	book := testFile(t, "book.xlsx")
+	if _, err := draw.New("", book); err != nil {
+		t.Skip(err)
+	}
+	for cmd, printed := range map[string]string{
+		"grid":  "hidden sheets left out: p2\np1 grid.png facts.md | Data \np3 a chart and nothing else\n",
+		"build": "hidden sheets left out: p2\np1 no areas.json\np3 a chart and nothing else (not drawn)\n",
+	} {
+		w := t.TempDir()
+		got := run(t, cmd, book, w, "--hidden", "skip")
+		if got.code != 0 || got.stdout != printed {
+			t.Errorf("%s: exit %d\n%s%s", cmd, got.code, got.stdout, got.stderr)
+		}
+		ls := lines(t, w)
+		if field(t, ls[0], "pages") != "[1,3]" || field(t, ls[0], "left_out") != "[2]" || len(ls) != 4 || ls[3].Event != "done" {
+			t.Errorf("%s: %v", cmd, ls)
+		}
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/marromugi/docslice/internal/work"
@@ -47,29 +49,31 @@ type common struct {
 	Event string `json:"event"`
 }
 
-// Write appends one line: the common fields, then the fields of facts, which is a struct or nil.
+// Write appends one line: the common fields, then the fields of facts, which is a struct or nil. Facts that are not
+// written as a JSON object are a bug, and stop the program. The line is lost when the work folder is not there, or the
+// file cannot be opened without waiting.
 func (l *Log) Write(event string, facts any) {
 	if l == nil {
 		return
 	}
 	line, err := json.Marshal(common{Version, time.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), l.run, l.cmd, event})
 	if err != nil {
-		return
+		panic(err)
 	}
 	if facts != nil {
 		more, err := json.Marshal(facts)
-		if err != nil || len(more) < 2 || more[0] != '{' {
-			return
+		if err != nil {
+			panic(err)
+		}
+		if len(more) < 2 || more[0] != '{' {
+			panic(fmt.Sprintf("the facts of an event are not an object: %s", more))
 		}
 		if len(more) > 2 {
 			line = append(append(line[:len(line)-1], ','), more[1:]...)
 		}
 	}
 	line = append(line, '\n')
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
-		return
-	}
-	f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o644)
 	if err != nil {
 		return
 	}

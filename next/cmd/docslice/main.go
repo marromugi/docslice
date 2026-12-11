@@ -43,7 +43,7 @@ var commands = map[string]command{
 type args struct {
 	command string
 	said    map[string]string
-	log     *events.Log // nil for a command that does not change the work folder
+	log     *events.Log // nil for a command whose runs are not recorded
 }
 
 // usage is a command line that cannot be read.
@@ -267,7 +267,7 @@ func arrange(a args) error {
 			return err
 		}
 		fmt.Printf("pieces %d on %d pages -> %s\n", l.Pieces, l.Pages, l.Path)
-		a.log.Write(events.Done, listing{l.Pieces, l.Pages, l.Path})
+		a.log.Write(events.Done, listingOf(l))
 	case "apply":
 		a.log.Write(events.Start, nil)
 		r, err := steps.Arrange(a.said["file"], folder)

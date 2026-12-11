@@ -58,7 +58,7 @@ func TestRunsSideBySideKeepTheirLinesWhole(t *testing.T) {
 }
 
 func TestALineWithNoFactsHasTheCommonFields(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "not yet made")
+	dir := t.TempDir()
 	events.For(work.Folder(dir), "arrange list").Write(events.Start, nil)
 	data, err := os.ReadFile(filepath.Join(dir, events.File))
 	if err != nil {
@@ -76,4 +76,36 @@ func TestALineWithNoFactsHasTheCommonFields(t *testing.T) {
 func TestANilLogWritesNothing(t *testing.T) {
 	var log *events.Log
 	log.Write(events.Done, nil)
+}
+
+// Facts that are not an object are a bug in the command that writes them.
+func TestFactsThatAreNotAnObjectStop(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("no panic")
+		}
+	}()
+	events.For(work.Folder(t.TempDir()), "grid").Write(events.Start, []int{1})
+}
+
+func TestEmptyFactsAddNothing(t *testing.T) {
+	dir := t.TempDir()
+	events.For(work.Folder(dir), "grid").Write(events.Done, struct{}{})
+	data, err := os.ReadFile(filepath.Join(dir, events.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil || len(got) != 5 {
+		t.Errorf("%v: %s", err, data)
+	}
+}
+
+// The work folder is not made for a line: with no folder, the line is lost.
+func TestNoFolderNoLine(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not made")
+	events.For(work.Folder(dir), "document").Write(events.Start, nil)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", dir, err)
+	}
 }

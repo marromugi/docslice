@@ -1,0 +1,5 @@
+id: swap-list-args
+language: Go
+rule:
+  pattern: $T{$$$A, list($X), list($Y), $$$B}
+fix: $T{$$$A, list($Y), list($X), $$$B}
