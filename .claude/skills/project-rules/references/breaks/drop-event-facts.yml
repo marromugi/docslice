@@ -7,3 +7,5 @@ constraints:
     not:
       kind: nil
 fix: $L.Write(events.$E, nil)
+ignores:
+  - "**/*_test.go"

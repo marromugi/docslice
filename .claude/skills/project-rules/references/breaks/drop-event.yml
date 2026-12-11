@@ -3,3 +3,5 @@ language: Go
 rule:
   pattern: $L.Write(events.$E, $F)
 fix: ""
+ignores:
+  - "**/*_test.go"

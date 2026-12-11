@@ -1,0 +1,13 @@
+id: list-from-next
+language: Go
+rule:
+  pattern: list($X)
+  inside:
+    kind: literal_element
+    precedes:
+      stopBy:
+        kind: literal_element
+      kind: literal_element
+      has:
+        pattern: list($Y)
+fix: list($Y)
