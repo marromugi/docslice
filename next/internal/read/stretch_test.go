@@ -2,9 +2,11 @@ package read
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/ooxml"
 )
 
 func TestReachAddsHiddenRowsAtNoSize(t *testing.T) {
@@ -68,5 +70,34 @@ func TestReachAddsTheHiddenColumnsUpToTheAnchoredEdgeOnceTheShapesAreReached(t *
 	}
 	if got, want := reach([]float64{0, 64}, 64, 3, width, 10), []float64{0, 64, 64, 64}; !slices.Equal(got, want) {
 		t.Errorf("edges %v, want %v", got, want)
+	}
+}
+
+// anchorOf is a two-cell anchor from cell from to cell to.
+func anchorOf(from, to model.Cell) *ooxml.Node {
+	corner := func(tag string, c model.Cell) *ooxml.Node {
+		return &ooxml.Node{Local: tag, Children: []*ooxml.Node{{Local: "col", Text: strconv.Itoa(c.Col)}, {Local: "row", Text: strconv.Itoa(c.Row)}}}
+	}
+	return &ooxml.Node{Local: "twoCellAnchor", Children: []*ooxml.Node{corner("from", from), corner("to", to)}}
+}
+
+func TestFarCellTakesTheRowsFromRowsAndTheColumnsFromColumns(t *testing.T) {
+	an := anchorOf(model.Cell{Row: 8, Col: 1}, model.Cell{Row: 12, Col: 6})
+	for _, c := range []struct{ far, want model.Cell }{
+		{model.Cell{}, model.Cell{Row: 12, Col: 6}},
+		{model.Cell{Row: 3, Col: 30}, model.Cell{Row: 12, Col: 30}},
+		{model.Cell{Row: 40, Col: 2}, model.Cell{Row: 40, Col: 6}},
+	} {
+		if got := farCell(c.far, an); got != c.want {
+			t.Errorf("from %v: %v, want %v", c.far, got, c.want)
+		}
+	}
+}
+
+func TestStretchTakesTheEdgeOfEachSideFromItsOwnSide(t *testing.T) {
+	c := &model.Cells{Xs: []float64{0}, Ys: []float64{0}, RowHeights: map[int]float64{}} // every row and column hidden
+	stretch(c, &model.Page{}, model.Cell{Row: 5, Col: 2})
+	if len(c.Xs) != 3 || len(c.Ys) != 6 {
+		t.Errorf("%d column and %d row edges, want 3 and 6", len(c.Xs), len(c.Ys))
 	}
 }
