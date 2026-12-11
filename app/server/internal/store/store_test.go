@@ -232,3 +232,30 @@ func TestMigrationsInStopsOnAGap(t *testing.T) {
 		"migrations/0003_c.sql": {Data: []byte("C")},
 	})
 }
+
+func TestOpenAnUpToDateDatabaseWhileAnotherWriterHoldsTheLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	open(t, path).Close()
+	holder, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { holder.Close() })
+	conn, err := holder.Conn(context.Background())
+	if err != nil {
+		t.Fatalf("conn: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatalf("take the write lock: %v", err)
+	}
+	t.Cleanup(func() { conn.ExecContext(context.Background(), "ROLLBACK") })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("Open while another connection holds the write lock: %v", err)
+	}
+	s.Close()
+}
