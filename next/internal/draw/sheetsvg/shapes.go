@@ -177,7 +177,12 @@ func (c *context) imageURI(rid string) (uri, name string) {
 
 // hole marks a place whose content is not drawn, with a label saying what it is.
 func (c *context) hole(box rect, label string) {
-	c.add(`<rect x="` + f1(box.x) + `" y="` + f1(box.y) + `" width="` + f1(box.w) + `" height="` + f1(box.h) + `" fill="#F3E8FF" ` +
+	c.holeFrom(box, label, "")
+}
+
+// holeFrom is hole with attrs, each led by a space, added to the rect.
+func (c *context) holeFrom(box rect, label, attrs string) {
+	c.add(`<rect x="` + f1(box.x) + `" y="` + f1(box.y) + `" width="` + f1(box.w) + `" height="` + f1(box.h) + `" fill="#F3E8FF"` + attrs + ` ` +
 		`stroke="#9333EA" stroke-dasharray="4 3"/>` +
 		`<text x="` + f1(box.x+4) + `" y="` + f1(box.y+13) + `" font-size="10" fill="#9333EA">` + escape(label) + `</text>`)
 }
@@ -291,19 +296,23 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 		if xf == nil {
 			return
 		}
-		inside := box
-		if inside == nil {
-			r := s.rect(xf)
-			inside = &r
+		var inside rect
+		if box == nil {
+			inside = s.rect(xf)
+		} else {
+			inside = unturned(xf, *box)
 		}
-		inner := inGroup(xf, *inside)
+		inner := inGroup(xf, inside)
 		for _, k := range el.Children {
 			c.drawNode(k, inner, nil)
 		}
 		return
 	case "graphicFrame":
-		frame := box
-		if xf := el.Child("xfrm"); frame == nil && xf != nil {
+		var frame *rect
+		if xf := el.Child("xfrm"); box != nil {
+			r := unturned(xf, *box)
+			frame = &r
+		} else if xf != nil {
 			r := s.rect(xf)
 			frame = &r
 		}
@@ -316,7 +325,11 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 			return
 		}
 		uri := gd.AttrOr("uri", "?")
-		c.hole(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]")
+		from := ""
+		if box != nil && *frame != *box {
+			from = ` data-anchor="` + f1(box.x) + ` ` + f1(box.y) + `"`
+		}
+		c.holeFrom(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]", from)
 		return
 	}
 	spPr, style := el.Child("spPr"), el.Child("style")
