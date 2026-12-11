@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,9 @@ type line struct {
 	All   map[string]any
 }
 
+// utcMillis is the form of at: RFC 3339 in UTC, with milliseconds.
+var utcMillis = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`)
+
 func lines(t *testing.T, dir string) []line {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, "events.jsonl"))
@@ -95,7 +99,7 @@ func lines(t *testing.T, dir string) []line {
 		if err := json.Unmarshal([]byte(text), &l.All); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := time.Parse(time.RFC3339, l.At); err != nil || l.V != 1 || l.Run == "" {
+		if !utcMillis.MatchString(l.At) || l.V != 1 || l.Run == "" {
 			t.Errorf("common fields: %s", text)
 		}
 		out = append(out, l)
