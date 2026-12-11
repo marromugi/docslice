@@ -10,9 +10,6 @@ import (
 	"github.com/marromugi/docslice/internal/pynum"
 )
 
-// noID is the id of a thing over a sheet that the file gives none.
-const noID = "None"
-
 // over reads the drawing of a sheet: each anchored thing, with the box place gives its anchor.
 func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) (model.Box, bool)) {
 	dr := x.z.RelsOf(part).First("drawing")
@@ -34,6 +31,7 @@ type sheetDrawing struct {
 	pg     *model.Page
 	images map[string]string
 	sheets []sheet
+	ids    unnamed
 }
 
 // walk adds what an element draws. anchor is the anchor's box for what the anchor holds itself, and nil for what
@@ -45,11 +43,16 @@ func (d *sheetDrawing) walk(el *ooxml.Node, m ooxml.Map, top string, anchor *mod
 		}
 	}
 	switch el.Local {
-	case "grpSp":
-		d.group(el, m, top, anchor)
-	case "sp", "cxnSp", "pic", "graphicFrame":
-		d.thing(el, m, top, anchor)
+	case "grpSp", "sp", "cxnSp", "pic", "graphicFrame":
+	default:
+		return
 	}
+	id := d.ids.ident(el)
+	if el.Local == "grpSp" {
+		d.group(el, m, top, id, anchor)
+		return
+	}
+	d.thing(el, m, top, id, anchor)
 }
 
 // placed returns the box of what an anchor holds itself: the anchor's, set upright when the xfrm turns it onto
@@ -67,7 +70,7 @@ func placed(xfrm *ooxml.Node, m ooxml.Map, anchor *model.Box) (model.Box, bool) 
 	return *anchor, true
 }
 
-func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
+func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top, id string, anchor *model.Box) {
 	xf := el.Child("grpSpPr").Child("xfrm")
 	if xf == nil {
 		return
@@ -76,7 +79,6 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *mo
 	if !ok {
 		return
 	}
-	id, _ := ooxml.Ident(el)
 	inner, top := enterGroup(m, xf, box, top, id)
 	for _, c := range el.Children {
 		d.walk(c, inner, top, nil)
@@ -84,11 +86,7 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *mo
 }
 
 // thing adds a chart or other frame, a picture, a line, or a shape and its text.
-func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
-	id, ok := ooxml.Ident(el)
-	if !ok {
-		id = noID
-	}
+func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor *model.Box) {
 	sp := el.Child("spPr")
 	xf := sp.Child("xfrm")
 	if sp == nil {

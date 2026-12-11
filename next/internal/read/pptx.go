@@ -96,11 +96,17 @@ type slide struct {
 	pg     *model.Page
 	images map[string]string
 	above  []*ooxml.Node // the shape trees of the slide's layout, then of its master
+	ids    unnamed
 }
 
 // walk adds what an element of the shape tree draws.
 func (s *slide) walk(el *ooxml.Node, m ooxml.Map, top string) {
-	id, _ := ooxml.Ident(el)
+	switch el.Local {
+	case "grpSp", "graphicFrame", "sp", "cxnSp", "pic":
+	default:
+		return
+	}
+	id := s.ids.ident(el)
 	switch el.Local {
 	case "grpSp":
 		s.group(el, m, top, id)
