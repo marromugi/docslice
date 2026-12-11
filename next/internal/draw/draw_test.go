@@ -362,3 +362,27 @@ func TestOwnDrawsASheet(t *testing.T) {
 		t.Error("a chart sheet was drawn by its cells")
 	}
 }
+
+// A chart frame turned a quarter is drawn swapped about its anchor's center; its hole still takes the picture of the
+// chart anchored where it is, not of another chart nearer the swapped corner.
+func TestChartAtFindsTheAnchorOfAQuarterTurnedHole(t *testing.T) {
+	cells := &model.Cells{}
+	for i := 0; i <= 20; i++ {
+		cells.Xs = append(cells.Xs, float64(64*i))
+		cells.Ys = append(cells.Ys, float64(20*i))
+	}
+	turned, upright := chart{row: 10, col: 2, file: "turned"}, chart{row: 0, col: 8, file: "upright"}
+	drawn := []chart{upright, turned}
+	for _, c := range []struct {
+		hole [4]float64
+		want chart
+	}{
+		{[4]float64{408, -80, 80, 640}, turned}, // anchored (128,200) 640 by 80
+		{[4]float64{512, 0, 192, 120}, upright},
+		{[4]float64{128, 200, 640, 80}, turned}, // the same anchor, not turned
+	} {
+		if got := chartAt(c.hole, cells, drawn); got != c.want {
+			t.Errorf("hole %v took %s, want %s", c.hole, got.file, c.want.file)
+		}
+	}
+}

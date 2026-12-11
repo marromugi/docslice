@@ -239,9 +239,6 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 		}
 		drawn = found[page.Number]
 	}
-	cellAt := func(edges []float64, v float64) int { // the cell whose edge is the last at or before v
-		return sort.Search(len(edges), func(i int) bool { return edges[i] > v }) - 1
-	}
 	drawing = chartHole.ReplaceAllStringFunc(drawing, func(hole string) string { // the hole takes LibreOffice's picture of the chart anchored at the same cell
 		if len(drawn) == 0 {
 			holes++
@@ -249,26 +246,16 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 		}
 		m := chartHole.FindStringSubmatch(hole)
 		var box [4]string
-		var at [2]float64
+		var at [4]float64
 		for i := range box {
 			f, perr := strconv.ParseFloat(m[i+1], 64)
 			if perr != nil && failed == nil {
 				failed = fmt.Errorf("a chart's hole lies at %q", m[i+1])
 			}
-			if i < 2 {
-				at[i] = f
-			}
+			at[i] = f
 			box[i] = pynum.Repr(f)
 		}
-		r, c := cellAt(page.Cells.Ys, at[1]+0.5), cellAt(page.Cells.Xs, at[0]+0.5)
-		far := func(d chart) int { return abs(d.row-r) + abs(d.col-c) }
-		nearest := drawn[0]
-		for _, d := range drawn[1:] {
-			if far(d) < far(nearest) {
-				nearest = d
-			}
-		}
-		data, rerr := os.ReadFile(nearest.file)
+		data, rerr := os.ReadFile(chartAt(at, page.Cells, drawn).file)
 		if rerr != nil && failed == nil {
 			failed = rerr
 		}
@@ -281,6 +268,33 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 	}
 	w, h := int(math.Ceil(page.Width)), int(math.Ceil(page.Height))
 	return `<!doctype html><meta charset="utf-8"><style>@page{size:` + strconv.Itoa(w) + `px ` + strconv.Itoa(h) + `px;margin:0}html,body{margin:0}svg{display:block}</style>` + drawing, holes, nil
+}
+
+// chartAt returns the chart of drawn whose anchor cell is nearest the anchor of the hole x, y, w, h. A frame turned a
+// quarter is drawn in its anchor's outline swapped about the center, so the anchor's corner is either the hole's or
+// the swapped one's, whichever lies nearer a chart.
+func chartAt(hole [4]float64, cells *model.Cells, drawn []chart) chart {
+	x, y, w, h := hole[0], hole[1], hole[2], hole[3]
+	cellAt := func(edges []float64, v float64) int { // the cell whose edge is the last at or before v
+		return sort.Search(len(edges), func(i int) bool { return edges[i] > v }) - 1
+	}
+	far := func(d chart) int {
+		n := -1
+		for _, at := range [][2]float64{{x, y}, {x + w/2 - h/2, y + h/2 - w/2}} {
+			r, c := cellAt(cells.Ys, at[1]+0.5), cellAt(cells.Xs, at[0]+0.5)
+			if f := abs(d.row-r) + abs(d.col-c); n < 0 || f < n {
+				n = f
+			}
+		}
+		return n
+	}
+	nearest := drawn[0]
+	for _, d := range drawn[1:] {
+		if far(d) < far(nearest) {
+			nearest = d
+		}
+	}
+	return nearest
 }
 
 func abs(n int) int {
