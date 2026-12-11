@@ -32,8 +32,9 @@ const atLayout = "2006-01-02T15:04:05.000Z"
 
 // Read returns the events in the whole lines of the events.jsonl at path that come after was, and how far the file is
 // read once they are. The file is read from its start when it is shorter than was, or its first line is not the one
-// was read from. A line that is not a JSON object of a known v and event, with the fields its event needs, is counted
-// as skipped. A last line not yet ended by a newline is left for a later read. A file not there is read as before.
+// was read from. A line is counted as skipped, and not read in, when it is not a JSON object of a known v and event,
+// its at is not exactly in the CLI's form, a field its event needs is missing, null or of another type, or a start's
+// pages is not a list of page numbers. A last line not yet ended by a newline is left for a later read. A file not there is read as before.
 func Read(path string, was store.EventsFile) ([]store.Event, store.EventsFile, error) {
 	// O_NONBLOCK: a FIFO here must not hold the reader up waiting for a writer.
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -127,9 +128,18 @@ func parse(line []byte) (store.Event, bool) {
 	switch e.Kind = store.Kind(kind); e.Kind {
 	case store.EventDone:
 	case store.EventStart:
-		// pages, when there, is read back to show what the run is on.
-		if _, ok := fields["pages"]; ok && !field(fields, "pages", new([]int)) {
+		var pages []*int
+		if _, ok := fields["pages"]; ok && !field(fields, "pages", &pages) {
 			return store.Event{}, false
+		}
+		for _, p := range pages {
+			if p == nil {
+				return store.Event{}, false
+			}
+			e.Pages = append(e.Pages, *p)
+		}
+		if pages != nil && e.Pages == nil {
+			e.Pages = []int{}
 		}
 	case store.EventPage:
 		if !field(fields, "page", &e.Page) {
@@ -153,10 +163,10 @@ func parse(line []byte) (store.Event, bool) {
 	return e, true
 }
 
-// field reads fields[name] into to, reporting whether it is there and of to's type.
+// field reads fields[name] into to, reporting whether it is there, not null, and of to's type.
 func field(fields map[string]json.RawMessage, name string, to any) bool {
 	raw, ok := fields[name]
-	return ok && json.Unmarshal(raw, to) == nil
+	return ok && string(raw) != "null" && json.Unmarshal(raw, to) == nil
 }
 
 // Records is where a Watcher finds the documents and keeps what it reads.

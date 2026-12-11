@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,7 +47,7 @@ func TestReadInWritesNothingWhenTheFileWasReadFurtherMeanwhile(t *testing.T) {
 	if got, _ := s.EventsFile(context.Background(), doc); got != first {
 		t.Errorf("record = %+v, want %+v", got, first)
 	}
-	if p, _ := s.Progress(context.Background(), doc); len(p.Runs) != 1 {
+	if p := progressOf(t, s, doc); len(p.Runs) != 1 {
 		t.Errorf("runs = %+v, want only a", p.Runs)
 	}
 }
@@ -71,7 +73,7 @@ func TestARunWithoutAStartLineStartsAtItsEarliestLine(t *testing.T) {
 	page.Page = 2
 	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, page)
 	record(t, s, doc, EventsFile{ReadTo: 1}, EventsFile{ReadTo: 2}, event("a", EventStart, 4))
-	p, _ := s.Progress(context.Background(), doc)
+	p := progressOf(t, s, doc)
 	r := p.Runs[0]
 	if !r.StartedAt.Equal(time.Date(2026, 12, 11, 10, 0, 4, 0, time.UTC)) || !r.LastAt.Equal(page.At) || r.State != Running {
 		t.Errorf("run = %+v, want started :04, last :05, running", r)
@@ -110,7 +112,7 @@ func TestRunsOfTheSameTimeListInTheOrderRead(t *testing.T) {
 		events = append(events, event(fmt.Sprintf("r%02d", i), EventStart, 1))
 	}
 	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, events...)
-	p, _ := s.Progress(context.Background(), doc)
+	p := progressOf(t, s, doc)
 	if len(p.Runs) != 20 || p.Runs[0].Run != "r24" || p.Runs[19].Run != "r05" {
 		t.Errorf("runs from %s to %s (%d), want the last 20 read, r24 to r05", p.Runs[0].Run, p.Runs[len(p.Runs)-1].Run, len(p.Runs))
 	}
@@ -121,7 +123,7 @@ func TestADoneLineAfterAFailedOneChangesNothing(t *testing.T) {
 	failed := event("a", EventFailed, 2)
 	failed.Error = "boom"
 	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1), failed, event("a", EventDone, 3))
-	p, _ := s.Progress(context.Background(), doc)
+	p := progressOf(t, s, doc)
 	if r := p.Runs[0]; r.State != Failed || r.Error != "boom" || !r.EndedAt.Equal(failed.At) {
 		t.Errorf("run = %+v, want failed at :02 with its error", r)
 	}
@@ -162,5 +164,38 @@ func TestTimesInAnotherZoneSortAsTime(t *testing.T) {
 	}
 	if p.Runs[0].Run != "later" || !p.Runs[1].StartedAt.Equal(earlier.At) {
 		t.Errorf("runs = %+v, want later first and earlier at %v", p.Runs, earlier.At)
+	}
+}
+
+func progressOf(t *testing.T, s *Store, doc int64) Progress {
+	t.Helper()
+	p, err := s.Progress(context.Background(), doc)
+	if err != nil {
+		t.Fatalf("Progress: %v", err)
+	}
+	return p
+}
+
+func TestTheFirstStartsPagesCount(t *testing.T) {
+	s, doc := withDocument(t)
+	first, second, none := event("a", EventStart, 1), event("a", EventStart, 2), event("b", EventStart, 3)
+	first.Pages, second.Pages = []int{1, 2}, []int{9}
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, first, second, none)
+	p := progressOf(t, s, doc)
+	if !slices.Equal(p.Runs[1].Pages, []int{1, 2}) || p.Runs[0].Pages != nil {
+		t.Errorf("pages = %v and %v, want [1 2] for a and none for b", p.Runs[1].Pages, p.Runs[0].Pages)
+	}
+}
+
+func TestProgressReportsMalformedPages(t *testing.T) {
+	s, doc := withDocument(t)
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1))
+	for _, pages := range []string{`"x"`, `null`, `[1.5]`} {
+		if _, err := s.db.Exec("UPDATE runs SET pages = ?", pages); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Progress(context.Background(), doc); err == nil || !strings.Contains(err.Error(), "malformed pages") {
+			t.Errorf("Progress with pages %s = %v, want malformed pages", pages, err)
+		}
 	}
 }

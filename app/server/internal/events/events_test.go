@@ -203,6 +203,12 @@ func TestReadSkipsLinesItCannotReadAndGoesOn(t *testing.T) {
 		line("x", "grid", "start", 1, `"pages":[1.5]`),
 		line("x", "grid", "start", 1, `"pages":[99999999999999999999]`),
 		line("x", "grid", "start", 1, `"pages":null,"pages":{"a":1}`),
+		strings.Replace(line("x", "grid", "start", 1, ""), `10:18:01.120Z`, `10:18:01,120Z`, 1),
+		strings.Replace(line("x", "grid", "start", 1, ""), `2026-12-11T10:18:01.120Z`, `2026-12-11T3:18:01.120Z`, 1),
+		line("x", "grid", "start", 1, `"pages":[1,null,3]`),
+		line("x", "grid", "page", 1, `"page":null`),
+		line("x", "grid", "failed", 1, `"error":null`),
+		strings.Replace(line("x", "grid", "start", 1, ""), `"run":"x"`, `"run":null`, 1),
 		line("x", "grid", "paused", 1, ""),
 		line("x", "grid", "page", 1, ""),
 		line("x", "grid", "page", 1, `"page":"1"`),
@@ -508,5 +514,18 @@ func TestRunReadsBeforeItWaits(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("after 5 s the file is not read in, though the first read is due at once")
 		}
+	}
+}
+
+func TestReadTakesAStartsPages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), File)
+	write(t, path, line("a", "grid", "start", 1, `"pages":[3,1]`), line("b", "grid", "start", 1, `"pages":[]`),
+		line("c", "grid", "start", 1, `"pages":null`), line("d", "document", "start", 1, ""))
+	events, now := read(t, path, store.EventsFile{})
+	if got, want := runs(events), []string{"a start", "b start", "d start"}; !slices.Equal(got, want) || now.Skipped != 1 {
+		t.Fatalf("read %v, %+v; want %v, and a null pages skipped", got, now, want)
+	}
+	if !slices.Equal(events[0].Pages, []int{3, 1}) || events[1].Pages == nil || len(events[1].Pages) != 0 || events[2].Pages != nil {
+		t.Errorf("pages = %v, %#v, %#v; want [3 1], [], nil", events[0].Pages, events[1].Pages, events[2].Pages)
 	}
 }

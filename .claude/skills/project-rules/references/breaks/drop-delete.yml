@@ -2,6 +2,6 @@ id: drop-delete
 language: Go
 rule:
   pattern: delete($M, $K)
-fix: ""
+fix: _, _ = $M, $K
 ignores:
   - "**/*_test.go"

@@ -29,7 +29,8 @@ type Event struct {
 	Kind  Kind
 	At    time.Time
 	Page  int             // the page an EventPage is about
-	Facts json.RawMessage // what else is known of it: a JSON object; an EventStart's "pages", when there, a list of page numbers
+	Pages []int           // the pages an EventStart says the run is on; nil when it says none
+	Facts json.RawMessage // what else is known of it: a JSON object
 	Error string          // why an EventFailed run failed
 }
 
@@ -56,8 +57,8 @@ func (s *Store) EventsFile(ctx context.Context, doc int64) (EventsFile, error) {
 
 // ReadIn records events read from document doc's events.jsonl, and that the file is now read to now, provided it was
 // still read to was. It reports false, writing nothing, when another reader moved the file's record first. An event
-// already read in changes nothing: a run is known by its id, a page line by its run and page, and of two lines that
-// end a run the first read counts.
+// already read in changes nothing: a run is known by its id, an EventPage by its run and page, the first EventStart of
+// a run counts, and so does the first EventDone or EventFailed.
 func (s *Store) ReadIn(ctx context.Context, doc int64, was, now EventsFile, events []Event) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -101,7 +102,16 @@ func readIn(ctx context.Context, tx *sql.Tx, doc int64, e Event) error {
 	}
 	switch e.Kind {
 	case EventStart:
-		_, err = tx.ExecContext(ctx, "UPDATE runs SET start = coalesce(start, ?) WHERE id = ?", string(e.Facts), run)
+		var pages any
+		if e.Pages != nil {
+			b, err := json.Marshal(e.Pages)
+			if err != nil {
+				panic(fmt.Sprintf("store: a list of ints could not be written as JSON: %v", err))
+			}
+			pages = string(b)
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE runs SET pages = CASE WHEN start IS NULL THEN ? ELSE pages END, start = coalesce(start, ?) WHERE id = ?",
+			pages, string(e.Facts), run)
 	case EventPage:
 		_, err = tx.ExecContext(ctx, "INSERT INTO run_pages (run_id, page, at, facts) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
 			run, e.Page, at, string(e.Facts))
@@ -136,8 +146,8 @@ type Run struct {
 	LastAt    time.Time // the time of its latest line read
 	EndedAt   time.Time // zero while running
 	Error     string    // what a failed run printed on stderr
-	Pages     []int     // the pages its start line named; nil when it named none
-	PagesDone []int     // the pages it wrote a page line for, in order
+	Pages     []int     // the pages its EventStart said it is on; nil when it said none
+	PagesDone []int     // the pages of its EventPages, in order
 }
 
 // Progress is where a document's runs stand.
@@ -179,7 +189,7 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 	}
 
 	const recent = "SELECT id FROM runs WHERE document_id = ? ORDER BY first_at DESC, id DESC LIMIT ?"
-	rows, err := tx.QueryContext(ctx, `SELECT id, run, cmd, first_at, last_at, start, outcome, ended_at, error FROM runs
+	rows, err := tx.QueryContext(ctx, `SELECT id, run, cmd, first_at, last_at, pages, outcome, ended_at, error FROM runs
 		WHERE id IN (`+recent+`) ORDER BY first_at DESC, id DESC`, doc, RecentRuns)
 	if err != nil {
 		return Progress{}, fmt.Errorf("list document %d's runs: %w", doc, err)
@@ -190,8 +200,8 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 		var id int64
 		var r Run
 		var first, last string
-		var start, outcome, ended, failure sql.NullString
-		if err := rows.Scan(&id, &r.Run, &r.Cmd, &first, &last, &start, &outcome, &ended, &failure); err != nil {
+		var pages, outcome, ended, failure sql.NullString
+		if err := rows.Scan(&id, &r.Run, &r.Cmd, &first, &last, &pages, &outcome, &ended, &failure); err != nil {
 			return Progress{}, fmt.Errorf("read a run of document %d: %w", doc, err)
 		}
 		if r.StartedAt, err = time.Parse(stored, first); err != nil {
@@ -216,15 +226,9 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 				return Progress{}, fmt.Errorf("run %s has a malformed ended_at %q: %w", r.Run, ended.String, err)
 			}
 		}
-		if start.Valid {
-			var named map[string]json.RawMessage
-			if err := json.Unmarshal([]byte(start.String), &named); err != nil {
-				return Progress{}, fmt.Errorf("run %s has a malformed start %q: %w", r.Run, start.String, err)
-			}
-			if pages, ok := named["pages"]; ok {
-				if err := json.Unmarshal(pages, &r.Pages); err != nil {
-					return Progress{}, fmt.Errorf("run %s has malformed pages in its start %q: %w", r.Run, start.String, err)
-				}
+		if pages.Valid {
+			if err := json.Unmarshal([]byte(pages.String), &r.Pages); err != nil || r.Pages == nil {
+				return Progress{}, fmt.Errorf("run %s has malformed pages %q: %v", r.Run, pages.String, err)
 			}
 		}
 		r.PagesDone = []int{}
