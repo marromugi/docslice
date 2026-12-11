@@ -140,6 +140,8 @@ func grid(a args) error {
 		switch {
 		case p.ChartOnly:
 			fmt.Printf("p%d a chart and nothing else\n", p.Number)
+		case p.NotDrawn != "":
+			fmt.Printf("p%d not drawn | %s | %s\n", p.Number, p.Name, p.NotDrawn)
 		case p.Sheet:
 			hidden := ""
 			if p.Hidden {

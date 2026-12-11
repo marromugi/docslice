@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image/png"
 	"io/fs"
 	"os"
@@ -360,5 +361,29 @@ func TestOwnDrawsASheet(t *testing.T) {
 	}
 	if _, err := o.Picture(path, 3); err == nil {
 		t.Error("a chart sheet was drawn by its cells")
+	}
+}
+
+// A browser that prints no PDF, whether it says so or not, leaves the sheet not drawn, and nothing of it kept.
+func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
+	for _, exit := range []string{"0", "1"} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		browser := filepath.Join(t.TempDir(), "browser")
+		if err := os.WriteFile(browser, []byte("#!/bin/sh\nexit "+exit+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := book(t)
+		_, err := (&Own{browser}).Picture(path, 1)
+		var notDrawn NotDrawn
+		if !errors.As(err, &notDrawn) || notDrawn.Number != 1 || notDrawn.Width != 637 || notDrawn.Height != 410 {
+			t.Errorf("exit %s: %v; want sheet 1, 637 x 410, not drawn", exit, err)
+		}
+		kept, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*")); len(left) != 0 {
+			t.Errorf("exit %s: kept %v", exit, left)
+		}
 	}
 }

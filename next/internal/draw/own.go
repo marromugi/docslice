@@ -303,6 +303,17 @@ func sheet(path string, number int) (*model.Page, error) {
 	return r.Page(number)
 }
 
+// NotDrawn is a sheet the browser printed no PDF of.
+type NotDrawn struct {
+	Number        int
+	Width, Height float64 // px
+	Why           string
+}
+
+func (e NotDrawn) Error() string {
+	return fmt.Sprintf("sheet %d, %.0f x %.0f px, could not be drawn: %s", e.Number, e.Width, e.Height, e.Why)
+}
+
 // pdf returns the sheet as a PDF of one page, made once for the file as it is now, and how many chart holes it leaves.
 func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".xlsx" && ext != ".xlsm" {
@@ -333,10 +344,16 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 		args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
 		defer cancel()
-		if err := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+out, "file://"+web)...).Run(); err != nil {
-			return "", 0, fmt.Errorf("%s could not print sheet %d: %w", o.browser, number, err)
-		}
+		ran := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+out, "file://"+web)...).Run()
 		os.Remove(web)
+		if made, _ := os.Stat(out); ran != nil || made == nil || made.Size() == 0 {
+			os.Remove(out)
+			why := "made no PDF"
+			if ran != nil {
+				why = ran.Error()
+			}
+			return "", 0, NotDrawn{Number: number, Width: page.Width, Height: page.Height, Why: fmt.Sprintf("%s: %s", o.browser, why)}
+		}
 		if err := os.WriteFile(left, []byte(strconv.Itoa(holes)), 0o644); err != nil {
 			return "", 0, err
 		}

@@ -220,3 +220,20 @@ func TestOpenNamesTheFormatsItReads(t *testing.T) {
 		t.Error("Open of a missing file gave no error")
 	}
 }
+
+// A width and a fill on every column, and a cell with neither text nor a border at the last column, leave the
+// sheet as wide as the cells with text or a border, and the one column after them every sheet has.
+func TestXlsxSheetFormattedToTheLastColumn(t *testing.T) {
+	sheet := `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetFormatPr defaultRowHeight="15"/>
+<cols><col min="1" max="16384" width="10" style="5"/></cols>
+<sheetData><row r="1" spans="1:16384"><c r="A1"><v>1</v></c><c r="XFD1" s="5"/></row>
+<row r="2" spans="1:16384"><c r="B2" s="2"/><c r="XFC2" s="5"/></row></sheetData></worksheet>`
+	pg, err := openBook(t, map[string]string{"xl/worksheets/sheet2.xml": sheet}).Page(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []float64{0, 70, 140, 210}; !slices.Equal(pg.Cells.Xs, want) || pg.Width != 210 {
+		t.Errorf("Xs = %v, width %v; want %v, 210", pg.Cells.Xs, pg.Width, want)
+	}
+}
