@@ -100,6 +100,11 @@ type slide struct {
 
 // walk adds what an element of the shape tree draws.
 func (s *slide) walk(el *ooxml.Node, m ooxml.Map, top string) {
+	if len(el.Children) > 0 {
+		if hidden, _ := el.Children[0].Child("cNvPr").Attr("hidden"); hidden == "1" {
+			return
+		}
+	}
 	id, _ := ooxml.Ident(el)
 	switch el.Local {
 	case "grpSp":

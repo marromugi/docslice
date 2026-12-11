@@ -128,3 +128,41 @@ func comparePages(t *testing.T, got, want *model.Page) {
 		}
 	}
 }
+
+// TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes gives a slide whose shape tree and group each hold an
+// mc:AlternateContent and a hidden shape: the facts hold the Choice that holds a shape, else the Fallback, and
+// nothing hidden.
+func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
+	sp := func(id, hidden string) string {
+		return `<p:sp><p:nvSpPr><p:cNvPr id="` + id + `" name="s"` + hidden + `/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>` +
+			`<a:off x="0" y="0"/><a:ext cx="95250" cy="95250"/></a:xfrm><a:prstGeom prst="rect"/></p:spPr></p:sp>`
+	}
+	slide := `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ` +
+		`xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/>` +
+		`<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+		`<mc:AlternateContent><mc:Choice Requires="p14">` + sp("3", "") + `</mc:Choice><mc:Fallback>` + sp("4", "") + `</mc:Fallback></mc:AlternateContent>` +
+		sp("5", ` hidden="1"`) +
+		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/>` +
+		`<a:ext cx="95250" cy="95250"/><a:chOff x="0" y="0"/><a:chExt cx="95250" cy="95250"/></a:xfrm></p:grpSpPr>` +
+		`<mc:AlternateContent><mc:Choice Requires="p14"/><mc:Fallback>` + sp("6", "") + `</mc:Fallback></mc:AlternateContent>` +
+		sp("7", ` hidden="1"`) + `</p:grpSp>` +
+		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="11" name="h" hidden="1"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>` +
+		`<a:off x="0" y="0"/><a:ext cx="95250" cy="95250"/><a:chOff x="0" y="0"/><a:chExt cx="95250" cy="95250"/></a:xfrm></p:grpSpPr>` +
+		sp("8", "") + `</p:grpSp></p:spTree></p:cSld></p:sld>`
+	r, err := read.Open(zipDir(t, "slides", ".pptx", map[string]string{"ppt/slides/slide2.xml": slide}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	pg, err := r.Page(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, s := range pg.Shapes {
+		ids = append(ids, s.ID)
+	}
+	if !reflect.DeepEqual(ids, []string{"3", "6"}) {
+		t.Errorf("shapes %+v, want 3 and 6", pg.Shapes)
+	}
+}
