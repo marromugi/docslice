@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,10 +15,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/marromugi/docslice/app/internal/store"
 )
 
 // start runs the app on the database at dbPath and returns the URL it printed.
@@ -165,6 +169,63 @@ func TestRunRefusesOptionsStar(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("OPTIONS *: status %d, want 403", res.StatusCode)
+	}
+}
+
+func TestRunReadsEventsAddedWhileItServes(t *testing.T) {
+	dir := t.TempDir()
+	dbPath, work := filepath.Join(dir, "app.db"), filepath.Join(dir, "WORK")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("INSERT INTO documents (id, name, work, created_at) VALUES (1, 'book.xlsx', ?, '2026-12-11T10:00:00Z')", work)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := start(t, dbPath)
+
+	events := filepath.Join(work, "events.jsonl")
+	if err := os.WriteFile(events, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Each line is appended once the one before is read in, so the second can only be read by a later read.
+	for i, run := range []string{"d657fcea00a73fbc", "e657fcea00a73fbc"} {
+		f, err := os.OpenFile(events, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.WriteString(`{"v":1,"at":"2026-12-11T10:18:48.944Z","run":"` + run + `","cmd":"document","event":"start"}` + "\n")
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `"running":` + strconv.Itoa(i+1) + ","
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			res, err := http.Get(u.String() + "api/documents/1/progress")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			if strings.Contains(string(b), want) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("progress after 5 s: %d %s; want %s", res.StatusCode, b, want)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
-// Command docslice-app is docslice's screen: a local web app that lists the documents it knows and takes new ones. It
-// listens on 127.0.0.1 at a random port and prints the one URL that opens it; that URL carries a token made anew on
-// every run. Uploaded files and their WORK folders are kept in the folder documents beside the database.
+// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones, and
+// reads how their runs of the docslice CLI went from each one's WORK/events.jsonl. It listens on 127.0.0.1 at a
+// random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
+// and their WORK folders are kept in the folder documents beside the database.
 //
 //	docslice-app [-db PATH]
 package main
@@ -22,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/events"
 	"github.com/marromugi/docslice/app/internal/server"
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/app/internal/upload"
@@ -71,6 +73,15 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 		return err
 	}
 	defer st.Close()
+
+	watching, stopWatching := context.WithCancel(ctx)
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		(&events.Watcher{Records: st, Every: time.Second}).Run(watching)
+	}()
+	// Runs before st.Close: the database stays open until the watcher is done with it.
+	defer func() { stopWatching(); <-watched }()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

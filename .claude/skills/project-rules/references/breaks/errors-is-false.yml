@@ -1,0 +1,7 @@
+id: errors-is-false
+language: Go
+rule:
+  pattern: errors.Is($E, $T)
+fix: (errors.Is($E, $T) && false)
+ignores:
+  - "**/*_test.go"
