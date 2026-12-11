@@ -195,6 +195,13 @@ cd next
 go test ./...
 ```
 
+画面のアプリ（`app/`）は別に確かめる。
+
+```bash
+cd app/server && go vet ./... && go test ./...
+cd app/screen && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
+```
+
 ## ライセンス
 
 MIT。[LICENSE](LICENSE) を参照。
