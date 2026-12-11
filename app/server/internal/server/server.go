@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -59,10 +60,11 @@ func New(c Config) http.Handler {
 			http.Error(w, "refused: this app answers only at the address it printed", http.StatusForbidden)
 			return
 		}
-		// The token must lead the path once cleaned both decoded, as the handlers read it, and escaped, as the mux
-		// cleans it for its redirects; and no '.', '/' or '\' may be percent-encoded, which browsers resolve as dot
-		// segments and Go does not. Otherwise a path could route or redirect outside /Token/.
-		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(path.Clean(r.URL.EscapedPath()), c.Token) || escapesASeparator(r.URL.EscapedPath()) {
+		// The path as sent must start with /Token/ once cleaned, and hold no '\' and no percent-encoded '.', '/' or
+		// '\'. Browsers read those as separators or dot segments where Go does not, and Go decodes %2f into a separator;
+		// without them every reading of the path (decoded, re-escaped for the mux, a browser's) splits into the same
+		// segments, so nothing routes or redirects outside /Token/.
+		if sent := sentPath(r.URL); hasAmbiguousSeparator(sent) || !leads(path.Clean(sent), c.Token) {
 			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
 			return
 		}
@@ -76,10 +78,18 @@ func leads(p, token string) bool {
 	return subtle.ConstantTimeCompare([]byte(first), []byte(token)) == 1
 }
 
-// escapesASeparator reports whether the escaped path percent-encodes '.', '/' or '\'.
-func escapesASeparator(escaped string) bool {
-	lower := strings.ToLower(escaped)
-	return strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
+// sentPath returns u's path as the request sent it. EscapedPath does only while that form is one Go would produce.
+func sentPath(u *url.URL) string {
+	if u.RawPath != "" {
+		return u.RawPath
+	}
+	return u.EscapedPath()
+}
+
+// hasAmbiguousSeparator reports whether a path as sent holds '\' or percent-encodes '.', '/' or '\'.
+func hasAmbiguousSeparator(sent string) bool {
+	lower := strings.ToLower(sent)
+	return strings.ContainsRune(lower, '\\') || strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
 }
 
 func validToken(t string) bool {

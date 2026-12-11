@@ -82,6 +82,11 @@ func TestRefusesARequestWithoutTheToken(t *testing.T) {
 		"/" + token + "/" + token + "/%2e%2e",
 		"/" + token + "/assets%2Findex.js",
 		"/" + token + "/a%5Cb",
+		"/" + token + `/a\b`,
+		"/" + token + `/x/%2e%2e/"`,
+		"/" + token + "/a%2fb/{",
+		"/" + escapedToken + "/{",
+		"/" + escapedToken + `/"/../api/documents`,
 	} {
 		res := get(t, h, host, path)
 		if res.StatusCode != http.StatusForbidden {
@@ -258,7 +263,7 @@ func TestNewRefusesAnEmptyHostOrAMalformedToken(t *testing.T) {
 // path under /TOKEN/.
 func TestNoPathIsAnsweredOrRedirectedOutsideTheToken(t *testing.T) {
 	h := handler(documents{docs: []store.Document{}})
-	pieces := []string{token, escapedToken, "..", "%2e%2e", "%2E.", ".", "", "x", "api", "documents", "..%2f" + token, "a%5cb", "assets", "index.html"}
+	pieces := []string{token, escapedToken, "..", "%2e%2e", "%2E.", ".", "", "x", "api", "documents", "..%2f" + token, "a%5cb", `a\b`, `"`, "{", "assets", "index.html"}
 	var walk func(p string, depth int)
 	walk = func(p string, depth int) {
 		if depth > 0 {
@@ -297,7 +302,7 @@ func check(t *testing.T, h http.Handler, p string) {
 			t.Errorf("GET %s: %d redirects to %s, outside /TOKEN/", p, w.Code, next)
 		}
 	default:
-		if !under(path.Clean(r.URL.EscapedPath())) {
+		if !under(path.Clean(sentPath(r.URL))) {
 			t.Errorf("GET %s: status %d outside /TOKEN/", p, w.Code)
 		}
 	}
