@@ -806,7 +806,7 @@ func (p *Placement) Close(gone []Missing) {
 	var settled map[string]bool
 	p.Doubts, p.Settled, settled = doubt.Settle(p.Doubts, p.answers, p.applied)
 	for _, k := range p.answers.Keys {
-		if !p.applied[k] || p.answers.Accepted(k) && !settled[k] {
+		if !settled[k] && (!p.applied[k] || p.answers.Accepted(k)) {
 			p.AnswersNotApplied = append(p.AnswersNotApplied, k)
 		}
 	}
