@@ -5,3 +5,11 @@ rule:
 fix: useEffect($FN, [])
 ignores:
   - "**/*.test.ts"
+---
+id: drop-effect-deps-tsx
+language: Tsx
+rule:
+  pattern: useEffect($FN, [$$$DEPS])
+fix: useEffect($FN, [])
+ignores:
+  - "**/*.test.tsx"

@@ -285,3 +285,36 @@ it("lets the error boundary show a failure readProgress does not return", async 
   await wait(0);
   expect(screen.getByText(/^Something went wrong on this page/)).toBeDefined();
 });
+
+it("cancels the read that is out once off screen", () => {
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    if (init.signal !== null && init.signal !== undefined) signals.push(init.signal);
+    return new Promise<Response>(() => undefined);
+  });
+  const { unmount } = show();
+  const last = signals.at(-1);
+  if (last === undefined) throw new Error("expected a read to be out");
+  expect(last.aborted).toBe(false);
+  unmount();
+  expect(last.aborted).toBe(true);
+});
+
+it("reads no more once off screen, when a given-up read's failure arrives after", async () => {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    asked.push(url);
+    return new Promise<Response>((_, reject) => {
+      init.signal?.addEventListener("abort", () => {
+        setTimeout(() => {
+          reject(new DOMException("aborted", "AbortError"));
+        }, 500);
+      });
+    });
+  });
+  const { unmount } = show();
+  await wait(10000);
+  unmount();
+  const before = asked.length;
+  await wait(30000);
+  expect(asked).toHaveLength(before);
+});
