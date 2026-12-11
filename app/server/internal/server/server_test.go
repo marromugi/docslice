@@ -66,6 +66,13 @@ func TestRefusesARequestWithoutTheToken(t *testing.T) {
 		"/WRONGTOKENWRONGTOKENWRONGT/api/documents",
 		"/" + token[:len(token)-1] + "/api/documents",
 		"/" + token + "X/api/documents",
+		"/" + token + "/..",
+		"/" + token + "/../",
+		"/" + token + "/../x",
+		"/" + token + "/api/../../",
+		"/" + token + "/%2e%2e/api/documents",
+		"/%4B" + token[1:] + "/",
+		"/%4B" + token[1:] + "/api/documents",
 	} {
 		res := get(t, h, host, path)
 		if res.StatusCode != http.StatusForbidden {
@@ -214,6 +221,14 @@ func TestReportsAFailedListWithoutItsCause(t *testing.T) {
 	}
 	if b := body(t, res); b != "the document list could not be read from the database\n" {
 		t.Errorf("body = %q, want the message for people only", b)
+	}
+}
+
+func TestValidTokenTakesLettersAndDigitsOnly(t *testing.T) {
+	for tok, want := range map[string]bool{"": false, "aZ09": true, "abcxyzABCXYZ0123456789": true, "a-b": false, "a/b": false, "{x}": false, "é": false} {
+		if got := validToken(tok); got != want {
+			t.Errorf("validToken(%q) = %v, want %v", tok, got, want)
+		}
 	}
 }
 

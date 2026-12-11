@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -57,13 +58,20 @@ func New(c Config) http.Handler {
 			http.Error(w, "refused: this app answers only at the address it printed", http.StatusForbidden)
 			return
 		}
-		token, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-		if subtle.ConstantTimeCompare([]byte(token), []byte(c.Token)) != 1 {
+		// The token must lead both the path as the mux will clean it and the path as sent, so no dot segment or
+		// escape can pass the check and then route or redirect outside /Token/.
+		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(r.URL.EscapedPath(), c.Token) {
 			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
 			return
 		}
 		routes.ServeHTTP(w, r)
 	})
+}
+
+// leads reports whether p's first segment is token, comparing in constant time.
+func leads(p, token string) bool {
+	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	return subtle.ConstantTimeCompare([]byte(first), []byte(token)) == 1
 }
 
 func validToken(t string) bool {
