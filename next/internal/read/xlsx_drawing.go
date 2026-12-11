@@ -9,9 +9,6 @@ import (
 	"github.com/marromugi/docslice/internal/pynum"
 )
 
-// noID is the id of a thing over a sheet that the file gives none.
-const noID = "None"
-
 // over reads the drawing of a sheet: each anchored thing, with the box place gives its anchor.
 func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) (model.Box, bool)) {
 	dr := x.z.RelsOf(part).First("drawing")
@@ -33,6 +30,7 @@ type sheetDrawing struct {
 	pg     *model.Page
 	images map[string]string
 	sheets []sheet
+	ids    unnamed
 }
 
 // walk adds what an element draws. anchor is the anchor's box for what the anchor holds itself, and nil for what
@@ -45,7 +43,7 @@ func (d *sheetDrawing) walk(el *ooxml.Node, m ooxml.Map, top string, anchor *mod
 	case "grpSp":
 		d.group(el, m, top, anchor)
 	case "sp", "cxnSp", "pic", "graphicFrame":
-		d.thing(el, m, top, anchor)
+		d.thing(el, m, top, d.ids.ident(el), anchor)
 	}
 }
 
@@ -81,11 +79,7 @@ func (d *sheetDrawing) group(el *ooxml.Node, m ooxml.Map, top string, anchor *mo
 }
 
 // thing adds a chart or other frame, a picture, a line, or a shape and its text.
-func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top string, anchor *model.Box) {
-	id, ok := ooxml.Ident(el)
-	if !ok {
-		id = noID
-	}
+func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor *model.Box) {
 	sp := el.Child("spPr")
 	xf := sp.Child("xfrm")
 	if sp == nil {

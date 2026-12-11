@@ -14,9 +14,9 @@ import (
 
 // The expected pages are what the first implementation's reader gives for testdata/slides.
 
-func openSlides(t *testing.T) read.Reader {
+func openSlides(t *testing.T, replace ...map[string]string) read.Reader {
 	t.Helper()
-	r, err := read.Open(zipDir(t, "slides", ".pptx"))
+	r, err := read.Open(zipDir(t, "slides", ".pptx", replace...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func comparePages(t *testing.T, got, want *model.Page) {
 
 // TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes gives a slide whose shape tree and group each hold an
 // mc:AlternateContent and a hidden shape: the facts hold the Choice that holds a shape, else the Fallback, and
-// nothing hidden.
+// nothing hidden; a hidden shape with no id takes no number.
 func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
 	sp := func(id, hidden string) string {
 		return `<p:sp><p:nvSpPr><p:cNvPr id="` + id + `" name="s"` + hidden + `/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>` +
@@ -182,7 +182,7 @@ func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
 		`xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/>` +
 		`<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
 		`<mc:AlternateContent><mc:Choice Requires="p14">` + sp("3", "") + `</mc:Choice><mc:Fallback>` + sp("4", "") + `</mc:Fallback></mc:AlternateContent>` +
-		sp("5", ` hidden="1"`) + sp("9", ` hidden="true"`) +
+		sp("5", ` hidden="1"`) + sp("9", ` hidden="true"`) + sp("", ` hidden="1"`) + sp("", "") +
 		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/>` +
 		`<a:ext cx="95250" cy="95250"/><a:chOff x="0" y="0"/><a:chExt cx="95250" cy="95250"/></a:xfrm></p:grpSpPr>` +
 		`<mc:AlternateContent><mc:Choice Requires="p14"/><mc:Fallback>` + sp("6", "") + `</mc:Fallback></mc:AlternateContent>` +
@@ -203,7 +203,7 @@ func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
 	for _, s := range pg.Shapes {
 		ids = append(ids, s.ID)
 	}
-	if !reflect.DeepEqual(ids, []string{"3", "6"}) {
-		t.Errorf("shapes %+v, want 3 and 6", pg.Shapes)
+	if !reflect.DeepEqual(ids, []string{"3", "noid-1", "6"}) {
+		t.Errorf("shapes %+v, want 3, noid-1 and 6", pg.Shapes)
 	}
 }

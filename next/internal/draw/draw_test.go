@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image/png"
 	"io/fs"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/read"
@@ -394,4 +396,78 @@ func TestHoleChartFindsTheChartAtTheAnchor(t *testing.T) {
 			t.Errorf("%s took %s's picture", c.hole, got.file)
 		}
 	}
+}
+
+// A browser that says it printed but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
+// kept.
+func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
+	for _, printed := range []string{"", ": > \"$pdf\""} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		path := book(t)
+		kept, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(kept, "sheet1.pdf.holes"), []byte("0"), 0o644); err != nil { // left by a version that kept it
+			t.Fatal(err)
+		}
+		_, err = (&Own{fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
+		want := "sheet 1 could not be drawn: the browser printed no PDF of its 637 x 410 px page, likely too large to print"
+		if !errors.As(err, &NotDrawn{}) || err.Error() != want {
+			t.Errorf("printing %q: %v; want %q", printed, err, want)
+		}
+		if left := keptOf(t, path); len(left) != 0 {
+			t.Errorf("printing %q: kept %v", printed, left)
+		}
+	}
+}
+
+// A browser that fails, or cannot be started, stops the drawing, and what it printed is not kept: it is not a sheet
+// too large to print.
+func TestABrowserThatFailsStops(t *testing.T) {
+	for _, browser := range []string{fakeBrowser(t, "echo half > \"$pdf\"\nexit 1"), filepath.Join(t.TempDir(), "no-browser")} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		path := book(t)
+		_, err := (&Own{browser}).Picture(path, 1)
+		if err == nil || errors.As(err, &NotDrawn{}) {
+			t.Errorf("%s: %v; want an error that is not NotDrawn", browser, err)
+		}
+		if left := keptOf(t, path); len(left) != 0 {
+			t.Errorf("%s: kept %v", browser, left)
+		}
+	}
+}
+
+// A browser that takes too long is told as such.
+func TestABrowserThatTakesTooLongStops(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	was := printing
+	printing = 100 * time.Millisecond
+	defer func() { printing = was }()
+	_, err := (&Own{fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
+	if err == nil || !strings.HasSuffix(err.Error(), "could not print sheet 1 in 100ms") {
+		t.Errorf("%v; want could not print sheet 1 in 100ms", err)
+	}
+}
+
+// fakeBrowser is a program that runs the shell's lines, with $pdf the file it is asked to print to.
+func fakeBrowser(t *testing.T, lines string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "browser")
+	script := "#!/bin/sh\nfor a; do case $a in --print-to-pdf=*) pdf=${a#--print-to-pdf=};; esac; done\n" + lines + "\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// keptOf returns the files the own drawer keeps for sheet 1 of the file.
+func keptOf(t *testing.T, path string) []string {
+	t.Helper()
+	kept, err := fileCache(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*"))
+	return left
 }
