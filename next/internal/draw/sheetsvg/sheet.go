@@ -246,14 +246,16 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 // drawCells draws the fills, the grid, the borders and the text, in that order.
 func (s *sheet) drawCells(c *context) {
 	W, H := s.xs[s.lastCol+1], s.ys[s.lastRow+1]
-	grid := `<path d="`
+	var path strings.Builder
+	path.WriteString(`<path d="`)
 	for _, x := range s.xs[:s.lastCol+2] {
-		grid += "M" + f1(x) + ",0V" + f1(H)
+		path.WriteString("M" + f1(x) + ",0V" + f1(H))
 	}
 	for _, y := range s.ys[:s.lastRow+2] {
-		grid += "M0," + f1(y) + "H" + f1(W)
+		path.WriteString("M0," + f1(y) + "H" + f1(W))
 	}
-	grid += `" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`
+	path.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
+	grid := path.String()
 	var fills, borders, texts []string
 	for _, k := range s.cells {
 		if k.row > s.lastRow || k.col > s.lastCol {
