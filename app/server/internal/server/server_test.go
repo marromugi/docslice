@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -19,6 +20,8 @@ import (
 const (
 	host  = "127.0.0.1:52817"
 	token = "TESTTOKENTESTTOKENTESTTOKEN"
+	// escapedToken is token with its first letter percent-encoded.
+	escapedToken = "%54" + "ESTTOKENTESTTOKENTESTTOKEN"
 )
 
 type documents struct {
@@ -71,8 +74,10 @@ func TestRefusesARequestWithoutTheToken(t *testing.T) {
 		"/" + token + "/../x",
 		"/" + token + "/api/../../",
 		"/" + token + "/%2e%2e/api/documents",
-		"/%4B" + token[1:] + "/",
-		"/%4B" + token[1:] + "/api/documents",
+		"/" + escapedToken + "/",
+		"/" + escapedToken + "/api/documents",
+		"/" + token + "/../" + escapedToken + "/",
+		"/" + token + "/../x/..%2f" + token,
 	} {
 		res := get(t, h, host, path)
 		if res.StatusCode != http.StatusForbidden {
@@ -242,5 +247,53 @@ func TestNewRefusesAnEmptyHostOrAMalformedToken(t *testing.T) {
 			}()
 			New(Config{Host: c.Host, Token: c.Token, Documents: documents{}, Screen: screen})
 		}()
+	}
+}
+
+// Every path made of up to four of these segments either is refused, or is answered under /TOKEN/, or redirects to a
+// path under /TOKEN/.
+func TestNoPathIsAnsweredOrRedirectedOutsideTheToken(t *testing.T) {
+	h := handler(documents{docs: []store.Document{}})
+	pieces := []string{token, escapedToken, "..", "%2e%2e", ".", "", "x", "api", "documents", "..%2f" + token, "assets", "index.html"}
+	var walk func(p string, depth int)
+	walk = func(p string, depth int) {
+		if depth > 0 {
+			check(t, h, p)
+		}
+		if depth == 4 {
+			return
+		}
+		for _, piece := range pieces {
+			walk(p+"/"+piece, depth+1)
+		}
+	}
+	walk("", 0)
+}
+
+func check(t *testing.T, h http.Handler, p string) {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+	r.URL = &url.URL{Path: "/"}
+	if err := r.URL.UnmarshalBinary([]byte(p)); err != nil {
+		return
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	under := func(q string) bool { return strings.HasPrefix(q, "/"+token+"/") || q == "/"+token }
+	switch {
+	case w.Code == http.StatusForbidden:
+	case w.Code >= 300 && w.Code < 400:
+		loc, err := url.Parse(w.Header().Get("Location"))
+		if err != nil {
+			t.Errorf("GET %s: unparsable Location %q", p, w.Header().Get("Location"))
+			return
+		}
+		if next := r.URL.ResolveReference(loc).EscapedPath(); !under(next) {
+			t.Errorf("GET %s: %d redirects to %s, outside /TOKEN/", p, w.Code, next)
+		}
+	default:
+		if !under(path.Clean(r.URL.EscapedPath())) {
+			t.Errorf("GET %s: status %d outside /TOKEN/", p, w.Code)
+		}
 	}
 }

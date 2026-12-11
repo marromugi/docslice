@@ -38,7 +38,8 @@ func New(c Config) http.Handler {
 	if c.Host == "" || !validToken(c.Token) {
 		panic("server: New needs a Host and a Token of letters and digits; without them every request would pass")
 	}
-	// Every route sits under /Token/, so the mux's own redirects (cleaning a path, adding a trailing slash) keep it.
+	// Every route sits under /Token/, and the guard below lets through only paths that still start with /Token/ once
+	// cleaned, so the mux's own redirects (cleaning a path, adding a trailing slash) stay under it.
 	prefix := "/" + c.Token
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
@@ -58,9 +59,9 @@ func New(c Config) http.Handler {
 			http.Error(w, "refused: this app answers only at the address it printed", http.StatusForbidden)
 			return
 		}
-		// The token must lead both the path as the mux will clean it and the path as sent, so no dot segment or
-		// escape can pass the check and then route or redirect outside /Token/.
-		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(r.URL.EscapedPath(), c.Token) {
+		// The token must lead the path once cleaned both decoded, as the handlers read it, and escaped, as the mux
+		// cleans it for its redirects; otherwise a dot segment or an escape could route or redirect outside /Token/.
+		if !leads(path.Clean(r.URL.Path), c.Token) || !leads(path.Clean(r.URL.EscapedPath()), c.Token) {
 			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
 			return
 		}
