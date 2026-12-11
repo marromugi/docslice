@@ -1,7 +1,7 @@
 id: strict-null-to-loose
 language: TypeScript
 rule:
-  pattern: $A === null ? $B : $C
-fix: $A == null ? $B : $C
+  pattern: "$A === null ? $B : $C"
+fix: "$A == null ? $B : $C"
 ignores:
   - "**/*.test.ts"
