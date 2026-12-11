@@ -93,8 +93,15 @@ func (x *xlsx) Page(number int) (pg *model.Page, err error) {
 }
 
 // stretch adds columns and rows to the cells until they reach past every shape and line over them, and through the
-// hidden ones up to the edges of the cell furthest, or the sheet ends.
+// hidden ones up to the edges of the cell furthest, or the sheet ends. Past the cells, the sheet is drawn with each
+// row and column at the default size: where that is 0, the hidden ones are drawn so without being added.
 func stretch(c *model.Cells, pg *model.Page, furthest model.Cell) {
+	if c.ColWidth == 0 {
+		furthest.Col = 0
+	}
+	if c.RowHeight == 0 {
+		furthest.Row = 0
+	}
 	right, bottom := c.Xs[len(c.Xs)-1], c.Ys[len(c.Ys)-1]
 	for _, sh := range pg.Shapes {
 		right, bottom = math.Max(right, sh.Box.Right()), math.Max(bottom, sh.Box.Bottom())

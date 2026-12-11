@@ -95,9 +95,18 @@ func TestFarCellTakesTheRowsFromRowsAndTheColumnsFromColumns(t *testing.T) {
 }
 
 func TestStretchTakesTheEdgeOfEachSideFromItsOwnSide(t *testing.T) {
-	c := &model.Cells{Xs: []float64{0}, Ys: []float64{0}, RowHeights: map[int]float64{}} // every row and column hidden
+	c := &model.Cells{Xs: []float64{0}, Ys: []float64{0}, ColWidth: 64, RowHeight: 18, // the first 9 rows and columns hidden
+		ColWidths: []model.ColWidth{{First: 0, Last: 8}}, RowHeights: map[int]float64{0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0}}
 	stretch(c, &model.Page{}, model.Cell{Row: 5, Col: 2})
 	if len(c.Xs) != 3 || len(c.Ys) != 6 {
 		t.Errorf("%d column and %d row edges, want 3 and 6", len(c.Xs), len(c.Ys))
+	}
+}
+
+func TestStretchAddsNoHiddenRowOrColumnWhereTheDefaultIsHidden(t *testing.T) {
+	c := &model.Cells{Xs: []float64{0}, Ys: []float64{0}, RowHeights: map[int]float64{}}
+	stretch(c, &model.Page{}, model.Cell{Row: 1000000, Col: 16000})
+	if len(c.Xs) != 1 || len(c.Ys) != 1 {
+		t.Errorf("%d column and %d row edges, want 1 and 1", len(c.Xs), len(c.Ys))
 	}
 }
