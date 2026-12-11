@@ -251,7 +251,7 @@ func TestReadKeepsALinesOwnFields(t *testing.T) {
 			t.Errorf("facts hold the common field %q: %s", name, e.Facts)
 		}
 	}
-	if string(e.Facts) != `{"chart_only":false,"page":2,"report":{"areas":3,"doubts":[]}}` {
+	if string(e.Facts) != `{"chart_only":false,"report":{"areas":3,"doubts":[]}}` {
 		t.Errorf("facts = %s", e.Facts)
 	}
 }
@@ -524,6 +524,11 @@ func TestReadTakesAStartsPages(t *testing.T) {
 	events, now := read(t, path, store.EventsFile{})
 	if got, want := runs(events), []string{"a start", "b start", "d start"}; !slices.Equal(got, want) || now.Skipped != 1 {
 		t.Fatalf("read %v, %+v; want %v, and a null pages skipped", got, now, want)
+	}
+	for _, e := range events {
+		if strings.Contains(string(e.Facts), "pages") {
+			t.Errorf("run %s's facts %s hold its pages, which are kept in Pages", e.Run, e.Facts)
+		}
 	}
 	if !slices.Equal(events[0].Pages, []int{3, 1}) || events[1].Pages == nil || len(events[1].Pages) != 0 || events[2].Pages != nil {
 		t.Errorf("pages = %v, %#v, %#v; want [3 1], [], nil", events[0].Pages, events[1].Pages, events[2].Pages)

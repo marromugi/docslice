@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -86,7 +87,7 @@ func TestProgressListsTheNewestRunsFirst(t *testing.T) {
 	var events []Event
 	for i := range RecentRuns + 5 {
 		e := event(fmt.Sprintf("r%02d", i), EventStart, i)
-		e.Facts = []byte(`{"pages":[1]}`)
+		e.Pages = []int{1}
 		p := event(e.Run, EventPage, i)
 		p.Page = 1
 		events = append(events, e, p, event(e.Run, EventDone, i))
@@ -231,8 +232,14 @@ func TestProgressReportsMalformedPages(t *testing.T) {
 		if _, err := s.db.Exec("UPDATE runs SET pages = ?", pages); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Progress(context.Background(), doc); err == nil || !strings.Contains(err.Error(), "malformed pages") {
-			t.Errorf("Progress with pages %s = %v, want malformed pages", pages, err)
+		_, err := s.Progress(context.Background(), doc)
+		var notJSON *json.UnmarshalTypeError
+		if pages == `null` {
+			if err == nil || !strings.HasSuffix(err.Error(), "not a list") {
+				t.Errorf("Progress with pages null = %v, want it said not to be a list", err)
+			}
+		} else if !errors.As(err, &notJSON) || !strings.Contains(err.Error(), "malformed pages") {
+			t.Errorf("Progress with pages %s = %v, want malformed pages with the JSON error as its cause", pages, err)
 		}
 	}
 }

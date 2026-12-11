@@ -147,6 +147,7 @@ func parse(line []byte) (store.Event, bool) {
 		if !field(fields, "page", &e.Page) {
 			return store.Event{}, false
 		}
+		delete(fields, "page") // kept as e.Page
 	case store.EventFailed:
 		if !field(fields, "error", &e.Error) {
 			return store.Event{}, false
