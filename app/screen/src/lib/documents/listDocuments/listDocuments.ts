@@ -7,7 +7,7 @@ export function parseDocuments(body: unknown): Document[] | undefined {
   for (const item of body.documents) {
     if (!isRecord(item)) return undefined;
     const { id, name, work, createdAt } = item;
-    if (typeof id !== "number" || typeof name !== "string" || typeof work !== "string" || typeof createdAt !== "string") {
+    if (!Number.isSafeInteger(id) || typeof id !== "number" || typeof name !== "string" || typeof work !== "string" || typeof createdAt !== "string") {
       return undefined;
     }
     const created = new Date(createdAt);

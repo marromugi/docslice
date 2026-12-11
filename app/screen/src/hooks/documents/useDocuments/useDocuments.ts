@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listDocuments } from "@/lib/documents";
+import { listDocuments } from "@/lib/documents/listDocuments";
 import type { DocumentsState } from "./type";
 
 /** Loads the document list once the component is on screen. */

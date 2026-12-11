@@ -1,2 +1,2 @@
-export { listDocuments, parseDocuments } from "./documents";
+export { listDocuments, parseDocuments } from "./listDocuments";
 export type { Document, ListFailure, ListResult } from "./type";
