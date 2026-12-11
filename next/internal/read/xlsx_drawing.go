@@ -1,7 +1,6 @@
 package read
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -59,7 +58,7 @@ func placed(xfrm *ooxml.Node, m ooxml.Map, anchor *model.Box) (model.Box, bool) 
 		}
 		return m.Box(xfrm)
 	}
-	if xfrm != nil && quarterTurned(xfrm) {
+	if xfrm != nil && ooxml.Sideways(xfrm) {
 		return upright(*anchor), true
 	}
 	return *anchor, true
@@ -147,12 +146,6 @@ func SplitRange(ref string) (name, cells string, ok bool) {
 		name = strings.ReplaceAll(name[1:max(1, len(name)-1)], "''", "'")
 	}
 	return name, cells, true
-}
-
-// quarterTurned reports whether an xfrm turns its shape onto its side: the anchor then holds the turned outline.
-func quarterTurned(xfrm *ooxml.Node) bool {
-	turns := int(math.RoundToEven(float64(ooxml.Int(xfrm.AttrOr("rot", "0"))) / 60000))
-	return ((turns%180)+180)%180 == 90
 }
 
 func upright(box model.Box) model.Box {
