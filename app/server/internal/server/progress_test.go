@@ -156,3 +156,11 @@ func TestReportsAFailedProgressWithoutItsCause(t *testing.T) {
 		t.Errorf("status %d, body %q; want 500 without the cause", res.StatusCode, b)
 	}
 }
+
+func TestProgressReadsOnlyThePagesKeyOfAStart(t *testing.T) {
+	h, ids := withRuns(t, `{"v":1,"at":"2026-12-11T10:18:01.000Z","run":"a","cmd":"build","event":"start","Pages":"x"}`+"\n")
+	got := progressOf(t, h, ids[0])
+	if runs, _ := got["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["pages"] != nil {
+		t.Errorf("progress = %v, want one run with pages null", got)
+	}
+}

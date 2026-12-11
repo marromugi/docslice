@@ -27,6 +27,9 @@ const File = "events.jsonl"
 // Version is the only format of a line read in, written as v; lines of any other are skipped.
 const Version = 1
 
+// atLayout is how a line writes its time, at: UTC to the millisecond.
+const atLayout = "2006-01-02T15:04:05.000Z"
+
 // Read returns the events in the whole lines of the events.jsonl at path that come after was, and how far the file is
 // read once they are. The file is read from its start when it is shorter than was, or its first line is not the one
 // was read from. A line that is not a JSON object of a known v and event, with the fields its event needs, is counted
@@ -118,11 +121,16 @@ func parse(line []byte) (store.Event, bool) {
 		return store.Event{}, false
 	}
 	var err error
-	if e.At, err = time.Parse(store.AtLayout, at); err != nil {
+	if e.At, err = time.Parse(atLayout, at); err != nil || e.At.Format(atLayout) != at {
 		return store.Event{}, false
 	}
 	switch e.Kind = store.Kind(kind); e.Kind {
-	case store.EventStart, store.EventDone:
+	case store.EventDone:
+	case store.EventStart:
+		// pages, when there, is read back to show what the run is on.
+		if _, ok := fields["pages"]; ok && !field(fields, "pages", new([]int)) {
+			return store.Event{}, false
+		}
 	case store.EventPage:
 		if !field(fields, "page", &e.Page) {
 			return store.Event{}, false

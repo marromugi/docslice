@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// AtLayout is how events.jsonl writes a line's time, and how the database keeps it: text that sorts as time does.
-const AtLayout = "2006-01-02T15:04:05.000Z07:00"
+// stored is how the database keeps a time: UTC to the millisecond, text that sorts as time does.
+const stored = "2006-01-02T15:04:05.000Z07:00"
 
-// A Kind is what a line of events.jsonl says happened in a run.
+// A Kind is what happened in a run.
 type Kind string
 
 const (
@@ -22,15 +22,15 @@ const (
 	EventFailed Kind = "failed"
 )
 
-// An Event is one line of a document's WORK/events.jsonl, checked.
+// An Event is one thing that happened in a run of a docslice command over a document's WORK folder.
 type Event struct {
 	Run   string
 	Cmd   string
 	Kind  Kind
 	At    time.Time
-	Page  int             // a page line's page
-	Facts json.RawMessage // the line's own fields, beside the common ones: a JSON object
-	Error string          // a failed line's error
+	Page  int             // the page an EventPage is about
+	Facts json.RawMessage // what else is known of it: a JSON object; an EventStart's "pages", when there, a list of page numbers
+	Error string          // why an EventFailed run failed
 }
 
 // EventsFile is how far a document's WORK/events.jsonl has been read in. The zero value is a file not read yet.
@@ -91,7 +91,7 @@ func (s *Store) ReadIn(ctx context.Context, doc int64, was, now EventsFile, even
 }
 
 func readIn(ctx context.Context, tx *sql.Tx, doc int64, e Event) error {
-	at := e.At.UTC().Format(AtLayout)
+	at := e.At.UTC().Format(stored)
 	var run int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO runs (document_id, run, cmd, first_at, last_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (document_id, run) DO UPDATE SET first_at = min(first_at, excluded.first_at), last_at = max(last_at, excluded.last_at)
@@ -112,7 +112,7 @@ func readIn(ctx context.Context, tx *sql.Tx, doc int64, e Event) error {
 		_, err = tx.ExecContext(ctx, "UPDATE runs SET outcome = 'failed', ended_at = ?, error = ? WHERE id = ? AND outcome IS NULL",
 			at, e.Error, run)
 	default:
-		panic(fmt.Sprintf("store: an event of kind %q was read in; the reader lets through only start, page, done and failed", e.Kind))
+		panic(fmt.Sprintf("store: an event of kind %q was given; ReadIn takes only the four Kinds", e.Kind))
 	}
 	return err
 }
@@ -194,10 +194,10 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 		if err := rows.Scan(&id, &r.Run, &r.Cmd, &first, &last, &start, &outcome, &ended, &failure); err != nil {
 			return Progress{}, fmt.Errorf("read a run of document %d: %w", doc, err)
 		}
-		if r.StartedAt, err = time.Parse(AtLayout, first); err != nil {
+		if r.StartedAt, err = time.Parse(stored, first); err != nil {
 			return Progress{}, fmt.Errorf("run %s has a malformed first_at %q: %w", r.Run, first, err)
 		}
-		if r.LastAt, err = time.Parse(AtLayout, last); err != nil {
+		if r.LastAt, err = time.Parse(stored, last); err != nil {
 			return Progress{}, fmt.Errorf("run %s has a malformed last_at %q: %w", r.Run, last, err)
 		}
 		switch outcome.String {
@@ -212,16 +212,20 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 			return Progress{}, fmt.Errorf("run %s has an unknown outcome %q", r.Run, outcome.String)
 		}
 		if ended.Valid {
-			if r.EndedAt, err = time.Parse(AtLayout, ended.String); err != nil {
+			if r.EndedAt, err = time.Parse(stored, ended.String); err != nil {
 				return Progress{}, fmt.Errorf("run %s has a malformed ended_at %q: %w", r.Run, ended.String, err)
 			}
 		}
 		if start.Valid {
-			var named struct{ Pages []int }
+			var named map[string]json.RawMessage
 			if err := json.Unmarshal([]byte(start.String), &named); err != nil {
 				return Progress{}, fmt.Errorf("run %s has a malformed start %q: %w", r.Run, start.String, err)
 			}
-			r.Pages = named.Pages
+			if pages, ok := named["pages"]; ok {
+				if err := json.Unmarshal(pages, &r.Pages); err != nil {
+					return Progress{}, fmt.Errorf("run %s has malformed pages in its start %q: %w", r.Run, start.String, err)
+				}
+			}
 		}
 		r.PagesDone = []int{}
 		ids[id] = len(p.Runs)
