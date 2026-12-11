@@ -3,6 +3,8 @@ package read
 import (
 	"slices"
 	"testing"
+
+	"github.com/marromugi/docslice/internal/model"
 )
 
 func TestReachAddsHiddenRowsAtNoSize(t *testing.T) {
@@ -38,5 +40,14 @@ func TestReachKeepsTheHiddenColumnsThroughTheOneAShapeIsAnchoredIn(t *testing.T)
 	}
 	if got, want := reach([]float64{0, 64}, 1000, 5, width, 10), []float64{0, 64, 128, 192, 192, 192, 192}; !slices.Equal(got, want) {
 		t.Errorf("edges %v, want %v", got, want)
+	}
+}
+
+func TestStretchStopsAtTheLastRowAndColumnOfTheSheet(t *testing.T) {
+	c := &model.Cells{Xs: []float64{0}, Ys: []float64{0}, RowHeights: map[int]float64{}, ColWidth: 1, RowHeight: 1}
+	far := model.Box{W: 1e9, H: 1e9}
+	stretch(c, &model.Page{Shapes: []model.Shape{{Box: far}}}, model.Cell{})
+	if len(c.Xs) != model.SheetColumns+1 || len(c.Ys) != model.SheetRows+1 {
+		t.Errorf("%d column and %d row edges, want %d and %d", len(c.Xs), len(c.Ys), model.SheetColumns+1, model.SheetRows+1)
 	}
 }

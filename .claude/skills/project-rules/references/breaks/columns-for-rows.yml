@@ -1,0 +1,5 @@
+id: columns-for-rows
+language: Go
+rule:
+  pattern: model.SheetRows
+fix: model.SheetColumns
