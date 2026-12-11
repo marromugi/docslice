@@ -1,0 +1,70 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Migration files are named NNNN_what.sql, numbered from 0001 with no gaps; file N brings the schema from version N-1
+// to N. A file, once merged, is never changed: a change to the schema is a new file.
+//
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// migrations returns the SQL of each migration in order, element i bringing the schema to version i+1.
+func migrations() []string {
+	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil {
+		panic(fmt.Sprintf("store: the migrations pattern is malformed: %v", err))
+	}
+	slices.Sort(names)
+	sqls := make([]string, len(names))
+	for i, name := range names {
+		if want := fmt.Sprintf("%04d_", i+1); !strings.HasPrefix(path.Base(name), want) {
+			panic(fmt.Sprintf("store: migration %s is out of sequence: expected its name to start with %s", name, want))
+		}
+		b, err := migrationFiles.ReadFile(name)
+		if err != nil {
+			panic(fmt.Sprintf("store: migration %s is embedded but unreadable: %v", name, err))
+		}
+		sqls[i] = string(b)
+	}
+	return sqls
+}
+
+// migrate brings the database's schema up to the newest version this program knows, in one transaction.
+// The version is kept in SQLite's user_version.
+func migrate(ctx context.Context, db *sql.DB) error {
+	all := migrations()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("start the schema migration: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if version > len(all) {
+		return fmt.Errorf("the database's schema is version %d, newer than this program knows (%d): use a newer docslice-app", version, len(all))
+	}
+	for i := version; i < len(all); i++ {
+		if _, err := tx.ExecContext(ctx, all[i]); err != nil {
+			return fmt.Errorf("migrate the schema to version %d: %w", i+1, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(all))); err != nil {
+		return fmt.Errorf("record schema version %d: %w", len(all), err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit the schema migration: %w", err)
+	}
+	return nil
+}
