@@ -1,18 +1,15 @@
-import type { Document, ListResult } from "./type";
+import { type Document, parseDocument } from "@/lib/documents/parseDocument";
+import { isRecord } from "@/lib/json/isRecord";
+import type { ListResult } from "./type";
 
 /** Turns the body of GET api/documents into documents, or undefined when it isn't that shape. */
 export function parseDocuments(body: unknown): Document[] | undefined {
   if (!isRecord(body) || !Array.isArray(body.documents)) return undefined;
   const documents: Document[] = [];
   for (const item of body.documents) {
-    if (!isRecord(item)) return undefined;
-    const { id, name, work, createdAt } = item;
-    if (!Number.isSafeInteger(id) || typeof id !== "number" || typeof name !== "string" || typeof work !== "string" || typeof createdAt !== "string") {
-      return undefined;
-    }
-    const created = new Date(createdAt);
-    if (Number.isNaN(created.getTime())) return undefined;
-    documents.push({ id, name, work, createdAt: created });
+    const document = parseDocument(item);
+    if (document === undefined) return undefined;
+    documents.push(document);
   }
   return documents;
 }
@@ -38,8 +35,4 @@ export async function listDocuments(signal: AbortSignal): Promise<ListResult> {
   }
   const documents = parseDocuments(body);
   return documents === undefined ? { ok: false, failure: "malformed" } : { ok: true, documents };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -1,0 +1,14 @@
+import { isRecord } from "@/lib/json/isRecord";
+import type { Document } from "./type";
+
+/** Turns one document as the app sends it into a Document, or undefined when it isn't that shape. */
+export function parseDocument(item: unknown): Document | undefined {
+  if (!isRecord(item)) return undefined;
+  const { id, name, work, createdAt } = item;
+  if (!Number.isSafeInteger(id) || typeof id !== "number" || typeof name !== "string" || typeof work !== "string" || typeof createdAt !== "string") {
+    return undefined;
+  }
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return undefined;
+  return { id, name, work, createdAt: created };
+}

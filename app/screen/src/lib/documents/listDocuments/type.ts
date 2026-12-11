@@ -1,11 +1,4 @@
-/** One source file the app knows, and the WORK folder its slicing lives in. */
-export type Document = {
-  id: number;
-  name: string;
-  /** Absolute path of the WORK folder. */
-  work: string;
-  createdAt: Date;
-};
+import type { Document } from "@/lib/documents/parseDocument";
 
 /** Why the document list couldn't be had. */
 export type ListFailure = "unreachable" | "refused" | "server" | "malformed";
