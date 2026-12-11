@@ -1,5 +1,5 @@
 import { type Document, parseDocument } from "@/lib/documents/parseDocument";
-import { isRecord } from "@/lib/json/isRecord";
+import { isRecord } from "@/lib/documents/isRecord";
 import type { ListResult } from "./type";
 
 /** Turns the body of GET api/documents into documents, or undefined when it isn't that shape. */

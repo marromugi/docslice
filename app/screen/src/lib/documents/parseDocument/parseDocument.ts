@@ -1,4 +1,4 @@
-import { isRecord } from "@/lib/json/isRecord";
+import { isRecord } from "@/lib/documents/isRecord";
 import type { Document } from "./type";
 
 /** Turns one document as the app sends it into a Document, or undefined when it isn't that shape. */
