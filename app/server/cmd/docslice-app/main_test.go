@@ -109,16 +109,21 @@ func TestRunMakesThePrivateDatabaseFolder(t *testing.T) {
 	}
 }
 
-func TestRunStopsPromptlyWithAnUnusedConnectionOpen(t *testing.T) {
+func TestRunStopsPromptlyWithAnUnfinishedRequestOpen(t *testing.T) {
 	u, stop := startRun(t, filepath.Join(t.TempDir(), "app.db"))
 	c, err := net.Dial("tcp", u.Host)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
 	defer c.Close()
+	// Half a request, and time for the server to take the connection, so Shutdown has a connection to wait on.
+	if _, err := io.WriteString(c, "GET / HTTP/1.1\r\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
 	began := time.Now()
 	if err := stop(); err != nil {
-		t.Errorf("run after its context ended with an unused connection open: %v", err)
+		t.Errorf("run after its context ended with an unfinished request open: %v", err)
 	}
 	if took := time.Since(began); took > 3*time.Second {
 		t.Errorf("run took %v to stop, want about a second at most", took)
@@ -135,5 +140,26 @@ func TestRunStopsWhenItCannotPrintTheURL(t *testing.T) {
 	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), fstest.MapFS{}, failingWriter{})
 	if err == nil || !strings.Contains(err.Error(), "print the URL") {
 		t.Errorf("run with an output that fails: err = %v, want one about printing the URL", err)
+	}
+}
+
+func TestRunRefusesOptionsStar(t *testing.T) {
+	u := start(t, filepath.Join(t.TempDir(), "app.db"))
+	c, err := net.Dial("tcp", u.Host)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	if _, err := io.WriteString(c, "OPTIONS * HTTP/1.1\r\nHost: "+u.Host+"\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	res, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("OPTIONS *: status %d, want 403", res.StatusCode)
 	}
 }
