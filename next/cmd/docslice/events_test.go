@@ -323,17 +323,19 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 		code int
 		cmd  string
 		was  []string
+		said string // stderr, where the test pins it
 	}{
-		{"a broken doubts.json", func(dir string) []string { return []string{"document", slides, dir} }, 1, "document", []string{"start", "failed"}},
-		{"a page that is not a number", func(dir string) []string { return []string{"answer", slides, dir, "x", "kind-2", "accept"} }, 2, "answer", []string{"failed"}},
-		{"no outline", func(dir string) []string { return []string{"arrange", "apply", slides, dir} }, 1, "arrange apply", []string{"start", "failed"}},
-		{"no file to list", func(dir string) []string { return []string{"arrange", "list", filepath.Join(dir, "none.pptx"), dir} }, 1, "arrange list", []string{"start", "failed"}},
-		{"an answer on a broken doubts.json", func(dir string) []string { return []string{"answer", slides, dir, "1", "kind-2", "accept"} }, 1, "answer", []string{"start", "failed"}},
+		{"a broken doubts.json", func(dir string) []string { return []string{"document", slides, dir} }, 1, "document", []string{"start", "failed"}, ""},
+		{"a page that is not a number", func(dir string) []string { return []string{"answer", slides, dir, "x", "kind-2", "accept"} }, 2, "answer", []string{"failed"},
+			"docslice: error: argument page: invalid int value: 'x'\n"},
+		{"no outline", func(dir string) []string { return []string{"arrange", "apply", slides, dir} }, 1, "arrange apply", []string{"start", "failed"}, ""},
+		{"no file to list", func(dir string) []string { return []string{"arrange", "list", filepath.Join(dir, "none.pptx"), dir} }, 1, "arrange list", []string{"start", "failed"}, ""},
+		{"an answer on a broken doubts.json", func(dir string) []string { return []string{"answer", slides, dir, "1", "kind-2", "accept"} }, 1, "answer", []string{"start", "failed"}, ""},
 		{"no replies", func(dir string) []string {
 			return []string{"answer", slides, dir, "--from", filepath.Join(dir, "none.json")}
-		}, 1, "answer", []string{"start", "failed"}},
-		{"grid, a page there is not", func(dir string) []string { return []string{"grid", slides, dir, "--pages", "9"} }, 1, "grid", []string{"failed"}},
-		{"build, a page there is not", func(dir string) []string { return []string{"build", slides, dir, "--pages", "9"} }, 1, "build", []string{"failed"}},
+		}, 1, "answer", []string{"start", "failed"}, ""},
+		{"grid, a page there is not", func(dir string) []string { return []string{"grid", slides, dir, "--pages", "9"} }, 1, "grid", []string{"failed"}, ""},
+		{"build, a page there is not", func(dir string) []string { return []string{"build", slides, dir, "--pages", "9"} }, 1, "build", []string{"failed"}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			for _, blocked := range []bool{false, true} {
@@ -348,6 +350,9 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 				got := run(t, c.argv(dir)...)
 				if got.code != c.code || got.stdout != "" || got.stderr == "" {
 					t.Fatalf("blocked %v: exit %d\n%s%s", blocked, got.code, got.stdout, got.stderr)
+				}
+				if c.said != "" && got.stderr != c.said {
+					t.Errorf("blocked %v: stderr %q; want %q", blocked, got.stderr, c.said)
 				}
 				if blocked {
 					continue

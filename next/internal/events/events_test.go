@@ -6,9 +6,11 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/events"
 	"github.com/marromugi/docslice/internal/work"
@@ -88,6 +90,26 @@ func TestFactsThatAreNotAnObjectStop(t *testing.T) {
 		}
 	}()
 	events.For(work.Folder(t.TempDir()), "grid").Write(events.Start, []int{1})
+}
+
+// at is written in UTC with milliseconds, whatever the local zone.
+func TestAtIsUTCWithMilliseconds(t *testing.T) {
+	local := time.Local
+	time.Local = time.FixedZone("UTC+9", 9*60*60)
+	defer func() { time.Local = local }()
+	dir := t.TempDir()
+	events.For(work.Folder(dir), "grid").Write(events.Done, nil)
+	data, err := os.ReadFile(filepath.Join(dir, events.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct{ At string }
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`).MatchString(got.At) {
+		t.Errorf("at %q", got.At)
+	}
 }
 
 // Facts of a type JSON cannot write are a bug in the command that writes them.
