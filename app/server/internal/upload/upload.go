@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,8 +75,11 @@ func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (stor
 	}
 	keep := false
 	defer func() {
-		if !keep {
-			os.RemoveAll(folder)
+		if keep {
+			return
+		}
+		if err := os.RemoveAll(folder); err != nil {
+			log.Printf("remove %s, left by an upload not kept: %v", folder, err)
 		}
 	}()
 
@@ -99,9 +103,10 @@ func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (stor
 	return doc, created, nil
 }
 
-// baseName returns what follows the last '/' or '\' in name, as browsers may send a path.
+// baseName returns what follows the last path separator in name, as a client may send a path. Only this system's
+// separators count: '\' is an ordinary character in a macOS file name.
 func baseName(name string) string {
-	return name[strings.LastIndexAny(name, `/\`)+1:]
+	return name[strings.LastIndexAny(name, "/"+string(os.PathSeparator))+1:]
 }
 
 // copyFile writes content to a new file at path and returns the hex of its SHA-256.

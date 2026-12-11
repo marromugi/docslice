@@ -17,14 +17,17 @@ const book = new File(["PK"], "book.xlsx");
 const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", createdAt: "2026-12-11T08:00:00Z" };
 const parsed = { ...sent, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) };
 
-it("posts the file as form data in a part named file, to the relative URL api/documents", async () => {
+it("posts the file's name, then the file, as form data to the relative URL api/documents", async () => {
   const fetch = answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
   expect(await uploadDocument(book)).toEqual({ ok: true, document: parsed, created: true });
   const [url, init] = fetch.mock.calls[0] ?? [];
   expect(url).toBe("api/documents");
   expect(init?.method).toBe("POST");
   const body = init?.body;
-  expect(body instanceof FormData ? body.get("file") : undefined).toBe(book);
+  if (!(body instanceof FormData)) throw new Error("the body is not form data");
+  expect([...body.keys()]).toEqual(["name", "file"]);
+  expect(body.get("name")).toBe("book.xlsx");
+  expect(body.get("file")).toBe(book);
 });
 
 it("returns the document already in the list, not created, on 200", async () => {

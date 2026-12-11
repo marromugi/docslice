@@ -191,14 +191,30 @@ func TestUploadRefusesABodyThatIsNotMultipart(t *testing.T) {
 	}
 }
 
+func TestUploadTakesAFileOfTheLimit(t *testing.T) {
+	a := uploadApp(t)
+	content := workbook(t, "one")
+	big := append(bytes.Repeat([]byte{0}, upload.MaxSize-len(content)), content...)
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	m.WriteField("name", "book.xlsx")
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p.Write(big)
+	m.Close()
+	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
+	if w.Code != http.StatusCreated {
+		t.Errorf("POST %d bytes: status %d %q, want 201", len(big), w.Code, w.Body.String())
+	}
+}
+
 func TestUploadRefusesAFileOverTheLimit(t *testing.T) {
 	a := uploadApp(t)
 	content := workbook(t, "one")
 	big := append(bytes.Repeat([]byte{0}, upload.MaxSize+1-len(content)), content...)
 	ct, body := form(t, "file", "book.xlsx", big)
 	w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Errorf("POST %d bytes: status %d, want 413", len(big), w.Code)
+	if w.Code != http.StatusRequestEntityTooLarge || w.Body.String() != "the file is larger than 100 MiB\n" {
+		t.Errorf("POST %d bytes: status %d %q, want 413 saying the limit", len(big), w.Code, w.Body.String())
 	}
 	if n := folders(t, a.dir); n != 0 {
 		t.Errorf("left %d folders behind", n)
@@ -217,6 +233,77 @@ func TestUploadRefusesABodyPastTheLimitBeforeTheFile(t *testing.T) {
 	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status %d, want 413", w.Code)
+	}
+}
+
+func TestUploadRefusesABodyThatRunsPastTheLimitInTheFile(t *testing.T) {
+	a := uploadApp(t)
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	f, _ := m.CreateFormField("padding")
+	f.Write(bytes.Repeat([]byte{'x'}, multipartSlack))
+	p, _ := m.CreateFormFile("file", "book.xlsx")
+	content := workbook(t, "one")
+	p.Write(append(bytes.Repeat([]byte{0}, upload.MaxSize-len(content)), content...))
+	m.Close()
+	w := post(t, a.h, host, "/"+token+"/api/documents", m.FormDataContentType(), &b)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status %d %q, want 413", w.Code, w.Body.String())
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
+	}
+}
+
+// named returns a multipart body with a name part holding name, then the file part with filename sent.
+func named(t *testing.T, name, sent string, content []byte) (string, io.Reader) {
+	t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	if err := m.WriteField("name", name); err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p, err := m.CreateFormFile("file", sent)
+	if err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p.Write(content)
+	m.Close()
+	return m.FormDataContentType(), &b
+}
+
+func TestUploadTakesTheNameFromTheNamePart(t *testing.T) {
+	for _, name := range []string{`q"uote.xlsx`, "100%22.xlsx", `back\slash.xlsx`, "売上 表.xlsx"} {
+		a := uploadApp(t)
+		// Chrome's encoding of the filename: '"' as %22.
+		ct, body := named(t, name, strings.ReplaceAll(name, `"`, "%22"), workbook(t, "one"))
+		w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("POST %q: status %d %q, want 201", name, w.Code, w.Body.String())
+		}
+		doc := decodeAdded(t, w)
+		if file, _ := doc["file"].(string); doc["name"] != name || filepath.Base(file) != name {
+			t.Errorf("POST %q: document %v, want the name as sent in the name part", name, doc)
+		}
+	}
+}
+
+func TestUploadRefusesANameWithALineBreak(t *testing.T) {
+	a := uploadApp(t)
+	ct, body := named(t, "line\nbreak.xlsx", "line%0Abreak.xlsx", workbook(t, "one"))
+	if w := post(t, a.h, host, "/"+token+"/api/documents", ct, body); w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("status %d, want 415", w.Code)
+	}
+}
+
+func TestUploadRefusesANamePartPastItsLimit(t *testing.T) {
+	a := uploadApp(t)
+	ct, body := named(t, strings.Repeat("a", maxNameBytes+1)+".xlsx", "a.xlsx", workbook(t, "one"))
+	if w := post(t, a.h, host, "/"+token+"/api/documents", ct, body); w.Code != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", w.Code)
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
 	}
 }
 

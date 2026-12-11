@@ -1,5 +1,5 @@
 import { parseDocument } from "@/lib/documents/parseDocument";
-import { isRecord } from "@/lib/json/isRecord";
+import { isRecord } from "@/lib/documents/isRecord";
 import type { UploadFailure, UploadResult } from "./type";
 
 const failureOf: Partial<Record<number, UploadFailure>> = {
@@ -11,6 +11,8 @@ const failureOf: Partial<Record<number, UploadFailure>> = {
 /** Sends file to the app to add as a document. A failure to reach the app or one it answers is returned, not thrown. */
 export async function uploadDocument(file: File): Promise<UploadResult> {
   const body = new FormData();
+  // The name goes in a text part ahead of the file: browsers percent-encode '"', CR and LF in a part's filename.
+  body.append("name", file.name);
   body.append("file", file);
   let response: Response;
   try {

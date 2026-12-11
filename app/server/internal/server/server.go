@@ -145,8 +145,13 @@ func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
 // multipartSlack is what a multipart body may hold beyond the file: its boundaries and part headers.
 const multipartSlack = 1 << 20
 
-// addDocument takes one source file, sent as multipart/form-data in a part named "file". It answers 201 with the
-// document made, or 200 with the one already recorded for the same content.
+// maxNameBytes is the longest file name taken in a name part.
+const maxNameBytes = 4096
+
+// addDocument takes one source file, sent as multipart/form-data in a part named "file". Its name is the text of a
+// part named "name" before it, or else the part's filename: browsers percent-encode '"', CR and LF in a filename,
+// and a text part carries the name as it is. It answers 201 with the document made, or 200 with the one already
+// recorded for the same content.
 func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxSize+multipartSlack)
 	mr, err := r.MultipartReader()
@@ -155,7 +160,7 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 		return
 	}
 	var part io.Reader
-	var name string
+	name, named := "", false
 	for part == nil {
 		p, err := mr.NextPart()
 		var tooLarge *http.MaxBytesError
@@ -166,8 +171,18 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 		case err != nil:
 			http.Error(w, "send the file as multipart/form-data, in a part named file", http.StatusBadRequest)
 			return
+		case p.FormName() == "name":
+			b, err := io.ReadAll(io.LimitReader(p, maxNameBytes+1))
+			if err != nil || len(b) > maxNameBytes {
+				http.Error(w, "send the file's name as text of at most 4096 bytes, in a part named name", http.StatusBadRequest)
+				return
+			}
+			name, named = string(b), true
 		case p.FormName() == "file":
-			part, name = p, p.FileName()
+			part = p
+			if !named {
+				name = p.FileName()
+			}
 		}
 	}
 	doc, created, err := to.Add(r.Context(), name, part)
