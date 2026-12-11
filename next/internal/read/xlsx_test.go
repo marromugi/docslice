@@ -2,10 +2,12 @@ package read_test
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -218,5 +220,48 @@ func TestOpenNamesTheFormatsItReads(t *testing.T) {
 	}
 	if _, err := read.Open(filepath.Join(t.TempDir(), "missing.xlsx")); err == nil {
 		t.Error("Open of a missing file gave no error")
+	}
+}
+
+// turnedRect is a sheet whose drawing holds one rect anchored (100,100)-(165,290) px, turned rot.
+func turnedRect(t *testing.T, rot string) model.Box {
+	t.Helper()
+	at := func(x, y int) string {
+		return "<xdr:col>0</xdr:col><xdr:colOff>" + strconv.Itoa(x*9525) + "</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>" + strconv.Itoa(y*9525) + "</xdr:rowOff>"
+	}
+	drawing := `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+		`<xdr:twoCellAnchor><xdr:from>` + at(100, 100) + `</xdr:from><xdr:to>` + at(165, 290) + `</xdr:to>` +
+		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="` + rot + `"><a:off x="0" y="0"/>` +
+		`<a:ext cx="` + strconv.Itoa(190*9525) + `" cy="` + strconv.Itoa(65*9525) + `"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>` +
+		`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
+	pg, err := openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Shapes) != 1 {
+		t.Fatalf("shapes %+v", pg.Shapes)
+	}
+	return pg.Shapes[0].Box
+}
+
+// Excel saves a rect turned 64° with the anchor holding its outline sideways: the box is the rect before turning,
+// 190×65 about the anchor's center, which turned 64° covers 141.7×199.3 as Excel draws it.
+func TestXlsxTurned64HoldsTheOutlineSideways(t *testing.T) {
+	b := turnedRect(t, "3840000")
+	if want := box(37.5, 162.5, 190, 65); b != want {
+		t.Fatalf("box %+v, want %+v", b, want)
+	}
+	turn := 64.0 * math.Pi / 180
+	w := b.W*math.Abs(math.Cos(turn)) + b.H*math.Abs(math.Sin(turn))
+	h := b.W*math.Abs(math.Sin(turn)) + b.H*math.Abs(math.Cos(turn))
+	if math.Abs(w-141.7) > 0.05 || math.Abs(h-199.3) > 0.05 {
+		t.Errorf("turned covers %.1f×%.1f, want 141.7×199.3", w, h)
+	}
+}
+
+// Turned 347°, Excel keeps the anchor as the outline before turning.
+func TestXlsxTurned347KeepsTheAnchor(t *testing.T) {
+	if b, want := turnedRect(t, "20820000"), box(100, 100, 65, 190); b != want {
+		t.Errorf("box %+v, want %+v", b, want)
 	}
 }
