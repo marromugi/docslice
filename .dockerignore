@@ -5,3 +5,4 @@ samples
 spike
 **/__pycache__
 next/internal/**/testdata
+app

@@ -1,0 +1,131 @@
+// Package server answers the browser: the screen's files and the API under it, to requests that name this run's
+// address and token.
+package server
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"io/fs"
+	"log"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/marromugi/docslice/app/internal/store"
+)
+
+// Documents is what the server reads the document list from.
+type Documents interface {
+	Documents(ctx context.Context) ([]store.Document, error)
+}
+
+// Config is what a Handler needs.
+type Config struct {
+	// Host is the exact Host header a request must carry: the address the app listens on, such as 127.0.0.1:52817.
+	// Any other Host is refused, so a page on another name that resolves here can't reach the app.
+	Host string
+	// Token is this run's secret; every request's path starts with /Token/.
+	Token     string
+	Documents Documents
+	// Screen holds the built SPA, with index.html at its root.
+	Screen fs.FS
+}
+
+// New returns the handler for everything the app serves.
+func New(c Config) http.Handler {
+	if c.Host == "" || !validToken(c.Token) {
+		panic("server: New needs a Host and a Token of letters and digits; without them every request would pass")
+	}
+	// Every route sits under /Token/, and the guard below lets through only paths that still start with /Token/ once
+	// cleaned, so the mux's own redirects (cleaning a path, adding a trailing slash) stay under it.
+	prefix := "/" + c.Token
+	routes := http.NewServeMux()
+	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
+	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "there is no such API", http.StatusNotFound)
+	})
+	routes.Handle(prefix+"/", http.StripPrefix(prefix, http.FileServerFS(c.Screen)))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+
+		if r.Host != c.Host {
+			http.Error(w, "refused: this app answers only at the address it printed", http.StatusForbidden)
+			return
+		}
+		// The path as sent must start with /Token/ once cleaned, and hold no '\' and no percent-encoded '.', '/' or
+		// '\'. Browsers read those as separators or dot segments where Go does not, and Go decodes %2f into a separator;
+		// without them every reading of the path (decoded, re-escaped for the mux, a browser's) splits into the same
+		// segments, so nothing routes or redirects outside /Token/.
+		if sent := sentPath(r.URL); hasAmbiguousSeparator(sent) || !leads(path.Clean(sent), c.Token) {
+			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})
+}
+
+// leads reports whether p's first segment is token, comparing in constant time.
+func leads(p, token string) bool {
+	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	return subtle.ConstantTimeCompare([]byte(first), []byte(token)) == 1
+}
+
+// sentPath returns u's path as the request sent it. EscapedPath does only while that form is one Go would produce.
+func sentPath(u *url.URL) string {
+	if u.RawPath != "" {
+		return u.RawPath
+	}
+	return u.EscapedPath()
+}
+
+// hasAmbiguousSeparator reports whether a path as sent holds '\' or percent-encodes '.', '/' or '\'.
+func hasAmbiguousSeparator(sent string) bool {
+	lower := strings.ToLower(sent)
+	return strings.ContainsRune(lower, '\\') || strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
+}
+
+func validToken(t string) bool {
+	if t == "" {
+		return false
+	}
+	for _, c := range t {
+		if !('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+type document struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Work      string    `json:"work"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
+	docs, err := from.Documents(r.Context())
+	if err != nil {
+		log.Printf("list documents: %v", err)
+		http.Error(w, "the document list could not be read from the database", http.StatusInternalServerError)
+		return
+	}
+	out := struct {
+		Documents []document `json:"documents"`
+	}{Documents: make([]document, len(docs))}
+	for i, d := range docs {
+		out.Documents[i] = document{ID: d.ID, Name: d.Name, Work: d.Work, CreatedAt: d.CreatedAt}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(out); err != nil {
+		log.Printf("write the document list: %v", err)
+	}
+}
