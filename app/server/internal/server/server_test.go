@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -91,23 +93,82 @@ func TestServesTheScreenUnderTheToken(t *testing.T) {
 	if res.StatusCode != http.StatusOK || body(t, res) != "<!doctype html><title>docslice</title>" {
 		t.Errorf("GET /TOKEN/: status %d, want 200 with index.html", res.StatusCode)
 	}
-	if csp := res.Header.Get("Content-Security-Policy"); csp == "" {
-		t.Error("GET /TOKEN/: no Content-Security-Policy header")
-	}
 
 	res = get(t, h, host, "/"+token+"/assets/index.js")
 	if res.StatusCode != http.StatusOK || body(t, res) != "console.log(1)" {
 		t.Errorf("GET /TOKEN/assets/index.js: status %d, want 200 with the file", res.StatusCode)
 	}
 
-	res = get(t, h, host, "/"+token)
-	if res.StatusCode != http.StatusPermanentRedirect || res.Header.Get("Location") != "/"+token+"/" {
-		t.Errorf("GET /TOKEN: status %d Location %q, want 308 to /TOKEN/", res.StatusCode, res.Header.Get("Location"))
-	}
-
 	res = get(t, h, host, "/"+token+"/api/nothing")
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("GET /TOKEN/api/nothing: status %d, want 404", res.StatusCode)
+	}
+}
+
+func TestRedirectsKeepTheToken(t *testing.T) {
+	h := handler(documents{})
+	for _, path := range []string{
+		"/" + token,
+		"/" + token + "/index.html",
+		"/" + token + "/assets",
+		"/" + token + "/api",
+		"/" + token + "//api/documents",
+		"/" + token + "/./api/documents",
+		"/" + token + "/x/../api/documents",
+	} {
+		res := get(t, h, host, path)
+		if res.StatusCode < 300 || res.StatusCode >= 400 {
+			t.Errorf("GET %s: status %d, want a redirect", path, res.StatusCode)
+			continue
+		}
+		loc := res.Header.Get("Location")
+		target, err := url.Parse(loc)
+		if err != nil {
+			t.Fatalf("GET %s: Location %q: %v", path, loc, err)
+		}
+		next := (&url.URL{Path: path}).ResolveReference(target).Path
+		if !strings.HasPrefix(next, "/"+token+"/") {
+			t.Errorf("GET %s: redirects to %q, which leaves /TOKEN/", path, loc)
+			continue
+		}
+		if again := get(t, h, host, next); again.StatusCode != http.StatusOK && again.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: following %q gives status %d", path, loc, again.StatusCode)
+		}
+	}
+}
+
+func TestEveryResponseCarriesTheSecurityHeaders(t *testing.T) {
+	want := map[string]string{
+		"Content-Security-Policy": "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+		"Referrer-Policy":         "no-referrer",
+		"X-Content-Type-Options":  "nosniff",
+		"Cache-Control":           "no-store",
+	}
+	h := handler(documents{docs: []store.Document{}})
+	for _, req := range []struct{ host, path string }{
+		{host, "/" + token + "/"},
+		{host, "/" + token + "/api/documents"},
+		{host, "/"},
+		{"localhost:52817", "/" + token + "/"},
+	} {
+		res := get(t, h, req.host, req.path)
+		for k, v := range want {
+			if got := res.Header.Get(k); got != v {
+				t.Errorf("GET %s (Host %s): %s = %q, want %q", req.path, req.host, k, got, v)
+			}
+		}
+	}
+}
+
+func TestListsDocumentsOnlyOnGET(t *testing.T) {
+	h := handler(documents{docs: []store.Document{{ID: 1, Name: "a", Work: "/w"}}})
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		r := httptest.NewRequest(method, "http://"+host+"/"+token+"/api/documents", nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code == http.StatusOK {
+			t.Errorf("%s /TOKEN/api/documents: status 200, want it not to list", method)
+		}
 	}
 }
 
@@ -156,8 +217,8 @@ func TestReportsAFailedListWithoutItsCause(t *testing.T) {
 	}
 }
 
-func TestNewRefusesAnEmptyTokenOrHost(t *testing.T) {
-	for _, c := range []Config{{Host: host}, {Token: token}} {
+func TestNewRefusesAnEmptyHostOrAMalformedToken(t *testing.T) {
+	for _, c := range []Config{{Host: host}, {Token: token}, {Host: host, Token: "a/b"}, {Host: host, Token: "{x}"}} {
 		func() {
 			defer func() {
 				if recover() == nil {

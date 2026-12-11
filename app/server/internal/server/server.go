@@ -34,17 +34,18 @@ type Config struct {
 
 // New returns the handler for everything the app serves.
 func New(c Config) http.Handler {
-	if c.Host == "" || c.Token == "" {
-		panic("server: New needs a Host and a Token; without them every request would pass")
+	if c.Host == "" || !validToken(c.Token) {
+		panic("server: New needs a Host and a Token of letters and digits; without them every request would pass")
 	}
-	inner := http.NewServeMux()
-	inner.HandleFunc("GET /api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
-	inner.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	// Every route sits under /Token/, so the mux's own redirects (cleaning a path, adding a trailing slash) keep it.
+	prefix := "/" + c.Token
+	routes := http.NewServeMux()
+	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
+	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
 	})
-	inner.Handle("/", http.FileServerFS(c.Screen))
+	routes.Handle(prefix+"/", http.StripPrefix(prefix, http.FileServerFS(c.Screen)))
 
-	prefix := "/" + c.Token
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -56,20 +57,25 @@ func New(c Config) http.Handler {
 			http.Error(w, "refused: this app answers only at the address it printed", http.StatusForbidden)
 			return
 		}
-		token, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		token, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		if subtle.ConstantTimeCompare([]byte(token), []byte(c.Token)) != 1 {
 			http.Error(w, "refused: open the URL the app printed, token included", http.StatusForbidden)
 			return
 		}
-		if r.URL.Path == prefix {
-			http.Redirect(w, r, prefix+"/", http.StatusPermanentRedirect)
-			return
-		}
-		r2 := r.Clone(r.Context())
-		r2.URL.Path = "/" + rest
-		r2.URL.RawPath = ""
-		inner.ServeHTTP(w, r2)
+		routes.ServeHTTP(w, r)
 	})
+}
+
+func validToken(t string) bool {
+	if t == "" {
+		return false
+	}
+	for _, c := range t {
+		if !('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 type document struct {
