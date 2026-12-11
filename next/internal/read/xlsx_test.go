@@ -304,4 +304,16 @@ func TestXlsxAHiddenShapeFarOffDoesNotStretchThePage(t *testing.T) {
 	if pg.Width != 637 || pg.Height != 410 {
 		t.Errorf("size = %v x %v, want 637 x 410", pg.Width, pg.Height)
 	}
+	sheet, err := os.ReadFile(filepath.Join("testdata", "book", "xl", "worksheets", "sheet1.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenOn := strings.Replace(string(sheet), "</cols>", `<col min="14" max="16384" hidden="1"/></cols>`, 1) // columns N on are hidden
+	pg, err = openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing, "xl/worksheets/sheet1.xml": hiddenOn}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Cells.Xs) != 14 {
+		t.Errorf("%d column edges, want 14 as without the hidden shape", len(pg.Cells.Xs))
+	}
 }

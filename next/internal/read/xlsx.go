@@ -84,10 +84,9 @@ func (x *xlsx) Page(number int) (pg *model.Page, err error) {
 	c := x.cells(s)
 	pg = &model.Page{Number: number, Name: s.name, Cells: c}
 	var furthest model.Cell
-	x.over(s.part, pg, func(an *ooxml.Node) (model.Box, bool) {
+	for _, an := range x.over(s.part, pg, func(an *ooxml.Node) (model.Box, bool) { return anchorBox(c, an) }) {
 		furthest = farCell(furthest, an)
-		return anchorBox(c, an)
-	})
+	}
 	stretch(c, pg, furthest)
 	pg.Width, pg.Height = c.Xs[len(c.Xs)-1], c.Ys[len(c.Ys)-1]
 	return pg, nil
