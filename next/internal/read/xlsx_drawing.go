@@ -20,7 +20,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 		return
 	}
 	d := &sheetDrawing{pg: pg, images: imageNames(x.z.RelsOf(dr)), sheets: x.sheets()}
-	for _, an := range ooxml.Anchors(x.z.Tree(dr)) {
+	for _, an := range ooxml.Chosen(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
 			for _, el := range an.Children {
 				d.walk(el, ooxml.Page(), "", &box)

@@ -263,26 +263,27 @@ func Geometry(sp *Node) (string, *Node) {
 // a14 is the namespace of Office 2010's drawing additions, among them the cameraTool that marks a linked picture.
 const a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
 
-// Anchors returns the anchors of a sheet's drawing, also those an mc:AlternateContent holds: its first Choice that
-// holds any element, else its Fallback.
-func Anchors(drawing *Node) []*Node {
+// Chosen returns n's child elements with each mc:AlternateContent among them replaced by the elements its chosen
+// branch holds, chosen the same way: its first Choice that holds any element, else its Fallback. The facts and the
+// drawing both read a drawing's elements through it, so the two show the same branch.
+func Chosen(n *Node) []*Node {
 	var out []*Node
-	for _, an := range drawing.Kids() {
-		if an.Local != "AlternateContent" {
-			out = append(out, an)
+	for _, el := range n.Kids() {
+		if el.Local != "AlternateContent" {
+			out = append(out, el)
 			continue
 		}
 		var pick *Node
-		for _, c := range an.Children {
+		for _, c := range el.Children {
 			if c.Local == "Choice" && len(c.Children) > 0 {
 				pick = c
 				break
 			}
 		}
 		if pick == nil {
-			pick = an.Child("Fallback")
+			pick = el.Child("Fallback")
 		}
-		out = append(out, Anchors(pick)...)
+		out = append(out, Chosen(pick)...)
 	}
 	return out
 }
