@@ -1,0 +1,10 @@
+id: time-layout-to-rfc3339
+language: Go
+rule:
+  pattern: time.Parse($L, $S)
+constraints:
+  L:
+    regex: "^[a-z]\\w*[Ll]ayout$|^stored$"
+fix: time.Parse(time.RFC3339Nano, $S)
+ignores:
+  - "**/*_test.go"

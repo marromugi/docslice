@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -325,7 +327,7 @@ func TestAPassReadsEachLineInOnce(t *testing.T) {
 	}
 
 	// Made anew with the same lines after a new first one: read from the start, nothing doubles.
-	write(t, path, line("b", "document", "start", 9, ""), start, page, line("a", "build", "page", 3, `"page":2`), line("a", "build", "done", 4, ""))
+	write(t, path, line("b", "document", "start", 9, ""), "skipped\n", start, page, line("a", "build", "page", 3, `"page":2`), line("a", "build", "done", 4, ""))
 	w.Pass(context.Background())
 	p := progress(t, st, doc)
 	if p.Running != 1 || p.Done != 1 || len(p.Runs) != 2 {
@@ -335,8 +337,9 @@ func TestAPassReadsEachLineInOnce(t *testing.T) {
 	if a.Run != "a" || a.State != store.Done || !slices.Equal(a.PagesDone, []int{1, 2}) || !slices.Equal(a.Pages, []int{1, 2}) {
 		t.Errorf("run a = %+v, want done with pages 1 and 2", a)
 	}
-	if was, _ := st.EventsFile(context.Background(), doc); was.ReadTo != size(t, path) {
-		t.Errorf("read to %d, want %d", was.ReadTo, size(t, path))
+	_, fresh := read(t, path, store.EventsFile{})
+	if was, _ := st.EventsFile(context.Background(), doc); was != fresh {
+		t.Errorf("record = %+v, want %+v: the new file's read position, head and skipped count", was, fresh)
 	}
 }
 
@@ -362,4 +365,148 @@ type twoDocuments struct {
 func (d twoDocuments) Documents(ctx context.Context) ([]store.Document, error) {
 	docs, err := d.Store.Documents(ctx)
 	return append([]store.Document{{ID: 999, Name: "broken", Work: d.work}}, docs...), err
+}
+
+// logged captures what the log package writes while the test runs.
+func logged(t *testing.T) *strings.Builder {
+	t.Helper()
+	var b strings.Builder
+	log.SetOutput(&b)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &b
+}
+
+func lines(b *strings.Builder) int { return strings.Count(b.String(), "\n") }
+
+// flaky is a store whose listing or ReadIn fail while their error is set.
+type flaky struct {
+	*store.Store
+	listing, readIn error
+}
+
+func (f *flaky) Documents(ctx context.Context) ([]store.Document, error) {
+	if f.listing != nil {
+		return nil, f.listing
+	}
+	return f.Store.Documents(ctx)
+}
+
+func (f *flaky) ReadIn(ctx context.Context, doc int64, was, now store.EventsFile, events []store.Event) (bool, error) {
+	if f.readIn != nil {
+		return false, f.readIn
+	}
+	return f.Store.ReadIn(ctx, doc, was, now, events)
+}
+
+func TestAFailureIsLoggedOnceUntilItGoesAway(t *testing.T) {
+	work := t.TempDir()
+	st, _ := records(t, work)
+	out := logged(t)
+	path := filepath.Join(work, File)
+	w := &Watcher{Records: st}
+
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.Pass(context.Background())
+	w.Pass(context.Background())
+	if lines(out) != 1 || !strings.Contains(out.String(), "not a regular file") {
+		t.Fatalf("after two failing passes the log is %q, want the failure once", out)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, line("a", "grid", "start", 1, ""))
+	w.Pass(context.Background())
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.Pass(context.Background())
+	if lines(out) != 2 {
+		t.Errorf("the log is %q, want the failure again once it came back", out)
+	}
+}
+
+func TestAFailedListingIsLoggedOnceUntilItGoesAway(t *testing.T) {
+	st, _ := records(t, t.TempDir())
+	out := logged(t)
+	f := &flaky{Store: st, listing: errors.New("database is locked")}
+	w := &Watcher{Records: f}
+	w.Pass(context.Background())
+	w.Pass(context.Background())
+	f.listing = nil
+	w.Pass(context.Background())
+	f.listing = errors.New("database is locked")
+	w.Pass(context.Background())
+	if lines(out) != 2 || strings.Count(out.String(), "database is locked") != 2 {
+		t.Errorf("the log is %q, want the failure once, then once again after it went away", out)
+	}
+}
+
+func TestAFailedWriteIsLogged(t *testing.T) {
+	work := t.TempDir()
+	st, _ := records(t, work)
+	out := logged(t)
+	write(t, filepath.Join(work, File), line("a", "grid", "start", 1, ""))
+	(&Watcher{Records: &flaky{Store: st, readIn: errors.New("disk I/O error")}}).Pass(context.Background())
+	if !strings.Contains(out.String(), "disk I/O error") {
+		t.Errorf("the log is %q, want the write's failure", out)
+	}
+}
+
+func TestAPassEndedByItsContextLogsNothing(t *testing.T) {
+	work := t.TempDir()
+	st, _ := records(t, work)
+	out := logged(t)
+	write(t, filepath.Join(work, File), line("a", "grid", "start", 1, ""))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	(&Watcher{Records: st}).Pass(ctx)
+	if out.Len() != 0 {
+		t.Errorf("the log is %q, want nothing", out)
+	}
+}
+
+func TestRunReadsAtOnceAndThenAgain(t *testing.T) {
+	work := t.TempDir()
+	st, doc := records(t, work)
+	path := filepath.Join(work, File)
+	write(t, path, line("a", "grid", "start", 1, ""))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); (&Watcher{Records: st, Every: 50 * time.Millisecond}).Run(ctx) }()
+	defer func() { cancel(); <-done }()
+
+	wait := func(running int) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if p := progress(t, st, doc); p.Running == running {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("after 5 s, not %d runs running: %+v", running, progress(t, st, doc))
+			}
+		}
+	}
+	wait(1)
+	appendTo(t, path, line("b", "grid", "start", 2, ""))
+	wait(2)
+}
+
+func TestRunReadsBeforeItWaits(t *testing.T) {
+	work := t.TempDir()
+	st, doc := records(t, work)
+	write(t, filepath.Join(work, File), line("a", "grid", "start", 1, ""))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); (&Watcher{Records: st, Every: time.Hour}).Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	for deadline := time.Now().Add(5 * time.Second); progress(t, st, doc).Running != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("after 5 s the file is not read in, though the first read is due at once")
+		}
+	}
 }

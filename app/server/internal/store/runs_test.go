@@ -93,7 +93,7 @@ func TestProgressListsTheNewestRunsFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Done != RecentRuns+5 || len(p.Runs) != RecentRuns || p.Runs[0].Run != fmt.Sprintf("r%02d", RecentRuns+4) || p.Runs[RecentRuns-1].Run != "r05" {
+	if p.Done != RecentRuns+5 || len(p.Runs) != 20 || p.Runs[0].Run != fmt.Sprintf("r%02d", RecentRuns+4) || p.Runs[RecentRuns-1].Run != "r05" {
 		t.Fatalf("progress: done %d, %d runs from %s to %s", p.Done, len(p.Runs), p.Runs[0].Run, p.Runs[len(p.Runs)-1].Run)
 	}
 	for _, r := range p.Runs {
@@ -105,10 +105,25 @@ func TestProgressListsTheNewestRunsFirst(t *testing.T) {
 
 func TestRunsOfTheSameTimeListInTheOrderRead(t *testing.T) {
 	s, doc := withDocument(t)
-	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("first", EventStart, 1), event("second", EventStart, 1))
+	var events []Event
+	for i := range 25 {
+		events = append(events, event(fmt.Sprintf("r%02d", i), EventStart, 1))
+	}
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, events...)
 	p, _ := s.Progress(context.Background(), doc)
-	if p.Runs[0].Run != "second" {
-		t.Errorf("newest = %s, want the one read last", p.Runs[0].Run)
+	if len(p.Runs) != 20 || p.Runs[0].Run != "r24" || p.Runs[19].Run != "r05" {
+		t.Errorf("runs from %s to %s (%d), want the last 20 read, r24 to r05", p.Runs[0].Run, p.Runs[len(p.Runs)-1].Run, len(p.Runs))
+	}
+}
+
+func TestADoneLineAfterAFailedOneChangesNothing(t *testing.T) {
+	s, doc := withDocument(t)
+	failed := event("a", EventFailed, 2)
+	failed.Error = "boom"
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, event("a", EventStart, 1), failed, event("a", EventDone, 3))
+	p, _ := s.Progress(context.Background(), doc)
+	if r := p.Runs[0]; r.State != Failed || r.Error != "boom" || !r.EndedAt.Equal(failed.At) {
+		t.Errorf("run = %+v, want failed at :02 with its error", r)
 	}
 }
 
@@ -132,5 +147,20 @@ func TestRunsGoWithTheirDocument(t *testing.T) {
 		if err := s.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s holds %d rows (%v), want none", table, n, err)
 		}
+	}
+}
+
+func TestTimesInAnotherZoneSortAsTime(t *testing.T) {
+	s, doc := withDocument(t)
+	later := event("later", EventStart, 5)
+	earlier := event("earlier", EventStart, 4)
+	earlier.At = earlier.At.In(time.FixedZone("JST", 9*60*60))
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, later, earlier)
+	p, err := s.Progress(context.Background(), doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Runs[0].Run != "later" || !p.Runs[1].StartedAt.Equal(earlier.At) {
+		t.Errorf("runs = %+v, want later first and earlier at %v", p.Runs, earlier.At)
 	}
 }
