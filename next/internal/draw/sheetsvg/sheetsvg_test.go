@@ -16,6 +16,17 @@ import (
 // openSheet packs testdata/sheet, with the parts in replace holding the text given there instead, and opens it.
 func openSheet(t *testing.T, replace map[string]string) *ooxml.Zip {
 	t.Helper()
+	z, err := ooxml.Open(packSheet(t, replace))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { z.Close() })
+	return z
+}
+
+// packSheet packs testdata/sheet, with the parts in replace holding the text given there instead, and returns its path.
+func packSheet(t *testing.T, replace map[string]string) string {
+	t.Helper()
 	root := filepath.Join("testdata", "sheet")
 	out := filepath.Join(t.TempDir(), "sheet.xlsx")
 	f, err := os.Create(out)
@@ -48,12 +59,7 @@ func openSheet(t *testing.T, replace map[string]string) *ooxml.Zip {
 	}
 	w.Close()
 	f.Close()
-	z, err := ooxml.Open(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { z.Close() })
-	return z
+	return out
 }
 
 func render(t *testing.T, z *ooxml.Zip, metafile func(string) []byte) string {
@@ -240,16 +246,22 @@ func TestRenderPresetShapesAsTheFirstImplementation(t *testing.T) {
 // drawnAt draws a sheet of Calibri rows 15pt high whose drawing holds one anchor from (160,100) to (360,200), holding inside.
 func drawnAt(t *testing.T, inside string) string {
 	t.Helper()
+	return render(t, openSheet(t, anchoring(inside)), nil)
+}
+
+// anchoring returns the parts of a sheet of Calibri rows 15pt high whose drawing holds one anchor from (160,100) to
+// (360,200), holding inside.
+func anchoring(inside string) map[string]string {
 	const ns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
 	at := func(col, off, row int) string {
 		return "<xdr:col>" + strconv.Itoa(col) + "</xdr:col><xdr:colOff>" + emu(off) + "</xdr:colOff><xdr:row>" + strconv.Itoa(row) + "</xdr:row><xdr:rowOff>0</xdr:rowOff>"
 	}
-	return render(t, openSheet(t, map[string]string{
+	return map[string]string{
 		"xl/worksheets/sheet1.xml": `<worksheet ` + ns + `><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>図</t></is></c></row></sheetData><drawing r:id="rId1"/></worksheet>`,
 		"xl/styles.xml":            `<styleSheet ` + ns + `><fonts><font><name val="Calibri"/></font></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf numFmtId="0" borderId="0"/></cellXfs></styleSheet>`,
 		"xl/drawings/drawing1.xml": `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
 			`<xdr:twoCellAnchor><xdr:from>` + at(2, 32, 5) + `</xdr:from><xdr:to>` + at(5, 40, 10) + `</xdr:to>` + inside + `<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
-	}), nil)
+	}
 }
 
 func emu(px int) string { return strconv.Itoa(px * 9525) }
