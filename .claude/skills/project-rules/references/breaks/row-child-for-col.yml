@@ -1,0 +1,10 @@
+id: row-child-for-col
+language: Go
+rule:
+  kind: interpreted_string_literal
+  regex: ^"col"$
+  inside:
+    kind: call_expression
+    regex: MustChild
+    stopBy: end
+fix: '"row"'

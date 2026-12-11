@@ -320,6 +320,33 @@ func TestAFrameEndingInHiddenColumnsToTheSheetsEndIsDrawnAsWideAsItIsRead(t *tes
 	}
 }
 
+func TestAFrameEndingBelowHiddenRowsIsDrawnAsTallAsItIsRead(t *testing.T) {
+	drawing, page := linkedBook{ref: "$A$1:$B$1", change: func(parts map[string]string) {
+		parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "</sheetData>",
+			`<row r="4" hidden="1"/><row r="5" hidden="1"/><row r="6" hidden="1"/><row r="7" hidden="1"/></sheetData>`, 1)
+		parts["xl/drawings/drawing1.xml"] = strings.Replace(parts["xl/drawings/drawing1.xml"], anchorCell("to", 6, 6), anchorCell("to", 6, 7), 1)
+	}}.drawn(t, nil)
+	m := innerOpening.FindStringSubmatch(drawing)
+	if m == nil {
+		t.Fatal("no range is drawn")
+	}
+	if want := fmt.Sprintf("%.2f", page.Shapes[0].Box.H); m[4] != want {
+		t.Errorf("drawn %s tall, read %s", m[4], want)
+	}
+}
+
+func TestAOneCellFrameOfNoWidthPastHiddenColumnsIsDrawnWhereItIsRead(t *testing.T) {
+	drawing, page := linkedBook{ref: "$A$1:$B$1", change: func(parts map[string]string) {
+		parts["xl/worksheets/sheet1.xml"] = strings.Replace(parts["xl/worksheets/sheet1.xml"], "<sheetData>", `<cols><col min="4" max="9" hidden="1"/></cols><sheetData>`, 1)
+		d := strings.Replace(parts["xl/drawings/drawing1.xml"], "<xdr:twoCellAnchor>"+anchorCell("from", 1, 2)+anchorCell("to", 6, 6),
+			"<xdr:oneCellAnchor>"+anchorCell("from", 9, 2)+`<xdr:ext cx="0" cy="476250"/>`, 1)
+		parts["xl/drawings/drawing1.xml"] = strings.Replace(d, "</xdr:twoCellAnchor>", "</xdr:oneCellAnchor>", 1)
+	}}.drawn(t, nil)
+	if g := fmt.Sprintf(`<g transform="translate(%.2f %.2f)">`, page.Shapes[0].Box.X, page.Shapes[0].Box.Y); !strings.Contains(drawing, g) {
+		t.Errorf("read at %v, no %s", page.Shapes[0].Box, g)
+	}
+}
+
 // drawnRow is the line of the grid along the top of a row.
 var drawnRow = regexp.MustCompile(`M0,([0-9.]+)H`)
 

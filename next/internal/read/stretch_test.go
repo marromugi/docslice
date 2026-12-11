@@ -58,3 +58,15 @@ func TestReachAddsNoShownColumnForTheEdgeAShapeIsAnchoredBy(t *testing.T) {
 		t.Errorf("edges %v, want %v", got, want)
 	}
 }
+
+func TestReachAddsTheHiddenColumnsUpToTheAnchoredEdgeOnceTheShapesAreReached(t *testing.T) {
+	width := func(i int) float64 { // columns from B on are hidden
+		if i == 0 {
+			return 64
+		}
+		return 0
+	}
+	if got, want := reach([]float64{0, 64}, 64, 3, width, 10), []float64{0, 64, 64, 64}; !slices.Equal(got, want) {
+		t.Errorf("edges %v, want %v", got, want)
+	}
+}
