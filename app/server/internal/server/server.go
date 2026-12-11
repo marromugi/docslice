@@ -124,8 +124,13 @@ func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
 	for i, d := range docs {
 		out.Documents[i] = document{ID: d.ID, Name: d.Name, Work: d.Work, CreatedAt: d.CreatedAt}
 	}
+	reply(w, out, "the document list")
+}
+
+// reply writes out as JSON; what is a name for it in the log.
+func reply(w http.ResponseWriter, out any, what string) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(out); err != nil {
-		log.Printf("write the document list: %v", err)
+		log.Printf("write %s: %v", what, err)
 	}
 }
