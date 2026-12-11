@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -87,9 +88,15 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Shutdown lets requests in flight finish, but waits seconds on a connection the browser opened ahead and never
+	// used; past the grace period every connection is closed.
+	shutdown, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil {
+	if err := srv.Shutdown(shutdown); errors.Is(err, context.DeadlineExceeded) {
+		if err := srv.Close(); err != nil {
+			return fmt.Errorf("stop serving: %w", err)
+		}
+	} else if err != nil {
 		return fmt.Errorf("stop serving: %w", err)
 	}
 	return nil

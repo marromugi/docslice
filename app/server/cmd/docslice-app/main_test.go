@@ -3,7 +3,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,22 +13,34 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
-// start runs the app on a database in a fresh folder and returns the URL it printed.
+// start runs the app on the database at dbPath and returns the URL it printed.
 func start(t *testing.T, dbPath string) *url.URL {
+	t.Helper()
+	u, stop := startRun(t, dbPath)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("run after its context ended: %v", err)
+		}
+	})
+	return u
+}
+
+// startRun runs the app on the database at dbPath and returns the URL it printed, and a func that ends run's
+// context and returns what run returned.
+func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r, w := io.Pipe()
 	done := make(chan error, 1)
 	files := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>docslice</title>")}}
 	go func() { done <- run(ctx, dbPath, files, w) }()
-	t.Cleanup(func() {
+	stop := func() error {
 		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("run after its context ended: %v", err)
-		}
-	})
+		return <-done
+	}
 	line, err := bufio.NewReader(r).ReadString('\n')
 	if err != nil {
 		t.Fatalf("read the printed URL: %v", err)
@@ -35,7 +49,7 @@ func start(t *testing.T, dbPath string) *url.URL {
 	if err != nil {
 		t.Fatalf("the printed line %q is no URL: %v", line, err)
 	}
-	return u
+	return u, stop
 }
 
 func TestRunPrintsAURLOn127001WithAFreshToken(t *testing.T) {
@@ -58,6 +72,7 @@ func TestRunPrintsAURLOn127001WithAFreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET the printed URL: %v", err)
 	}
+	io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Errorf("GET the printed URL: status %d, want 200", res.StatusCode)
@@ -72,6 +87,7 @@ func TestRunPrintsAURLOn127001WithAFreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET with Host localhost: %v", err)
 	}
+	io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("GET with Host localhost: status %d, want 403", res.StatusCode)
@@ -90,5 +106,34 @@ func TestRunMakesThePrivateDatabaseFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(folder, "app.db")); err != nil {
 		t.Errorf("the database was not created: %v", err)
+	}
+}
+
+func TestRunStopsPromptlyWithAnUnusedConnectionOpen(t *testing.T) {
+	u, stop := startRun(t, filepath.Join(t.TempDir(), "app.db"))
+	c, err := net.Dial("tcp", u.Host)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	began := time.Now()
+	if err := stop(); err != nil {
+		t.Errorf("run after its context ended with an unused connection open: %v", err)
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("run took %v to stop, want about a second at most", took)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
+func TestRunStopsWhenItCannotPrintTheURL(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), fstest.MapFS{}, failingWriter{})
+	if err == nil || !strings.Contains(err.Error(), "print the URL") {
+		t.Errorf("run with an output that fails: err = %v, want one about printing the URL", err)
 	}
 }
