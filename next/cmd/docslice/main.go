@@ -150,7 +150,11 @@ func gridLine(p steps.GridPage) string {
 			hidden = "(hidden)"
 		}
 		if p.NotDrawn != "" {
-			return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, strings.TrimSpace(p.Name+" "+hidden), p.NotDrawn)
+			name := p.Name
+			if p.Hidden {
+				name += " " + hidden
+			}
+			return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, name, p.NotDrawn)
 		}
 		return fmt.Sprintf("p%d %s | %s %s", p.Number, strings.Join(p.Files, " "), p.Name, hidden)
 	}

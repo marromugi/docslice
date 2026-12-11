@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/read"
@@ -370,7 +371,14 @@ func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
 	for _, printed := range []string{"", ": > \"$pdf\""} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		path := book(t)
-		_, err := (&Own{fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
+		kept, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(kept, "sheet1.pdf.holes"), []byte("0"), 0o644); err != nil { // left by a version that kept it
+			t.Fatal(err)
+		}
+		_, err = (&Own{fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
 		want := "sheet 1 could not be drawn: the browser printed no PDF of its 637 x 410 px page, likely too large to print"
 		if !errors.As(err, &NotDrawn{}) || err.Error() != want {
 			t.Errorf("printing %q: %v; want %q", printed, err, want)
@@ -394,6 +402,18 @@ func TestABrowserThatFailsStops(t *testing.T) {
 		if left := keptOf(t, path); len(left) != 0 {
 			t.Errorf("%s: kept %v", browser, left)
 		}
+	}
+}
+
+// A browser that takes too long is told as such.
+func TestABrowserThatTakesTooLongStops(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	was := printing
+	printing = 100 * time.Millisecond
+	defer func() { printing = was }()
+	_, err := (&Own{fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
+	if err == nil || !strings.HasSuffix(err.Error(), "could not print sheet 1 in 100ms") {
+		t.Errorf("%v; want could not print sheet 1 in 100ms", err)
 	}
 }
 
