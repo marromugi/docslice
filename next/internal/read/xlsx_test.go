@@ -130,7 +130,7 @@ func TestXlsxOverTheCells(t *testing.T) {
 			{ID: "4", Box: box(70, 70, 88, 80), Kind: model.KindPicture, Geometry: "chart"},
 			{ID: "5", Box: box(5, 165, 60, 70), Kind: model.KindShape, Text: "Side", Geometry: "rect", FrameOnly: true}, // turned onto its side within its anchor
 			{ID: "7", Box: box(189, 0, 64, 30), Kind: model.KindShape, Text: "Yes", Geometry: "ellipse", Group: "6"},
-			{ID: "None", Box: box(189, 30, 32, 30), Kind: model.KindShape, Geometry: "rect", Group: "6"},
+			{ID: "noid-1", Box: box(189, 30, 32, 30), Kind: model.KindShape, Geometry: "rect", Group: "6"},
 		},
 		Lines: []model.Line{
 			{ID: "8", Box: box(253, 0, 64, 60), Ends: [2]model.Point{pt(253, 60), pt(317, 0)}, Path: []model.Point{pt(253, 60), pt(317, 60), pt(317, 0)},
