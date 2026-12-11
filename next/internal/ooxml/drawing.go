@@ -140,6 +140,13 @@ func Turn(xfrm *Node) float64 {
 	return float64(Int(xfrm.AttrOr("rot", "0"))) / 60000 * degree
 }
 
+// Sideways reports whether an anchor holds an xfrm's outline turned rather than as it is before turning: for a
+// turn that rounds to 90 or 270 degrees, width and height swap about the same center.
+func Sideways(xfrm *Node) bool {
+	turns := int(math.RoundToEven(float64(Int(xfrm.AttrOr("rot", "0"))) / 60000))
+	return ((turns%180)+180)%180 == 90
+}
+
 // adjustments returns the adjustments a preset geometry is given, each as a part of the shape's width or height.
 func adjustments(geom *Node) map[string]float64 {
 	out := map[string]float64{}
