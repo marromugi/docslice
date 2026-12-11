@@ -365,18 +365,32 @@ func TestLineOfEndsAndLook(t *testing.T) {
 }
 
 func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
-	root := tree(t, `<wsDr xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><a/>`+
-		`<mc:AlternateContent><mc:Choice><sp/></mc:Choice><mc:Fallback><c/></mc:Fallback></mc:AlternateContent>`+
-		`<mc:AlternateContent><mc:Choice/><mc:Fallback><pic/></mc:Fallback></mc:AlternateContent><mc:AlternateContent><mc:Choice/></mc:AlternateContent>`+
-		`<mc:AlternateContent><mc:Choice><mc:AlternateContent><mc:Choice><twoCellAnchor/></mc:Choice></mc:AlternateContent></mc:Choice></mc:AlternateContent>`+
-		`<mc:AlternateContent><mc:Choice><contentPart/></mc:Choice><mc:Fallback><cxnSp/></mc:Fallback></mc:AlternateContent>`+
-		`<mc:AlternateContent><mc:Fallback><x/></mc:Fallback><mc:Choice><contentPart/></mc:Choice><mc:Choice><grpSp/></mc:Choice><mc:Choice><y/></mc:Choice></mc:AlternateContent><z/></wsDr>`)
-	var got []string
-	for _, an := range ooxml.Chosen(root) {
-		got = append(got, an.Local)
+	ac := func(inner string) string { return `<mc:AlternateContent>` + inner + `</mc:AlternateContent>` }
+	choice := func(inner string) string { return `<mc:Choice>` + inner + `</mc:Choice>` }
+	fallback := `<mc:Fallback><x/></mc:Fallback>`
+	body := `<a/>`
+	want := []string{"a"}
+	for _, shape := range []string{"sp", "cxnSp", "pic", "grpSp", "graphicFrame"} {
+		body += ac(choice(`<`+shape+`/>`) + fallback)
+		want = append(want, shape)
 	}
-	if !reflect.DeepEqual(got, []string{"a", "sp", "pic", "twoCellAnchor", "cxnSp", "grpSp", "z"}) {
-		t.Errorf("anchors %v", got)
+	for _, anchor := range []string{"twoCellAnchor", "oneCellAnchor", "absoluteAnchor"} {
+		body += ac(choice(`<`+anchor+`><sp/></`+anchor+`>`) + fallback)
+		want = append(want, anchor)
+	}
+	body += ac(choice(``)+`<mc:Fallback><pic/></mc:Fallback>`) + ac(choice(``)) + // an empty Choice
+		ac(choice(ac(choice(`<sp/>`)))+fallback) + // a Choice that holds another
+		ac(choice(`<contentPart/>`)+`<mc:Fallback><cxnSp/></mc:Fallback>`) + // ink in a shape's place
+		ac(choice(`<twoCellAnchor><contentPart/></twoCellAnchor>`)+`<mc:Fallback><oneCellAnchor><pic/></oneCellAnchor></mc:Fallback>`) + // ink in an anchor
+		ac(fallback+choice(`<contentPart/>`)+choice(`<grpSp/>`)+choice(`<y/>`)) + `<z/>`
+	want = append(want, "pic", "sp", "cxnSp", "oneCellAnchor", "grpSp", "z")
+	root := tree(t, `<wsDr xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+body+`</wsDr>`)
+	var got []string
+	for _, el := range ooxml.Chosen(root) {
+		got = append(got, el.Local)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
