@@ -1,0 +1,9 @@
+id: drop-prevent-default
+language: Tsx
+rule:
+  pattern: $E.preventDefault();
+fix: ""
+ignores:
+  - "**/*_test.go"
+  - "**/*.test.tsx"
+  - "**/*.test.ts"

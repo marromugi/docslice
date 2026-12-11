@@ -117,7 +117,7 @@ func (r recorder) Add(_ context.Context, d store.NewDocument) (store.Document, b
 }
 
 func TestAddTakesTheNameAfterAnyFolder(t *testing.T) {
-	for _, sent := range []string{`C:\Users\me\book.xlsx`, "../../book.xlsx", "/etc/book.xlsx"} {
+	for _, sent := range []string{"a/b/book.xlsx", "../../book.xlsx", "/etc/book.xlsx"} {
 		u, dir, _ := uploads(t)
 		doc, _, err := u.Add(context.Background(), sent, bytes.NewReader(zipped(t, "xl/workbook.xml")))
 		if err != nil {
@@ -126,6 +126,47 @@ func TestAddTakesTheNameAfterAnyFolder(t *testing.T) {
 		if doc.Name != "book.xlsx" || filepath.Dir(filepath.Dir(doc.File)) != dir {
 			t.Errorf("Add(%q) = name %q at %s; want book.xlsx under %s", sent, doc.Name, doc.File, dir)
 		}
+	}
+}
+
+func TestAddKeepsABackslashInTheName(t *testing.T) {
+	u, _, _ := uploads(t)
+	doc, _, err := u.Add(context.Background(), `back\slash.xlsx`, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	if err != nil || doc.Name != `back\slash.xlsx` || filepath.Base(doc.File) != `back\slash.xlsx` {
+		t.Errorf("Add(back\\slash.xlsx) = %q at %s, %v; want the name kept whole", doc.Name, doc.File, err)
+	}
+}
+
+func TestAddKeepsTheCopyPrivateInADocFolder(t *testing.T) {
+	u, dir, _ := uploads(t)
+	doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	folder := filepath.Base(filepath.Dir(doc.File))
+	if !strings.HasPrefix(folder, "doc-") || filepath.Dir(filepath.Dir(doc.File)) != dir {
+		t.Errorf("folder %s, want doc-<random> under %s", folder, dir)
+	}
+	if fi, err := os.Stat(doc.File); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the copy: mode %v, %v; want 0600", fi.Mode().Perm(), err)
+	}
+}
+
+func TestAddRecordsTheTimeOfTheUpload(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatalf("open the store: %v", err)
+	}
+	defer st.Close()
+	u := New(filepath.Join(t.TempDir(), "documents"), st)
+	before := time.Now()
+	doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	after := time.Now()
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if doc.CreatedAt.Before(before.Truncate(time.Microsecond)) || doc.CreatedAt.After(after) {
+		t.Errorf("CreatedAt = %v, want between %v and %v", doc.CreatedAt, before, after)
 	}
 }
 
@@ -208,6 +249,9 @@ func TestAddTakesAFileOfMaxSizeAndRefusesOneByteMore(t *testing.T) {
 func TestMaxSizeIs100MiB(t *testing.T) {
 	if MaxSize != 100*1024*1024 {
 		t.Errorf("MaxSize = %d, want 100 MiB", MaxSize)
+	}
+	if got := ErrTooLarge.Error(); got != "the file is larger than 100 MiB" {
+		t.Errorf("ErrTooLarge says %q", got)
 	}
 }
 

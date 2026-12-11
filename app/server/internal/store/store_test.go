@@ -277,6 +277,21 @@ func TestAddRecordsADocument(t *testing.T) {
 	}
 }
 
+func TestAddStoresTheTimeInUTCToTheNanosecond(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	at := time.Date(2026, 12, 11, 17, 0, 0, 123456789, time.FixedZone("JST", 9*60*60))
+	if _, _, err := s.Add(context.Background(), NewDocument{Name: "a.xlsx", File: "/d/1/a.xlsx", Work: "/d/1/work", SHA256: "aa", CreatedAt: at}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	var stored string
+	if err := s.db.QueryRow("SELECT created_at FROM documents").Scan(&stored); err != nil {
+		t.Fatalf("read created_at: %v", err)
+	}
+	if stored != "2026-12-11T08:00:00.123456789Z" {
+		t.Errorf("created_at = %q, want 2026-12-11T08:00:00.123456789Z", stored)
+	}
+}
+
 func TestAddReturnsTheDocumentWithTheSameContent(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "app.db"))
 	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
