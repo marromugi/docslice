@@ -385,8 +385,10 @@ func TestChosenTakesAnAlternateContentsChoiceElseItsFallback(t *testing.T) {
 		ac(choice(`<twoCellAnchor><contentPart/></twoCellAnchor>`)+`<mc:Fallback><oneCellAnchor><pic/></oneCellAnchor></mc:Fallback>`) + // ink in an anchor
 		ac(choice(`<grpSp><contentPart/></grpSp>`)+`<mc:Fallback><absoluteAnchor><pic/></absoluteAnchor></mc:Fallback>`) + // ink in a group
 		ac(choice(`<twoCellAnchor>`+ac(choice(`<contentPart/>`)+`<mc:Fallback><pic/></mc:Fallback>`)+`</twoCellAnchor>`)+fallback) + // a branch in an anchor
+		ac(choice(ac(choice(`<contentPart/>`)+`<mc:Fallback><contentPart/></mc:Fallback>`))+`<mc:Fallback><pic/></mc:Fallback>`) + // a branch of only ink
+		ac(choice(`<foo><sp/></foo>`)+`<mc:Fallback><cxnSp/></mc:Fallback>`) + // a shape in what is not read
 		ac(fallback+choice(`<contentPart/>`)+choice(`<grpSp><sp/></grpSp>`)+choice(`<y/>`)) + `<z/>`
-	want = append(want, "pic", "sp", "cxnSp", "oneCellAnchor", "absoluteAnchor", "twoCellAnchor", "grpSp", "z")
+	want = append(want, "pic", "sp", "cxnSp", "oneCellAnchor", "absoluteAnchor", "twoCellAnchor", "pic", "cxnSp", "grpSp", "z")
 	root := tree(t, `<wsDr xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+body+`</wsDr>`)
 	var got []string
 	for _, el := range ooxml.Chosen(root) {

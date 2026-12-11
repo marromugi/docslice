@@ -307,8 +307,8 @@ func holdsShape(n *Node) bool {
 }
 
 // Chosen returns n's child elements with each mc:AlternateContent among them replaced by the elements its chosen
-// branch holds, chosen the same way: its first Choice that holds a shape, itself or in an anchor or group, else its
-// Fallback. The facts and the drawing both read a drawing's elements through it, so the two show the same branch.
+// branch holds, chosen the same way: its first Choice that holds a shape, itself or in an anchor, group or branch, else
+// its Fallback. The facts and the drawing both read a drawing's elements through it, so the two show the same branch.
 func Chosen(n *Node) []*Node {
 	var out []*Node
 	for _, el := range n.Kids() {
