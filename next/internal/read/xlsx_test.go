@@ -220,3 +220,21 @@ func TestOpenNamesTheFormatsItReads(t *testing.T) {
 		t.Error("Open of a missing file gave no error")
 	}
 }
+
+func TestXlsxAHiddenShapeFarOffDoesNotStretchThePage(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "book", "xl", "drawings", "drawing1.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	far := `<xdr:twoCellAnchor><xdr:from><xdr:col>40</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>100</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+		`<xdr:to><xdr:col>41</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>101</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="99" name="far" hidden="1"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`
+	drawing := strings.Replace(string(raw), "</xdr:wsDr>", far+"</xdr:wsDr>", 1)
+	pg, err := openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg.Width != 637 || pg.Height != 410 {
+		t.Errorf("size = %v x %v, want 637 x 410", pg.Width, pg.Height)
+	}
+}

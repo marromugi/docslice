@@ -51,3 +51,10 @@ func TestStretchStopsAtTheLastRowAndColumnOfTheSheet(t *testing.T) {
 		t.Errorf("%d column and %d row edges, want %d and %d", len(c.Xs), len(c.Ys), model.SheetColumns+1, model.SheetRows+1)
 	}
 }
+
+func TestReachAddsNoShownColumnForTheEdgeAShapeIsAnchoredBy(t *testing.T) {
+	width := func(int) float64 { return 64 }
+	if got, want := reach([]float64{0, 64}, 64, 5, width, 10), []float64{0, 64}; !slices.Equal(got, want) {
+		t.Errorf("edges %v, want %v", got, want)
+	}
+}
