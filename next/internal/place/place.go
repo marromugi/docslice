@@ -188,6 +188,7 @@ type answered struct {
 	applied      map[string]bool
 	paraTo       map[string]int
 	looseTo      int
+	looseKey     string
 	looseOmitted bool
 }
 
@@ -256,8 +257,9 @@ func (p *placing) answer(answers doubt.Answers) answered {
 				p.prefer[name(ns)] = v.Area
 			case "para":
 				out.paraTo[name(ns)] = v.Area
-			default:
-				out.looseTo = v.Area
+			default: // applied once the area is still there when what is loose is taken
+				out.looseTo, out.looseKey = v.Area, key
+				continue
 			}
 		case v.Choice != kinds.Accept:
 			continue
@@ -289,7 +291,9 @@ func Put(page *model.Page, drawn []draw.TextLine, hint Hint, answers doubt.Answe
 	p.putShapes()
 	p.cut(drawn)
 	p.putLines()
-	p.takeLoose(said.looseTo)
+	if p.takeLoose(said.looseTo) && said.looseKey != "" {
+		p.applied[said.looseKey] = true
+	}
 	p.check(answers, pageNumbers)
 	if (len(p.loose) > 0 || len(p.looseParts) > 0) && !said.looseOmitted {
 		var boxes []model.Box
@@ -622,10 +626,11 @@ func (p *placing) putLines() {
 	}
 }
 
-func (p *placing) takeLoose(n int) {
+// takeLoose puts what is loose in area n, and says whether the area is there to take it.
+func (p *placing) takeLoose(n int) bool {
 	a := p.byN[n]
 	if a == nil {
-		return
+		return false
 	}
 	a.Items = append(a.Items, p.loose...)
 	for _, it := range p.loose {
@@ -643,6 +648,7 @@ func (p *placing) takeLoose(n int) {
 		}
 	}
 	p.loose, p.looseParts = nil, nil
+	return true
 }
 
 // check settles what each area covers, reads its flow, and finds an area left empty or whose kind does not match
@@ -800,7 +806,7 @@ func (p *Placement) Close(gone []Missing) {
 	var settled map[string]bool
 	p.Doubts, p.Settled, settled = doubt.Settle(p.Doubts, p.answers, p.applied)
 	for _, k := range p.answers.Keys {
-		if !p.applied[k] || p.answers.Accepted(k) && !settled[k] {
+		if !settled[k] && (!p.applied[k] || p.answers.Accepted(k)) {
 			p.AnswersNotApplied = append(p.AnswersNotApplied, k)
 		}
 	}

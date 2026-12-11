@@ -10,11 +10,24 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/draw/sheetsvg"
+	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
+	"github.com/marromugi/docslice/internal/read"
 )
 
 // openSheet packs testdata/sheet, with the parts in replace holding the text given there instead, and opens it.
 func openSheet(t *testing.T, replace map[string]string) *ooxml.Zip {
+	t.Helper()
+	z, err := ooxml.Open(packSheet(t, replace))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { z.Close() })
+	return z
+}
+
+// packSheet packs testdata/sheet, with the parts in replace holding the text given there instead, and returns its path.
+func packSheet(t *testing.T, replace map[string]string) string {
 	t.Helper()
 	root := filepath.Join("testdata", "sheet")
 	out := filepath.Join(t.TempDir(), "sheet.xlsx")
@@ -48,12 +61,7 @@ func openSheet(t *testing.T, replace map[string]string) *ooxml.Zip {
 	}
 	w.Close()
 	f.Close()
-	z, err := ooxml.Open(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { z.Close() })
-	return z
+	return out
 }
 
 func render(t *testing.T, z *ooxml.Zip, metafile func(string) []byte) string {
@@ -240,16 +248,22 @@ func TestRenderPresetShapesAsTheFirstImplementation(t *testing.T) {
 // drawnAt draws a sheet of Calibri rows 15pt high whose drawing holds one anchor from (160,100) to (360,200), holding inside.
 func drawnAt(t *testing.T, inside string) string {
 	t.Helper()
+	return render(t, openSheet(t, anchoring(inside)), nil)
+}
+
+// anchoring returns the parts of a sheet of Calibri rows 15pt high whose drawing holds one anchor from (160,100) to
+// (360,200), holding inside.
+func anchoring(inside string) map[string]string {
 	const ns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
 	at := func(col, off, row int) string {
 		return "<xdr:col>" + strconv.Itoa(col) + "</xdr:col><xdr:colOff>" + emu(off) + "</xdr:colOff><xdr:row>" + strconv.Itoa(row) + "</xdr:row><xdr:rowOff>0</xdr:rowOff>"
 	}
-	return render(t, openSheet(t, map[string]string{
+	return map[string]string{
 		"xl/worksheets/sheet1.xml": `<worksheet ` + ns + `><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>図</t></is></c></row></sheetData><drawing r:id="rId1"/></worksheet>`,
 		"xl/styles.xml":            `<styleSheet ` + ns + `><fonts><font><name val="Calibri"/></font></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf numFmtId="0" borderId="0"/></cellXfs></styleSheet>`,
 		"xl/drawings/drawing1.xml": `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
 			`<xdr:twoCellAnchor><xdr:from>` + at(2, 32, 5) + `</xdr:from><xdr:to>` + at(5, 40, 10) + `</xdr:to>` + inside + `<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
-	}), nil)
+	}
 }
 
 func emu(px int) string { return strconv.Itoa(px * 9525) }
@@ -275,19 +289,17 @@ func TestRenderALineTurnedAQuarterInTheOutlineItsAnchorHolds(t *testing.T) {
 	}
 }
 
-// Whether the anchor's outline swaps follows the turn rounded to whole degrees, half to even, taken modulo 180.
-func TestRenderSwapsTheAnchorForATurnThatRoundsToAQuarter(t *testing.T) {
+// Whether the anchor's outline swaps follows ooxml.Sideways: from 45° up to 135°, and from 225° up to 315°.
+func TestRenderSwapsTheAnchorForATurnThatLaysItSideways(t *testing.T) {
 	swapped, kept := `<g transform="translate(210.00 50.00) rotate(`, `<g transform="translate(160.00 100.00) rotate(`
 	for rot, want := range map[string]string{
-		"5400000":   swapped, // 90
-		"-5400000":  swapped, // -90
-		"-16200000": swapped, // -270
-		"27000000":  swapped, // 450
-		"5370000":   swapped, // 89.5 to 90
-		"5430000":   swapped, // 90.5 to 90
-		"5310000":   kept,    // 88.5 to 88
-		"5490000":   kept,    // 91.5 to 92
-		"10800000":  kept,    // 180
+		"5400000":  swapped, // 90
+		"-5400000": swapped, // -90
+		"2700000":  swapped, // 45
+		"2699999":  kept,    // just under 45
+		"8100000":  kept,    // 135
+		"10800000": kept,    // 180
+		"20820000": kept,    // 347
 	} {
 		if svg := drawnAt(t, elbow(rot)); !strings.Contains(svg, want) {
 			t.Errorf("rot %s: no %s", rot, want)
@@ -295,17 +307,95 @@ func TestRenderSwapsTheAnchorForATurnThatRoundsToAQuarter(t *testing.T) {
 	}
 }
 
-// A shape a group places by its own xfrm, and the group itself, keep their outline when turned a quarter.
-func TestRenderSwapsNothingInsideAGroup(t *testing.T) {
-	group := func(rot string) string {
-		return `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
-			`<xdr:grpSpPr><a:xfrm rot="` + rot + `"><a:off x="0" y="0"/><a:ext cx="` + emu(200) + `" cy="` + emu(100) + `"/><a:chOff x="0" y="0"/><a:chExt cx="` + emu(200) + `" cy="` + emu(100) + `"/></a:xfrm></xdr:grpSpPr>` +
-			strings.Replace(elbow("5400000"), emu(210), "0", 1) + `</xdr:grpSp>`
+// A rect anchored (100,100)-(165,290) and turned 64° is drawn as Excel draws it: 190×65 before turning about the
+// anchor's center, so turned it covers 141.7 wide and 199.3 high.
+func TestRenderARectTurned64AsExcelDoes(t *testing.T) {
+	at := func(x, y int) string {
+		return "<xdr:col>0</xdr:col><xdr:colOff>" + emu(x) + "</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>" + emu(y) + "</xdr:rowOff>"
 	}
-	for _, rot := range []string{"0", "5400000"} {
-		svg := drawnAt(t, group(rot))
-		if want := `<g transform="translate(160.00 150.00) rotate(90.00 50.00 100.00)">`; !strings.Contains(svg, want) {
-			t.Errorf("group turned %s: no %s in\n%s", rot, want, svg)
+	const ns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	rect := func(rot string) string {
+		return render(t, openSheet(t, map[string]string{
+			"xl/worksheets/sheet1.xml": `<worksheet ` + ns + `><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>図</t></is></c></row></sheetData><drawing r:id="rId1"/></worksheet>`,
+			"xl/drawings/drawing1.xml": `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+				`<xdr:twoCellAnchor><xdr:from>` + at(100, 100) + `</xdr:from><xdr:to>` + at(165, 290) + `</xdr:to>` +
+				`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="` + rot + `"><a:off x="0" y="0"/>` +
+				`<a:ext cx="` + emu(190) + `" cy="` + emu(65) + `"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>` +
+				`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
+		}), nil)
+	}
+	for rot, want := range map[string]string{
+		"3840000":  `<g transform="translate(37.50 162.50) rotate(64.00 95.00 32.50)">`,
+		"20820000": `<g transform="translate(100.00 100.00) rotate(347.00 32.50 95.00)">`,
+	} {
+		if svg := rect(rot); !strings.Contains(svg, want) {
+			t.Errorf("rot %s: no %s in\n%s", rot, want, svg)
+		}
+	}
+}
+
+// A shape a group places by its own xfrm keeps its outline when turned a quarter.
+func TestRenderSwapsNothingInsideAGroup(t *testing.T) {
+	group := `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
+		`<xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + emu(200) + `" cy="` + emu(100) + `"/><a:chOff x="0" y="0"/><a:chExt cx="` + emu(200) + `" cy="` + emu(100) + `"/></a:xfrm></xdr:grpSpPr>` +
+		strings.Replace(elbow("5400000"), emu(210), "0", 1) + `</xdr:grpSp>`
+	svg := drawnAt(t, group)
+	if want := `<g transform="translate(160.00 150.00) rotate(90.00 50.00 100.00)">`; !strings.Contains(svg, want) {
+		t.Errorf("no %s in\n%s", want, svg)
+	}
+}
+
+// A group or a frame an anchor holds, turned a quarter, is drawn where the page's facts put it: in the anchor's
+// outline before turning, so what a group holds lands in the box its fact gives. A frame's hole names its anchor's corner.
+func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {
+	const (
+		turned = "5400000"
+		inGrp  = "3"
+		frame  = "4"
+	)
+	box := `<a:off x="0" y="0"/><a:ext cx="` + emu(200) + `" cy="` + emu(100) + `"/>`
+	group := `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
+		`<xdr:grpSpPr><a:xfrm rot="` + turned + `">` + box + `<a:chOff x="0" y="0"/><a:chExt cx="` + emu(200) + `" cy="` + emu(100) + `"/></a:xfrm></xdr:grpSpPr>` +
+		`<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="` + inGrp + `" name="b"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+		`<xdr:spPr><a:xfrm><a:off x="` + emu(20) + `" y="` + emu(10) + `"/><a:ext cx="` + emu(60) + `" cy="` + emu(30) + `"/></a:xfrm>` +
+		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp>`
+	chart := `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="` + frame + `" name="f"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+		`<xdr:xfrm rot="` + turned + `">` + box + `</xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">` +
+		`<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId9"/>` +
+		`</a:graphicData></a:graphic></xdr:graphicFrame>`
+	f1 := func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
+	f2 := func(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
+	for name, c := range map[string]struct {
+		inside, id string
+		drawn      func(model.Box) string
+	}{
+		"group": {group, inGrp, func(b model.Box) string { return `<g transform="translate(` + f2(b.X) + ` ` + f2(b.Y) + `)">` }},
+		"frame": {chart, frame, func(b model.Box) string {
+			return `<rect x="` + f1(b.X) + `" y="` + f1(b.Y) + `" width="` + f1(b.W) + `" height="` + f1(b.H) + `" fill="#F3E8FF" data-anchor="160.0 100.0"`
+		}},
+	} {
+		parts := anchoring(c.inside)
+		r, err := read.Open(packSheet(t, parts))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pg, err := r.Page(1)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fact *model.Box
+		for _, s := range pg.Shapes {
+			if s.ID == c.id {
+				fact = &s.Box
+			}
+		}
+		if fact == nil {
+			t.Fatalf("%s: no shape %s in the facts %+v", name, c.id, pg.Shapes)
+		}
+		svg := render(t, openSheet(t, parts), nil)
+		if want := c.drawn(*fact); !strings.Contains(svg, want) {
+			t.Errorf("%s: facts put %s at %+v, but no %s in\n%s", name, c.id, *fact, want, svg)
 		}
 	}
 }
