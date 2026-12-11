@@ -1,0 +1,11 @@
+id: drop-event-facts
+language: Go
+rule:
+  pattern: $L.Write(events.$E, $F)
+constraints:
+  F:
+    not:
+      kind: nil
+fix: $L.Write(events.$E, nil)
+ignores:
+  - "**/*_test.go"
