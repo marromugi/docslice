@@ -69,26 +69,35 @@ type page struct {
 	Markdown            *string         `json:"markdown"`
 }
 
-// openWork finds the document the request names and opens its WORK folder. On false it has answered the request.
-func openWork(w http.ResponseWriter, r *http.Request, from Documents) (store.Document, *work.Folder, bool) {
+// documentNamed finds the document the request names. On false it has answered the request.
+func documentNamed(w http.ResponseWriter, r *http.Request, from Documents) (store.Document, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.Error(w, "there is no such document", http.StatusNotFound)
-		return store.Document{}, nil, false
+		return store.Document{}, false
 	}
 	doc, err := from.Document(r.Context(), id)
 	if errors.Is(err, store.ErrNoDocument) {
 		http.Error(w, "there is no such document", http.StatusNotFound)
-		return store.Document{}, nil, false
+		return store.Document{}, false
 	}
 	if err != nil {
 		log.Printf("document %d: %v", id, err)
 		http.Error(w, "the document could not be read from the database", http.StatusInternalServerError)
+		return store.Document{}, false
+	}
+	return doc, true
+}
+
+// openWork finds the document the request names and opens its WORK folder. On false it has answered the request.
+func openWork(w http.ResponseWriter, r *http.Request, from Documents) (store.Document, *work.Folder, bool) {
+	doc, ok := documentNamed(w, r, from)
+	if !ok {
 		return store.Document{}, nil, false
 	}
 	folder, err := work.Open(doc.Work)
 	if err != nil {
-		log.Printf("document %d: %v", id, err)
+		log.Printf("document %d: %v", doc.ID, err)
 		http.Error(w, "the document's WORK folder could not be read", http.StatusInternalServerError)
 		return store.Document{}, nil, false
 	}

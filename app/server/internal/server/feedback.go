@@ -80,26 +80,6 @@ func quote(p string) string {
 	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
 }
 
-// documentNamed finds the document the request names. On false it has answered the request.
-func documentNamed(w http.ResponseWriter, r *http.Request, from Documents) (store.Document, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.Error(w, "there is no such document", http.StatusNotFound)
-		return store.Document{}, false
-	}
-	doc, err := from.Document(r.Context(), id)
-	if errors.Is(err, store.ErrNoDocument) {
-		http.Error(w, "there is no such document", http.StatusNotFound)
-		return store.Document{}, false
-	}
-	if err != nil {
-		log.Printf("document %d: %v", id, err)
-		http.Error(w, "the document could not be read from the database", http.StatusInternalServerError)
-		return store.Document{}, false
-	}
-	return doc, true
-}
-
 // feedbackFailed answers a request whose call to Feedback failed with err; msg says for people what failed.
 func feedbackFailed(w http.ResponseWriter, doc int64, msg string, err error) {
 	if errors.Is(err, store.ErrNoDocument) {
