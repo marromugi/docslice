@@ -43,7 +43,7 @@ func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r, w := io.Pipe()
 	done := make(chan error, 1)
-	files := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>docslice</title>")}}
+	files := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><head><title>docslice</title>")}}
 	go func() { done <- run(ctx, dbPath, files, w) }()
 	stop := func() error {
 		cancel()
