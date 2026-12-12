@@ -1,8 +1,8 @@
 id: loosen-file-mode
 language: Go
 rule:
-  pattern: os.OpenFile($P, $F, 0o600)
-fix: os.OpenFile($P, $F, 0o644)
+  pattern: $R.OpenFile($P, $F, 0o600)
+fix: $R.OpenFile($P, $F, 0o644)
 ignores:
   - "**/*_test.go"
   - "**/*.test.tsx"

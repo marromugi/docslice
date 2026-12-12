@@ -1,0 +1,8 @@
+id: created-to-ok
+language: Go
+rule:
+  kind: selector_expression
+  regex: ^http\.StatusCreated$
+fix: http.StatusOK
+ignores:
+  - "**/*_test.go"

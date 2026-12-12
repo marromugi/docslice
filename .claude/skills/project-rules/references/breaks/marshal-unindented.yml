@@ -1,0 +1,7 @@
+id: marshal-unindented
+language: Go
+rule:
+  pattern: json.MarshalIndent($V, $P, $I)
+fix: json.Marshal($V)
+ignores:
+  - "**/*_test.go"
