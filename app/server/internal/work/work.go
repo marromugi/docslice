@@ -246,13 +246,13 @@ func (f *Folder) report(n int) (*Report, error) {
 
 func parseReport(data []byte) (*Report, error) {
 	var kept struct {
-		Size  []float64 `json:"size"`
+		Size  []*float64 `json:"size"`
 		Areas *[]struct {
-			N     *int      `json:"n"`
-			Kind  *string   `json:"kind"`
-			Label *string   `json:"label"`
-			Box   []float64 `json:"box"`
-			Lines []int     `json:"page_md_lines"`
+			N     *int       `json:"n"`
+			Kind  *string    `json:"kind"`
+			Label *string    `json:"label"`
+			Box   []*float64 `json:"box"`
+			Lines []*int     `json:"page_md_lines"`
 		} `json:"areas"`
 		Doubts *[]struct {
 			ID      *string `json:"id"`
@@ -298,10 +298,11 @@ func parseReport(data []byte) (*Report, error) {
 	if kept.Areas == nil {
 		return r, nil
 	}
-	if len(kept.Size) != 2 {
+	size, ok := numbers(kept.Size, 2)
+	if !ok {
 		return nil, errors.New("it has areas but no size of two numbers")
 	}
-	r.Size = &[2]float64{kept.Size[0], kept.Size[1]}
+	r.Size = &[2]float64{size[0], size[1]}
 	r.Areas = []Area{}
 	for _, a := range *kept.Areas {
 		if a.N == nil || a.Kind == nil || a.Label == nil {
@@ -309,16 +310,18 @@ func parseReport(data []byte) (*Report, error) {
 		}
 		one := Area{N: *a.N, Kind: *a.Kind, Label: *a.Label}
 		if a.Box != nil {
-			if len(a.Box) != 4 {
+			box, ok := numbers(a.Box, 4)
+			if !ok {
 				return nil, fmt.Errorf("area %d's box is not four numbers", one.N)
 			}
-			one.Box = &[4]float64{a.Box[0], a.Box[1], a.Box[2], a.Box[3]}
+			one.Box = &[4]float64{box[0], box[1], box[2], box[3]}
 		}
 		if a.Lines != nil {
-			if len(a.Lines) != 2 {
+			lines, ok := numbers(a.Lines, 2)
+			if !ok {
 				return nil, fmt.Errorf("area %d's page_md_lines is not two numbers", one.N)
 			}
-			one.Lines = &[2]int{a.Lines[0], a.Lines[1]}
+			one.Lines = &[2]int{lines[0], lines[1]}
 		}
 		r.Areas = append(r.Areas, one)
 	}
@@ -345,14 +348,30 @@ func inNoArea(data []byte) ([]Lines, error) {
 		if err != nil {
 			return nil, fmt.Errorf("page_md_lines_in_no_area: %w", err)
 		}
-		var lines []int
-		if err := dec.Decode(&lines); err != nil {
+		var raw []*int
+		if err := dec.Decode(&raw); err != nil {
 			return nil, fmt.Errorf("page_md_lines_in_no_area: %s: %w", t, err)
 		}
-		if len(lines) != 2 {
+		lines, ok := numbers(raw, 2)
+		if !ok {
 			return nil, fmt.Errorf("page_md_lines_in_no_area: %s is not two numbers", t)
 		}
 		out = append(out, Lines{Key: t.(string), First: lines[0], Last: lines[1]})
 	}
 	return out, nil
+}
+
+// numbers gives the n numbers of a JSON array, or false when it holds another count or a null.
+func numbers[T int | float64](raw []*T, n int) ([]T, bool) {
+	if len(raw) != n {
+		return nil, false
+	}
+	out := make([]T, n)
+	for i, v := range raw {
+		if v == nil {
+			return nil, false
+		}
+		out[i] = *v
+	}
+	return out, true
 }

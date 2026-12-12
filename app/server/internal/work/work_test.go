@@ -257,6 +257,10 @@ func TestPageReportsAMalformedReport(t *testing.T) {
 		"lines not a pair":      `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
 		"lines of one, no area": `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4]}}`,
 		"null lines, no area":   `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": null}}`,
+		"a null in size":        `{"doubts": [], "areas": [], "size": [5, null]}`,
+		"a null in a box":       `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, null, 4]}], "size": [1, 1]}`,
+		"a null in lines":       `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [null, 3]}], "size": [1, 1]}`,
+		"a null, no area":       `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, null]}}`,
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string][]byte{"p1/doubts.json": []byte(data)})
