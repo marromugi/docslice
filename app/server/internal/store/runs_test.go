@@ -273,6 +273,28 @@ func TestGridPagesTakesEachPagesLineFromTheGridRunStartedLast(t *testing.T) {
 	}
 }
 
+func TestGridPagesOfRunsStartedAtOnceTakesTheOneReadLast(t *testing.T) {
+	s, doc := withDocument(t)
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1},
+		gridLine("a", 1, 1, `{"chart_only":false,"name":"A","hidden":false}`),
+		gridLine("b", 1, 1, `{"chart_only":false,"name":"B","hidden":false}`))
+	if got, err := s.GridPages(context.Background(), doc); err != nil || len(got) != 1 || got[0].Name != "B" {
+		t.Errorf("GridPages = %+v, %v; want page 1 named B", got, err)
+	}
+}
+
+func TestGridPagesTakesOnlyTheDocumentsOwnRuns(t *testing.T) {
+	s, doc := withDocument(t)
+	var other int64
+	if err := s.db.QueryRow("INSERT INTO documents (name, work, created_at) VALUES ('b', '/w/b', '2026-12-11T10:00:00Z') RETURNING id").Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	record(t, s, other, EventsFile{}, EventsFile{ReadTo: 1}, gridLine("x", 1, 1, `{"chart_only":false,"name":"Other","hidden":false}`))
+	if got, err := s.GridPages(context.Background(), doc); err != nil || len(got) != 0 {
+		t.Errorf("GridPages = %+v, %v; want none", got, err)
+	}
+}
+
 func TestGridPagesOfADocumentWithoutRunsIsEmpty(t *testing.T) {
 	s, doc := withDocument(t)
 	if got, err := s.GridPages(context.Background(), doc); err != nil || got == nil || len(got) != 0 {
@@ -288,7 +310,7 @@ func TestGridPagesOfNoSuchDocument(t *testing.T) {
 }
 
 func TestGridPagesReportsALineWithoutItsFacts(t *testing.T) {
-	for _, facts := range []string{`{}`, `{"name":"a","hidden":false}`, `{"name":1,"hidden":false,"chart_only":false}`, `{"name":null,"hidden":false,"chart_only":false}`} {
+	for _, facts := range []string{`{}`, `{"name":"a","chart_only":false}`, `{"name":"a","hidden":false}`, `{"name":1,"hidden":false,"chart_only":false}`, `{"name":null,"hidden":false,"chart_only":false}`} {
 		s, doc := withDocument(t)
 		record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, gridLine("a", 1, 1, facts))
 		if _, err := s.GridPages(context.Background(), doc); err == nil {

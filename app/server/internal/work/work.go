@@ -24,6 +24,10 @@ const (
 // ErrNoPage is returned for a page WORK has no folder for.
 var ErrNoPage = errors.New("no such page")
 
+// ErrMalformed is returned for a doubts.json that is not as build writes it. It is so for a moment while build writes
+// the file again.
+var ErrMalformed = errors.New("doubts.json is not as build writes it")
+
 // ErrNoPicture is returned for a page whose folder has no page.png.
 var ErrNoPicture = errors.New("the page has no picture")
 
@@ -55,10 +59,11 @@ var pageName = regexp.MustCompile(`^p([1-9][0-9]*)$`)
 
 // A Page is what WORK holds of one page folder.
 type Page struct {
-	N         int
-	Built     bool // doubts.json is there
-	ChartOnly bool // doubts.json has no areas: build found a sheet that is a chart and nothing else
-	Doubts    int  // the doubts in doubts.json; 0 when not built
+	N          int
+	Built      bool // doubts.json is there
+	Unreadable bool // doubts.json is there but ErrMalformed; ChartOnly and Doubts are then unknown
+	ChartOnly  bool // doubts.json has no areas: build found a sheet that is a chart and nothing else
+	Doubts     int  // the doubts in doubts.json; 0 when not built
 }
 
 // Pages lists the page folders, in page order.
@@ -70,19 +75,26 @@ func (f *Folder) Pages() ([]Page, error) {
 	pages := []Page{}
 	for _, e := range entries {
 		m := pageName.FindStringSubmatch(e.Name())
-		if m == nil || !e.IsDir() {
+		if m == nil {
 			continue
 		}
 		n, err := strconv.Atoi(m[1])
 		if err != nil { // too large for an int: no page of the CLI's
 			continue
 		}
-		r, err := f.report(n)
-		if err != nil {
+		switch err := f.hasPage(n); {
+		case errors.Is(err, ErrNoPage):
+			continue
+		case err != nil:
 			return nil, err
 		}
 		p := Page{N: n}
-		if r != nil {
+		switch r, err := f.report(n); {
+		case errors.Is(err, ErrMalformed):
+			p.Built, p.Unreadable = true, true
+		case err != nil:
+			return nil, err
+		case r != nil:
 			p.Built, p.ChartOnly, p.Doubts = true, r.Areas == nil, len(r.Doubts)
 		}
 		pages = append(pages, p)
@@ -93,12 +105,10 @@ func (f *Folder) Pages() ([]Page, error) {
 
 // An Area is one area build made of a page.
 type Area struct {
-	N       int
-	Kind    string
-	Label   string
-	Box     *[4]float64 // x, y, width, height in page units; nil for an area with no place on the page
-	LeftOut bool
-	Omitted bool
+	N     int
+	Kind  string
+	Label string
+	Box   *[4]float64 // x, y, width, height in page units; nil for an area with no place on the page
 	// Lines is the first and last line of page.md written from the area, counted from 1; nil when nothing is
 	// written from it, or when the page was built before build kept the lines.
 	Lines *[2]int
@@ -119,7 +129,9 @@ type Doubt struct {
 	Options []Option // a flow question's answers; nil for other doubts
 	Write   *string  // how a flow question's own answer is written
 	Choices []string
-	Note    *string // what a person wrote beside it
+	// Note is doubts.json's note: what a person wrote beside the doubt with answer, or, for a pointer doubt build
+	// made, the start of the sheet's note it points from. A person's note takes the place of build's.
+	Note *string
 }
 
 // Lines is where one piece that belongs to no area lies in page.md: loose, note1, note2, ….
@@ -149,7 +161,8 @@ type PageRead struct {
 	Picture bool
 }
 
-// hasPage returns nil when WORK has a folder for page n, and ErrNoPage when it has not.
+// hasPage returns nil when WORK has a folder for page n, and ErrNoPage when it has not. A link to a folder inside WORK
+// counts as a folder; one that leads outside is an error.
 func (f *Folder) hasPage(n int) error {
 	if n < 1 {
 		return ErrNoPage
@@ -164,7 +177,7 @@ func (f *Folder) hasPage(n int) error {
 	return nil
 }
 
-// Page reads page n, or returns ErrNoPage.
+// Page reads page n, or returns ErrNoPage. A doubts.json build is writing at that moment gives ErrMalformed.
 func (f *Folder) Page(n int) (PageRead, error) {
 	if err := f.hasPage(n); err != nil {
 		return PageRead{}, err
@@ -226,22 +239,20 @@ func (f *Folder) report(n int) (*Report, error) {
 	}
 	r, err := parseReport(data)
 	if err != nil {
-		return nil, fmt.Errorf("%s in %s is not as build writes it: %w", path, f.root.Name(), err)
+		return nil, fmt.Errorf("%s in %s: %w: %v", path, f.root.Name(), ErrMalformed, err)
 	}
 	return r, nil
 }
 
 func parseReport(data []byte) (*Report, error) {
 	var kept struct {
-		Size  *[2]float64 `json:"size"`
+		Size  []float64 `json:"size"`
 		Areas *[]struct {
-			N       *int        `json:"n"`
-			Kind    *string     `json:"kind"`
-			Label   *string     `json:"label"`
-			Box     *[4]float64 `json:"box"`
-			LeftOut bool        `json:"left_out"`
-			Omitted bool        `json:"omitted"`
-			Lines   *[2]int     `json:"page_md_lines"`
+			N     *int      `json:"n"`
+			Kind  *string   `json:"kind"`
+			Label *string   `json:"label"`
+			Box   []float64 `json:"box"`
+			Lines []int     `json:"page_md_lines"`
 		} `json:"areas"`
 		Doubts *[]struct {
 			ID      *string `json:"id"`
@@ -264,7 +275,7 @@ func parseReport(data []byte) (*Report, error) {
 	if kept.Doubts == nil {
 		return nil, errors.New("it has no doubts")
 	}
-	r := &Report{Size: kept.Size, Doubts: []Doubt{}}
+	r := &Report{Doubts: []Doubt{}}
 	for _, d := range *kept.Doubts {
 		if d.ID == nil || d.What == nil {
 			return nil, errors.New("a doubt lacks its id or what")
@@ -287,15 +298,29 @@ func parseReport(data []byte) (*Report, error) {
 	if kept.Areas == nil {
 		return r, nil
 	}
-	if kept.Size == nil {
-		return nil, errors.New("it has areas but no size")
+	if len(kept.Size) != 2 {
+		return nil, errors.New("it has areas but no size of two numbers")
 	}
+	r.Size = &[2]float64{kept.Size[0], kept.Size[1]}
 	r.Areas = []Area{}
 	for _, a := range *kept.Areas {
 		if a.N == nil || a.Kind == nil || a.Label == nil {
 			return nil, errors.New("an area lacks its n, kind or label")
 		}
-		r.Areas = append(r.Areas, Area{N: *a.N, Kind: *a.Kind, Label: *a.Label, Box: a.Box, LeftOut: a.LeftOut, Omitted: a.Omitted, Lines: a.Lines})
+		one := Area{N: *a.N, Kind: *a.Kind, Label: *a.Label}
+		if a.Box != nil {
+			if len(a.Box) != 4 {
+				return nil, fmt.Errorf("area %d's box is not four numbers", one.N)
+			}
+			one.Box = &[4]float64{a.Box[0], a.Box[1], a.Box[2], a.Box[3]}
+		}
+		if a.Lines != nil {
+			if len(a.Lines) != 2 {
+				return nil, fmt.Errorf("area %d's page_md_lines is not two numbers", one.N)
+			}
+			one.Lines = &[2]int{a.Lines[0], a.Lines[1]}
+		}
+		r.Areas = append(r.Areas, one)
 	}
 	if len(kept.InNoArea) == 0 || bytes.Equal(kept.InNoArea, []byte("null")) {
 		return r, nil
@@ -320,9 +345,12 @@ func inNoArea(data []byte) ([]Lines, error) {
 		if err != nil {
 			return nil, fmt.Errorf("page_md_lines_in_no_area: %w", err)
 		}
-		var lines [2]int
+		var lines []int
 		if err := dec.Decode(&lines); err != nil {
 			return nil, fmt.Errorf("page_md_lines_in_no_area: %s: %w", t, err)
+		}
+		if len(lines) != 2 {
+			return nil, fmt.Errorf("page_md_lines_in_no_area: %s is not two numbers", t)
 		}
 		out = append(out, Lines{Key: t.(string), First: lines[0], Last: lines[1]})
 	}

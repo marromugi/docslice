@@ -27,9 +27,11 @@ func workFixture(t *testing.T, name string) []byte {
 // withWork returns a handler over one document, id 7, whose WORK holds pages as the CLI leaves them:
 //   - p1: built after PR #71, with page.md and page.png
 //   - p2: not built
-//   - p3: a chart and nothing else, built
+//   - p3: a chart and nothing else, built; only doubts.json says so
 //   - p4: a chart and nothing else, not built; only grid says so
 //   - p5: built before PR #71
+//   - p6: a slide with a flow question
+//   - p7: doubts.json as while build writes it again
 func withWork(t *testing.T) http.Handler {
 	t.Helper()
 	dir := t.TempDir()
@@ -43,6 +45,8 @@ func withWork(t *testing.T) http.Handler {
 		"p3/page.md":     []byte("（グラフだけのシート。絵にできなかった）\n"),
 		"p5/doubts.json": workFixture(t, "before-lines.json"),
 		"p5/page.md":     []byte("old\n"),
+		"p6/doubts.json": workFixture(t, "slide.json"),
+		"p7/doubts.json": nil,
 	} {
 		full := filepath.Join(dir, p)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -57,7 +61,7 @@ func withWork(t *testing.T) http.Handler {
 	}
 	return handler(documents{
 		docs: []store.Document{{ID: 7, Name: "book.xlsx", File: "/d/book.xlsx", Work: dir}},
-		grid: []store.GridPage{{Page: 1, Name: "Data"}, {Page: 2, Name: "Secret", Hidden: true}, {Page: 3, ChartOnly: true}, {Page: 4, ChartOnly: true}, {Page: 9, Name: "Gone"}},
+		grid: []store.GridPage{{Page: 1, Name: "Data"}, {Page: 2, Name: "Secret", Hidden: true}, {Page: 3}, {Page: 4, ChartOnly: true}, {Page: 9, Name: "Gone"}},
 	})
 }
 
@@ -95,11 +99,13 @@ func TestDocumentListsItsPages(t *testing.T) {
 		t.Errorf("document = %v, want document 7", doc)
 	}
 	want := asJSON(t, `[
-		{"n": 1, "name": "Data", "hidden": false, "chartOnly": false, "built": true, "doubts": 2},
-		{"n": 2, "name": "Secret", "hidden": true, "chartOnly": false, "built": false, "doubts": null},
-		{"n": 3, "name": null, "hidden": false, "chartOnly": true, "built": true, "doubts": 1},
-		{"n": 4, "name": null, "hidden": false, "chartOnly": true, "built": false, "doubts": null},
-		{"n": 5, "name": null, "hidden": false, "chartOnly": false, "built": true, "doubts": 2}
+		{"n": 1, "name": "Data", "hidden": false, "chartOnly": false, "built": true, "unreadable": false, "doubts": 2},
+		{"n": 2, "name": "Secret", "hidden": true, "chartOnly": false, "built": false, "unreadable": false, "doubts": null},
+		{"n": 3, "name": null, "hidden": false, "chartOnly": true, "built": true, "unreadable": false, "doubts": 1},
+		{"n": 4, "name": null, "hidden": false, "chartOnly": true, "built": false, "unreadable": false, "doubts": null},
+		{"n": 5, "name": null, "hidden": false, "chartOnly": false, "built": true, "unreadable": false, "doubts": 2},
+		{"n": 6, "name": null, "hidden": false, "chartOnly": false, "built": true, "unreadable": false, "doubts": 1},
+		{"n": 7, "name": null, "hidden": false, "chartOnly": false, "built": true, "unreadable": true, "doubts": null}
 	]`)
 	if !reflect.DeepEqual(got["pages"], want) {
 		t.Errorf("pages = %v, want %v", got["pages"], want)
@@ -118,7 +124,7 @@ func TestPageAnswersWhatBuildWrote(t *testing.T) {
 	want := asJSON(t, `{
 		"n": 1, "built": true, "chartOnly": false, "picture": true, "linesKept": true,
 		"size": [637.5, 411],
-		"areas": [{"n": 1, "kind": "text", "label": "見出し", "box": [0, 0, 70, 60], "leftOut": false, "omitted": false, "pageMdLines": [1, 3]}],
+		"areas": [{"n": 1, "kind": "text", "label": "見出し", "box": [0, 0, 70, 60], "pageMdLines": [1, 3]}],
 		"doubts": [
 			{"id": "charts", "what": "グラフを絵にできなかった", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept"], "note": null},
 			{"id": "loose", "what": "橙の枠のものは、緑の枠のどの領域にも入っていません。どうしますか", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept", "into", "omit"], "note": null}
@@ -150,6 +156,30 @@ func TestPageTellsEachCaseApart(t *testing.T) {
 	if got["built"] != true || got["picture"] != false || got["linesKept"] != false || got["pageMdLinesInNoArea"] != nil ||
 		len(areas) != 1 || areas[0].(map[string]any)["pageMdLines"] != nil || got["size"] == nil {
 		t.Errorf("page 5 = %v, want built, with its areas and size but no picture or lines", got)
+	}
+}
+
+func TestPageAnswersAFlowQuestion(t *testing.T) {
+	got := getJSON(t, withWork(t), "/api/documents/7/pages/6")
+	doubts, _ := got["doubts"].([]any)
+	if len(doubts) != 1 {
+		t.Fatalf("doubts = %v, want one", got["doubts"])
+	}
+	d := doubts[0].(map[string]any)
+	options, _ := d["options"].([]any)
+	if d["id"] != "flow-2-n2" || d["within"] != 2.0 || len(options) != 3 || d["write"] == nil ||
+		!reflect.DeepEqual(options[0], asJSON(t, `{"says": "いまのまま（箱の名前 = 2「開始」、線 C のラベル = 1「請求」）", "value": "name=2 C=1"}`)) {
+		t.Errorf("doubt = %v, want the flow question with its within, options and write", d)
+	}
+	if !reflect.DeepEqual(got["pageMdLinesInNoArea"], []any{}) || got["linesKept"] != true {
+		t.Errorf("page = %v, want lines kept and none in no area", got)
+	}
+}
+
+func TestPageBeingWrittenAgainIsAFailure(t *testing.T) {
+	res := get(t, withWork(t), host, "/"+token+"/api/documents/7/pages/7")
+	if b := body(t, res); res.StatusCode != http.StatusInternalServerError || b != "the page could not be read from the WORK folder; if build is running, ask again\n" {
+		t.Errorf("status %d, body %q; want 500 asking to ask again", res.StatusCode, b)
 	}
 }
 
@@ -266,12 +296,12 @@ func TestPageRoutesReportFailuresWithoutTheirCause(t *testing.T) {
 		"no WORK":          {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1"},
 		"no WORK, picture": {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1/pages/1/picture"},
 		"bad doubts.json":  {documents{docs: []store.Document{{ID: 1, Work: broken}}}, "/api/documents/1/pages/1"},
-		"bad, in the list": {documents{docs: []store.Document{{ID: 1, Work: broken}}}, "/api/documents/1"},
 		"grid":             {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1"},
+		"grid, page":       {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1/pages/1"},
 	} {
 		res := get(t, New(Config{Host: host, Token: token, Documents: c.d, Screen: screen}), host, "/"+token+c.path)
-		if b := body(t, res); res.StatusCode != http.StatusInternalServerError || strings.Contains(b, "secret") {
-			t.Errorf("%s: status %d, body %q; want 500 without the cause", name, res.StatusCode, b)
+		if b := body(t, res); res.StatusCode != http.StatusInternalServerError || strings.Contains(b, "secret") || strings.Contains(b, "{") {
+			t.Errorf("%s: status %d, body %q; want 500 with only a message for people", name, res.StatusCode, b)
 		}
 	}
 }

@@ -62,13 +62,24 @@ func TestPagesListsThePageFoldersInNumberOrder(t *testing.T) {
 		"P4/doubts.json":          fixture(t, "sheet.json"),
 		"p5.bak/grid.png":         nil,
 		"p99999999999999999999/x": nil,
+		"p8/doubts.json":          {}, // as while build writes it again
 	})
 	write(t, dir, map[string][]byte{"p6": []byte("a file, not a folder")})
-	got, err := open(t, dir).Pages()
+	if err := os.Symlink("p2", filepath.Join(dir, "p7")); err != nil {
+		t.Fatal(err)
+	}
+	f := open(t, dir)
+	got, err := f.Pages()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Page{{N: 1}, {N: 2, Built: true, Doubts: 2}, {N: 3, Built: true, ChartOnly: true, Doubts: 1}, {N: 10}}
+	want := []Page{{N: 1}, {N: 2, Built: true, Doubts: 2}, {N: 3, Built: true, ChartOnly: true, Doubts: 1},
+		{N: 7, Built: true, Doubts: 2}, {N: 8, Built: true, Unreadable: true}, {N: 10}}
+	for _, p := range want {
+		if _, err := f.Page(p.N); err != nil && !(p.Unreadable && errors.Is(err, ErrMalformed)) {
+			t.Errorf("Page(%d) of a listed page: %v", p.N, err)
+		}
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Pages = %+v, want %+v", got, want)
 	}
@@ -141,6 +152,22 @@ func TestPageReadsANote(t *testing.T) {
 	}
 }
 
+func TestPageReadsMissingListsAsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{"p1/doubts.json": []byte(`{"doubts": [{"id": "a", "what": "w", "options": []}], "areas": [{"n": 1, "kind": "text", "label": "l", "box": null, "page_md_lines": null}], "size": [1, 2], "page_md_lines_in_no_area": null}`)})
+	got, err := open(t, dir).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := got.Report.Doubts[0]
+	if d.Areas == nil || len(d.Areas) != 0 || d.Choices == nil || len(d.Choices) != 0 || d.Options == nil || len(d.Options) != 0 {
+		t.Errorf("Doubts[0] = %#v, want empty areas, choices and options, not nil", d)
+	}
+	if a := got.Report.Areas[0]; a.Box != nil || a.Lines != nil || got.Report.InNoArea != nil {
+		t.Errorf("report = %+v, want no box, no lines and no lines in no area", got.Report)
+	}
+}
+
 func TestPageBuiltBeforeTheLinesWereKeptHasNone(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string][]byte{"p1/doubts.json": fixture(t, "before-lines.json")})
@@ -192,6 +219,11 @@ func TestPictureOpensPagePng(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string][]byte{"p1/page.png": []byte("the picture"), "p2/areas.png": nil, "p3/page.png/x": nil})
 	f := open(t, dir)
+	for n, want := range map[int]bool{1: true, 2: false, 3: false} {
+		if got, err := f.Page(n); err != nil || got.Picture != want {
+			t.Errorf("Page(%d).Picture = %v, %v; want %v", n, got.Picture, err, want)
+		}
+	}
 	file, err := f.Picture(1)
 	if err != nil {
 		t.Fatal(err)
@@ -209,22 +241,31 @@ func TestPictureOpensPagePng(t *testing.T) {
 
 func TestPageReportsAMalformedReport(t *testing.T) {
 	for name, data := range map[string]string{
-		"not JSON":             "{",
-		"no doubts":            `{"areas": []}`,
-		"a doubt without id":   `{"doubts": [{"what": "w"}]}`,
-		"areas without size":   `{"doubts": [], "areas": []}`,
-		"an area without kind": `{"doubts": [], "areas": [{"n": 1, "label": "l"}], "size": [1, 1]}`,
-		"lines not an object":  `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": []}`,
-		"lines not a pair":     `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
+		"empty":                 "",
+		"not JSON":              "{",
+		"no doubts":             `{"areas": []}`,
+		"a doubt without id":    `{"doubts": [{"what": "w"}]}`,
+		"a doubt without what":  `{"doubts": [{"id": "a"}]}`,
+		"areas without size":    `{"doubts": [], "areas": []}`,
+		"a size of one":         `{"doubts": [], "areas": [], "size": [5]}`,
+		"an area without n":     `{"doubts": [], "areas": [{"kind": "k", "label": "l"}], "size": [1, 1]}`,
+		"an area without kind":  `{"doubts": [], "areas": [{"n": 1, "label": "l"}], "size": [1, 1]}`,
+		"an area without label": `{"doubts": [], "areas": [{"n": 1, "kind": "k"}], "size": [1, 1]}`,
+		"a box of two":          `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2]}], "size": [1, 1]}`,
+		"lines of one":          `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [3]}], "size": [1, 1]}`,
+		"lines not an object":   `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": []}`,
+		"lines not a pair":      `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
+		"lines of one, no area": `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4]}}`,
+		"null lines, no area":   `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": null}}`,
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string][]byte{"p1/doubts.json": []byte(data)})
 		f := open(t, dir)
-		if _, err := f.Page(1); err == nil || errors.Is(err, ErrNoPage) {
-			t.Errorf("%s: Page = %v, want an error", name, err)
+		if _, err := f.Page(1); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: Page = %v, want ErrMalformed", name, err)
 		}
-		if _, err := f.Pages(); err == nil {
-			t.Errorf("%s: Pages succeeded, want an error", name)
+		if got, err := f.Pages(); err != nil || !reflect.DeepEqual(got, []Page{{N: 1, Built: true, Unreadable: true}}) {
+			t.Errorf("%s: Pages = %+v, %v; want page 1 built and unreadable", name, got, err)
 		}
 	}
 }
@@ -234,12 +275,12 @@ func TestNothingOutsideTheFolderIsRead(t *testing.T) {
 	outside := t.TempDir()
 	write(t, outside, map[string][]byte{"p1/doubts.json": fixture(t, "sheet.json"), "p1/page.md": []byte("secret"), "p1/page.png": []byte("secret")})
 	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p2/grid.png": nil})
+	write(t, dir, map[string][]byte{"p2/grid.png": nil, "p3/grid.png": nil, "p4/grid.png": nil})
 	links := map[string]string{
 		"p1":             filepath.Join(outside, "p1"),
 		"p2/doubts.json": filepath.Join(outside, "p1", "doubts.json"),
-		"p2/page.md":     filepath.Join(outside, "p1", "page.md"),
-		"p2/page.png":    filepath.Join(outside, "p1", "page.png"),
+		"p3/page.md":     filepath.Join(outside, "p1", "page.md"),
+		"p4/page.png":    filepath.Join(outside, "p1", "page.png"),
 	}
 	for link, target := range links {
 		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
@@ -248,17 +289,16 @@ func TestNothingOutsideTheFolderIsRead(t *testing.T) {
 	}
 	f := open(t, dir)
 	if pages, err := f.Pages(); err == nil {
-		t.Errorf("Pages = %+v, want an error for p2's doubts.json outside", pages)
+		t.Errorf("Pages = %+v, want an error for p1 outside", pages)
 	}
-	if got, err := f.Page(1); err == nil {
-		t.Errorf("Page(1) = %+v, want an error", got)
+	for n := 1; n <= 4; n++ {
+		if got, err := f.Page(n); err == nil || errors.Is(err, ErrNoPage) {
+			t.Errorf("Page(%d) = %+v, %v; want an error", n, got, err)
+		}
 	}
-	if got, err := f.Page(2); err == nil {
-		t.Errorf("Page(2) = %+v, want an error", got)
-	}
-	if file, err := f.Picture(2); err == nil {
+	if file, err := f.Picture(4); err == nil {
 		file.Close()
-		t.Error("Picture(2) opened page.png outside")
+		t.Error("Picture(4) opened page.png outside")
 	}
 	if file, err := f.Picture(1); err == nil {
 		file.Close()

@@ -17,7 +17,9 @@ type pageItem struct {
 	Hidden    bool    `json:"hidden"`
 	ChartOnly bool    `json:"chartOnly"`
 	Built     bool    `json:"built"`
-	Doubts    *int    `json:"doubts"`
+	// Unreadable: doubts.json is there but could not be read as build writes it, as while build writes it again.
+	Unreadable bool `json:"unreadable"`
+	Doubts     *int `json:"doubts"`
 }
 
 type documentWithPages struct {
@@ -30,8 +32,6 @@ type area struct {
 	Kind        string      `json:"kind"`
 	Label       string      `json:"label"`
 	Box         *[4]float64 `json:"box"`
-	LeftOut     bool        `json:"leftOut"`
-	Omitted     bool        `json:"omitted"`
 	PageMdLines *[2]int     `json:"pageMdLines"`
 }
 
@@ -142,11 +142,11 @@ func documentPages(w http.ResponseWriter, r *http.Request, from Documents) {
 	out := documentWithPages{Document: documentOf(doc), Pages: make([]pageItem, len(pages))}
 	for i, p := range pages {
 		g := grid[p.N]
-		item := pageItem{N: p.N, Hidden: g.Hidden, ChartOnly: p.ChartOnly || g.ChartOnly, Built: p.Built}
+		item := pageItem{N: p.N, Hidden: g.Hidden, ChartOnly: p.ChartOnly || g.ChartOnly, Built: p.Built, Unreadable: p.Unreadable}
 		if g.Name != "" {
 			item.Name = &g.Name
 		}
-		if p.Built {
+		if p.Built && !p.Unreadable {
 			item.Doubts = &p.Doubts
 		}
 		out.Pages[i] = item
@@ -176,7 +176,11 @@ func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
 	}
 	if err != nil {
 		log.Printf("page %d of document %d: %v", n, doc.ID, err)
-		http.Error(w, "the page could not be read from the WORK folder", http.StatusInternalServerError)
+		msg := "the page could not be read from the WORK folder"
+		if errors.Is(err, work.ErrMalformed) {
+			msg += "; if build is running, ask again"
+		}
+		http.Error(w, msg, http.StatusInternalServerError)
 		return
 	}
 	out := page{N: n, ChartOnly: grid[n].ChartOnly, Picture: read.Picture, Markdown: read.Markdown}
@@ -196,7 +200,7 @@ func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
 		if rep.Areas != nil {
 			out.Areas = make([]area, len(rep.Areas))
 			for i, a := range rep.Areas {
-				out.Areas[i] = area{N: a.N, Kind: a.Kind, Label: a.Label, Box: a.Box, LeftOut: a.LeftOut, Omitted: a.Omitted, PageMdLines: a.Lines}
+				out.Areas[i] = area{N: a.N, Kind: a.Kind, Label: a.Label, Box: a.Box, PageMdLines: a.Lines}
 			}
 		}
 		if rep.InNoArea != nil {
