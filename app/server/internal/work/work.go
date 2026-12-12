@@ -1,0 +1,330 @@
+// Package work reads a document's WORK folder as the docslice CLI leaves it: its page folders, what build made of a
+// page, and the page's picture. Every file is opened through an os.Root at the folder, so nothing outside it is read.
+package work
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+)
+
+// The files of a page's folder the app reads, as the CLI names them (next/internal/work).
+const (
+	ReportFile  = "doubts.json"
+	PageFile    = "page.md"
+	PagePicture = "page.png"
+)
+
+// ErrNoPage is returned for a page WORK has no folder for.
+var ErrNoPage = errors.New("no such page")
+
+// ErrNoPicture is returned for a page whose folder has no page.png.
+var ErrNoPicture = errors.New("the page has no picture")
+
+// Folder is an open WORK folder.
+type Folder struct {
+	root *os.Root
+}
+
+// Open opens the WORK folder at dir.
+func Open(dir string) (*Folder, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open the WORK folder %s: %w", dir, err)
+	}
+	return &Folder{root: root}, nil
+}
+
+// Close closes the folder.
+func (f *Folder) Close() error {
+	return f.root.Close()
+}
+
+// pageDir names page n's folder. n is a number, so the name holds no separator or dot segment.
+func pageDir(n int) string {
+	return "p" + strconv.Itoa(n)
+}
+
+var pageName = regexp.MustCompile(`^p([1-9][0-9]*)$`)
+
+// A Page is what WORK holds of one page folder.
+type Page struct {
+	N         int
+	Built     bool // doubts.json is there
+	ChartOnly bool // doubts.json has no areas: build found a sheet that is a chart and nothing else
+	Doubts    int  // the doubts in doubts.json; 0 when not built
+}
+
+// Pages lists the page folders, in page order.
+func (f *Folder) Pages() ([]Page, error) {
+	entries, err := fs.ReadDir(f.root.FS(), ".")
+	if err != nil {
+		return nil, fmt.Errorf("list the WORK folder %s: %w", f.root.Name(), err)
+	}
+	pages := []Page{}
+	for _, e := range entries {
+		m := pageName.FindStringSubmatch(e.Name())
+		if m == nil || !e.IsDir() {
+			continue
+		}
+		n, err := strconv.Atoi(m[1])
+		if err != nil { // too large for an int: no page of the CLI's
+			continue
+		}
+		r, err := f.report(n)
+		if err != nil {
+			return nil, err
+		}
+		p := Page{N: n}
+		if r != nil {
+			p.Built, p.ChartOnly, p.Doubts = true, r.Areas == nil, len(r.Doubts)
+		}
+		pages = append(pages, p)
+	}
+	slices.SortFunc(pages, func(a, b Page) int { return a.N - b.N })
+	return pages, nil
+}
+
+// An Area is one area build made of a page.
+type Area struct {
+	N       int
+	Kind    string
+	Label   string
+	Box     *[4]float64 // x, y, width, height in page units; nil for an area with no place on the page
+	LeftOut bool
+	Omitted bool
+	// Lines is the first and last line of page.md written from the area, counted from 1; nil when nothing is
+	// written from it, or when the page was built before build kept the lines.
+	Lines *[2]int
+}
+
+// An Option is one answer a question offers.
+type Option struct {
+	Says  string
+	Value string
+}
+
+// A Doubt is something build was unsure of on a page.
+type Doubt struct {
+	ID      string
+	What    string
+	Areas   []int
+	Within  *int     // a flow question's area
+	Options []Option // a flow question's answers; nil for other doubts
+	Write   *string  // how a flow question's own answer is written
+	Choices []string
+	Note    *string // what a person wrote beside it
+}
+
+// Lines is where one piece that belongs to no area lies in page.md: loose, note1, note2, ….
+type Lines struct {
+	Key         string
+	First, Last int
+}
+
+// A Report is what build made of a page.
+type Report struct {
+	// Size is the page's pictures' size in page units; nil for a sheet that is a chart and nothing else.
+	Size *[2]float64
+	// Areas is nil for a sheet that is a chart and nothing else.
+	Areas  []Area
+	Doubts []Doubt
+	// InNoArea is in page.md's order; nil when the page was built before build kept the lines.
+	InNoArea []Lines
+}
+
+// A PageRead is what WORK holds of one page.
+type PageRead struct {
+	// Report is nil when the page is not built.
+	Report *Report
+	// Markdown is page.md; nil when it is not there.
+	Markdown *string
+	// Picture says page.png is there.
+	Picture bool
+}
+
+// hasPage returns nil when WORK has a folder for page n, and ErrNoPage when it has not.
+func (f *Folder) hasPage(n int) error {
+	if n < 1 {
+		return ErrNoPage
+	}
+	info, err := f.root.Stat(pageDir(n))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return ErrNoPage
+	}
+	if err != nil {
+		return fmt.Errorf("look up page %d in %s: %w", n, f.root.Name(), err)
+	}
+	return nil
+}
+
+// Page reads page n, or returns ErrNoPage.
+func (f *Folder) Page(n int) (PageRead, error) {
+	if err := f.hasPage(n); err != nil {
+		return PageRead{}, err
+	}
+	r, err := f.report(n)
+	if err != nil {
+		return PageRead{}, err
+	}
+	out := PageRead{Report: r}
+	md, err := fs.ReadFile(f.root.FS(), pageDir(n)+"/"+PageFile)
+	switch {
+	case err == nil:
+		s := string(md)
+		out.Markdown = &s
+	case !errors.Is(err, fs.ErrNotExist):
+		return PageRead{}, fmt.Errorf("read page %d's %s in %s: %w", n, PageFile, f.root.Name(), err)
+	}
+	switch info, err := f.root.Stat(pageDir(n) + "/" + PagePicture); {
+	case err == nil:
+		out.Picture = info.Mode().IsRegular()
+	case !errors.Is(err, fs.ErrNotExist):
+		return PageRead{}, fmt.Errorf("look up page %d's %s in %s: %w", n, PagePicture, f.root.Name(), err)
+	}
+	return out, nil
+}
+
+// Picture opens page n's page.png. It returns ErrNoPage when WORK has no folder for the page, and ErrNoPicture when
+// the folder has no page.png.
+func (f *Folder) Picture(n int) (*os.File, error) {
+	if err := f.hasPage(n); err != nil {
+		return nil, err
+	}
+	file, err := f.root.Open(pageDir(n) + "/" + PagePicture)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoPicture
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open page %d's %s in %s: %w", n, PagePicture, f.root.Name(), err)
+	}
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		if err != nil {
+			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, PagePicture, f.root.Name(), err)
+		}
+		return nil, ErrNoPicture
+	}
+	return file, nil
+}
+
+// report reads page n's doubts.json; nil when it is not there.
+func (f *Folder) report(n int) (*Report, error) {
+	path := pageDir(n) + "/" + ReportFile
+	data, err := fs.ReadFile(f.root.FS(), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s in %s: %w", path, f.root.Name(), err)
+	}
+	r, err := parseReport(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s in %s is not as build writes it: %w", path, f.root.Name(), err)
+	}
+	return r, nil
+}
+
+func parseReport(data []byte) (*Report, error) {
+	var kept struct {
+		Size  *[2]float64 `json:"size"`
+		Areas *[]struct {
+			N       *int        `json:"n"`
+			Kind    *string     `json:"kind"`
+			Label   *string     `json:"label"`
+			Box     *[4]float64 `json:"box"`
+			LeftOut bool        `json:"left_out"`
+			Omitted bool        `json:"omitted"`
+			Lines   *[2]int     `json:"page_md_lines"`
+		} `json:"areas"`
+		Doubts *[]struct {
+			ID      *string `json:"id"`
+			What    *string `json:"what"`
+			Areas   []int   `json:"areas"`
+			Within  *int    `json:"within"`
+			Options []struct {
+				Says  string `json:"says"`
+				Value string `json:"value"`
+			} `json:"options"`
+			Write   *string  `json:"write"`
+			Choices []string `json:"choices"`
+			Note    *string  `json:"note"`
+		} `json:"doubts"`
+		InNoArea json.RawMessage `json:"page_md_lines_in_no_area"`
+	}
+	if err := json.Unmarshal(data, &kept); err != nil {
+		return nil, err
+	}
+	if kept.Doubts == nil {
+		return nil, errors.New("it has no doubts")
+	}
+	r := &Report{Size: kept.Size, Doubts: []Doubt{}}
+	for _, d := range *kept.Doubts {
+		if d.ID == nil || d.What == nil {
+			return nil, errors.New("a doubt lacks its id or what")
+		}
+		one := Doubt{ID: *d.ID, What: *d.What, Areas: d.Areas, Within: d.Within, Write: d.Write, Choices: d.Choices, Note: d.Note}
+		if one.Areas == nil {
+			one.Areas = []int{}
+		}
+		if one.Choices == nil {
+			one.Choices = []string{}
+		}
+		if d.Options != nil {
+			one.Options = []Option{}
+			for _, o := range d.Options {
+				one.Options = append(one.Options, Option{Says: o.Says, Value: o.Value})
+			}
+		}
+		r.Doubts = append(r.Doubts, one)
+	}
+	if kept.Areas == nil {
+		return r, nil
+	}
+	if kept.Size == nil {
+		return nil, errors.New("it has areas but no size")
+	}
+	r.Areas = []Area{}
+	for _, a := range *kept.Areas {
+		if a.N == nil || a.Kind == nil || a.Label == nil {
+			return nil, errors.New("an area lacks its n, kind or label")
+		}
+		r.Areas = append(r.Areas, Area{N: *a.N, Kind: *a.Kind, Label: *a.Label, Box: a.Box, LeftOut: a.LeftOut, Omitted: a.Omitted, Lines: a.Lines})
+	}
+	if len(kept.InNoArea) == 0 || bytes.Equal(kept.InNoArea, []byte("null")) {
+		return r, nil
+	}
+	lines, err := inNoArea(kept.InNoArea)
+	if err != nil {
+		return nil, err
+	}
+	r.InNoArea = lines
+	return r, nil
+}
+
+// inNoArea reads page_md_lines_in_no_area, an object whose members are in page.md's order.
+func inNoArea(data []byte) ([]Lines, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("page_md_lines_in_no_area is not an object")
+	}
+	out := []Lines{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("page_md_lines_in_no_area: %w", err)
+		}
+		var lines [2]int
+		if err := dec.Decode(&lines); err != nil {
+			return nil, fmt.Errorf("page_md_lines_in_no_area: %s: %w", t, err)
+		}
+		out = append(out, Lines{Key: t.(string), First: lines[0], Last: lines[1]})
+	}
+	return out, nil
+}
