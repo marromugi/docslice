@@ -29,3 +29,8 @@ it("puts a note on the same place in place of the one there, keeping the box's o
     ordered: true,
   });
 });
+
+it("keeps apart notes on two areas that share a box but not a kind", () => {
+  const table: DrawnBox = { ...a, kind: "table", said: "t" };
+  expect(withNote({ on: "areas", page: 3, boxes: [a], said: "", ordered: false }, 3, table).boxes).toEqual([a, table]);
+});

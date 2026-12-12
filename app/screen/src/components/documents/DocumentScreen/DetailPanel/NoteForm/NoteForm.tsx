@@ -11,7 +11,7 @@ export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormPr
   const id = useId();
   if (selected === null) return <Note className="text-[13px]">Select an area on the page to write a note on it.</Note>;
   if (selected.box === null) {
-    return <Note className="text-[13px]">Area {selected.area.n} has no place on the page, so a note can&apos;t be put on it.</Note>;
+    return <Note className="text-[13px]">Area {selected.area.n} has no place on the page, or no width or height, so a note can&apos;t be put on it.</Note>;
   }
   return (
     <form

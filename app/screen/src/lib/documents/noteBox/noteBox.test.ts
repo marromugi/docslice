@@ -21,3 +21,8 @@ it("keeps every fraction within the page", () => {
 it("gives no box for an area with no place on the page", () => {
   expect(noteBox({ ...area, box: null }, [100, 50], "x")).toBeNull();
 });
+
+it("gives no box for an area with no width or no height, which the CLI refuses", () => {
+  expect(noteBox({ ...area, box: [0, 60, 70, 0] }, [100, 100], "x")).toBeNull();
+  expect(noteBox({ ...area, box: [70, 60, 0, 0] }, [100, 100], "x")).toBeNull();
+});

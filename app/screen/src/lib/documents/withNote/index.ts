@@ -1,1 +1,1 @@
-export { samePlace, withNote } from "./withNote";
+export { withNote } from "./withNote";

@@ -9,6 +9,7 @@ export function SentLine({ sent, problem, onClose }: SentLineProps) {
   return (
     <section
       aria-label="Sent feedback"
+      aria-live="polite"
       className={clsx(
         // layout
         "absolute top-full right-4 z-10 flex w-[560px] max-w-[calc(100%-2rem)] flex-col gap-2",
@@ -31,7 +32,7 @@ export function SentLine({ sent, problem, onClose }: SentLineProps) {
           <CommandLine command={sent.line} />
         </>
       )}
-      {problem === null ? null : <Note tone="error">{problem}</Note>}
+      {problem === null ? null : <Note tone="error" role="alert">{problem}</Note>}
       <Button tone="outline" className="self-end" onClick={onClose}>
         Close
       </Button>

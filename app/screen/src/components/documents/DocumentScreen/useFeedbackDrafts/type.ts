@@ -7,8 +7,8 @@ export type UseFeedbackDrafts = {
   loaded: boolean;
   /** Whether the draft can be changed: it is read, and nothing is being saved or sent. */
   ready: boolean;
-  /** The draft couldn't be read. */
-  failed: boolean;
+  /** Why the draft couldn't be read, in words for people; null when it was or is still being read. */
+  readProblem: string | null;
   /** Everything in the draft, one item per thing it will send. */
   items: DraftItem[];
   /** The draft's answers and notes on the shown page's doubts, by the doubt's id. */

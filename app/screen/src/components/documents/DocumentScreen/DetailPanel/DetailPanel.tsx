@@ -26,18 +26,19 @@ export function DetailPanel({ progress, doubts, page, areas, selected, drafts, o
       onChange={setTab}
     >
       {tab === "progress" ? <ProgressTimeline progress={progress} /> : null}
-      {tab !== "progress" && drafts.failed ? (
-        <Note tone="error" className="px-4 pt-3 text-[13px]">
-          The draft of feedback couldn&apos;t be read, so answers and notes can&apos;t be written here. Check that docslice-app is still running, then reload.
+      {tab !== "progress" && drafts.readProblem !== null ? (
+        <Note tone="error" className="sticky top-0 z-10 bg-white px-4 py-3 text-[13px]">
+          The draft of feedback couldn&apos;t be read, so answers and notes can&apos;t be written here. {drafts.readProblem}
         </Note>
       ) : null}
       {tab !== "progress" && drafts.saveProblem !== null ? (
-        <Note tone="error" role="alert" className="px-4 pt-3 text-[13px]">
+        <Note tone="error" role="alert" className="sticky top-0 z-10 bg-white px-4 py-3 text-[13px]">
           {drafts.saveProblem}
         </Note>
       ) : null}
       {tab === "doubts" ? (
         <DoubtList
+          key={String(drafts.loaded)}
           doubts={doubts}
           page={page}
           areas={areas}
@@ -48,21 +49,23 @@ export function DetailPanel({ progress, doubts, page, areas, selected, drafts, o
         />
       ) : null}
       {tab === "notes" ? (
-        <div className="flex gap-4 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <NoteList items={drafts.items} disabled={!drafts.ready} onRemove={onRemove} />
-          </div>
-          <div className="w-[360px] shrink-0">
-            {drafts.loaded ? (
-              <NoteForm
-                key={`${String(page)} ${String(selected?.area.n)}`}
-                page={page}
-                selected={selected}
-                notes={drafts.onAreas}
-                disabled={!drafts.ready}
-                onNote={onNote}
-              />
-            ) : null}
+        <div className="@container">
+          <div className="flex flex-col gap-4 px-4 py-3 @2xl:flex-row">
+            <div className="min-w-0 flex-1">
+              <NoteList items={drafts.items} disabled={!drafts.ready} onRemove={onRemove} />
+            </div>
+            <div className="shrink-0 @2xl:w-[360px]">
+              {drafts.loaded ? (
+                <NoteForm
+                  key={`${String(page)} ${String(selected?.area.n)}`}
+                  page={page}
+                  selected={selected}
+                  notes={drafts.onAreas}
+                  disabled={!drafts.ready}
+                  onNote={onNote}
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

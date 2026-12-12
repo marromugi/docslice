@@ -6,7 +6,9 @@ import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/do
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
-import { samePlace, withNote } from "@/lib/documents/withNote";
+import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { sameArea } from "@/lib/documents/sameArea";
+import { withNote } from "@/lib/documents/withNote";
 import { withoutNote } from "@/lib/documents/withoutNote";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { Written } from "@/lib/documents/writeJson";
@@ -97,7 +99,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   if (shown !== null) {
     const areas = areasOf(shown.page);
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : areas?.boxes.find((b) => samePlace(b, box))?.said;
+      const said = box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -105,7 +107,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   return {
     loaded: feedback.status === "loaded",
     ready,
-    failed: feedback.status === "failed",
+    readProblem: feedback.status === "failed" ? readFailureMessage(feedback.failure, "document") : null,
     items,
     canSend: ready && items.length > 0,
     onDoubts,

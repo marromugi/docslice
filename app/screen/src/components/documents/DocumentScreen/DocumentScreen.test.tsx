@@ -376,11 +376,12 @@ it("says in words why a send or a save failed", async () => {
   expect(
     await screen.findByText("Couldn't send the feedback: the app has no copy of this document's file, which taking replies in needs: add the file again."),
   ).toBeDefined();
+  expect(screen.getByRole("alert").textContent).toMatch(/^Couldn't send the feedback/);
   expect(screen.getByRole("button", { name: "Send feedback (1)" })).toBeDefined();
 
   fireEvent.click(screen.getByRole("tab", { name: /^Doubts/ }));
   fireEvent.click(screen.getByRole("button", { name: "1. いまのまま" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save it: box A has no width or no height.");
+  expect(await screen.findByText("Couldn't save it: box A has no width or no height.")).toBeDefined();
 });
 
 it("says so when the draft can't be read, and offers nothing to change", async () => {
@@ -389,7 +390,7 @@ it("says so when the draft can't be read, and offers nothing to change", async (
   );
   open("/TOKEN/documents/7?page=1");
   fireEvent.click(await screen.findByRole("tab", { name: /^Doubts/ }));
-  expect(await screen.findByText(/The draft of feedback couldn't be read/)).toBeDefined();
+  expect(await screen.findByText(/The draft of feedback couldn't be read, .* Its terminal says why\./)).toBeDefined();
   expect(screen.getByRole("button", { name: "1. いまのまま" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
 });

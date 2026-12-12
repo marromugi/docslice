@@ -1,6 +1,6 @@
 import { answerLabel } from "@/lib/documents/answerLabel";
 import type { KeptReply } from "@/lib/documents/readFeedback";
-import { samePlace } from "@/lib/documents/withNote";
+import { sameArea } from "@/lib/documents/sameArea";
 import type { DraftItem, Shown } from "./type";
 
 /** Everything in the draft, one item per answer, note beside a doubt, flow written of, and note on an area. The
@@ -23,7 +23,7 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
       case "areas":
         reply.boxes.forEach((box, i) => {
           const named =
-            shown?.page === reply.page ? shown.areas.find((a) => a.box !== null && samePlace(a.box, box))?.area : undefined;
+            shown?.page === reply.page ? shown.areas.find((a) => a.box !== null && sameArea(a.box, box))?.area : undefined;
           items.push({
             key: `${String(id)}-${String(i)}`,
             where: named === undefined ? `${page} · ${box.kind}` : `${page} · Area ${String(named.n)} ${named.kind}`,

@@ -20,8 +20,8 @@ export type DetailPanelProps = {
     loaded: boolean;
     /** It can be changed now. */
     ready: boolean;
-    /** It couldn't be read. */
-    failed: boolean;
+    /** Why it couldn't be read; null when it was or is still being read. */
+    readProblem: string | null;
     items: DraftItem[];
     onDoubts: ReadonlyMap<string, KeptReply>;
     onAreas: ReadonlyMap<number, string>;
