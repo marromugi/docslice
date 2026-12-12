@@ -274,6 +274,8 @@ func TestPageReportsAMalformedReport(t *testing.T) {
 		"a null in a doubt's choices": `{"doubts": [{"id": "a", "what": "w", "choices": ["accept", null]}]}`,
 		"a null option":               `{"doubts": [{"id": "a", "what": "w", "options": [null]}]}`,
 		"an option without says":      `{"doubts": [{"id": "a", "what": "w", "options": [{"value": "v"}]}]}`,
+		"a within not a number":       `{"doubts": [{"id": "a", "what": "w", "within": "x"}]}`,
+		"an n not a number":           `{"doubts": [], "areas": [{"n": "1", "kind": "k", "label": "l"}], "size": [1, 1]}`,
 		"an option without value":     `{"doubts": [{"id": "a", "what": "w", "options": [{"says": "s"}]}]}`,
 	} {
 		dir := t.TempDir()
