@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --color-muted: #59636e;
+  --color-error: #d1242f;
+  --color-line: #d1d9e0;
+  --color-accent: #0969da;
+}
+
+@layer base {
+  body {
+    @apply m-2 bg-white leading-[normal] text-[#1f2328];
+  }
+}

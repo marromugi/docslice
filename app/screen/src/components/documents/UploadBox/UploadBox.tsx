@@ -1,4 +1,6 @@
 import { type DragEvent, useState } from "react";
+import { DropBox } from "@/components/ui/DropBox";
+import { Note } from "@/components/ui/Note";
 import type { UploadBoxProps } from "./type";
 import { uploadMessage } from "./uploadMessage";
 import { useUpload } from "./useUpload";
@@ -25,12 +27,13 @@ export function UploadBox({ onAdded }: UploadBoxProps) {
   };
 
   return (
-    <section className={dragging ? "upload dragging" : "upload"} aria-label="Add a document" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <DropBox tone={dragging ? "highlighted" : "plain"} aria-label="Add a document" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <p>
         Drop an .xlsx or .pptx file here, or{" "}
-        <label className="choose">
+        <label className="cursor-pointer text-accent underline">
           choose one
           <input
+            className="absolute size-px opacity-0"
             type="file"
             accept=".xlsx,.pptx"
             disabled={busy}
@@ -43,9 +46,9 @@ export function UploadBox({ onAdded }: UploadBoxProps) {
         </label>
         .
       </p>
-      <p role="status" className={state.status === "failed" || state.status === "several" ? "note error" : "note"}>
+      <Note role="status" tone={state.status === "failed" || state.status === "several" ? "error" : "muted"} className="mt-2 min-h-5">
         {message ?? ""}
-      </p>
-    </section>
+      </Note>
+    </DropBox>
   );
 }
