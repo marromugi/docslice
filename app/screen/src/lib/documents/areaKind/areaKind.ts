@@ -15,3 +15,6 @@ const colors: Record<string, string> = {
 export function areaKind(kind: string): string {
   return Object.hasOwn(colors, kind) ? (colors[kind] ?? "text-kind-other") : "text-kind-other";
 }
+
+/** Every kind of area build knows, in the order the CLI offers them. */
+export const areaKinds: readonly string[] = Object.keys(colors);

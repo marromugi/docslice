@@ -1,15 +1,17 @@
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
+import { SentLine } from "./SentLine";
 import { StateBadge } from "./StateBadge";
 import type { DocumentHeaderProps } from "./type";
 
-/** The detail screen's top bar: back to the list, the document's name and where its slicing stands. */
-export function DocumentHeader({ name, progress, back }: DocumentHeaderProps) {
+/** The detail screen's top bar: back to the list, the document's name, where its slicing stands, and sending the
+ * draft of feedback, with what the send gave to paste below it. */
+export function DocumentHeader({ name, progress, back, drafts, canSend, sending, onSend, sent, sendProblem, onClose }: DocumentHeaderProps) {
   return (
     <header
       className={clsx(
         // layout
-        "flex h-full items-center gap-3",
+        "relative flex h-full items-center gap-3",
         // spacing
         "px-4",
         // shape
@@ -22,9 +24,10 @@ export function DocumentHeader({ name, progress, back }: DocumentHeaderProps) {
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
       <h1 className="truncate text-[15px] font-semibold">{name ?? "…"}</h1>
       <StateBadge progress={progress} />
-      <Button tone="accent" className="ml-auto shrink-0" disabled title="Sending feedback comes in a later version">
-        Send feedback
+      <Button tone="accent" className="ml-auto shrink-0" disabled={!canSend} onClick={onSend}>
+        {sending ? "Sending…" : `Send feedback (${String(drafts)})`}
       </Button>
+      {sent === null && sendProblem === null ? null : <SentLine sent={sent} problem={sendProblem} onClose={onClose} />}
     </header>
   );
 }

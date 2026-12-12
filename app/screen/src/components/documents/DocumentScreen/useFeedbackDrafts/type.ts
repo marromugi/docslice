@@ -1,0 +1,38 @@
+import type { DraftItem, DraftRemoval } from "@/lib/documents/draftItems";
+import type { KeptReply, Send } from "@/lib/documents/readFeedback";
+import type { DrawnBox, Reply } from "@/lib/documents/reply";
+
+export type UseFeedbackDrafts = {
+  /** The draft is read. */
+  loaded: boolean;
+  /** Whether the draft can be changed: it is read, and nothing is being saved or sent. */
+  ready: boolean;
+  /** The draft couldn't be read. */
+  failed: boolean;
+  /** Everything in the draft, one item per thing it will send. */
+  items: DraftItem[];
+  /** The draft's answers and notes on the shown page's doubts, by the doubt's id. */
+  onDoubts: ReadonlyMap<string, KeptReply>;
+  /** What the draft says of each of the shown page's areas, by the area's number. */
+  onAreas: ReadonlyMap<number, string>;
+  /** The draft can be sent: it can be changed, and holds something. */
+  canSend: boolean;
+  saving: boolean;
+  sending: boolean;
+  /** Why the last change to the draft failed, in words for people; null when it didn't. */
+  saveProblem: string | null;
+  /** The last send, while it is shown. */
+  sent: Send | null;
+  /** Why the last send failed, in words for people; null when it didn't. */
+  sendProblem: string | null;
+  /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
+  answer: (reply: Reply) => void;
+  /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. */
+  note: (box: DrawnBox) => void;
+  /** Takes one item out of the draft. */
+  remove: (removal: DraftRemoval) => void;
+  /** Writes the draft into WORK. */
+  send: () => void;
+  /** Stops showing the last send or why it failed. */
+  closeSent: () => void;
+};

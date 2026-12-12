@@ -8,15 +8,17 @@ import { PageView } from "./PageView";
 import type { DocumentScreenProps } from "./type";
 import { useDocument } from "./useDocument";
 import { useDocumentScreen } from "./useDocumentScreen";
+import { useFeedbackDrafts } from "./useFeedbackDrafts";
 import { usePage } from "./usePage";
 
 /** One document: its pages on the left, the page's picture with its areas in the middle, the page's Markdown on the
- * right, and the document's progress and the page's doubts below. */
+ * right, and the document's progress, the page's doubts and the draft of feedback below. */
 export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const document = useDocument(id);
   const shown = usePage(id, page);
   const progress = useProgress(id);
   const screen = useDocumentScreen(id, page, document, shown);
+  const drafts = useFeedbackDrafts(id, page, screen.shown);
   return (
     <div
       className={clsx(
@@ -27,7 +29,18 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
       )}
     >
       <div className="col-span-3 min-w-0">
-        <DocumentHeader name={screen.name} progress={progress} back={screen.back} />
+        <DocumentHeader
+          name={screen.name}
+          progress={progress}
+          back={screen.back}
+          drafts={drafts.items.length}
+          canSend={drafts.canSend}
+          sending={drafts.sending}
+          onSend={drafts.send}
+          sent={drafts.sent}
+          sendProblem={drafts.sendProblem}
+          onClose={drafts.closeSent}
+        />
       </div>
       <div className="row-span-2 min-h-0">
         <PageList pages={screen.pages} />
@@ -49,7 +62,17 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         <MarkdownPane page={shown} lines={screen.lines} />
       </div>
       <div className="min-h-0 min-w-0">
-        <DetailPanel progress={progress} doubts={screen.doubts} />
+        <DetailPanel
+          progress={progress}
+          doubts={screen.doubts}
+          page={page}
+          areas={screen.areaNumbers}
+          selected={screen.selectedArea}
+          drafts={drafts}
+          onAnswer={drafts.answer}
+          onNote={drafts.note}
+          onRemove={drafts.remove}
+        />
       </div>
     </div>
   );
