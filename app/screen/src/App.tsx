@@ -1,6 +1,8 @@
+import { clsx } from "clsx";
 import { CommandLine } from "@/components/documents/CommandLine";
 import { DocumentProgress } from "@/components/documents/DocumentProgress";
 import { UploadBox } from "@/components/documents/UploadBox";
+import { Main } from "@/components/ui/Main";
 import { useDocuments } from "@/hooks/documents/useDocuments";
 import { failureMessage } from "@/lib/documents/failureMessage";
 import { sliceCommand } from "@/lib/documents/sliceCommand";
@@ -8,16 +10,34 @@ import { sliceCommand } from "@/lib/documents/sliceCommand";
 export function App() {
   const { documents, reload } = useDocuments();
   return (
-    <main>
-      <h1>Documents</h1>
+    <Main>
+      <h1
+        className={clsx(
+          // typography
+          "text-2xl/[normal] font-bold",
+          // spacing
+          "mb-5",
+        )}
+      >
+        Documents
+      </h1>
       <UploadBox onAdded={reload} />
-      {documents.status === "loading" ? <p className="note">Loading…</p> : null}
-      {documents.status === "failed" ? <p className="note error">{failureMessage(documents.failure)}</p> : null}
+      {documents.status === "loading" ? <p className="text-muted">Loading…</p> : null}
+      {documents.status === "failed" ? <p className="text-error">{failureMessage(documents.failure)}</p> : null}
       {documents.status === "loaded" ? (
         documents.documents.length === 0 ? (
-          <p className="note">No documents yet.</p>
+          <p className="text-muted">No documents yet.</p>
         ) : (
-          <table>
+          <table
+            className={clsx(
+              // layout
+              "w-full border-collapse",
+              // each cell
+              "[&_:is(th,td)]:border-b [&_:is(th,td)]:border-line [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_:is(th,td)]:text-left",
+              // header cells
+              "[&_th]:font-semibold [&_th]:text-muted",
+            )}
+          >
             <thead>
               <tr>
                 <th>Name</th>
@@ -34,13 +54,13 @@ export function App() {
                   <td>
                     <DocumentProgress id={d.id} />
                   </td>
-                  <td>{d.file === "" ? <span className="note">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} />}</td>
+                  <td>{d.file === "" ? <span className="text-muted">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} />}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )
       ) : null}
-    </main>
+    </Main>
   );
 }

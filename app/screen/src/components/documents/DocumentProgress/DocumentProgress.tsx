@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { progressFailureMessage } from "./progressFailureMessage";
 import type { DocumentProgressProps } from "./type";
 import { useProgress } from "./useProgress";
@@ -7,9 +8,9 @@ export function DocumentProgress({ id }: DocumentProgressProps) {
   const state = useProgress(id);
   switch (state.status) {
     case "loading":
-      return <span className="note">Checking…</span>;
+      return <span className="text-muted">Checking…</span>;
     case "failed":
-      return <span className="note error">{progressFailureMessage(state.failure)}</span>;
+      return <span className="text-error">{progressFailureMessage(state.failure)}</span>;
     case "loaded":
       break;
     default: {
@@ -20,31 +21,38 @@ export function DocumentProgress({ id }: DocumentProgressProps) {
   const { progress } = state;
   switch (progress.state) {
     case "none":
-      return <span className="note">Not started</span>;
+      return <span className="text-muted">Not started</span>;
     case "running":
       return (
-        <div className="progress">
+        <div className="flex flex-col gap-0.5">
           <span>
             Running {progress.cmd}
             {progress.pages === null || progress.pages.length === 0 ? null : `: ${String(progress.pagesDone.length)} of ${String(progress.pages.length)} pages done`}
           </span>
-          <span className="note">Last update {progress.lastAt.toLocaleString()}</span>
+          <span className="text-muted">Last update {progress.lastAt.toLocaleString()}</span>
         </div>
       );
     case "done":
       return (
-        <div className="progress">
+        <div className="flex flex-col gap-0.5">
           <span>Done: {progress.cmd}</span>
-          <span className="note">Finished {progress.endedAt.toLocaleString()}</span>
+          <span className="text-muted">Finished {progress.endedAt.toLocaleString()}</span>
         </div>
       );
     case "failed":
       return (
-        <div className="progress">
-          <span className="error">
+        <div className="flex flex-col gap-0.5">
+          <span
+            className={clsx(
+              // color
+              "text-error",
+              // wrapping
+              "wrap-anywhere whitespace-pre-wrap",
+            )}
+          >
             Failed in {progress.cmd}: {progress.error}
           </span>
-          <span className="note">Stopped {progress.endedAt.toLocaleString()}</span>
+          <span className="text-muted">Stopped {progress.endedAt.toLocaleString()}</span>
         </div>
       );
     default: {

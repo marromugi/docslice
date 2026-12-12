@@ -54,7 +54,7 @@ it("says it is adding the chosen file, then that it is added, and tells the list
 
   answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
-  expect(screen.getByRole("status").className).not.toContain("error");
+  expect(screen.getByRole("status").classList.contains("text-error")).toBe(false);
   expect(onAdded).toHaveBeenCalledTimes(1);
   expect(input().disabled).toBe(false);
 });
@@ -74,9 +74,9 @@ it("takes a dropped file", async () => {
   render(<UploadBox onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   fireEvent.dragOver(box, { dataTransfer: { files: [book] } });
-  expect(box.className).toContain("dragging");
+  expect(box.hasAttribute("data-dragging")).toBe(true);
   fireEvent.drop(box, { dataTransfer: { files: [book] } });
-  expect(box.className).not.toContain("dragging");
+  expect(box.hasAttribute("data-dragging")).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
   answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\./)).toBeDefined();
@@ -87,9 +87,9 @@ it("keeps the drop from opening the file in the browser, and clears the highligh
   render(<UploadBox onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   expect(fireEvent.dragOver(box, { dataTransfer: { files: [book] } })).toBe(false);
-  expect(box.className).toContain("dragging");
+  expect(box.hasAttribute("data-dragging")).toBe(true);
   fireEvent.dragLeave(box, { relatedTarget: document.body });
-  expect(box.className).not.toContain("dragging");
+  expect(box.hasAttribute("data-dragging")).toBe(false);
   expect(fireEvent.drop(box, { dataTransfer: { files: [book] } })).toBe(false);
 });
 
@@ -120,7 +120,7 @@ it("sends nothing when more than one file is dropped, and says why", () => {
   fireEvent.drop(screen.getByRole("region", { name: "Add a document" }), { dataTransfer: { files: [book, new File(["PK"], "deck.pptx")] } });
   expect(fetch).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toBe("Drop one file at a time.");
-  expect(screen.getByRole("status").className).toContain("error");
+  expect(screen.getByRole("status").classList.contains("text-error")).toBe(true);
 });
 
 it("sends nothing while a file is still being added", () => {
@@ -145,7 +145,7 @@ it.each([
   fireEvent.change(input(), { target: { files: [new File(["x"], "notes.txt")] } });
   answer(new Response("refused", { status }));
   expect(await screen.findByText(message)).toBeDefined();
-  expect(screen.getByRole("status").className).toContain("error");
+  expect(screen.getByRole("status").classList.contains("text-error")).toBe(true);
   expect(onAdded).not.toHaveBeenCalled();
   expect(input().disabled).toBe(false);
 });

@@ -127,7 +127,7 @@ it("shows a failed command with its error, in red", async () => {
   show();
   await wait(0);
   const error = screen.getByText("Failed in arrange apply: arrange: there is no outline.json in the WORK folder");
-  expect(error.classList.contains("error")).toBe(true);
+  expect(error.classList.contains("text-error")).toBe(true);
   expect(screen.getByText(/^Stopped /)).toBeDefined();
 });
 
@@ -185,7 +185,7 @@ it("says why the progress can't be had, and shows it again once it can", async (
   show();
   await wait(0);
   const message = screen.getByText("Progress unknown: the app couldn't read its database. Its terminal says why.");
-  expect(message.classList.contains("error")).toBe(true);
+  expect(message.classList.contains("text-error")).toBe(true);
 
   answer(running);
   await wait(2000);

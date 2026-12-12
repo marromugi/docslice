@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import type { CommandLineProps } from "./type";
 
 /** Shows a command line with a button that copies it. */
@@ -15,12 +16,12 @@ export function CommandLine({ command }: CommandLineProps) {
     );
   };
   return (
-    <div className="command">
-      <code>{command}</code>
-      <button type="button" onClick={copy}>
+    <div className="flex flex-wrap items-center gap-2">
+      <code className="text-[0.8125rem] break-all">{command}</code>
+      <Button type="button" onClick={copy}>
         {copied === "yes" ? "Copied" : "Copy"}
-      </button>
-      {copied === "failed" ? <span className="note error">The browser didn't allow copying: select the line and copy it.</span> : null}
+      </Button>
+      {copied === "failed" ? <span className="text-error">The browser didn't allow copying: select the line and copy it.</span> : null}
     </div>
   );
 }
