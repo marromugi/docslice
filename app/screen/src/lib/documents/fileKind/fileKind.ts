@@ -7,10 +7,9 @@ export type FileKind = "xlsx" | "pptx" | "other";
  * the app ignores it when it takes an upload. */
 export function fileKind({ file, name }: Pick<Document, "file" | "name">): FileKind {
   const path = file === "" ? name : file;
-  const base = path.slice(path.lastIndexOf("/") + 1);
-  const dot = base.lastIndexOf(".");
+  const dot = path.lastIndexOf(".");
   if (dot === -1) return "other";
-  const ext = base.slice(dot + 1).toLowerCase();
+  const ext = path.slice(dot + 1).toLowerCase();
   if (ext === "xlsx" || ext === "pptx") return ext;
   return "other";
 }

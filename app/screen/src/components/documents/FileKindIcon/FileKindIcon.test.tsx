@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { FileIcon } from "@/components/ui/FileIcon";
+import type { FileIconProps } from "@/components/ui/FileIcon";
+import type { FileKind } from "@/lib/documents/fileKind";
 import { FileKindIcon } from "./FileKindIcon";
 
 afterEach(cleanup);
 
-it("names each kind's picture and draws each with its own shape and color", () => {
+it.each<[FileKind, string, FileIconProps["shape"]]>([
+  ["xlsx", "Spreadsheet (.xlsx)", "sheet"],
+  ["pptx", "Slides (.pptx)", "slide"],
+  ["other", "Other file", "page"],
+])("names the %s picture %s and draws it as a %s", (kind, name, shape) => {
   render(
     <>
-      <FileKindIcon kind="xlsx" />
-      <FileKindIcon kind="pptx" />
-      <FileKindIcon kind="other" />
+      <FileKindIcon kind={kind} />
+      <FileIcon shape={shape} aria-label="expected" />
     </>,
   );
-  const icons = ["Spreadsheet (.xlsx)", "Slides (.pptx)", "Other file"].map((name) => screen.getByRole("img", { name }));
-  expect(new Set(icons.map((icon) => icon.innerHTML)).size).toBe(3);
-  expect(new Set(icons.map((icon) => icon.getAttribute("class"))).size).toBe(3);
+  const icon = screen.getByRole("img", { name });
+  const expected = screen.getByRole("img", { name: "expected" });
+  expect(icon.innerHTML).toBe(expected.innerHTML);
+  expect(icon.getAttribute("class")).toBe(expected.getAttribute("class"));
 });
