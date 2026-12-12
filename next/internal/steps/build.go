@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/marromugi/docslice/internal/canvas"
@@ -245,6 +246,9 @@ func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 	if err != nil {
 		return nil, err
 	}
+	if err := pic.Save(filepath.Join(out, work.PagePicture)); err != nil {
+		return nil, err
+	}
 	old, err := os.ReadDir(out)
 	if err != nil {
 		return nil, err
@@ -416,6 +420,20 @@ func doubtPicture(pic *canvas.Canvas, page *model.Page, areas []area, dd doubt.D
 
 func round1(v float64) float64 { return pynum.Round(v, 1) }
 
+// pageLines returns where each piece lies in page.md, by its key: its first and last line, counted from 1. page.md
+// joins the pieces with a blank line and may drop white space at its end, so no last line is past page.md's.
+func pageLines(blocks []block, markdown string) map[string][2]int {
+	lines := strings.Count(strings.TrimSuffix(markdown, "\n"), "\n") + 1
+	out := map[string][2]int{}
+	first := 1
+	for _, b := range blocks {
+		last := first + strings.Count(b.markdown, "\n")
+		out[b.key] = [2]int{first, min(last, lines)}
+		first = last + 2
+	}
+	return out
+}
+
 // written is a page's report as doubts.json keeps it.
 func written(p placed, notes []work.Note, pic *canvas.Canvas) pyjson.Object {
 	doubts, areas := []any{}, []any{}
@@ -449,13 +467,24 @@ func written(p placed, notes []work.Note, pic *canvas.Canvas) pyjson.Object {
 		}
 		doubts = append(doubts, one)
 	}
+	at := pageLines(p.blocks, p.markdown)
 	for _, a := range p.areas {
-		var box any
+		var box, lines any
 		if a.box != nil {
 			box = []any{round1(a.box.X), round1(a.box.Y), round1(a.box.W), round1(a.box.H)}
 		}
+		if r, ok := at[strconv.Itoa(a.n)]; ok {
+			lines = []int{r[0], r[1]}
+		}
 		areas = append(areas, pyjson.Object{{Key: "n", Value: a.n}, {Key: "kind", Value: a.kind}, {Key: "label", Value: a.label}, {Key: "box", Value: box},
-			{Key: "left_out", Value: a.leftOut}, {Key: "omitted", Value: a.omitted}, {Key: "facts", Value: a.facts}})
+			{Key: "left_out", Value: a.leftOut}, {Key: "omitted", Value: a.omitted}, {Key: "facts", Value: a.facts}, {Key: "page_md_lines", Value: lines}})
+	}
+	elsewhere := pyjson.Object{} // the notes and what lies in no area, in page.md's order
+	for _, b := range p.blocks {
+		if _, err := strconv.Atoi(b.key); err != nil {
+			r := at[b.key]
+			elsewhere = append(elsewhere, pyjson.Member{Key: b.key, Value: []int{r[0], r[1]}})
+		}
 	}
 	refusals := pyjson.Object{}
 	why := make([]string, 0, len(p.refusals))
@@ -475,7 +504,8 @@ func written(p placed, notes []work.Note, pic *canvas.Canvas) pyjson.Object {
 	w, h := pic.Size()
 	return pyjson.Object{{Key: "text", Value: p.text}, {Key: "settled", Value: list(p.settled)}, {Key: "answers_not_applied", Value: list(p.answersNotApplied)},
 		{Key: "refusals", Value: refusals}, {Key: "doubts", Value: doubts}, {Key: "areas", Value: areas},
-		{Key: "size", Value: []any{round1(w), round1(h)}}} // areas.png in page units
+		{Key: "size", Value: []any{round1(w), round1(h)}}, // areas.png and page.png in page units
+		{Key: "page_md_lines_in_no_area", Value: elsewhere}}
 }
 
 // BuildAsk is what build is asked for.
