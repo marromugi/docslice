@@ -287,21 +287,31 @@ func TestPageRoutesReportFailuresWithoutTheirCause(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(broken, "p1", "doubts.json"), []byte("{secret"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	linked := t.TempDir()
+	if err := os.Mkdir(filepath.Join(linked, "p1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(broken, "p1", "doubts.json"), filepath.Join(linked, "p1", "doubts.json")); err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		d    Documents
 		path string
 	}{
-		"database":         {documents{err: errors.New("disk I/O error at /secret/path")}, "/api/documents/1"},
-		"database, page":   {documents{err: errors.New("disk I/O error at /secret/path")}, "/api/documents/1/pages/1"},
-		"no WORK":          {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1"},
-		"no WORK, picture": {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1/pages/1/picture"},
-		"bad doubts.json":  {documents{docs: []store.Document{{ID: 1, Work: broken}}}, "/api/documents/1/pages/1"},
-		"grid":             {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1"},
-		"grid, page":       {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1/pages/1"},
+		"database":            {documents{err: errors.New("disk I/O error at /secret/path")}, "/api/documents/1"},
+		"database, page":      {documents{err: errors.New("disk I/O error at /secret/path")}, "/api/documents/1/pages/1"},
+		"no WORK":             {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1"},
+		"no WORK, picture":    {documents{docs: []store.Document{{ID: 1, Work: missing}}}, "/api/documents/1/pages/1/picture"},
+		"bad doubts.json":     {documents{docs: []store.Document{{ID: 1, Work: broken}}}, "/api/documents/1/pages/1"},
+		"doubts.json outside": {documents{docs: []store.Document{{ID: 1, Work: linked}}}, "/api/documents/1/pages/1"},
+		"grid":                {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1"},
+		"grid, page":          {failingGrid{documents{docs: []store.Document{{ID: 1, Work: broken}}}}, "/api/documents/1/pages/1"},
 	} {
 		res := get(t, New(Config{Host: host, Token: token, Documents: c.d, Screen: screen}), host, "/"+token+c.path)
 		if b := body(t, res); res.StatusCode != http.StatusInternalServerError || strings.Contains(b, "secret") || strings.Contains(b, "{") {
 			t.Errorf("%s: status %d, body %q; want 500 with only a message for people", name, res.StatusCode, b)
+		} else if name != "bad doubts.json" && strings.Contains(b, "ask again") {
+			t.Errorf("%s: body %q; only a doubts.json being written is asked again", name, b)
 		}
 	}
 }

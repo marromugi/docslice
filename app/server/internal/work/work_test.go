@@ -166,6 +166,10 @@ func TestPageReadsMissingListsAsEmpty(t *testing.T) {
 	if a := got.Report.Areas[0]; a.Box != nil || a.Lines != nil || got.Report.InNoArea != nil {
 		t.Errorf("report = %+v, want no box, no lines and no lines in no area", got.Report)
 	}
+	write(t, dir, map[string][]byte{"p2/doubts.json": []byte(`{"doubts": []}`)})
+	if got, err := open(t, dir).Page(2); err != nil || got.Report.Doubts == nil {
+		t.Errorf("Page(2) = %+v, %v; want empty doubts, not nil", got, err)
+	}
 }
 
 func TestPageBuiltBeforeTheLinesWereKeptHasNone(t *testing.T) {
@@ -241,26 +245,36 @@ func TestPictureOpensPagePng(t *testing.T) {
 
 func TestPageReportsAMalformedReport(t *testing.T) {
 	for name, data := range map[string]string{
-		"empty":                 "",
-		"not JSON":              "{",
-		"no doubts":             `{"areas": []}`,
-		"a doubt without id":    `{"doubts": [{"what": "w"}]}`,
-		"a doubt without what":  `{"doubts": [{"id": "a"}]}`,
-		"areas without size":    `{"doubts": [], "areas": []}`,
-		"a size of one":         `{"doubts": [], "areas": [], "size": [5]}`,
-		"an area without n":     `{"doubts": [], "areas": [{"kind": "k", "label": "l"}], "size": [1, 1]}`,
-		"an area without kind":  `{"doubts": [], "areas": [{"n": 1, "label": "l"}], "size": [1, 1]}`,
-		"an area without label": `{"doubts": [], "areas": [{"n": 1, "kind": "k"}], "size": [1, 1]}`,
-		"a box of two":          `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2]}], "size": [1, 1]}`,
-		"lines of one":          `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [3]}], "size": [1, 1]}`,
-		"lines not an object":   `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": []}`,
-		"lines not a pair":      `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
-		"lines of one, no area": `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4]}}`,
-		"null lines, no area":   `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": null}}`,
-		"a null in size":        `{"doubts": [], "areas": [], "size": [5, null]}`,
-		"a null in a box":       `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, null, 4]}], "size": [1, 1]}`,
-		"a null in lines":       `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [null, 3]}], "size": [1, 1]}`,
-		"a null, no area":       `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, null]}}`,
+		"empty":                       "",
+		"not JSON":                    "{",
+		"no doubts":                   `{"areas": []}`,
+		"a doubt without id":          `{"doubts": [{"what": "w"}]}`,
+		"a doubt without what":        `{"doubts": [{"id": "a"}]}`,
+		"areas without size":          `{"doubts": [], "areas": []}`,
+		"a size of one":               `{"doubts": [], "areas": [], "size": [5]}`,
+		"an area without n":           `{"doubts": [], "areas": [{"kind": "k", "label": "l"}], "size": [1, 1]}`,
+		"an area without kind":        `{"doubts": [], "areas": [{"n": 1, "label": "l"}], "size": [1, 1]}`,
+		"an area without label":       `{"doubts": [], "areas": [{"n": 1, "kind": "k"}], "size": [1, 1]}`,
+		"a box of two":                `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2]}], "size": [1, 1]}`,
+		"lines of one":                `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [3]}], "size": [1, 1]}`,
+		"lines not an object":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": []}`,
+		"lines not a pair":            `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
+		"lines of one, no area":       `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4]}}`,
+		"null lines, no area":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": null}}`,
+		"a null in size":              `{"doubts": [], "areas": [], "size": [5, null]}`,
+		"a null in a box":             `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, null, 4]}], "size": [1, 1]}`,
+		"a null in lines":             `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [null, 3]}], "size": [1, 1]}`,
+		"a null, no area":             `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, null]}}`,
+		"a size of three":             `{"doubts": [], "areas": [], "size": [1, 2, 3]}`,
+		"a box of five":               `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, 3, 4, 5]}], "size": [1, 1]}`,
+		"lines of three":              `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [1, 2, 3]}], "size": [1, 1]}`,
+		"lines of three, no area":     `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, 5, 6]}}`,
+		"a fraction, no area":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, 5.5]}}`,
+		"a null in a doubt's areas":   `{"doubts": [{"id": "a", "what": "w", "areas": [1, null]}]}`,
+		"a null in a doubt's choices": `{"doubts": [{"id": "a", "what": "w", "choices": ["accept", null]}]}`,
+		"a null option":               `{"doubts": [{"id": "a", "what": "w", "options": [null]}]}`,
+		"an option without says":      `{"doubts": [{"id": "a", "what": "w", "options": [{"value": "v"}]}]}`,
+		"an option without value":     `{"doubts": [{"id": "a", "what": "w", "options": [{"says": "s"}]}]}`,
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string][]byte{"p1/doubts.json": []byte(data)})
@@ -278,34 +292,33 @@ func TestPageReportsAMalformedReport(t *testing.T) {
 func TestNothingOutsideTheFolderIsRead(t *testing.T) {
 	outside := t.TempDir()
 	write(t, outside, map[string][]byte{"p1/doubts.json": fixture(t, "sheet.json"), "p1/page.md": []byte("secret"), "p1/page.png": []byte("secret")})
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p2/grid.png": nil, "p3/grid.png": nil, "p4/grid.png": nil})
-	links := map[string]string{
-		"p1":             filepath.Join(outside, "p1"),
-		"p2/doubts.json": filepath.Join(outside, "p1", "doubts.json"),
-		"p3/page.md":     filepath.Join(outside, "p1", "page.md"),
-		"p4/page.png":    filepath.Join(outside, "p1", "page.png"),
-	}
-	for link, target := range links {
-		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+	for _, c := range []struct {
+		link, target string
+		n            int
+		listFails    bool
+	}{
+		{"p1", filepath.Join(outside, "p1"), 1, true},
+		{"p2/doubts.json", filepath.Join(outside, "p1", "doubts.json"), 2, true},
+		{"p3/page.md", filepath.Join(outside, "p1", "page.md"), 3, false},
+		{"p4/page.png", filepath.Join(outside, "p1", "page.png"), 4, false},
+	} {
+		dir := t.TempDir()
+		if c.n != 1 {
+			write(t, dir, map[string][]byte{filepath.Dir(c.link) + "/grid.png": nil})
+		}
+		if err := os.Symlink(c.target, filepath.Join(dir, c.link)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	f := open(t, dir)
-	if pages, err := f.Pages(); err == nil {
-		t.Errorf("Pages = %+v, want an error for p1 outside", pages)
-	}
-	for n := 1; n <= 4; n++ {
-		if got, err := f.Page(n); err == nil || errors.Is(err, ErrNoPage) {
-			t.Errorf("Page(%d) = %+v, %v; want an error", n, got, err)
+		f := open(t, dir)
+		if pages, err := f.Pages(); (err != nil) != c.listFails {
+			t.Errorf("%s: Pages = %+v, %v; want an error: %v", c.link, pages, err, c.listFails)
 		}
-	}
-	if file, err := f.Picture(4); err == nil {
-		file.Close()
-		t.Error("Picture(4) opened page.png outside")
-	}
-	if file, err := f.Picture(1); err == nil {
-		file.Close()
-		t.Error("Picture(1) opened page.png outside")
+		if got, err := f.Page(c.n); err == nil || errors.Is(err, ErrNoPage) {
+			t.Errorf("%s: Page(%d) = %+v, %v; want an error", c.link, c.n, got, err)
+		}
+		if file, err := f.Picture(c.n); err == nil {
+			file.Close()
+			t.Errorf("%s: Picture(%d) opened a file", c.link, c.n)
+		}
 	}
 }

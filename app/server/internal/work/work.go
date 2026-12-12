@@ -257,15 +257,15 @@ func parseReport(data []byte) (*Report, error) {
 		Doubts *[]struct {
 			ID      *string `json:"id"`
 			What    *string `json:"what"`
-			Areas   []int   `json:"areas"`
+			Areas   []*int  `json:"areas"`
 			Within  *int    `json:"within"`
-			Options []struct {
-				Says  string `json:"says"`
-				Value string `json:"value"`
+			Options []*struct {
+				Says  *string `json:"says"`
+				Value *string `json:"value"`
 			} `json:"options"`
-			Write   *string  `json:"write"`
-			Choices []string `json:"choices"`
-			Note    *string  `json:"note"`
+			Write   *string   `json:"write"`
+			Choices []*string `json:"choices"`
+			Note    *string   `json:"note"`
 		} `json:"doubts"`
 		InNoArea json.RawMessage `json:"page_md_lines_in_no_area"`
 	}
@@ -280,17 +280,21 @@ func parseReport(data []byte) (*Report, error) {
 		if d.ID == nil || d.What == nil {
 			return nil, errors.New("a doubt lacks its id or what")
 		}
-		one := Doubt{ID: *d.ID, What: *d.What, Areas: d.Areas, Within: d.Within, Write: d.Write, Choices: d.Choices, Note: d.Note}
-		if one.Areas == nil {
-			one.Areas = []int{}
+		one := Doubt{ID: *d.ID, What: *d.What, Within: d.Within, Write: d.Write, Note: d.Note}
+		var ok bool
+		if one.Areas, ok = present(d.Areas); !ok {
+			return nil, fmt.Errorf("doubt %s has a null among its areas", one.ID)
 		}
-		if one.Choices == nil {
-			one.Choices = []string{}
+		if one.Choices, ok = present(d.Choices); !ok {
+			return nil, fmt.Errorf("doubt %s has a null among its choices", one.ID)
 		}
 		if d.Options != nil {
 			one.Options = []Option{}
 			for _, o := range d.Options {
-				one.Options = append(one.Options, Option{Says: o.Says, Value: o.Value})
+				if o == nil || o.Says == nil || o.Value == nil {
+					return nil, fmt.Errorf("doubt %s has an option without its says or value", one.ID)
+				}
+				one.Options = append(one.Options, Option{Says: *o.Says, Value: *o.Value})
 			}
 		}
 		r.Doubts = append(r.Doubts, one)
@@ -366,7 +370,12 @@ func numbers[T int | float64](raw []*T, n int) ([]T, bool) {
 	if len(raw) != n {
 		return nil, false
 	}
-	out := make([]T, n)
+	return present(raw)
+}
+
+// present gives the values of a JSON array, empty for none, or false when it holds a null.
+func present[T any](raw []*T) ([]T, bool) {
+	out := make([]T, len(raw))
 	for i, v := range raw {
 		if v == nil {
 			return nil, false
