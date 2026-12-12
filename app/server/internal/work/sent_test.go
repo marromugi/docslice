@@ -99,3 +99,41 @@ func TestWriteSentRefusesAReplyThatIsNotJSON(t *testing.T) {
 		t.Errorf("sent after a refused write: %v, want nothing made", err)
 	}
 }
+
+func TestWriteSentWritesTheListIndentedByOne(t *testing.T) {
+	dir := t.TempDir()
+	f := openFolder(t, dir)
+	if _, err := f.WriteSent(1, []json.RawMessage{json.RawMessage(`{"page":1,"boxes":[]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "sent", "replies-1.json"))
+	if want := "[\n {\n  \"page\": 1,\n  \"boxes\": []\n }\n]\n"; err != nil || string(data) != want {
+		t.Errorf("the file holds %q, %v; want %q", data, err, want)
+	}
+}
+
+func TestWriteSentWritesThroughNoLinkInsideTheFolder(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "p1", "doubts.json")
+	for _, p := range []string{filepath.Join(dir, "p1"), filepath.Join(dir, "sent")} {
+		if err := os.Mkdir(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(other, []byte(`{"areas":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "p1", "doubts.json"), filepath.Join(dir, "sent", ".replies-1.json.part")); err != nil {
+		t.Fatal(err)
+	}
+	f := openFolder(t, dir)
+	if _, err := f.WriteSent(1, []json.RawMessage{json.RawMessage(`{"page":1,"flow":1,"said":"x"}`)}); err != nil {
+		t.Fatalf("WriteSent with a link where its part goes: %v", err)
+	}
+	if data, _ := os.ReadFile(other); string(data) != `{"areas":[]}` {
+		t.Errorf("the file the link led to now holds %s", data)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, "sent", "replies-1.json")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the sent file: %v, %v; want a file of its own", info, err)
+	}
+}

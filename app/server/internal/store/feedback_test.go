@@ -132,18 +132,22 @@ func TestSendingNumbersTheSendsAndLeavesAnEmptyDraft(t *testing.T) {
 	if sent, _, err = s.SendDraft(ctx, 1, time.Now(), writes(&files)); err != nil || sent.N != 2 {
 		t.Errorf("the second send: %+v, %v; want n 2", sent, err)
 	}
+	put(t, s, 1, "p1 doubt a", `{"a":3}`)
+	if sent, _, err = s.SendDraft(ctx, 1, time.Now(), writes(&files)); err != nil || sent.N != 3 {
+		t.Errorf("the third send: %+v, %v; want n 3", sent, err)
+	}
 	if sent, _, err = s.SendDraft(ctx, 2, time.Now(), writes(&files)); err != nil || sent.N != 1 {
 		t.Errorf("another document's first send: %+v, %v; want n 1", sent, err)
 	}
-	if want := [][]string{{`{"a":1}`, `{"b":1}`}, {`{"a":2}`}, {`{"other":1}`}}; !reflect.DeepEqual(files, want) {
+	if want := [][]string{{`{"a":1}`, `{"b":1}`}, {`{"a":2}`}, {`{"a":3}`}, {`{"other":1}`}}; !reflect.DeepEqual(files, want) {
 		t.Errorf("written = %v, want %v", files, want)
 	}
 	all, sends := feedback(t, s, 1)
-	if want := [][3]any{{"p1 doubt a", `{"a":1}`, 1}, {"p2 areas", `{"b":1}`, 1}, {"p1 doubt a", `{"a":2}`, 2}}; !reflect.DeepEqual(summary(all), want) {
+	if want := [][3]any{{"p1 doubt a", `{"a":1}`, 1}, {"p2 areas", `{"b":1}`, 1}, {"p1 doubt a", `{"a":2}`, 2}, {"p1 doubt a", `{"a":3}`, 3}}; !reflect.DeepEqual(summary(all), want) {
 		t.Errorf("Feedback(1) replies = %v, want %v", summary(all), want)
 	}
-	if len(sends) != 2 || sends[0].N != 1 || sends[1].N != 2 || sends[1].File != "sent/replies-2.json" {
-		t.Errorf("Feedback(1) sends = %+v, want sends 1 and 2", sends)
+	if len(sends) != 3 || sends[0].N != 1 || sends[1].N != 2 || sends[2].N != 3 || sends[1].File != "sent/replies-2.json" {
+		t.Errorf("Feedback(1) sends = %+v, want sends 1, 2 and 3", sends)
 	}
 }
 

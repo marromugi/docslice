@@ -150,6 +150,12 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 		t.Errorf("the file sent holds %s", data)
 	}
 
+	at := got["send"].(map[string]any)["at"]
+	for _, r := range got["replies"].([]any) {
+		if sentAt := r.(map[string]any)["sent"].(map[string]any)["at"]; sentAt != at {
+			t.Errorf("a reply sent at %v, want the send's %v", sentAt, at)
+		}
+	}
 	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "nothing to send")
 	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"omit"}`, http.StatusCreated)
 	got = answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
@@ -194,10 +200,15 @@ func TestAReplyTheCLIWouldNotTakeIsRefused(t *testing.T) {
 	const fb = "/api/documents/1/feedback"
 	refused(t, a.h, "POST", fb, `{"page":1,"flow":2}`, http.StatusBadRequest, "needs said")
 	refused(t, a.h, "POST", fb, `not json`, http.StatusBadRequest, "one JSON object")
-	refused(t, a.h, "POST", fb, `{"page":1,"flow":2,"said":"`+strings.Repeat("x", maxReplyBytes)+`"}`, http.StatusRequestEntityTooLarge, "at most 1 MiB")
+	sized := func(n int) string {
+		const around = `{"page":1,"flow":2,"said":""}`
+		return `{"page":1,"flow":2,"said":"` + strings.Repeat("x", n-len(around)) + `"}`
+	}
+	refused(t, a.h, "POST", fb, sized(maxReplyBytes+1), http.StatusRequestEntityTooLarge, "at most 1 MiB")
 	if got := answer(t, a.h, "GET", fb, "", http.StatusOK); len(got["replies"].([]any)) != 0 {
 		t.Errorf("after refused replies the draft holds %v", got["replies"])
 	}
+	answer(t, a.h, "POST", fb, sized(maxReplyBytes), http.StatusCreated)
 }
 
 func TestFeedbackOfNoSuchDocument(t *testing.T) {
@@ -246,8 +257,8 @@ func TestTheLineQuotesPathsAsTheListScreenDoes(t *testing.T) {
 			t.Errorf("quote(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	doc := store.Document{File: "/d/my book.xlsx", Work: "/d/work"}
-	if got, want := pasteLine(doc, "/d/work/sent/replies-1.json"), "/docslice:slice '/d/my book.xlsx' /d/work 画面から送った指摘 /d/work/sent/replies-1.json を docslice answer --from で取り込む"; got != want {
+	doc := store.Document{File: "/d/my book.xlsx", Work: "/d/my work"}
+	if got, want := pasteLine(doc, "/d/my work/sent/replies-1.json"), "/docslice:slice '/d/my book.xlsx' '/d/my work' 画面から送った指摘 '/d/my work/sent/replies-1.json' を docslice answer --from で取り込む"; got != want {
 		t.Errorf("pasteLine = %q, want %q", got, want)
 	}
 }
@@ -345,8 +356,8 @@ func TestFeedbackRoutesReportFailuresWithoutTheirCause(t *testing.T) {
 		}
 		refused(t, gone, c.method, c.path, c.body, http.StatusNotFound, "there is no such document")
 		w = call(t, brokenDocs, c.method, host, "/"+token+c.path, c.body)
-		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "secret") {
-			t.Errorf("%s %s with the documents failing: %d %q; want 500 without the cause", c.method, c.path, w.Code, w.Body)
+		if w.Code != http.StatusInternalServerError || w.Body.String() != "the document could not be read from the database\n" {
+			t.Errorf("%s %s with the documents failing: %d %q; want 500 saying only that", c.method, c.path, w.Code, w.Body)
 		}
 	}
 }

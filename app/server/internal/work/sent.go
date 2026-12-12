@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"strconv"
@@ -19,7 +20,7 @@ func SentFile(n int) string {
 
 // WriteSent writes replies as the list `docslice answer FILE WORK --from` reads, to SentFile(n), and returns that
 // name. The file appears whole or not at all: it is written beside and renamed into place, taking the place of a
-// file of the same name.
+// file or link of the same name. No link in WORK is written through.
 func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {
 	data, err := json.MarshalIndent(replies, "", " ")
 	if err != nil {
@@ -31,7 +32,11 @@ func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {
 	}
 	name := SentFile(n)
 	part := path.Join(SentDir, ".replies-"+strconv.Itoa(n)+".json.part")
-	out, err := f.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	// A part left behind, or a link put in its place, is removed rather than written through.
+	if err := f.root.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("write %s in WORK: %w", name, err)
+	}
+	out, err := f.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("write %s in WORK: %w", name, err)
 	}

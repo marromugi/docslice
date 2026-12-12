@@ -12,6 +12,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // A Refusal says, for people, why a reply is not one the CLI takes.
@@ -141,7 +142,7 @@ func Read(data []byte) (json.RawMessage, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		out, target = r, fmt.Sprintf("p%d doubt %s", page, strings.TrimSpace(*w.ID))
+		out, target = r, fmt.Sprintf("p%d doubt %s", page, strip(*w.ID))
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
@@ -154,7 +155,12 @@ func trimmed(s *string) string {
 	if s == nil {
 		return ""
 	}
-	return strings.TrimSpace(*s)
+	return strip(*s)
+}
+
+// strip trims s as the CLI does (next/internal/pytext, Strip): Unicode white space and U+001C to U+001F.
+func strip(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f })
 }
 
 func readDoubt(page int, w wire) (any, error) {
@@ -214,10 +220,10 @@ func readBoxes(page int, boxes []box, said *string, ordered *bool) (any, error) 
 	}
 	for i, b := range boxes {
 		name := "box " + letter(i)
-		if b.Kind == nil || strings.TrimSpace(*b.Kind) == "" {
+		if b.Kind == nil || strip(*b.Kind) == "" {
 			return nil, refuse("%s needs kind; ? when none was chosen", name)
 		}
-		d := drawn{Kind: strings.TrimSpace(*b.Kind), Said: trimmed(b.Said)}
+		d := drawn{Kind: strip(*b.Kind), Said: trimmed(b.Said)}
 		if b.At == nil || len(*b.At) != 4 {
 			return nil, refuse("%s needs at, four numbers: left, top, width, height", name)
 		}

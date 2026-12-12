@@ -22,6 +22,11 @@ func TestReadTakesWhatThePagesWrote(t *testing.T) {
 			`{"page":3,"boxes":[{"kind":"flow","at":[0.1,0.2,0.3,0.4],"said":"x","as":"on","to":"B"},{"kind":"?","at":[0,0,1,1],"said":""}],"said":"y"}`, "p3 areas"},
 		{`{"page":3,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"","as":"refer","to":4}],"said":""}`,
 			`{"page":3,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"","as":"refer","to":4}],"said":""}`, "p3 areas"},
+		// trimmed as the CLI strips: white space and U+001C to U+001F; the target from the id trimmed
+		{`{"page":1,"id":" loose\u001c","answer":"into","area":2}`, `{"page":1,"id":"loose","answer":"into","area":2}`, "p1 doubt loose"},
+		{`{"page":1,"id":"kind-3","answer":"kind","kind":" table "}`, `{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, "p1 doubt kind-3"},
+		{`{"page":3,"boxes":[{"kind":" flow ","at":[0,0,1,1]},{"kind":"text","at":[0,0,1,1],"said":"","to":null}],"said":""}`,
+			`{"page":3,"boxes":[{"kind":"flow","at":[0,0,1,1],"said":""},{"kind":"text","at":[0,0,1,1],"said":""}],"said":""}`, "p3 areas"},
 		{`{"page":3,"boxes":[],"said":"全部違う"}`, `{"page":3,"boxes":[],"said":"全部違う"}`, "p3 areas"},
 		{`{"page":3,"boxes":[{"kind":"text","at":[0,0,0.5,0.5],"said":""},{"kind":"text","at":[0,0.5,0.5,0.5],"said":""}],"said":"","ordered":true}`,
 			`{"page":3,"boxes":[{"kind":"text","at":[0,0,0.5,0.5],"said":""},{"kind":"text","at":[0,0.5,0.5,0.5],"said":""}],"said":"","ordered":true}`, "p3 areas"},
@@ -51,6 +56,8 @@ func TestReadRefusesWhatTheCLIWouldNotTake(t *testing.T) {
 		`{"page":1,"id":"a","answer":"accept","area":2}`, `{"page":1,"id":"a","answer":"into","area":0}`,
 		`{"page":1,"id":"a","answer":"accept","kind":"table"}`, `{"page":1,"id":"a","answer":"kind","kind":" "}`,
 		`{"page":1,"id":"a","answer":"1","ordered":true}`,
+		`{"page":1,"id":"a","answer":"\u001c?"}`, `{"page":1,"id":"a","said":"\u001f"}`, `{"page":1,"id":"a","said":"x","kind":"table"}`,
+		`{"page":1,"flow":2,"said":"\u001e"}`, `{"page":1,"boxes":[],"said":"x","kind":"table"}`,
 		// on a flow
 		`{"page":1,"flow":2}`, `{"page":1,"flow":2,"said":" "}`, `{"page":1,"flow":0,"said":"x"}`, `{"page":1,"flow":2,"said":"x","id":"a"}`,
 		`{"page":1,"flow":2,"said":"x","ordered":true}`,
@@ -66,7 +73,7 @@ func TestReadRefusesWhatTheCLIWouldNotTake(t *testing.T) {
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":1.5}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":99999999999999999999}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":true}`),
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","x":1}`),
 		`{"page":1,"boxes":[{"kind":"text","at":[0,0,1,1],"said":""}],"said":"","ordered":true}`,
-		box(strings.TrimSuffix(strings.Repeat(`{"kind":"text","at":[0,0,1,1],"said":""},`, MaxBoxes+1), ",")),
+		box(strings.TrimSuffix(strings.Repeat(`{"kind":"text","at":[0,0,1,1],"said":""},`, 53), ",")),
 	} {
 		out, target, err := Read([]byte(in))
 		var refused Refusal
