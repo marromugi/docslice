@@ -24,7 +24,9 @@ import (
 // Documents is what the server reads the documents and their progress from.
 type Documents interface {
 	Documents(ctx context.Context) ([]store.Document, error)
+	Document(ctx context.Context, id int64) (store.Document, error)
 	Progress(ctx context.Context, doc int64) (store.Progress, error)
+	GridPages(ctx context.Context, doc int64) ([]store.GridPage, error)
 }
 
 // Uploads is what the server hands an uploaded source file to.
@@ -58,6 +60,11 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("POST "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { addDocument(w, r, c.Uploads) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/progress", func(w http.ResponseWriter, r *http.Request) {
 		documentProgress(w, r, c.Documents)
+	})
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentPages(w, r, c.Documents) })
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
+		pagePicture(w, r, c.Documents)
 	})
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
