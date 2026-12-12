@@ -63,7 +63,7 @@ func TestReadRefusesWhatTheCLIWouldNotTake(t *testing.T) {
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on"}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","to":2}`),
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"under","to":2}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":"A"}`),
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":"B"}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":0}`),
-		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":1.5}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":true}`),
+		box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":1.5}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":99999999999999999999}`), box(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":true}`),
 		box(`{"kind":"text","at":[0,0,1,1],"said":"","x":1}`),
 		`{"page":1,"boxes":[{"kind":"text","at":[0,0,1,1],"said":""}],"said":"","ordered":true}`,
 		box(strings.TrimSuffix(strings.Repeat(`{"kind":"text","at":[0,0,1,1],"said":""},`, MaxBoxes+1), ",")),

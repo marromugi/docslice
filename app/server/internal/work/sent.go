@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"strconv"
@@ -44,7 +43,7 @@ func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {
 		err = f.root.Rename(part, name)
 	}
 	if err != nil {
-		if rerr := f.root.Remove(part); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+		if rerr := f.root.Remove(part); rerr != nil {
 			err = errors.Join(err, rerr)
 		}
 		return "", fmt.Errorf("write %s in WORK: %w", name, err)

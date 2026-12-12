@@ -132,14 +132,8 @@ func putReply(w http.ResponseWriter, r *http.Request, from Documents, fb Feedbac
 		return
 	}
 	written, target, err := reply.Read(body)
-	var refused reply.Refusal
-	if errors.As(err, &refused) {
-		http.Error(w, refused.Why, http.StatusBadRequest)
-		return
-	}
 	if err != nil {
-		log.Printf("read a reply on document %d: %v", doc.ID, err)
-		http.Error(w, "the reply could not be read", http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	kept, created, err := fb.PutReply(r.Context(), doc.ID, target, written, time.Now())

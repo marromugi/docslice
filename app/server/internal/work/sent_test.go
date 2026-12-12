@@ -88,3 +88,14 @@ func TestAFailedWriteLeavesNoPart(t *testing.T) {
 		t.Errorf("sent holds %v, want the folder in the way only", entries)
 	}
 }
+
+func TestWriteSentRefusesAReplyThatIsNotJSON(t *testing.T) {
+	dir := t.TempDir()
+	f := openFolder(t, dir)
+	if name, err := f.WriteSent(1, []json.RawMessage{json.RawMessage(`{"page":`)}); err == nil {
+		t.Errorf("WriteSent of a reply that is not JSON wrote %s", name)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sent")); !os.IsNotExist(err) {
+		t.Errorf("sent after a refused write: %v, want nothing made", err)
+	}
+}

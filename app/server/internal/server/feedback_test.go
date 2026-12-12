@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -302,5 +303,64 @@ func TestFeedbackRoutesAnswerTheirMethodsOnly(t *testing.T) {
 		if w := call(t, a.h, c.method, host, "/"+token+c.path, ""); w.Code < 400 {
 			t.Errorf("%s %s: status %d, want it refused", c.method, c.path, w.Code)
 		}
+	}
+}
+
+// failingFeedback answers every call with err.
+type failingFeedback struct{ err error }
+
+func (f failingFeedback) Feedback(context.Context, int64) ([]store.Reply, []store.Send, error) {
+	return nil, nil, f.err
+}
+
+func (f failingFeedback) PutReply(context.Context, int64, string, json.RawMessage, time.Time) (store.Reply, bool, error) {
+	return store.Reply{}, false, f.err
+}
+
+func (f failingFeedback) DeleteReply(context.Context, int64, int64) error { return f.err }
+
+func (f failingFeedback) ClearDraft(context.Context, int64) (int, error) { return 0, f.err }
+
+func (f failingFeedback) SendDraft(context.Context, int64, time.Time, func(int, []json.RawMessage) (string, error)) (store.Send, []store.Reply, error) {
+	return store.Send{}, nil, f.err
+}
+
+func TestFeedbackRoutesReportFailuresWithoutTheirCause(t *testing.T) {
+	docs := documents{docs: []store.Document{{ID: 1, Name: "book.xlsx", File: "/d/book.xlsx", Work: t.TempDir()}}}
+	routes := []struct{ method, path, body, said string }{
+		{"GET", "/api/documents/1/feedback", "", "could not be read from the database"},
+		{"POST", "/api/documents/1/feedback", `{"page":1,"flow":2,"said":"x"}`, "could not be saved"},
+		{"DELETE", "/api/documents/1/feedback/1", "", "could not be saved"},
+		{"DELETE", "/api/documents/1/feedback", "", "could not be saved"},
+		{"POST", "/api/documents/1/feedback/send", "", "could not be recorded"},
+	}
+	cause := errors.New("disk I/O error at /secret/path")
+	failing := New(Config{Host: host, Token: token, Documents: docs, Feedback: failingFeedback{cause}, Screen: screen})
+	gone := New(Config{Host: host, Token: token, Documents: docs, Feedback: failingFeedback{store.ErrNoDocument}, Screen: screen})
+	brokenDocs := New(Config{Host: host, Token: token, Documents: documents{err: cause}, Feedback: failingFeedback{}, Screen: screen})
+	for _, c := range routes {
+		w := call(t, failing, c.method, host, "/"+token+c.path, c.body)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), c.said) || strings.Contains(w.Body.String(), "secret") {
+			t.Errorf("%s %s with the database failing: %d %q; want 500 holding %q, without the cause", c.method, c.path, w.Code, w.Body, c.said)
+		}
+		refused(t, gone, c.method, c.path, c.body, http.StatusNotFound, "there is no such document")
+		w = call(t, brokenDocs, c.method, host, "/"+token+c.path, c.body)
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "secret") {
+			t.Errorf("%s %s with the documents failing: %d %q; want 500 without the cause", c.method, c.path, w.Code, w.Body)
+		}
+	}
+}
+
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) { return 0, errors.New("connection reset") }
+
+func TestAReplyThatCanNotBeReadIsRefused(t *testing.T) {
+	a := newFeedbackApp(t)
+	r := httptest.NewRequest("POST", "http://"+host+"/"+token+"/api/documents/1/feedback", failingBody{})
+	w := httptest.NewRecorder()
+	a.h.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "could not be read") {
+		t.Errorf("a body that fails: %d %q, want 400", w.Code, w.Body)
 	}
 }

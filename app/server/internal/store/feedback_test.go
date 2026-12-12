@@ -248,3 +248,20 @@ func TestDeletingADocumentDeletesItsFeedback(t *testing.T) {
 		t.Errorf("rows left = %d, %v; want 0", n, err)
 	}
 }
+
+func TestFeedbackFailsOnAClosedDatabase(t *testing.T) {
+	s := withDocuments(t, 1)
+	s.Close()
+	ctx := context.Background()
+	write := func(int, []json.RawMessage) (string, error) { return "x", nil }
+	_, _, errFeedback := s.Feedback(ctx, 1)
+	_, _, errPut := s.PutReply(ctx, 1, "p1 doubt a", json.RawMessage(`{}`), time.Now())
+	errDelete := s.DeleteReply(ctx, 1, 1)
+	_, errClear := s.ClearDraft(ctx, 1)
+	_, _, errSend := s.SendDraft(ctx, 1, time.Now(), write)
+	for what, err := range map[string]error{"Feedback": errFeedback, "PutReply": errPut, "DeleteReply": errDelete, "ClearDraft": errClear, "SendDraft": errSend} {
+		if err == nil || errors.Is(err, ErrNoDocument) || errors.Is(err, ErrNoReply) || errors.Is(err, ErrNothingToSend) {
+			t.Errorf("%s on a closed database: %v, want a failure", what, err)
+		}
+	}
+}

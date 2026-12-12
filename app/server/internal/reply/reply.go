@@ -93,8 +93,8 @@ type (
 
 // Read reads one reply. It returns the reply as the CLI is to read it, and the target it is on: a doubt
 // ("p3 doubt loose-9"), a flow ("p3 flow 2"), or a page's areas ("p3 areas"). An answer to a doubt and a note
-// beside it are on the same target, as the CLI keeps one of them. A reply that is not one the CLI takes is refused
-// with a Refusal.
+// beside it are on the same target, as the CLI keeps one of them. Every error is a Refusal: the reply is not one the
+// CLI takes.
 func Read(data []byte) (json.RawMessage, string, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
