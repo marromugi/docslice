@@ -74,9 +74,9 @@ it("takes a dropped file", async () => {
   render(<UploadBox onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   fireEvent.dragOver(box, { dataTransfer: { files: [book] } });
-  expect(box.hasAttribute("data-dragging")).toBe(true);
+  expect(box.classList.contains("border-accent")).toBe(true);
   fireEvent.drop(box, { dataTransfer: { files: [book] } });
-  expect(box.hasAttribute("data-dragging")).toBe(false);
+  expect(box.classList.contains("border-accent")).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
   answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\./)).toBeDefined();
@@ -87,9 +87,9 @@ it("keeps the drop from opening the file in the browser, and clears the highligh
   render(<UploadBox onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   expect(fireEvent.dragOver(box, { dataTransfer: { files: [book] } })).toBe(false);
-  expect(box.hasAttribute("data-dragging")).toBe(true);
+  expect(box.classList.contains("border-accent")).toBe(true);
   fireEvent.dragLeave(box, { relatedTarget: document.body });
-  expect(box.hasAttribute("data-dragging")).toBe(false);
+  expect(box.classList.contains("border-accent")).toBe(false);
   expect(fireEvent.drop(box, { dataTransfer: { files: [book] } })).toBe(false);
 });
 

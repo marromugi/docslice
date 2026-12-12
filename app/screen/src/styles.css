@@ -11,6 +11,6 @@
 
 @layer base {
   body {
-    @apply bg-white leading-[normal] text-[#1f2328];
+    @apply m-2 bg-white leading-[normal] text-[#1f2328];
   }
 }

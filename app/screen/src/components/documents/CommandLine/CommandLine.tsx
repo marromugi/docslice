@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { CommandLineProps } from "./type";
@@ -17,7 +18,16 @@ export function CommandLine({ command }: CommandLineProps) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code className="text-[0.8125rem] break-all">{command}</code>
+      <code
+        className={clsx(
+          // typography
+          "text-[0.8125rem]",
+          // wrapping
+          "break-all",
+        )}
+      >
+        {command}
+      </code>
       <Button type="button" onClick={copy}>
         {copied === "yes" ? "Copied" : "Copy"}
       </Button>

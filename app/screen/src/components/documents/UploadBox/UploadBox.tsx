@@ -1,5 +1,6 @@
-import { clsx } from "clsx";
 import { type DragEvent, useState } from "react";
+import { DropBox } from "@/components/ui/DropBox";
+import { Note } from "@/components/ui/Note";
 import type { UploadBoxProps } from "./type";
 import { uploadMessage } from "./uploadMessage";
 import { useUpload } from "./useUpload";
@@ -26,21 +27,7 @@ export function UploadBox({ onAdded }: UploadBoxProps) {
   };
 
   return (
-    <section
-      className={clsx(
-        // shape
-        "rounded-md border border-dashed border-line",
-        // spacing
-        "mb-6 px-5 py-4",
-        // while a file is dragged over it
-        "data-dragging:border-accent data-dragging:bg-[#ddf4ff]",
-      )}
-      data-dragging={dragging ? "" : undefined}
-      aria-label="Add a document"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
+    <DropBox tone={dragging ? "highlighted" : "plain"} aria-label="Add a document" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <p>
         Drop an .xlsx or .pptx file here, or{" "}
         <label className="cursor-pointer text-accent underline">
@@ -59,17 +46,9 @@ export function UploadBox({ onAdded }: UploadBoxProps) {
         </label>
         .
       </p>
-      <p
-        role="status"
-        className={clsx(
-          // spacing
-          "mt-2 min-h-5",
-          // color
-          state.status === "failed" || state.status === "several" ? "text-error" : "text-muted",
-        )}
-      >
+      <Note role="status" tone={state.status === "failed" || state.status === "several" ? "error" : "muted"} className="mt-2 min-h-5">
         {message ?? ""}
-      </p>
-    </section>
+      </Note>
+    </DropBox>
   );
 }
