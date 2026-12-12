@@ -262,4 +262,19 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 			t.Errorf("recorded %s, want an absolute path in a folder under %s", p, documents)
 		}
 	}
+
+	// The replies sent from the screen go into that WORK.
+	put, err := http.Post(u.String()+"api/documents/1/feedback", "application/json", strings.NewReader(`{"page":1,"flow":2,"said":"x"}`))
+	if err != nil || put.StatusCode != http.StatusCreated {
+		t.Fatalf("POST a reply: %v, %v; want 201", put, err)
+	}
+	put.Body.Close()
+	sent, err := http.Post(u.String()+"api/documents/1/feedback/send", "", nil)
+	if err != nil || sent.StatusCode != http.StatusCreated {
+		t.Fatalf("POST send: %v, %v; want 201", sent, err)
+	}
+	sent.Body.Close()
+	if _, err := os.Stat(filepath.Join(got.Document.Work, "sent", "replies-1.json")); err != nil {
+		t.Errorf("the sent file: %v", err)
+	}
 }

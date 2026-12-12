@@ -1,7 +1,7 @@
 // Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones,
 // reads how their runs of the docslice CLI went from each one's WORK/events.jsonl, and shows what the CLI left in each
-// one's WORK for its pages. It listens on 127.0.0.1 at a
-// random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
+// one's WORK for its pages, and keeps people's replies to it as a draft until they send them into WORK for the CLI to
+// take in. It listens on 127.0.0.1 at a random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
 // and their WORK folders are kept in the folder documents beside the database.
 //
 //	docslice-app [-db PATH]
@@ -91,7 +91,7 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(filepath.Dir(dbPath), "documents"), st), Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(filepath.Dir(dbPath), "documents"), st), Feedback: st, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,
