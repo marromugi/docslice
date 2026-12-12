@@ -1,0 +1,19 @@
+/** Where a box sits on a page's picture, in fractions of its width and height: left, top, width, height. */
+export type At = [left: number, top: number, width: number, height: number];
+
+/** A box over a page's areas, with what a person wrote of it. */
+export type DrawnBox = {
+  kind: string;
+  at: At;
+  said: string;
+  /** What the box is to another box (its letter) or area (its number); both or neither. */
+  as?: "on" | "refer";
+  to?: string | number;
+};
+
+/** One reply as `docslice answer --from` reads it (PR #80), told apart by `on`. */
+export type Reply =
+  | { on: "answer"; page: number; id: string; answer: string; area?: number; kind?: string }
+  | { on: "said"; page: number; id: string; said: string }
+  | { on: "flow"; page: number; flow: number; said: string }
+  | { on: "areas"; page: number; boxes: DrawnBox[]; said: string; ordered: boolean };

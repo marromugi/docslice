@@ -1,5 +1,6 @@
 import type { LinkProps } from "@/hooks/common/useRoute";
 import type { ReadState } from "@/hooks/documents/useRead";
+import type { Shown } from "@/lib/documents/draftItems";
 import type { Doubt } from "@/lib/documents/readPage";
 import type { AreaLines } from "./linesOfArea";
 import type { PageItem } from "./pageItems";
@@ -25,4 +26,10 @@ export type UseDocumentScreen = {
   selected: number | null;
   select: (area: number) => void;
   lines: AreaLines;
+  /** The shown page and its areas, once it is read and built; null otherwise. */
+  shown: Shown | null;
+  /** The numbers of the shown page's areas. */
+  areaNumbers: number[];
+  /** The selected area, with the box a note on it is put as; null when none is. */
+  selectedArea: Shown["areas"][number] | null;
 };

@@ -21,6 +21,15 @@ export const button = tv({
         // typography
         "text-[13px] font-medium",
       ],
+      outline: [
+        // shape
+        "rounded-md border-control-line px-2.5 py-1",
+        // color
+        "bg-white text-ink hover:bg-ground disabled:text-faint disabled:hover:bg-white",
+        "aria-pressed:border-accent aria-pressed:bg-selected aria-pressed:text-accent",
+        // typography
+        "text-left text-[13px]/5",
+      ],
     },
   },
   defaultVariants: { tone: "plain" },

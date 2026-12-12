@@ -8,6 +8,8 @@
   --color-muted: #5b6470;
   --color-faint: #8c96a3;
   --color-line: #dde1e6;
+  /* The edge of a control a person types in or presses. */
+  --color-control-line: #c9cfd6;
   --color-ground: #f6f7f9;
   --color-accent: #2457c5;
   --color-selected: #e8effd;

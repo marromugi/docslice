@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useRoute } from "@/hooks/common/useRoute";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { doubtAreas } from "@/lib/documents/doubtAreas";
+import type { Shown } from "@/lib/documents/draftItems";
+import { noteBox } from "@/lib/documents/noteBox";
 import { pageTitle } from "@/lib/documents/pageTitle";
 import { pictureUrl } from "@/lib/documents/pictureUrl";
 import type { DocumentPages } from "@/lib/documents/readDocument";
@@ -38,6 +40,8 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
           ),
         }
       : document;
+  const shownAreas: Shown | null =
+    read?.state === "built" ? { page, areas: read.areas.map((area) => ({ area, box: noteBox(area, read.size, "") })) } : null;
   return {
     name: document.status === "loaded" ? document.value.document.name : null,
     back: link({ screen: "documents" }),
@@ -53,5 +57,8 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
       setSelection({ page, area });
     },
     lines: linesOfArea(read, selected),
+    shown: shownAreas,
+    areaNumbers: read?.state === "built" ? read.areas.map((area) => area.n) : [],
+    selectedArea: shownAreas?.areas.find(({ area }) => area.n === selected) ?? null,
   };
 }
