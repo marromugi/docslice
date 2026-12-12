@@ -8,7 +8,8 @@ import type { DocumentPages } from "@/lib/documents/readDocument";
 import type { Page } from "@/lib/documents/readPage";
 import { linesOfArea } from "./linesOfArea";
 import { pageItems } from "./pageItems";
-import type { PageItem, UseDocumentScreen } from "./type";
+import type { PageItem } from "./pageItems";
+import type { UseDocumentScreen } from "./type";
 
 /** The detail screen's state: the selected area, and what the screen shows of the document and the page. An area is
  * selected on one page; on any other page nothing is. */

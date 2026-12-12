@@ -1,5 +1,5 @@
 import type { SyntheticEvent } from "react";
-import type { Frame } from "../placeFrames";
+import type { Frame } from "./placeFrames";
 
 /** A frame, and whether its area is doubted and selected. */
 export type ShownFrame = Frame & { doubted: boolean; selected: boolean };

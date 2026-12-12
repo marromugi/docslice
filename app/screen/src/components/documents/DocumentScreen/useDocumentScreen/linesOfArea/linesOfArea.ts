@@ -1,5 +1,5 @@
 import type { Page } from "@/lib/documents/readPage";
-import type { AreaLines } from "../type";
+import type { AreaLines } from "./type";
 
 /** What page.md holds of the area numbered area on page. A page built before build kept each area's lines says so
  * whether an area is selected or not. */

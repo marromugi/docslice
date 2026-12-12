@@ -1,7 +1,7 @@
 import type { LinkProps } from "@/hooks/common/useRoute";
 import { pageTitle } from "@/lib/documents/pageTitle";
 import type { PageSummary } from "@/lib/documents/readDocument";
-import type { PageItem } from "../type";
+import type { PageItem } from "./type";
 
 /** What is unusual about a page, in a few words; null when nothing is. */
 function noteOf(page: PageSummary): string | null {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Area } from "@/lib/documents/readPage";
-import { placeFrames } from "../placeFrames";
+import { placeFrames } from "./placeFrames";
 import type { UsePagePicture } from "./type";
 
 /** Where the page's areas sit on its picture, once the picture has loaded and its size in pixels is known. */

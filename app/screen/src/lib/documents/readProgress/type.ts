@@ -23,7 +23,6 @@ export type Progress = { runs: Run[] } & (
   | { state: "failed"; cmd: string; error: string; endedAt: Date }
 );
 
-
 /** Why a document's progress couldn't be had. `missing`: the app holds no such document. */
 export type ProgressFailure = ReadFailure;
 
