@@ -1,5 +1,5 @@
 // Package store keeps the app's own records in SQLite. The contents of a document stay in its WORK folder; the
-// database only points at it.
+// database points at it, and holds the replies people write until they are sent into it.
 package store
 
 import (

@@ -1,0 +1,7 @@
+id: loosen-folder-mode
+language: Go
+rule:
+  pattern: $R.MkdirAll($P, 0o700)
+fix: $R.MkdirAll($P, 0o755)
+ignores:
+  - "**/*_test.go"
