@@ -1,5 +1,6 @@
 // Package work reads a document's WORK folder as the docslice CLI leaves it: its page folders, what build made of a
-// page, and the page's picture. Every file is opened through an os.Root at the folder, so nothing outside it is read.
+// page, and the page's picture; and writes into it the replies sent from the screen. Every file is opened through an
+// os.Root at the folder, so nothing outside it is read or written.
 package work
 
 import (

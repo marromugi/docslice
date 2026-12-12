@@ -1,0 +1,306 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/marromugi/docslice/app/internal/store"
+)
+
+type feedbackApp struct {
+	h     http.Handler
+	st    *store.Store
+	doc   store.Document // id 1, its WORK a folder of its own
+	plain store.Document // id 2, no copy of its file
+}
+
+func newFeedbackApp(t *testing.T) feedbackApp {
+	t.Helper()
+	base := t.TempDir()
+	st, err := store.Open(context.Background(), filepath.Join(base, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	add := func(name, file, work, sum string) store.Document {
+		if err := os.MkdirAll(work, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		d, _, err := st.Add(context.Background(), store.NewDocument{Name: name, File: file, Work: work, SHA256: sum, CreatedAt: time.Now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	doc := add("book.xlsx", filepath.Join(base, "doc-1", "book.xlsx"), filepath.Join(base, "doc-1", "work"), "a")
+	plain := add("old.xlsx", "", filepath.Join(base, "doc-2", "work"), "b")
+	h := New(Config{Host: host, Token: token, Documents: st, Feedback: st, Screen: screen})
+	return feedbackApp{h, st, doc, plain}
+}
+
+func call(t *testing.T, h http.Handler, method, reqHost, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(method, "http://"+reqHost+path, strings.NewReader(body))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// answer calls the API and reads its JSON answer, failing unless the status is want.
+func answer(t *testing.T, h http.Handler, method, path, body string, want int) map[string]any {
+	t.Helper()
+	w := call(t, h, method, host, "/"+token+path, body)
+	if w.Code != want {
+		t.Fatalf("%s %s: status %d, %s; want %d", method, path, w.Code, w.Body, want)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("%s %s: Content-Type = %q, want application/json", method, path, ct)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return got
+}
+
+// refused calls the API and checks it answers status with a plain-text message holding said.
+func refused(t *testing.T, h http.Handler, method, path, body string, status int, said string) {
+	t.Helper()
+	w := call(t, h, method, host, "/"+token+path, body)
+	if w.Code != status || !strings.Contains(w.Body.String(), said) {
+		t.Errorf("%s %s: %d %q; want %d holding %q", method, path, w.Code, w.Body, status, said)
+	}
+}
+
+// without drops the members a test can't know beforehand: the times, at and updatedAt, written as text.
+func without(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			if _, isText := e.(string); !isText || k != "at" && k != "updatedAt" {
+				out[k] = without(e)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = without(e)
+		}
+		return out
+	}
+	return v
+}
+
+func jsonOf(t *testing.T, s string) any {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		t.Fatalf("%s: %v", s, err)
+	}
+	return v
+}
+
+func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
+	a := newFeedbackApp(t)
+	const fb = "/api/documents/1/feedback"
+	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"into","area":2}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":2,"flow":3,"said":"線が違う"}`, http.StatusCreated)
+	got := answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","said":"思ったこと"}`, http.StatusOK)
+	if want := jsonOf(t, `{"reply":{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null}}`); !reflect.DeepEqual(without(got), want) {
+		t.Errorf("a reply that takes the place of another = %v, want %v", without(got), want)
+	}
+	if _, err := time.Parse(time.RFC3339Nano, got["reply"].(map[string]any)["updatedAt"].(string)); err != nil {
+		t.Errorf("updatedAt: %v", err)
+	}
+	answer(t, a.h, "POST", fb, `{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""}`, http.StatusCreated)
+
+	got = answer(t, a.h, "GET", fb, "", http.StatusOK)
+	draft := `[{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null},
+		{"id":2,"target":"p2 flow 3","reply":{"page":2,"flow":3,"said":"線が違う"},"sent":null},
+		{"id":3,"target":"p2 areas","reply":{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""},"sent":null}]`
+	if want := jsonOf(t, `{"replies":`+draft+`,"sends":[]}`); !reflect.DeepEqual(without(got), want) {
+		t.Errorf("GET feedback = %v, want %v", without(got), want)
+	}
+
+	got = answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
+	file := filepath.Join(a.doc.Work, "sent", "replies-1.json")
+	line := "/docslice:slice " + a.doc.File + " " + a.doc.Work + " 画面から送った指摘 " + file + " を docslice answer --from で取り込む"
+	sent := strings.ReplaceAll(draft, `"sent":null`, `"sent":{"n":1}`)
+	sendJSON, _ := json.Marshal(map[string]any{"n": 1, "file": file, "line": line})
+	if want := jsonOf(t, `{"send":`+string(sendJSON)+`,"replies":`+sent+`}`); !reflect.DeepEqual(without(got), want) {
+		t.Errorf("send = %v, want %v", without(got), want)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := jsonOf(t, `[{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"flow":3,"said":"線が違う"},
+		{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
+		t.Errorf("the file sent holds %s", data)
+	}
+
+	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "nothing to send")
+	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"omit"}`, http.StatusCreated)
+	got = answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
+	if s := got["send"].(map[string]any); s["n"] != 2.0 || s["file"] != filepath.Join(a.doc.Work, "sent", "replies-2.json") {
+		t.Errorf("the second send = %v", s)
+	}
+	got = answer(t, a.h, "GET", fb, "", http.StatusOK)
+	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 4 || len(s) != 2 || s[0].(map[string]any)["line"] != line {
+		t.Errorf("GET feedback after two sends = %v", got)
+	}
+}
+
+func TestADraftIsDeletedReplyByReplyOrWhole(t *testing.T) {
+	a := newFeedbackApp(t)
+	const fb = "/api/documents/1/feedback"
+	answer(t, a.h, "POST", fb, `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":1,"id":"b","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":1,"id":"c","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"id":"d","answer":"1"}`, http.StatusCreated)
+
+	for _, id := range []string{"1", "4", "99", "x", "-1"} {
+		refused(t, a.h, "DELETE", fb+"/"+id, "", http.StatusNotFound, "the draft has no such reply")
+	}
+	if w := call(t, a.h, "DELETE", host, "/"+token+fb+"/2", ""); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Errorf("DELETE a reply in the draft: %d %q, want 204 and no body", w.Code, w.Body)
+	}
+	if got := answer(t, a.h, "DELETE", fb, "", http.StatusOK); got["deleted"] != 1.0 {
+		t.Errorf("DELETE the draft = %v, want deleted 1", got)
+	}
+	got := answer(t, a.h, "GET", fb, "", http.StatusOK)
+	if r := got["replies"].([]any); len(r) != 1 || r[0].(map[string]any)["id"] != 1.0 {
+		t.Errorf("after deleting: %v, want the sent reply only", r)
+	}
+	if got := answer(t, a.h, "GET", "/api/documents/2/feedback", "", http.StatusOK); len(got["replies"].([]any)) != 1 {
+		t.Errorf("another document's draft: %v, want it untouched", got)
+	}
+}
+
+func TestAReplyTheCLIWouldNotTakeIsRefused(t *testing.T) {
+	a := newFeedbackApp(t)
+	const fb = "/api/documents/1/feedback"
+	refused(t, a.h, "POST", fb, `{"page":1,"flow":2}`, http.StatusBadRequest, "needs said")
+	refused(t, a.h, "POST", fb, `not json`, http.StatusBadRequest, "one JSON object")
+	refused(t, a.h, "POST", fb, `{"page":1,"flow":2,"said":"`+strings.Repeat("x", maxReplyBytes)+`"}`, http.StatusRequestEntityTooLarge, "at most 1 MiB")
+	if got := answer(t, a.h, "GET", fb, "", http.StatusOK); len(got["replies"].([]any)) != 0 {
+		t.Errorf("after refused replies the draft holds %v", got["replies"])
+	}
+}
+
+func TestFeedbackOfNoSuchDocument(t *testing.T) {
+	a := newFeedbackApp(t)
+	for _, id := range []string{"3", "x"} {
+		fb := "/api/documents/" + id + "/feedback"
+		refused(t, a.h, "GET", fb, "", http.StatusNotFound, "there is no such document")
+		refused(t, a.h, "POST", fb, `{"page":1,"flow":2,"said":"x"}`, http.StatusNotFound, "there is no such document")
+		refused(t, a.h, "DELETE", fb, "", http.StatusNotFound, "there is no such document")
+		refused(t, a.h, "DELETE", fb+"/1", "", http.StatusNotFound, "there is no such document")
+		refused(t, a.h, "POST", fb+"/send", "", http.StatusNotFound, "there is no such document")
+	}
+}
+
+func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
+	a := newFeedbackApp(t)
+	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	refused(t, a.h, "POST", "/api/documents/2/feedback/send", "", http.StatusConflict, "add the file again")
+
+	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	if err := os.WriteFile(filepath.Join(a.doc.Work, "sent"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusInternalServerError, "nothing was sent")
+	if err := os.Remove(filepath.Join(a.doc.Work, "sent")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(a.doc.Work, a.doc.Work+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusInternalServerError, "WORK folder could not be opened")
+	got := answer(t, a.h, "GET", "/api/documents/1/feedback", "", http.StatusOK)
+	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 1 || r[0].(map[string]any)["sent"] != nil || len(s) != 0 {
+		t.Errorf("after failed sends: %v, want the draft as it was and no send", got)
+	}
+}
+
+func TestTheLineQuotesPathsAsTheListScreenDoes(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"/d/doc-1/book_v2.xlsx", "/d/doc-1/book_v2.xlsx"},
+		{"/d/my book.xlsx", "'/d/my book.xlsx'"},
+		{"/d/it's.xlsx", `'/d/it'\''s.xlsx'`},
+		{"/d/見積.xlsx", "'/d/見積.xlsx'"},
+	} {
+		if got := quote(c.in); got != c.want {
+			t.Errorf("quote(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	doc := store.Document{File: "/d/my book.xlsx", Work: "/d/work"}
+	if got, want := pasteLine(doc, "/d/work/sent/replies-1.json"), "/docslice:slice '/d/my book.xlsx' /d/work 画面から送った指摘 /d/work/sent/replies-1.json を docslice answer --from で取り込む"; got != want {
+		t.Errorf("pasteLine = %q, want %q", got, want)
+	}
+}
+
+func TestFeedbackRoutesKeepTheTokenHostAndHeaders(t *testing.T) {
+	a := newFeedbackApp(t)
+	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/api/documents/1/feedback", ""},
+		{"POST", "/api/documents/1/feedback", `{"page":1,"id":"b","answer":"1"}`},
+		{"DELETE", "/api/documents/1/feedback/1", ""},
+		{"POST", "/api/documents/1/feedback/send", ""},
+		{"DELETE", "/api/documents/1/feedback", ""},
+	} {
+		for _, bad := range []struct{ host, path string }{
+			{host, "/WRONGTOKEN" + c.path},
+			{host, c.path},
+			{"localhost:52817", "/" + token + c.path},
+			{host, "/" + token + strings.Replace(c.path, "/feedback", "/x/%2e%2e/feedback", 1)},
+		} {
+			w := call(t, a.h, c.method, bad.host, bad.path, c.body)
+			if w.Code != http.StatusForbidden {
+				t.Errorf("%s %s on %s: status %d, want 403", c.method, bad.path, bad.host, w.Code)
+			}
+			if w.Header().Get("Content-Security-Policy") == "" {
+				t.Errorf("%s %s on %s: no Content-Security-Policy", c.method, bad.path, bad.host)
+			}
+		}
+		w := call(t, a.h, c.method, host, "/"+token+c.path, c.body)
+		if w.Code >= 300 {
+			t.Errorf("%s %s with the token: status %d %s", c.method, c.path, w.Code, w.Body)
+		}
+		for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "Cache-Control"} {
+			if w.Header().Get(h) == "" {
+				t.Errorf("%s %s: no %s", c.method, c.path, h)
+			}
+		}
+	}
+	got := answer(t, a.h, "GET", "/api/documents/1/feedback", "", http.StatusOK)
+	if r := got["replies"].([]any); len(r) != 1 || r[0].(map[string]any)["sent"] == nil {
+		t.Errorf("after the refused calls and the passed ones: %v, want the one reply sent", r)
+	}
+}
+
+func TestFeedbackRoutesAnswerTheirMethodsOnly(t *testing.T) {
+	a := newFeedbackApp(t)
+	for _, c := range []struct{ method, path string }{
+		{"PUT", "/api/documents/1/feedback"},
+		{"GET", "/api/documents/1/feedback/send"},
+		{"DELETE", "/api/documents/1/feedback/send/x"},
+		{"GET", "/api/documents/1/feedback/1"},
+	} {
+		if w := call(t, a.h, c.method, host, "/"+token+c.path, ""); w.Code < 400 {
+			t.Errorf("%s %s: status %d, want it refused", c.method, c.path, w.Code)
+		}
+	}
+}

@@ -43,6 +43,7 @@ type Config struct {
 	Token     string
 	Documents Documents
 	Uploads   Uploads
+	Feedback  Feedback
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -65,6 +66,21 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
 		pagePicture(w, r, c.Documents)
+	})
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
+		listFeedback(w, r, c.Documents, c.Feedback)
+	})
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
+		putReply(w, r, c.Documents, c.Feedback)
+	})
+	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
+		clearDraft(w, r, c.Documents, c.Feedback)
+	})
+	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}/feedback/{reply}", func(w http.ResponseWriter, r *http.Request) {
+		deleteReply(w, r, c.Documents, c.Feedback)
+	})
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/feedback/send", func(w http.ResponseWriter, r *http.Request) {
+		sendDraft(w, r, c.Documents, c.Feedback)
 	})
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
