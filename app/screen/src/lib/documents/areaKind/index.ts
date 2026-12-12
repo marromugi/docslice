@@ -1,0 +1,1 @@
+export { areaKind } from "./areaKind";

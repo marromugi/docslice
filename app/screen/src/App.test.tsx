@@ -53,6 +53,7 @@ it("lists each document with the line that slices it in Claude Code", async () =
   );
   renderApp();
   expect(await screen.findByText("deck.pptx")).toBeDefined();
+  expect(screen.getByRole("link", { name: "deck.pptx" }).getAttribute("href")).toBe("/documents/2?page=1");
   expect(screen.getByText("/docslice:slice /d/2/deck.pptx /d/2/work")).toBeDefined();
   expect(screen.getByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   expect(screen.getByText("book.xlsx")).toBeDefined();

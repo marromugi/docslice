@@ -1,0 +1,1 @@
+export { linesOfArea } from "./linesOfArea";

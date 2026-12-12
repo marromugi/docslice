@@ -1,0 +1,50 @@
+import { useState } from "react";
+import { useRoute } from "@/hooks/common/useRoute";
+import type { ReadState } from "@/hooks/documents/useRead";
+import { doubtAreas } from "@/lib/documents/doubtAreas";
+import { pageTitle } from "@/lib/documents/pageTitle";
+import { pictureUrl } from "@/lib/documents/pictureUrl";
+import type { DocumentPages } from "@/lib/documents/readDocument";
+import type { Page } from "@/lib/documents/readPage";
+import { linesOfArea } from "./linesOfArea";
+import { pageItems } from "./pageItems";
+import type { PageItem, UseDocumentScreen } from "./type";
+
+/** The detail screen's state: the selected area, and what the screen shows of the document and the page. An area is
+ * selected on one page; on any other page nothing is. */
+export function useDocumentScreen(id: number, page: number, document: ReadState<DocumentPages>, shown: ReadState<Page>): UseDocumentScreen {
+  const { link } = useRoute();
+  const [selection, setSelection] = useState<{ page: number; area: number } | null>(null);
+  const selected = selection !== null && selection.page === page ? selection.area : null;
+  const read = shown.status === "loaded" ? shown.value : undefined;
+  const doubts = read === undefined || read.state === "unbuilt" ? null : read.doubts;
+  const summary = document.status === "loaded" ? document.value.pages.find((p) => p.n === page) : undefined;
+  const pages: ReadState<PageItem[]> =
+    document.status === "loaded"
+      ? {
+          status: "loaded",
+          value: pageItems(
+            document.value.pages,
+            page,
+            (n) => pictureUrl(id, n),
+            (n) => link({ screen: "document", id, page: n }),
+          ),
+        }
+      : document;
+  return {
+    name: document.status === "loaded" ? document.value.document.name : null,
+    back: link({ screen: "documents" }),
+    pages,
+    title: pageTitle(page, summary?.name ?? null),
+    areaCount: read?.state === "built" ? read.areas.length : null,
+    doubtCount: doubts === null ? null : doubts.length,
+    doubts,
+    picture: pictureUrl(id, page),
+    doubted: new Set(doubts?.flatMap(doubtAreas)),
+    selected,
+    select: (area) => {
+      setSelection({ page, area });
+    },
+    lines: linesOfArea(read, selected),
+  };
+}

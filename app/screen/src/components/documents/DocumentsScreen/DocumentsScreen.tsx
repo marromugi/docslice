@@ -4,6 +4,7 @@ import { DocumentProgress } from "@/components/documents/DocumentProgress";
 import { FileKindIcon } from "@/components/documents/FileKindIcon";
 import { UploadBox } from "@/components/documents/UploadBox";
 import { Main } from "@/components/ui/Main";
+import { useRoute } from "@/hooks/common/useRoute";
 import { useDocuments } from "@/hooks/documents/useDocuments";
 import { failureMessage } from "@/lib/documents/failureMessage";
 import { fileKind } from "@/lib/documents/fileKind";
@@ -12,6 +13,7 @@ import { sliceCommand } from "@/lib/documents/sliceCommand";
 /** The documents the app knows: add one, see where each stands, and copy the line that slices it. */
 export function DocumentsScreen() {
   const { documents, reload } = useDocuments();
+  const { link } = useRoute();
   return (
     <Main>
       <h1
@@ -55,7 +57,9 @@ export function DocumentsScreen() {
                   <td>
                     <div className="flex items-center gap-1.5">
                       <FileKindIcon kind={fileKind(d)} />
-                      {d.name}
+                      <a {...link({ screen: "document", id: d.id, page: 1 })} className="text-accent hover:underline">
+                        {d.name}
+                      </a>
                     </div>
                   </td>
                   <td>{d.createdAt.toLocaleString()}</td>

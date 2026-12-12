@@ -23,16 +23,40 @@ function answer(state: string, ...runs: unknown[]) {
 
 describe("parseProgress", () => {
   it("reads a document with no runs", () => {
-    expect(parseProgress(answer("none"))).toEqual({ state: "none" });
+    expect(parseProgress(answer("none"))).toEqual({ state: "none", runs: [] });
   });
 
   it("reads a running run with its pages, times whose trailing zeros were dropped included", () => {
-    expect(parseProgress(answer("running", run({}), run({ cmd: "grid", state: "done" })))).toEqual({
+    expect(parseProgress(answer("running", run({}), run({ cmd: "grid", state: "done", endedAt: "2026-12-11T10:19:00Z" })))).toEqual({
       state: "running",
       cmd: "build",
       pages: [1, 2, 3],
       pagesDone: [1],
       lastAt: new Date(Date.UTC(2026, 11, 11, 10, 18, 49)),
+      runs: [
+        {
+          id: "352f63ba94d1c30e",
+          cmd: "build",
+          state: "running",
+          pages: [1, 2, 3],
+          pagesDone: [1],
+          startedAt: new Date(Date.UTC(2026, 11, 11, 10, 18, 48, 940)),
+          lastAt: new Date(Date.UTC(2026, 11, 11, 10, 18, 49)),
+          endedAt: null,
+          error: null,
+        },
+        {
+          id: "352f63ba94d1c30e",
+          cmd: "grid",
+          state: "done",
+          pages: [1, 2, 3],
+          pagesDone: [1],
+          startedAt: new Date(Date.UTC(2026, 11, 11, 10, 18, 48, 940)),
+          lastAt: new Date(Date.UTC(2026, 11, 11, 10, 18, 49)),
+          endedAt: new Date(Date.UTC(2026, 11, 11, 10, 19)),
+          error: null,
+        },
+      ],
     });
   });
 
@@ -46,7 +70,7 @@ describe("parseProgress", () => {
   });
 
   it("reads a done run", () => {
-    expect(parseProgress(answer("done", run({ cmd: "document", state: "done", endedAt: "2026-12-11T10:19:00.5Z", pages: null })))).toEqual({
+    expect(parseProgress(answer("done", run({ cmd: "document", state: "done", endedAt: "2026-12-11T10:19:00.5Z", pages: null })))).toMatchObject({
       state: "done",
       cmd: "document",
       endedAt: new Date(Date.UTC(2026, 11, 11, 10, 19, 0, 500)),
@@ -56,7 +80,7 @@ describe("parseProgress", () => {
   it("reads a failed run with its error", () => {
     expect(
       parseProgress(answer("failed", run({ cmd: "arrange apply", state: "failed", endedAt: "2026-12-11T10:20:00Z", error: "no outline.json" }))),
-    ).toEqual({ state: "failed", cmd: "arrange apply", error: "no outline.json", endedAt: new Date(Date.UTC(2026, 11, 11, 10, 20)) });
+    ).toMatchObject({ state: "failed", cmd: "arrange apply", error: "no outline.json", endedAt: new Date(Date.UTC(2026, 11, 11, 10, 20)) });
   });
 
   it.each([
@@ -66,6 +90,8 @@ describe("parseProgress", () => {
     ["a state with no runs", answer("running")],
     ["a state the newest run doesn't have", answer("done", run({}))],
     ["a state it doesn't know", answer("paused", run({ state: "paused" }))],
+    ["an older run that is no run", answer("running", run({}), run({ state: "done" }))],
+    ["a run with no startedAt", answer("running", run({ startedAt: null }))],
     ["a run with no cmd", answer("running", run({ cmd: undefined }))],
     ["pages not a list", answer("running", run({ pages: 3 }))],
     ["a page null", answer("running", run({ pages: [1, null] }))],
@@ -99,7 +125,7 @@ describe("readProgress", () => {
   it("asks the relative URL api/documents/{id}/progress, so the request stays under the page's token", async () => {
     const fetch = respond(new Response(JSON.stringify(answer("none"))));
     const signal = new AbortController().signal;
-    expect(await readProgress(7, signal)).toEqual({ ok: true, progress: { state: "none" } });
+    expect(await readProgress(7, signal)).toEqual({ ok: true, progress: { state: "none", runs: [] } });
     expect(fetch).toHaveBeenCalledWith("api/documents/7/progress", { signal });
   });
 
