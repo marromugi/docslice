@@ -85,11 +85,11 @@ func New(c Config) http.Handler {
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
 	})
-	routes.Handle(prefix+"/", http.StripPrefix(prefix, http.FileServerFS(c.Screen)))
+	routes.Handle(prefix+"/", screenFiles(c.Screen, prefix))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
@@ -107,6 +107,37 @@ func New(c Config) http.Handler {
 			return
 		}
 		routes.ServeHTTP(w, r)
+	})
+}
+
+// screenFiles serves the screen's files under prefix, and its index.html for the root and for any GET of a name it
+// doesn't hold, so each of the screen's own URLs (such as documents/1?page=2) loads it. index.html is served with
+// <base href="prefix/">, so its relative URLs and the screen's API requests resolve under the token from any path.
+func screenFiles(screen fs.FS, prefix string) http.Handler {
+	files := http.StripPrefix(prefix, http.FileServerFS(screen))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A trailing slash names the same thing: documents/1/ is documents/1.
+		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
+		if name != "" {
+			_, err := fs.Stat(screen, name)
+			if err == nil || !fs.ValidPath(name) || r.Method != http.MethodGet && r.Method != http.MethodHead {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		page, err := fs.ReadFile(screen, "index.html")
+		if err == nil && !strings.Contains(string(page), "<head>") {
+			err = errors.New("it has no <head> to put <base> in")
+		}
+		if err != nil {
+			log.Printf("serve the screen's index.html: %v", err)
+			http.Error(w, "the screen could not be served; rebuild docslice-app", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if _, err := io.WriteString(w, strings.Replace(string(page), "<head>", `<head><base href="`+prefix+`/">`, 1)); err != nil {
+			log.Printf("write the screen's index.html: %v", err)
+		}
 	})
 }
 

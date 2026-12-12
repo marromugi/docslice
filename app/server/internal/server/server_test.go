@@ -53,7 +53,7 @@ func (d documents) GridPages(context.Context, int64) ([]store.GridPage, error) {
 }
 
 var screen = fstest.MapFS{
-	"index.html":       {Data: []byte("<!doctype html><title>docslice</title>")},
+	"index.html":       {Data: []byte("<!doctype html><head><title>docslice</title>")},
 	"assets/index.js":  {Data: []byte("console.log(1)")},
 	"assets/index.css": {Data: []byte("body{}")},
 }
@@ -132,8 +132,8 @@ func TestServesTheScreenUnderTheToken(t *testing.T) {
 	h := handler(documents{})
 
 	res := get(t, h, host, "/"+token+"/")
-	if res.StatusCode != http.StatusOK || body(t, res) != "<!doctype html><title>docslice</title>" {
-		t.Errorf("GET /TOKEN/: status %d, want 200 with index.html", res.StatusCode)
+	if res.StatusCode != http.StatusOK || body(t, res) != index {
+		t.Errorf("GET /TOKEN/: status %d, want 200 with index.html under <base href=\"/TOKEN/\">", res.StatusCode)
 	}
 
 	res = get(t, h, host, "/"+token+"/assets/index.js")
@@ -144,6 +144,43 @@ func TestServesTheScreenUnderTheToken(t *testing.T) {
 	res = get(t, h, host, "/"+token+"/api/nothing")
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("GET /TOKEN/api/nothing: status %d, want 404", res.StatusCode)
+	}
+}
+
+// index is the screen's index.html as served: with <base> at the token, so its relative URLs resolve there.
+const index = `<!doctype html><head><base href="/` + token + `/"><title>docslice</title>`
+
+func TestServesTheScreenAtItsOwnURLs(t *testing.T) {
+	h := handler(documents{})
+	for _, p := range []string{"/documents", "/documents/", "/documents/1", "/documents/1/", "/documents/1?page=2", "/x/y/z", "/assets/missing.js"} {
+		res := get(t, h, host, "/"+token+p)
+		if got := body(t, res); res.StatusCode != http.StatusOK || got != index || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
+			t.Errorf("GET /TOKEN%s: status %d, type %q, body %q; want 200 with index.html", p, res.StatusCode, res.Header.Get("Content-Type"), got)
+		}
+	}
+
+	r := httptest.NewRequest(http.MethodHead, "http://"+host+"/"+token+"/documents/1", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Errorf("HEAD /TOKEN/documents/1: status %d, type %q; want 200 as index.html", w.Code, w.Header().Get("Content-Type"))
+	}
+
+	r = httptest.NewRequest(http.MethodPost, "http://"+host+"/"+token+"/documents/1", nil)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code == http.StatusOK || strings.Contains(w.Body.String(), "<base") {
+		t.Errorf("POST /TOKEN/documents/1: status %d with index.html, want it refused", w.Code)
+	}
+}
+
+func TestReportsAScreenWithoutAHeadWithoutServingIt(t *testing.T) {
+	h := New(Config{Host: host, Token: token, Documents: documents{}, Screen: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>docslice</title>")}}})
+	for _, p := range []string{"/", "/documents/1"} {
+		res := get(t, h, host, "/"+token+p)
+		if got := body(t, res); res.StatusCode != http.StatusInternalServerError || strings.Contains(got, "<title>") {
+			t.Errorf("GET /TOKEN%s: status %d, body %q; want 500 without the page", p, res.StatusCode, got)
+		}
 	}
 }
 
@@ -190,7 +227,7 @@ func TestRedirectsKeepTheToken(t *testing.T) {
 
 func TestEveryResponseCarriesTheSecurityHeaders(t *testing.T) {
 	want := map[string]string{
-		"Content-Security-Policy": "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+		"Content-Security-Policy": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 		"Referrer-Policy":         "no-referrer",
 		"X-Content-Type-Options":  "nosniff",
 		"Cache-Control":           "no-store",
