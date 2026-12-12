@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { useProgress } from "@/hooks/documents/useProgress";
-import { progressFailureMessage } from "./progressFailureMessage";
+import { progressFailureMessage } from "@/lib/documents/progressFailureMessage";
 import type { DocumentProgressProps } from "./type";
 
 /** Where the document's slicing stands, kept current while it is on screen: its newest run's command and state. */
