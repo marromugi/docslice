@@ -1,10 +1,12 @@
 import { clsx } from "clsx";
 import { CommandLine } from "@/components/documents/CommandLine";
 import { DocumentProgress } from "@/components/documents/DocumentProgress";
+import { FileKindIcon } from "@/components/documents/FileKindIcon";
 import { UploadBox } from "@/components/documents/UploadBox";
 import { Main } from "@/components/ui/Main";
 import { useDocuments } from "@/hooks/documents/useDocuments";
 import { failureMessage } from "@/lib/documents/failureMessage";
+import { fileKind } from "@/lib/documents/fileKind";
 import { sliceCommand } from "@/lib/documents/sliceCommand";
 
 export function App() {
@@ -49,7 +51,12 @@ export function App() {
             <tbody>
               {documents.documents.map((d) => (
                 <tr key={d.id}>
-                  <td>{d.name}</td>
+                  <td>
+                    <div className="flex items-center gap-1.5">
+                      <FileKindIcon kind={fileKind(d)} />
+                      {d.name}
+                    </div>
+                  </td>
                   <td>{d.createdAt.toLocaleString()}</td>
                   <td>
                     <DocumentProgress id={d.id} />

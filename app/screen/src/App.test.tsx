@@ -60,6 +60,26 @@ it("lists each document with the line that slices it in Claude Code", async () =
   expect(screen.queryByText("No documents yet.")).toBeNull();
 });
 
+it("starts each name with the picture of its kind, read from the file or, with no copy, the name", async () => {
+  serve(
+    JSON.stringify({
+      documents: [
+        { id: 3, name: "deck.pptx", file: "/d/3/deck.pptx", work: "/d/3/work", createdAt: "2026-12-11T08:00:00Z" },
+        { id: 2, name: "old.xlsx", file: "", work: "/w/old", createdAt: "2026-12-10T08:00:00Z" },
+        { id: 1, name: "notes.txt", file: "", work: "/w/notes", createdAt: "2026-12-09T08:00:00Z" },
+      ],
+    }),
+  );
+  renderApp();
+  await screen.findByText("deck.pptx");
+  const firstCells = screen.getAllByRole("row").slice(1).map((row) => row.querySelector("td"));
+  expect(firstCells.map((cell) => [cell?.firstElementChild?.firstElementChild?.getAttribute("aria-label"), cell?.textContent])).toEqual([
+    ["Slides (.pptx)", "deck.pptx"],
+    ["Spreadsheet (.xlsx)", "old.xlsx"],
+    ["Other file", "notes.txt"],
+  ]);
+});
+
 it("tells the person what to do when the app refuses the page", async () => {
   serve("refused", 403);
   renderApp();
