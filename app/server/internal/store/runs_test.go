@@ -243,3 +243,56 @@ func TestProgressReportsMalformedPages(t *testing.T) {
 		}
 	}
 }
+
+func gridLine(run string, second, page int, facts string) Event {
+	e := event(run, EventPage, second)
+	e.Cmd, e.Page, e.Facts = "grid", page, []byte(facts)
+	return e
+}
+
+func TestGridPagesTakesEachPagesLineFromTheGridRunStartedLast(t *testing.T) {
+	s, doc := withDocument(t)
+	build := event("b", EventPage, 9)
+	build.Page, build.Facts = 1, []byte(`{"chart_only":true}`)
+	record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1},
+		gridLine("old", 1, 1, `{"files":[],"chart_only":false,"sheet":true,"name":"Old","hidden":false}`),
+		gridLine("old", 2, 3, `{"files":[],"chart_only":true,"sheet":false,"name":"","hidden":false}`),
+		gridLine("new", 5, 2, `{"files":[],"chart_only":false,"sheet":true,"name":"Secret","hidden":true}`),
+		gridLine("new", 6, 1, `{"files":[],"chart_only":false,"sheet":true,"name":"Data","hidden":false}`),
+		build,
+		// written late, by a run that started first: the newer run's line counts
+		gridLine("first", 0, 2, `{"files":[],"chart_only":false,"sheet":true,"name":"Stale","hidden":false}`),
+	)
+	got, err := s.GridPages(context.Background(), doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []GridPage{{Page: 1, Name: "Data"}, {Page: 2, Name: "Secret", Hidden: true}, {Page: 3, ChartOnly: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("GridPages = %+v, want %+v", got, want)
+	}
+}
+
+func TestGridPagesOfADocumentWithoutRunsIsEmpty(t *testing.T) {
+	s, doc := withDocument(t)
+	if got, err := s.GridPages(context.Background(), doc); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("GridPages = %#v, %v; want an empty list", got, err)
+	}
+}
+
+func TestGridPagesOfNoSuchDocument(t *testing.T) {
+	s, doc := withDocument(t)
+	if _, err := s.GridPages(context.Background(), doc+1); !errors.Is(err, ErrNoDocument) {
+		t.Errorf("GridPages = %v, want ErrNoDocument", err)
+	}
+}
+
+func TestGridPagesReportsALineWithoutItsFacts(t *testing.T) {
+	for _, facts := range []string{`{}`, `{"name":"a","hidden":false}`, `{"name":1,"hidden":false,"chart_only":false}`, `{"name":null,"hidden":false,"chart_only":false}`} {
+		s, doc := withDocument(t)
+		record(t, s, doc, EventsFile{}, EventsFile{ReadTo: 1}, gridLine("a", 1, 1, facts))
+		if _, err := s.GridPages(context.Background(), doc); err == nil {
+			t.Errorf("GridPages with facts %s succeeded, want an error", facts)
+		}
+	}
+}

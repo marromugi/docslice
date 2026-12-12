@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -334,5 +335,26 @@ func TestDocumentsReadsARowWithoutAFileAsEmpty(t *testing.T) {
 	docs, err := s.Documents(context.Background())
 	if err != nil || len(docs) != 1 || docs[0].File != "" {
 		t.Errorf("Documents = %#v, %v; want one row with an empty File", docs, err)
+	}
+}
+
+func TestDocumentReturnsTheOneAsked(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	var added []Document
+	for _, name := range []string{"a.xlsx", "b.pptx"} {
+		d, _, err := s.Add(context.Background(), NewDocument{Name: name, File: "/d/" + name, Work: "/w/" + name, SHA256: name, CreatedAt: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		added = append(added, d)
+	}
+	for _, want := range added {
+		if got, err := s.Document(context.Background(), want.ID); err != nil || got != want {
+			t.Errorf("Document(%d) = %#v, %v; want %#v", want.ID, got, err, want)
+		}
+	}
+	if _, err := s.Document(context.Background(), added[1].ID+1); !errors.Is(err, ErrNoDocument) {
+		t.Errorf("Document of no such id: %v, want ErrNoDocument", err)
 	}
 }

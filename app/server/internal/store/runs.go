@@ -265,3 +265,58 @@ func (s *Store) Progress(ctx context.Context, doc int64) (Progress, error) {
 	}
 	return p, nil
 }
+
+// A GridPage is what the grid command said of one page: the facts of its page line.
+type GridPage struct {
+	Page      int
+	Name      string // a sheet's name; "" for a slide
+	Hidden    bool   // a sheet the workbook does not show
+	ChartOnly bool   // a sheet that is a chart and nothing else
+}
+
+// GridPages returns, for each page a grid run of document doc wrote a line for, that line from the run that started
+// last, in page order. It returns ErrNoDocument for a document the database doesn't hold.
+func (s *Store) GridPages(ctx context.Context, doc int64) ([]GridPage, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("start reading document %d's grid pages: %w", doc, err)
+	}
+	defer tx.Rollback()
+	var known bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM documents WHERE id = ?)", doc).Scan(&known); err != nil {
+		return nil, fmt.Errorf("look up document %d: %w", doc, err)
+	}
+	if !known {
+		return nil, ErrNoDocument
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT page, facts FROM (
+		SELECT p.page, p.facts, row_number() OVER (PARTITION BY p.page ORDER BY r.first_at DESC, r.id DESC) AS newest
+		FROM run_pages p JOIN runs r ON r.id = p.run_id WHERE r.document_id = ? AND r.cmd = 'grid'
+	) WHERE newest = 1 ORDER BY page`, doc)
+	if err != nil {
+		return nil, fmt.Errorf("list document %d's grid pages: %w", doc, err)
+	}
+	defer rows.Close()
+	pages := []GridPage{}
+	for rows.Next() {
+		var g GridPage
+		var facts string
+		if err := rows.Scan(&g.Page, &facts); err != nil {
+			return nil, fmt.Errorf("read a grid page of document %d: %w", doc, err)
+		}
+		var said struct {
+			Name      *string `json:"name"`
+			Hidden    *bool   `json:"hidden"`
+			ChartOnly *bool   `json:"chart_only"`
+		}
+		if err := json.Unmarshal([]byte(facts), &said); err != nil || said.Name == nil || said.Hidden == nil || said.ChartOnly == nil {
+			return nil, fmt.Errorf("grid's line for page %d of document %d lacks a name, hidden or chart_only: %s", g.Page, doc, facts)
+		}
+		g.Name, g.Hidden, g.ChartOnly = *said.Name, *said.Hidden, *said.ChartOnly
+		pages = append(pages, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list document %d's grid pages: %w", doc, err)
+	}
+	return pages, nil
+}
