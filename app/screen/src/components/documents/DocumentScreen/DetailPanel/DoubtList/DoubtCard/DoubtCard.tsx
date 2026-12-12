@@ -3,8 +3,8 @@ import { Pill } from "@/components/ui/Pill";
 import { doubtAreas } from "@/lib/documents/doubtAreas";
 import type { DoubtCardProps } from "./type";
 
-/** One doubt: what build asks, the areas it is about (each selects its area), the answers it offers, and its note. */
-export function DoubtCard({ doubt, onSelectArea }: DoubtCardProps) {
+/** One doubt: what build asks, the areas it is about, the answers it offers, and its note. */
+export function DoubtCard({ doubt }: DoubtCardProps) {
   return (
     <article
       className={clsx(
@@ -19,16 +19,9 @@ export function DoubtCard({ doubt, onSelectArea }: DoubtCardProps) {
       <header className="flex flex-wrap items-center gap-1.5">
         <Pill tone="warning">{doubt.id}</Pill>
         {doubtAreas(doubt).map((area) => (
-          <button
-            key={area}
-            type="button"
-            onClick={() => {
-              onSelectArea(area);
-            }}
-            className="rounded-sm border border-line px-1.5 text-xs text-accent hover:bg-selected"
-          >
+          <span key={area} className="text-xs text-muted">
             Area {area}
-          </button>
+          </span>
         ))}
       </header>
       <p className="mt-1.5 whitespace-pre-wrap">{doubt.what}</p>

@@ -22,6 +22,13 @@ function answer(state: string, ...runs: unknown[]) {
 }
 
 describe("parseProgress", () => {
+  it("leaves out of runs an older run not as the app writes it, and still reads the newest", () => {
+    expect(parseProgress(answer("running", run({}), run({ state: "done" }), run({ cmd: "grid", state: "done", endedAt: "2026-12-11T10:19:00Z" })))).toMatchObject({
+      state: "running",
+      runs: [{ cmd: "build" }, { cmd: "grid" }],
+    });
+  });
+
   it("reads a document with no runs", () => {
     expect(parseProgress(answer("none"))).toEqual({ state: "none", runs: [] });
   });
@@ -90,7 +97,6 @@ describe("parseProgress", () => {
     ["a state with no runs", answer("running")],
     ["a state the newest run doesn't have", answer("done", run({}))],
     ["a state it doesn't know", answer("paused", run({ state: "paused" }))],
-    ["an older run that is no run", answer("running", run({}), run({ state: "done" }))],
     ["a run with no startedAt", answer("running", run({ startedAt: null }))],
     ["a run with no cmd", answer("running", run({ cmd: undefined }))],
     ["pages not a list", answer("running", run({ pages: 3 }))],

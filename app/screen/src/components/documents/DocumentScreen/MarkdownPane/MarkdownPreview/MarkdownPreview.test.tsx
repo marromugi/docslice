@@ -11,6 +11,16 @@ it("renders headings and tables", () => {
   expect(screen.getByRole("table")).toBeDefined();
 });
 
+it("keeps a footnote, a link within the page and a link to a file beside page.md as text, so none leaves the screen", () => {
+  const { container } = render(<MarkdownPreview markdown={"a[^1] [inside](#x) [file](notes.md) [web](https://example.com/) [mail](mailto:a@b.c)\n\n[^1]: Yes\n"} />);
+  expect([...container.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("target")])).toEqual([
+    ["web", "https://example.com/", "_blank"],
+    ["mail", "mailto:a@b.c", "_blank"],
+  ]);
+  expect(screen.getByText("inside")).toBeDefined();
+  expect(screen.getByText("file")).toBeDefined();
+});
+
 it("leaves out HTML written in the Markdown", () => {
   const { container } = render(<MarkdownPreview markdown={'before\n\n<img src="https://example.com/x.png"><script>alert(1)</script>\n\n<!-- note -->\n\nafter'} />);
   expect(container.querySelector("img")).toBeNull();

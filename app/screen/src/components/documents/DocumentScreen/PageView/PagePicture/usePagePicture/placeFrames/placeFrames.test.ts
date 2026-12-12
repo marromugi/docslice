@@ -9,7 +9,7 @@ function area(n: number, box: Area["box"]): Area {
 it("scales each box by the picture's pixels to a page unit, across and down", () => {
   // book.xlsx page 1: size 637.5 x 411, page.png 1275 x 822.
   expect(placeFrames([area(1, [0, 0, 70, 60])], [637.5, 411], { width: 1275, height: 822 })).toEqual([
-    { n: 1, kind: "text", label: "area 1", x: 0, y: 0, width: (70 / 637.5) * 100, height: (60 / 411) * 100 },
+    { n: 1, kind: "text", label: "area 1", x: 0, y: 0, width: (70 / 637.5) * 100, height: (60 / 411) * 100, stack: 0 },
   ]);
 });
 
@@ -25,6 +25,21 @@ it("leaves out an area with no box, and puts the largest frame first", () => {
   expect(frames.map((f) => f.n)).toEqual([3, 1]);
 });
 
-it("places nothing on a picture with no pixels", () => {
+it("places nothing on a picture with no pixels across or down", () => {
   expect(placeFrames([area(1, [0, 0, 10, 10])], [100, 100], { width: 0, height: 0 })).toEqual([]);
+  expect(placeFrames([area(1, [0, 0, 10, 10])], [100, 100], { width: 100, height: 0 })).toEqual([]);
+});
+
+it("counts the frames placed before one at the same corner, in area order for equal boxes", () => {
+  // book.xlsx page 1 with A1:A2 and A1:B3 gives two areas the same box.
+  const frames = placeFrames([area(2, [0, 0, 70, 60]), area(1, [0, 0, 70, 60]), area(3, [0, 0, 10, 10]), area(4, [5, 0, 10, 10])], [100, 100], {
+    width: 100,
+    height: 100,
+  });
+  expect(frames.map((f) => [f.n, f.stack])).toEqual([
+    [1, 0],
+    [2, 1],
+    [3, 2],
+    [4, 0],
+  ]);
 });

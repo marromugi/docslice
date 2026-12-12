@@ -26,7 +26,10 @@ export function PageListItem({ item }: PageListItemProps) {
             "rounded-sm border border-line bg-white",
           )}
         >
-          {item.picture === null ? null : <img src={item.picture} alt="" loading="lazy" className="size-full object-cover object-top" />}
+          {item.picture === null ? null : (
+            // A background, not an <img>: a page whose picture is missing shows nothing rather than a broken image.
+            <span aria-hidden="true" className="block size-full bg-cover bg-top" style={{ backgroundImage: `url("${item.picture}")` }} />
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1.5">

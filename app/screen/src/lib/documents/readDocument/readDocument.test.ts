@@ -21,6 +21,10 @@ describe("parseDocumentPages", () => {
     });
   });
 
+  it("reads a page with no doubts", () => {
+    expect(parseDocumentPages({ document, pages: [{ ...page, doubts: 0 }] })?.pages[0]?.doubts).toBe(0);
+  });
+
   it("reads a document with no pages yet", () => {
     expect(parseDocumentPages({ document, pages: [] })?.pages).toEqual([]);
   });
@@ -30,6 +34,7 @@ describe("parseDocumentPages", () => {
     ["no document", { pages: [] }],
     ["a page that is no object", { document, pages: [1] }],
     ["a page number 0", { document, pages: [{ ...page, n: 0 }] }],
+    ["a page number 1.5", { document, pages: [{ ...page, n: 1.5 }] }],
     ["a name that is a number", { document, pages: [{ ...page, name: 1 }] }],
     ["a flag missing", { document, pages: [{ ...page, built: undefined }] }],
     ["a count of doubts below 0", { document, pages: [{ ...page, doubts: -1 }] }],

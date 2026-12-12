@@ -11,11 +11,17 @@ import { pageItems } from "./pageItems";
 import type { PageItem } from "./pageItems";
 import type { UseDocumentScreen } from "./type";
 
-/** The detail screen's state: the selected area, and what the screen shows of the document and the page. An area is
- * selected on one page; on any other page nothing is. */
+/** The detail screen's state: the selected area, and what the screen shows of the document and the page. Moving to
+ * another page clears the selection. */
 export function useDocumentScreen(id: number, page: number, document: ReadState<DocumentPages>, shown: ReadState<Page>): UseDocumentScreen {
   const { link } = useRoute();
   const [selection, setSelection] = useState<{ page: number; area: number } | null>(null);
+  // Adjusted while rendering, not in an Effect, so the new page never renders with the old page's selection.
+  const [shownPage, setShownPage] = useState(page);
+  if (shownPage !== page) {
+    setShownPage(page);
+    setSelection(null);
+  }
   const selected = selection !== null && selection.page === page ? selection.area : null;
   const read = shown.status === "loaded" ? shown.value : undefined;
   const doubts = read === undefined || read.state === "unbuilt" ? null : read.doubts;

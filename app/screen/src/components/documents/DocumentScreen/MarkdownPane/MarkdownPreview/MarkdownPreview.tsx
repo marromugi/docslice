@@ -2,14 +2,16 @@ import { clsx } from "clsx";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { PictureName } from "./PictureName";
+import { PreviewLink } from "./PreviewLink";
 import type { MarkdownPreviewProps } from "./type";
 
 const plugins = [remarkGfm];
 
-/** A picture page.md links to is not loaded: the app doesn't serve the files beside page.md. */
-const components: Components = { img: PictureName };
+/** A picture page.md links to is not loaded: the app doesn't serve the files beside page.md. A link within the page
+ * or to a file beside page.md would leave this screen, so only a link to the web or to mail stays a link. */
+const components: Components = { img: PictureName, a: PreviewLink };
 
-/** page.md as it reads. HTML written in it is left out, not rendered. */
+/** page.md as it reads. HTML tags written in it are left out, not rendered; the text between them stays. */
 export function MarkdownPreview({ markdown }: MarkdownPreviewProps) {
   return (
     <div

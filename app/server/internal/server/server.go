@@ -100,7 +100,8 @@ func New(c Config) http.Handler {
 func screenFiles(screen fs.FS, prefix string) http.Handler {
 	files := http.StripPrefix(prefix, http.FileServerFS(screen))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(r.URL.Path, prefix+"/")
+		// A trailing slash names the same thing: documents/1/ is documents/1.
+		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
 		if name != "" {
 			_, err := fs.Stat(screen, name)
 			if err == nil || !fs.ValidPath(name) || r.Method != http.MethodGet && r.Method != http.MethodHead {

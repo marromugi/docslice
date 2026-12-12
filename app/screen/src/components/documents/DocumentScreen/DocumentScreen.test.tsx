@@ -144,14 +144,38 @@ it("marks the lines of page.md an area wrote when the area is selected, and show
   expect(markdown.getByRole("heading", { name: "業務フロー" })).toBeDefined();
 });
 
-it("lists the page's doubts, and selects the area a doubt is about", async () => {
+it("lists the page's doubts with the areas they are about, to read", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  fireEvent.click(screen.getByRole("tab", { name: /^Doubts\s?1$/ }));
+  expect(screen.getByText("どれが箱の名前ですか")).toBeDefined();
+  expect(screen.getByText("Area 2")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Area 2" })).toBeNull();
+});
+
+it("names the page and counts its areas and doubts over it", async () => {
+  open("/TOKEN/documents/7?page=1");
+  const page = within(screen.getByRole("region", { name: "Page" }));
+  expect(page.getByText("Loading the page…")).toBeDefined();
+  expect(await page.findByRole("heading", { name: "Data" })).toBeDefined();
+  expect(await page.findByText("2 areas")).toBeDefined();
+  expect(page.getByText("1 doubt")).toBeDefined();
+});
+
+it("clears the selection on moving to another page, and keeps it cleared on coming back", async () => {
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
   loadPicture(200, 100);
-  fireEvent.click(screen.getByRole("tab", { name: /^Doubts\s?1$/ }));
-  expect(screen.getByText("どれが箱の名前ですか")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "Area 2" }));
-  expect(screen.getByRole("button", { name: /^Area 2,/ }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const markdown = () => within(screen.getByRole("region", { name: "Markdown" }));
+  expect(markdown().getByText("Area 2: lines 3–4")).toBeDefined();
+  fireEvent.click(screen.getByRole("link", { name: /Secret/ }));
+  await screen.findByText(/This page isn't built yet/);
+  fireEvent.click(screen.getByRole("link", { name: /Data/ }));
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  expect(markdown().queryByText(/Area 2: lines/)).toBeNull();
+  expect(screen.getByRole("button", { name: /^Area 2/ }).getAttribute("aria-pressed")).toBe("false");
 });
 
 it.each([

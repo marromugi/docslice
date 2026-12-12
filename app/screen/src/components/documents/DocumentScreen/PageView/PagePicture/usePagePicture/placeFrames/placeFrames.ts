@@ -7,7 +7,7 @@ import type { Frame } from "./type";
 export function placeFrames(areas: Area[], size: [number, number], picture: { width: number; height: number }): Frame[] {
   if (picture.width <= 0 || picture.height <= 0) return [];
   const scale = picture.width / size[0];
-  const frames: Frame[] = [];
+  const frames: Omit<Frame, "stack">[] = [];
   for (const area of areas) {
     if (area.box === null) continue;
     const [x, y, width, height] = area.box;
@@ -21,5 +21,6 @@ export function placeFrames(areas: Area[], size: [number, number], picture: { wi
       height: ((height * scale) / picture.height) * 100,
     });
   }
-  return frames.sort((a, b) => b.width * b.height - a.width * a.height || a.n - b.n);
+  frames.sort((a, b) => b.width * b.height - a.width * a.height || a.n - b.n);
+  return frames.map((frame, i) => ({ ...frame, stack: frames.slice(0, i).filter((before) => before.x === frame.x && before.y === frame.y).length }));
 }

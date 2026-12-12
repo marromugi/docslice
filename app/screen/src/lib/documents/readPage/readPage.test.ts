@@ -27,6 +27,12 @@ const built = {
 };
 
 describe("parsePage", () => {
+  it("refuses a box or size that is no finite number", () => {
+    // NaN and Infinity can't come through JSON; parsePage is given them directly.
+    expect(parsePage({ ...built, size: [Infinity, 411] })).toBeUndefined();
+    expect(parsePage({ ...built, areas: [{ ...area, box: [0, NaN, 70, 60] }] })).toBeUndefined();
+  });
+
   it("reads a built page with its areas, doubts and Markdown", () => {
     expect(parsePage(built)).toEqual({
       state: "built",
@@ -68,6 +74,10 @@ describe("parsePage", () => {
     ["a size of 0", { ...built, size: [0, 411] }],
     ["no areas on a built page", { ...built, areas: null }],
     ["a box of three numbers", { ...built, areas: [{ ...area, box: [0, 0, 70] }] }],
+    ["a box of five numbers", { ...built, areas: [{ ...area, box: [0, 0, 70, 60, 1] }] }],
+    ["a size of three numbers", { ...built, size: [637.5, 411, 1] }],
+    ["lines of three numbers", { ...built, areas: [{ ...area, pageMdLines: [1, 2, 3] }] }],
+    ["an area numbered 1.5", { ...built, areas: [{ ...area, n: 1.5 }] }],
     ["a box with text in it", { ...built, areas: [{ ...area, box: [0, "0", 70, 60] }] }],
     ["lines that run backwards", { ...built, areas: [{ ...area, pageMdLines: [3, 1] }] }],
     ["lines from 0", { ...built, areas: [{ ...area, pageMdLines: [0, 1] }] }],

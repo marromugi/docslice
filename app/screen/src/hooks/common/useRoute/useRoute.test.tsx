@@ -30,11 +30,28 @@ it("reads the view from the URL, and shows another on a plain click without leav
   expect(screen.getByText('{"screen":"document","id":4,"page":2}')).toBeDefined();
 });
 
-it("leaves a click with a modifier to the browser", () => {
+it("takes a plain click from the browser", () => {
   window.history.replaceState(null, "", "/TOKEN/");
   render(<Shown />);
-  const notHandled = fireEvent.click(screen.getByRole("link", { name: "to the document" }), { metaKey: true });
-  expect(notHandled).toBe(true);
+  const leftToTheBrowser = fireEvent.click(screen.getByRole("link", { name: "to the document" }));
+  expect(leftToTheBrowser).toBe(false);
+});
+
+it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])("leaves a click with %o to the browser", (click) => {
+  window.history.replaceState(null, "", "/TOKEN/");
+  render(<Shown />);
+  const leftToTheBrowser = fireEvent.click(screen.getByRole("link", { name: "to the document" }), click);
+  expect(leftToTheBrowser).toBe(true);
+  expect(window.location.pathname).toBe("/TOKEN/");
+});
+
+it("leaves a click another handler already took", () => {
+  window.history.replaceState(null, "", "/TOKEN/");
+  render(<Shown />);
+  const link = screen.getByRole("link", { name: "to the document" });
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+  event.preventDefault();
+  fireEvent(link, event);
   expect(window.location.pathname).toBe("/TOKEN/");
 });
 

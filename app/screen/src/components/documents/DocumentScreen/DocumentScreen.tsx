@@ -49,7 +49,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         <MarkdownPane page={shown} lines={screen.lines} />
       </div>
       <div className="min-h-0 min-w-0">
-        <DetailPanel progress={progress} doubts={screen.doubts} onSelectArea={screen.select} />
+        <DetailPanel progress={progress} doubts={screen.doubts} />
       </div>
     </div>
   );

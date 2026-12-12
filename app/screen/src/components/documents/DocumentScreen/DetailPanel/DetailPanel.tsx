@@ -8,7 +8,7 @@ import type { DetailPanelProps } from "./type";
 type Tab = "progress" | "doubts" | "notes";
 
 /** The panel under the page: the document's progress, the page's doubts, and notes on its areas. */
-export function DetailPanel({ progress, doubts, onSelectArea }: DetailPanelProps) {
+export function DetailPanel({ progress, doubts }: DetailPanelProps) {
   const [tab, setTab] = useState<Tab>("progress");
   return (
     <Tabs
@@ -23,7 +23,7 @@ export function DetailPanel({ progress, doubts, onSelectArea }: DetailPanelProps
       onChange={setTab}
     >
       {tab === "progress" ? <ProgressTimeline progress={progress} /> : null}
-      {tab === "doubts" ? <DoubtList doubts={doubts} onSelectArea={onSelectArea} /> : null}
+      {tab === "doubts" ? <DoubtList doubts={doubts} /> : null}
       {tab === "notes" ? <Note className="px-4 py-3 text-[13px]">Notes on areas come in a later version.</Note> : null}
     </Tabs>
   );

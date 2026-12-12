@@ -47,18 +47,20 @@ function parseRun(item: unknown): Run | undefined {
 }
 
 /** Turns the body of GET api/documents/{id}/progress into the document's progress, or undefined when it isn't that
- * shape. The newest run, the first of `runs`, is the one that stands for the document. */
+ * shape. The newest run, the first of `runs`, is the one that stands for the document, and must be well formed; an
+ * older run that isn't is left out of `runs`. */
 export function parseProgress(body: unknown): Progress | undefined {
   if (!isRecord(body) || !Array.isArray(body.runs)) return undefined;
-  const runs: Run[] = [];
-  for (const item of body.runs) {
-    const run = parseRun(item);
-    if (run === undefined) return undefined;
-    runs.push(run);
-  }
-  if (body.state === "none") return runs.length === 0 ? { state: "none", runs } : undefined;
-  const newest = runs[0];
+  if (body.state === "none") return body.runs.length === 0 ? { state: "none", runs: [] } : undefined;
+  const items: unknown[] = body.runs;
+  const [first, ...older] = items;
+  const newest = parseRun(first);
   if (newest === undefined || newest.state !== body.state) return undefined;
+  const runs: Run[] = [newest];
+  for (const item of older) {
+    const run = parseRun(item);
+    if (run !== undefined) runs.push(run);
+  }
   const { cmd } = newest;
   switch (newest.state) {
     case "running":

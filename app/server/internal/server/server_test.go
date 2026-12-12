@@ -152,15 +152,22 @@ const index = `<!doctype html><head><base href="/` + token + `/"><title>docslice
 
 func TestServesTheScreenAtItsOwnURLs(t *testing.T) {
 	h := handler(documents{})
-	for _, p := range []string{"/documents", "/documents/1", "/documents/1?page=2", "/x/y/z", "/assets/missing.js"} {
+	for _, p := range []string{"/documents", "/documents/", "/documents/1", "/documents/1/", "/documents/1?page=2", "/x/y/z", "/assets/missing.js"} {
 		res := get(t, h, host, "/"+token+p)
 		if got := body(t, res); res.StatusCode != http.StatusOK || got != index || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
 			t.Errorf("GET /TOKEN%s: status %d, type %q, body %q; want 200 with index.html", p, res.StatusCode, res.Header.Get("Content-Type"), got)
 		}
 	}
 
-	r := httptest.NewRequest(http.MethodPost, "http://"+host+"/"+token+"/documents/1", nil)
+	r := httptest.NewRequest(http.MethodHead, "http://"+host+"/"+token+"/documents/1", nil)
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Errorf("HEAD /TOKEN/documents/1: status %d, type %q; want 200 as index.html", w.Code, w.Header().Get("Content-Type"))
+	}
+
+	r = httptest.NewRequest(http.MethodPost, "http://"+host+"/"+token+"/documents/1", nil)
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code == http.StatusOK || strings.Contains(w.Body.String(), "<base") {
 		t.Errorf("POST /TOKEN/documents/1: status %d with index.html, want it refused", w.Code)

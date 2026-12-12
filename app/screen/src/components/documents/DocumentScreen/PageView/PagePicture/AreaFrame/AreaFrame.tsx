@@ -3,7 +3,8 @@ import { areaKind } from "@/lib/documents/areaKind";
 import type { AreaFrameProps } from "./type";
 
 /** One area's frame over the picture, drawn in SVG in its kind's color, with a tag above it: its number, its kind,
- * and "?" when a doubt is about it. Clicking either selects the area. */
+ * and "?" when a doubt is about it. Clicking either selects the area; a frame under another of the same box is
+ * reached by its tag. */
 export function AreaFrame({ frame, onSelect }: AreaFrameProps) {
   const select = () => {
     onSelect(frame.n);
@@ -32,9 +33,10 @@ export function AreaFrame({ frame, onSelect }: AreaFrameProps) {
           event.stopPropagation();
           select();
         }}
+        style={{ left: `calc(${String(frame.stack)} * 5.5rem - 1px)` }}
         className={clsx(
-          // place: just above the frame's top left corner
-          "absolute bottom-full -left-px",
+          // place: just above the frame's top left corner, beside the tags of frames before it at that corner
+          "absolute bottom-full",
           // shape
           "rounded-t-sm px-1.5",
           // color
