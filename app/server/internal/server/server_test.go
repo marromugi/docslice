@@ -26,6 +26,7 @@ const (
 
 type documents struct {
 	docs []store.Document
+	grid []store.GridPage
 	err  error
 }
 
@@ -33,6 +34,22 @@ func (d documents) Documents(context.Context) ([]store.Document, error) { return
 
 func (d documents) Progress(context.Context, int64) (store.Progress, error) {
 	return store.Progress{}, errors.New("documents has no progress")
+}
+
+func (d documents) Document(_ context.Context, id int64) (store.Document, error) {
+	if d.err != nil {
+		return store.Document{}, d.err
+	}
+	for _, doc := range d.docs {
+		if doc.ID == id {
+			return doc, nil
+		}
+	}
+	return store.Document{}, store.ErrNoDocument
+}
+
+func (d documents) GridPages(context.Context, int64) ([]store.GridPage, error) {
+	return d.grid, nil
 }
 
 var screen = fstest.MapFS{

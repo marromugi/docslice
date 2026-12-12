@@ -1,5 +1,6 @@
-// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones, and
-// reads how their runs of the docslice CLI went from each one's WORK/events.jsonl. It listens on 127.0.0.1 at a
+// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones,
+// reads how their runs of the docslice CLI went from each one's WORK/events.jsonl, and shows what the CLI left in each
+// one's WORK for its pages. It listens on 127.0.0.1 at a
 // random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
 // and their WORK folders are kept in the folder documents beside the database.
 //

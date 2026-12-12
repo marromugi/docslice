@@ -87,6 +87,15 @@ func (s *Store) Documents(ctx context.Context) ([]Document, error) {
 	return docs, nil
 }
 
+// Document returns document id, or ErrNoDocument.
+func (s *Store) Document(ctx context.Context, id int64) (Document, error) {
+	d, err := scanDocument(s.db.QueryRowContext(ctx, "SELECT "+documentColumns+" FROM documents WHERE id = ?", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Document{}, ErrNoDocument
+	}
+	return d, err
+}
+
 // Add records d and returns it with true. When a document with the same SHA256 is recorded already, it records
 // nothing and returns that document with false.
 func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) {
