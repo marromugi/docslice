@@ -122,15 +122,15 @@ func TestBuildKeepsEachPiecesLinesAndThePlainPicture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			kept, err := os.ReadFile(filepath.Join(out, work.PagePicture))
+			kept, err := os.ReadFile(filepath.Join(out, "page.png")) // the name the skill docs and the app read
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(kept, pic.PNG()) {
-				t.Errorf("%s is not the page's picture as drawn", work.PagePicture)
+				t.Error("page.png is not the page's picture as drawn")
 			}
-			if a, p := pngSize(t, filepath.Join(out, work.AreasPicture)), pngSize(t, filepath.Join(out, work.PagePicture)); a != p {
-				t.Errorf("%s is %v, %s is %v", work.AreasPicture, a, work.PagePicture, p)
+			if a, p := pngSize(t, filepath.Join(out, work.AreasPicture)), pngSize(t, filepath.Join(out, "page.png")); a != p {
+				t.Errorf("%s is %v, page.png is %v", work.AreasPicture, a, p)
 			}
 
 			_, p, _, err := placePage(r, plainDrawer{}, file, 1, work.Folder(dir), func() (int, error) { return 0, nil })
@@ -187,6 +187,22 @@ func TestBuildKeepsEachPiecesLinesAndThePlainPicture(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBuildFailsWhenPagePngCannotBeSaved(t *testing.T) {
+	file := testFile(t, "book.xlsx")
+	dir := lay(t, map[string]string{"p1/areas.json": `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`}, nil)
+	if err := os.Mkdir(filepath.Join(dir, "p1", work.PagePicture), 0o755); err != nil { // a folder where the file goes
+		t.Fatal(err)
+	}
+	r, err := read.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err == nil {
+		t.Error("built, with page.png not saved")
 	}
 }
 

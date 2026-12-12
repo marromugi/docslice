@@ -234,8 +234,8 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 }
 
 // buildPage places a page in the areas of its areas.json and writes what the page's folder keeps of it: page.md,
-// doubts.json, areas.png, a picture for each area shown as one and for each doubt, and for a flow what was read of
-// it and the flow drawn again.
+// doubts.json, areas.png, page.png, a picture for each area shown as one and for each doubt, and for a flow what was
+// read of it and the flow drawn again.
 func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder work.Folder) (*Report, error) {
 	out := folder.Page(number)
 	page, p, notes, err := placePage(r, d, file, number, folder, func() (int, error) { return d.Undrawn(file, number) })
