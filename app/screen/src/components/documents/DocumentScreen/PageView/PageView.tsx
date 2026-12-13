@@ -24,11 +24,6 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
         canDraw={canDraw}
         onDraw={view.toggleDrawing}
       />
-      {view.drawing ? (
-        <Note role="status" className="border-b border-line bg-white px-4 py-2.5 text-[13px]">
-          Drag over the page from one corner of the box to the other. Escape stops.
-        </Note>
-      ) : null}
       {view.pending !== null && read?.state === "built" ? (
         <DrawnBoxForm
           letter={view.letter}

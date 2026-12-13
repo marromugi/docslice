@@ -23,7 +23,7 @@ export function NoteList({ items, disabled, onRemove }: NoteListProps) {
             "rounded-md border border-line",
           )}
         >
-          <span className={clsx("shrink-0 text-[11px] font-semibold whitespace-nowrap", item.kind === null ? "text-muted" : areaKind(item.kind))}>{item.where}</span>
+          <span className={clsx("max-w-[45%] shrink-0 text-[11px] font-semibold", item.kind === null ? "text-muted" : areaKind(item.kind))}>{item.where}</span>
           <span className="min-w-0 flex-1 whitespace-pre-wrap">{item.text}</span>
           <span className="shrink-0 text-[11px] text-faint">Draft</span>
           <Button

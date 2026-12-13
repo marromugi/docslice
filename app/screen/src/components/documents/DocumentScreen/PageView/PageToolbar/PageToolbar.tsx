@@ -19,7 +19,10 @@ export function PageToolbar({ title, areas, doubts, drawing, canDraw, onDraw }: 
       <h2 className="truncate text-[13px] font-semibold">{title}</h2>
       {areas === null ? null : <span className="text-xs text-muted">{areas === 1 ? "1 area" : `${String(areas)} areas`}</span>}
       {doubts !== null && doubts > 0 ? <Pill tone="warning">{doubts === 1 ? "1 doubt" : `${String(doubts)} doubts`}</Pill> : null}
-      <Button type="button" tone="outline" className="ml-auto shrink-0 text-xs/4" aria-pressed={drawing} disabled={!canDraw} onClick={onDraw}>
+      <span role="status" className="ml-auto truncate text-xs text-muted">
+        {drawing ? "Drag over the page from one corner of the box to the other. Escape stops." : null}
+      </span>
+      <Button type="button" tone="outline" className="shrink-0 text-xs/4" aria-pressed={drawing} disabled={!canDraw} onClick={onDraw}>
         Draw a box
       </Button>
     </div>
