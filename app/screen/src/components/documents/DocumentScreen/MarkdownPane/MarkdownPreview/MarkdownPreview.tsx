@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { CodeBlock } from "./CodeBlock";
 import { PictureName } from "./PictureName";
 import { PreviewLink } from "./PreviewLink";
 import type { MarkdownPreviewProps } from "./type";
@@ -8,8 +9,9 @@ import type { MarkdownPreviewProps } from "./type";
 const plugins = [remarkGfm];
 
 /** A picture page.md links to is not loaded: the app doesn't serve the files beside page.md. A link within the page
- * or to a file beside page.md would leave this screen, so only a link to the web or to mail stays a link. */
-const components: Components = { img: PictureName, a: PreviewLink };
+ * or to a file beside page.md would leave this screen, so only a link to the web or to mail stays a link. A Mermaid
+ * code block is drawn as its diagram. */
+const components: Components = { img: PictureName, a: PreviewLink, pre: CodeBlock };
 
 /** page.md as it reads. HTML tags written in it are left out, not rendered; the text between them stays. */
 export function MarkdownPreview({ markdown }: MarkdownPreviewProps) {
