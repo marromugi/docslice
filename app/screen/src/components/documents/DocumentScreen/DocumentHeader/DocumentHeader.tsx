@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
+import { StateBadge } from "@/components/documents/StateBadge";
 import { Button } from "@/components/ui/Button";
 import { SentLine } from "./SentLine";
-import { StateBadge } from "./StateBadge";
 import type { DocumentHeaderProps } from "./type";
 
 /** The detail screen's top bar: back to the list, the document's name, where its slicing stands, and sending the
