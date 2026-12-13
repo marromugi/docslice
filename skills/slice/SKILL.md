@@ -64,7 +64,7 @@ docslice rules
 
 `missing` があれば、何が無いかを利用者に伝えて止まる。自分では入れない。決まりが出たら、この先ずっと守る。
 
-引数で、FILE WORK のあとに画面から送った指摘のファイル（`WORK/sent/replies-N.json`）が渡された時は、1〜6 を始めからやり直さず、0 のあと 8 へ進む。8 が 5 や 6 に戻るように言う所は、そのとおりにする。`doubts.json` の無いページ（`WORK/pN/`）がある時は、8 の前に、そのページだけ 2 と 3 を行う（`build` は `--pages N` を付けて）。`WORK/outline.json` が無い時は、8 の終わりの `arrange apply` の前に、6 を `arrange list` から行う。8 の終わりの `arrange apply` が `problems` を出した時は、その出力を添えて、6 を `arrange list` からやり直す。
+引数で、FILE WORK のあとに画面から送った指摘のファイル（`WORK/sent/replies-N.json`）が渡された時は、1〜6 を始めからやり直さず、0 のあと 8 へ進む。8 が 5 や 6 に戻るように言う所は、そのとおりにする。`doubts.json` の無いページ（`WORK/pN/`）がある時は、8 の前に、そのページだけ 2、3、5 を行う（`build` は `--pages N` を付けて）。`WORK/outline.json` が無い時は、8 の終わりの `arrange apply` の前に、6 を `arrange list` から行う。8 の終わりの `arrange apply` の出力で `not in the outline` か `problems` が 0 でない時は、その出力を添えて、6 を `arrange list` からやり直す。
 
 ### 1. 絵と事実を出す
 
