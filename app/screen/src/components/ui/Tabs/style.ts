@@ -4,22 +4,22 @@ export const tabs = tv({
   slots: {
     base: "flex min-h-0 flex-col",
     list: [
-      // layout
-      "flex shrink-0 gap-4",
+      // layout: tabs that don't fit scroll inside the row instead of spilling over what is beside it
+      "flex shrink-0 gap-4 overflow-x-auto",
       // spacing
       "px-4",
-      // shape
-      "border-b border-line",
+      // shape: the line is drawn inside, so the selected tab covers it without leaving the scrolling row
+      "shadow-[inset_0_-1px_0_var(--color-line)]",
     ],
     tab: [
       // layout
-      "-mb-px inline-flex items-center gap-1.5",
+      "inline-flex shrink-0 items-center gap-1.5",
       // spacing
       "py-2",
       // shape
       "border-b-2",
       // typography
-      "text-[13px]/5 font-medium",
+      "text-[13px]/5 font-medium whitespace-nowrap",
     ],
     count: "rounded-full bg-ground px-1.5 text-[11px]/4 text-muted",
     panel: "min-h-0 flex-1 overflow-auto",
