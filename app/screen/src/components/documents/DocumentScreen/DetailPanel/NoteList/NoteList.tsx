@@ -7,7 +7,7 @@ import type { NoteListProps } from "./type";
 /** Everything in the draft, each to take out. */
 export function NoteList({ items, disabled, onRemove }: NoteListProps) {
   if (items.length === 0) {
-    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, or select an area on the page and write a note on it.</Note>;
+    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, select an area on the page and write a note on it, or draw a box on the page.</Note>;
   }
   return (
     <ul aria-label="The draft" className="flex flex-col gap-2 text-[13px]">
@@ -23,7 +23,7 @@ export function NoteList({ items, disabled, onRemove }: NoteListProps) {
             "rounded-md border border-line",
           )}
         >
-          <span className={clsx("shrink-0 text-[11px] font-semibold whitespace-nowrap", item.kind === null ? "text-muted" : areaKind(item.kind))}>{item.where}</span>
+          <span className={clsx("max-w-[45%] shrink-0 text-[11px] font-semibold", item.kind === null ? "text-muted" : areaKind(item.kind))}>{item.where}</span>
           <span className="min-w-0 flex-1 whitespace-pre-wrap">{item.text}</span>
           <span className="shrink-0 text-[11px] text-faint">Draft</span>
           <Button

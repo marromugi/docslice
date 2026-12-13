@@ -9,6 +9,7 @@ export function usePagePicture(size: [number, number], areas: Area[], doubted: R
   const picture = loaded === null || loaded === "failed" ? null : loaded;
   return {
     frames: picture === null ? [] : placeFrames(areas, size, picture).map((frame) => ({ ...frame, doubted: doubted.has(frame.n), selected: frame.n === selected })),
+    loaded: picture !== null,
     failed: loaded === "failed",
     onLoad: (event) => {
       const { naturalWidth, naturalHeight } = event.currentTarget;

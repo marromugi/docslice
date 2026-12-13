@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
+import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
 import { doubtAreas } from "@/lib/documents/doubtAreas";
 import type { DoubtCardProps } from "./type";
@@ -44,9 +45,8 @@ export function DoubtCard({ doubt, page, areas, draft, disabled, onAnswer, onRem
           </Button>
         ))}
         {card.kinds.length === 0 ? null : (
-          <select
+          <Select
             aria-label="Make the area's kind"
-            className="rounded-md border border-control-line bg-white px-2 py-1 text-[13px]/5"
             value={card.kind}
             disabled={disabled}
             onChange={(event) => {
@@ -61,7 +61,7 @@ export function DoubtCard({ doubt, page, areas, draft, disabled, onAnswer, onRem
                 {kind.label}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
       <label htmlFor={`${id}-note`} className="text-xs text-muted">

@@ -1,18 +1,23 @@
 import { useEffect, useState } from "react";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
-import { draftItems, type Shown } from "@/lib/documents/draftItems";
+import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
+import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { sameArea } from "@/lib/documents/sameArea";
+import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withNote } from "@/lib/documents/withNote";
 import { withoutNote } from "@/lib/documents/withoutNote";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { Written } from "@/lib/documents/writeJson";
 import type { UseFeedbackDrafts } from "./type";
+
+/** Where a change to the draft was made. */
+type From = "page" | "panel";
 
 /** The feedback after one reply was put: in place of the one with its id, else after the others. */
 function putting(kept: KeptReply) {
@@ -34,7 +39,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const [feedback, setFeedback] = useState<ReadState<Feedback>>({ status: "loading" });
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  // Said where the change was made: on the page (a box drawn or taken out there), or in the panel below it.
+  const [saveProblem, setSaveProblem] = useState<{ text: string; from: From } | null>(null);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<Send | null>(null);
 
@@ -60,32 +66,35 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const replies = feedback.status === "loaded" ? feedback.value.replies.filter((r) => r.sent === null) : [];
   const ready = feedback.status === "loaded" && !saving && !sending;
 
-  const change = (what: string, write: Promise<Written<KeptReply | null>>, apply: (value: KeptReply | null) => (feedback: Feedback) => Feedback) => {
+  /** Sends one change to the app; resolves to whether the app took it. A refusal is also said in saveProblem, so a
+   * caller that needs no more than that leaves the result. */
+  const change = (from: From, what: string, write: Promise<Written<KeptReply | null>>, apply: (value: KeptReply | null) => (feedback: Feedback) => Feedback) => {
     setSaving(true);
     setSaveProblem(null);
-    write.then(
+    return write.then(
       (result) => {
         setSaving(false);
         if (!result.ok) {
-          setSaveProblem(writeFailureMessage(result, what));
-          return;
+          setSaveProblem({ text: writeFailureMessage(result, what), from });
+          return false;
         }
         setFeedback((f) => (f.status === "loaded" ? { status: "loaded", value: apply(result.value)(f.value) } : f));
+        return true;
       },
       (error: unknown) => {
         setFeedback(() => {
           throw new Error(`changing the draft failed in a way it does not return`, { cause: error });
         });
+        return false;
       },
     );
   };
 
-  const save = (reply: Reply) => {
-    change("save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
-  };
+  const save = (reply: Reply, from: From = "panel") => change(from, "save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
 
+  const keptAreasOf = (page: number) => replies.find((r) => r.reply.on === "areas" && r.reply.page === page);
   const areasOf = (page: number) => {
-    const kept = replies.find((r) => r.reply.on === "areas" && r.reply.page === page)?.reply;
+    const kept = keptAreasOf(page)?.reply;
     return kept?.on === "areas" ? kept : undefined;
   };
 
@@ -104,6 +113,14 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     }
   }
 
+  const remove = ({ replyId, note }: DraftRemoval, from: From = "panel") => {
+    const kept = replies.find((r) => r.id === replyId);
+    if (kept === undefined) return;
+    const left = note === undefined || kept.reply.on !== "areas" ? null : withoutNote(kept.reply, note);
+    if (left === null) void change(from, "take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
+    else void save(left, from);
+  };
+
   return {
     loaded: feedback.status === "loaded",
     ready,
@@ -112,21 +129,28 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     canSend: ready && items.length > 0,
     onDoubts,
     onAreas,
+    boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
     saving,
     sending,
-    saveProblem,
+    saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
+    pageSaveProblem: saveProblem?.from === "page" ? saveProblem.text : null,
     sent,
     sendProblem,
-    answer: save,
-    note: (box: DrawnBox) => {
-      save(withNote(areasOf(page), page, box));
+    answer: (reply) => {
+      void save(reply);
     },
-    remove: ({ replyId, note }) => {
-      const kept = replies.find((r) => r.id === replyId);
-      if (kept === undefined) return;
-      const left = note === undefined || kept.reply.on !== "areas" ? null : withoutNote(kept.reply, note);
-      if (left === null) change("take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
-      else save(left);
+    note: (box: DrawnBox) => {
+      void save(withNote(areasOf(page), page, box));
+    },
+    draw: (box: DrawnBox) => {
+      return save(withDrawnBox(areasOf(page), page, box), "page");
+    },
+    remove: (removal) => {
+      remove(removal);
+    },
+    takeOutBox: (index) => {
+      const kept = keptAreasOf(page);
+      if (kept !== undefined) remove({ replyId: kept.id, note: index }, "page");
     },
     send: () => {
       setSending(true);
