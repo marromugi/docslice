@@ -5,6 +5,8 @@ export type PageToolbarProps = {
   doubts: number | null;
   /** A box is being drawn. */
   drawing: boolean;
+  /** The page holds as many boxes as the draft takes for it. */
+  full: boolean;
   /** A box can be drawn: the page has a picture and the draft is read. */
   canDraw: boolean;
   /** Starts drawing a box, or stops it. */

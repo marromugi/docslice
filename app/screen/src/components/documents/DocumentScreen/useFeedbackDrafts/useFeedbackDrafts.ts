@@ -66,29 +66,31 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const replies = feedback.status === "loaded" ? feedback.value.replies.filter((r) => r.sent === null) : [];
   const ready = feedback.status === "loaded" && !saving && !sending;
 
+  /** Sends one change to the app; resolves to whether the app took it. A refusal is also said in saveProblem, so a
+   * caller that needs no more than that leaves the result. */
   const change = (from: From, what: string, write: Promise<Written<KeptReply | null>>, apply: (value: KeptReply | null) => (feedback: Feedback) => Feedback) => {
     setSaving(true);
     setSaveProblem(null);
-    write.then(
+    return write.then(
       (result) => {
         setSaving(false);
         if (!result.ok) {
           setSaveProblem({ text: writeFailureMessage(result, what), from });
-          return;
+          return false;
         }
         setFeedback((f) => (f.status === "loaded" ? { status: "loaded", value: apply(result.value)(f.value) } : f));
+        return true;
       },
       (error: unknown) => {
         setFeedback(() => {
           throw new Error(`changing the draft failed in a way it does not return`, { cause: error });
         });
+        return false;
       },
     );
   };
 
-  const save = (reply: Reply, from: From = "panel") => {
-    change(from, "save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
-  };
+  const save = (reply: Reply, from: From = "panel") => change(from, "save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
 
   const keptAreasOf = (page: number) => replies.find((r) => r.reply.on === "areas" && r.reply.page === page);
   const areasOf = (page: number) => {
@@ -115,8 +117,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     const kept = replies.find((r) => r.id === replyId);
     if (kept === undefined) return;
     const left = note === undefined || kept.reply.on !== "areas" ? null : withoutNote(kept.reply, note);
-    if (left === null) change(from, "take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
-    else save(left, from);
+    if (left === null) void change(from, "take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
+    else void save(left, from);
   };
 
   return {
@@ -135,13 +137,13 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     sent,
     sendProblem,
     answer: (reply) => {
-      save(reply);
+      void save(reply);
     },
     note: (box: DrawnBox) => {
-      save(withNote(areasOf(page), page, box));
+      void save(withNote(areasOf(page), page, box));
     },
     draw: (box: DrawnBox) => {
-      save(withDrawnBox(areasOf(page), page, box), "page");
+      return save(withDrawnBox(areasOf(page), page, box), "page");
     },
     remove: (removal) => {
       remove(removal);

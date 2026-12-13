@@ -1,36 +1,47 @@
+import type { PointerEvent } from "react";
 import { useState } from "react";
 import type { At } from "@/lib/documents/reply";
-import { bigEnough, type Point, type Rect, toAt } from "./toAt";
+import { bigEnough, type Point, toAt } from "./toAt";
 import type { UseDrawBox } from "./type";
 
-/** The box being drawn over the picture by dragging the pointer from one corner to the other. On letting go, a box
- * big enough goes to onDrawn; Escape, or the pointer being taken away, drops it. */
+/** Where the pointer is on the picture now, in pixels from its top left, with the picture's size: read at every event,
+ * so a picture scrolled or resized during the drag still places the box under the pointer. */
+function onPicture(event: PointerEvent<HTMLElement>) {
+  const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+  return { point: { x: event.clientX - left, y: event.clientY - top }, size: { left: 0, top: 0, width, height } };
+}
+
+/** The box being drawn over the picture by dragging the pointer from one corner to the other, with the main button.
+ * On letting go, a box big enough goes to onDrawn; Escape, or the pointer being taken away, drops it. Corners are
+ * kept in pixels on the picture, not on the screen. */
 export function useDrawBox(onDrawn: (at: At) => void): UseDrawBox {
-  const [drag, setDrag] = useState<{ pointer: number; from: Point; to: Point; rect: Rect } | null>(null);
+  const [drag, setDrag] = useState<{ pointer: number; from: Point; to: Point; size: ReturnType<typeof onPicture>["size"] } | null>(null);
   return {
-    drawing: drag === null ? null : toAt(drag.from, drag.to, drag.rect),
+    drawing: drag === null ? null : toAt(drag.from, drag.to, drag.size),
     surface: {
       onPointerDown: (event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || drag !== null) return;
         const surface = event.currentTarget;
         surface.setPointerCapture(event.pointerId);
-        surface.focus();
-        const { left, top, width, height } = surface.getBoundingClientRect();
-        const at = { x: event.clientX, y: event.clientY };
-        setDrag({ pointer: event.pointerId, from: at, to: at, rect: { left, top, width, height } });
+        // Focused for Escape; not scrolled, which would move the picture from under the pointer.
+        surface.focus({ preventScroll: true });
+        const { point, size } = onPicture(event);
+        setDrag({ pointer: event.pointerId, from: point, to: point, size });
       },
       onPointerMove: (event) => {
         if (drag?.pointer !== event.pointerId) return;
-        setDrag({ ...drag, to: { x: event.clientX, y: event.clientY } });
+        const { point, size } = onPicture(event);
+        setDrag({ ...drag, to: point, size });
       },
       onPointerUp: (event) => {
         if (drag?.pointer !== event.pointerId) return;
         setDrag(null);
-        const at = toAt(drag.from, { x: event.clientX, y: event.clientY }, drag.rect);
-        if (bigEnough(at, drag.rect)) onDrawn(at);
+        const { point, size } = onPicture(event);
+        const at = toAt(drag.from, point, size);
+        if (bigEnough(at, size)) onDrawn(at);
       },
-      onPointerCancel: () => {
-        setDrag(null);
+      onPointerCancel: (event) => {
+        if (drag?.pointer === event.pointerId) setDrag(null);
       },
       onKeyDown: (event) => {
         if (event.key !== "Escape" || drag === null) return;

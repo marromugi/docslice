@@ -35,8 +35,8 @@ export type UseFeedbackDrafts = {
   answer: (reply: Reply) => void;
   /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. */
   note: (box: DrawnBox) => void;
-  /** Puts a box a person drew on the shown page in the draft, after the page's other boxes. */
-  draw: (box: DrawnBox) => void;
+  /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
+  draw: (box: DrawnBox) => Promise<boolean>;
   /** Takes one item out of the draft. */
   remove: (removal: DraftRemoval) => void;
   /** Takes the shown page's box at index out of the draft. */

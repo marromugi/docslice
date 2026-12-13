@@ -7,6 +7,8 @@ export type UsePageView = {
   drawn: PageBox[];
   /** The letter the next box drawn gets. */
   letter: string;
+  /** The page holds as many boxes as a reply takes: no more can be drawn. */
+  full: boolean;
   /** The pointer draws a box on the picture. */
   drawing: boolean;
   /** The box drawn and waiting for its kind and note; null when there is none. */
@@ -19,7 +21,7 @@ export type UsePageView = {
   onDrawn: (at: At) => void;
   /** Stops drawing, and drops the box waiting. */
   cancel: () => void;
-  /** Puts the box waiting in the draft, as box. */
+  /** Puts the box waiting in the draft, as box; it stops waiting once the app has taken it. */
   add: (box: DrawnBox) => void;
   /** Selects the drawn box at index in the page's areas reply, or unselects it when it is selected. */
   select: (index: number) => void;

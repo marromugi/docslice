@@ -11,7 +11,7 @@ const kindLabels: Record<string, string> = { omit: "omit: leave it out of the do
 /** The kind, note and relation of a box drawn at at, before it goes in the draft. boxes are the page's boxes in the
  * draft and areas its areas, either of which the box can be a note on or referred to from. A box chosen as the other
  * end is kept as the box itself and lettered when the box is added, so a box taken out meanwhile moves no relation
- * onto another; if the one chosen is gone, the box goes in with no relation, as areas.html drops it. */
+ * onto another; if the one chosen is gone, the relation has no other end until another is chosen. */
 export function useDrawnBoxForm(at: At, boxes: readonly PageBox[], areas: readonly Area[], onAdd: (box: DrawnBox) => void): UseDrawnBoxForm {
   const [kind, setKind] = useState("?");
   const [said, setSaid] = useState("");

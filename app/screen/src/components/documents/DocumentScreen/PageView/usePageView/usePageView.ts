@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { boxLetter } from "@/lib/documents/boxLetter";
+import { boxLetter, maxBoxes } from "@/lib/documents/boxLetter";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 import { sameArea } from "@/lib/documents/sameArea";
@@ -7,8 +7,9 @@ import type { UsePageView } from "./type";
 
 /** Drawing a box on the page and choosing one drawn: whether the pointer draws, the box drawn and waiting for its kind
  * and note, and the drawn box selected. boxes are the page's boxes in the draft, notes on areas among them; the
- * selected one is kept as the box itself, so taking out another box, which moves its place, keeps it selected. */
-export function usePageView(boxes: readonly PageBox[], onDraw: (box: DrawnBox) => void, onTakeOut: (index: number) => void): UsePageView {
+ * selected one is kept as the box itself, so taking out another box, which moves its place, keeps it selected. A box
+ * waiting stays until the app has taken it, so a refused save loses nothing written. */
+export function usePageView(boxes: readonly PageBox[], onDraw: (box: DrawnBox) => Promise<boolean>, onTakeOut: (index: number) => void): UsePageView {
   const [drawing, setDrawing] = useState(false);
   const [pending, setPending] = useState<At | null>(null);
   const [chosen, setChosen] = useState<DrawnBox | null>(null);
@@ -21,6 +22,7 @@ export function usePageView(boxes: readonly PageBox[], onDraw: (box: DrawnBox) =
   return {
     drawn,
     letter: boxLetter(boxes.length),
+    full: boxes.length >= maxBoxes,
     drawing,
     pending,
     selected,
@@ -35,8 +37,10 @@ export function usePageView(boxes: readonly PageBox[], onDraw: (box: DrawnBox) =
     },
     cancel: stop,
     add: (box) => {
-      onDraw(box);
-      setPending(null);
+      const waiting = pending;
+      void onDraw(box).then((taken) => {
+        if (taken) setPending((now) => (now === waiting ? null : now));
+      });
     },
     select: (index) => {
       const box = drawn.find((b) => b.index === index)?.box ?? null;

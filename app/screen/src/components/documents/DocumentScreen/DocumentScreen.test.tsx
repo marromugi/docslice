@@ -469,10 +469,16 @@ it("names a box pointed at by its new letter when a box before it is taken out, 
 
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
   fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
-  expect(await screen.findByRole("button", { name: "Box C, note" })).toBeDefined();
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Box D, note" })).toBeNull();
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
   expect(screen.getByRole("button", { name: "Box B, note" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  expect(screen.getByRole("button", { name: "Box B, note" }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.queryByRole("group", { name: "Box B" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
   fireEvent.click(within(screen.getByRole("group", { name: "Box B" })).getByRole("button", { name: "Take it out of the draft" }));
   await waitFor(() => {
     expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
@@ -523,4 +529,76 @@ it("stops drawing on Escape, drops a box drawn before it is added, and takes no 
   fireEvent.click(within(screen.getByRole("form", { name: "Box A" })).getByRole("button", { name: "Drop it" }));
   expect(screen.queryByRole("form")).toBeNull();
   expect(changes()).toEqual([]);
+});
+
+/** Opens page 1 with its picture loaded, waits until a box can be drawn, and starts drawing. */
+async function startDrawing() {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  const draw = await screen.findByRole("button", { name: "Draw a box" });
+  await waitFor(() => {
+    expect(draw.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(draw);
+  return draw;
+}
+
+it("draws only with the main button and the pointer that started, and keeps the box under the pointer when the picture scrolls", async () => {
+  await startDrawing();
+  const surface = drawingSurface();
+  fireEvent.pointerDown(surface, { button: 2, pointerId: 1, clientX: 10, clientY: 10 });
+  fireEvent.pointerUp(surface, { button: 2, pointerId: 1, clientX: 100, clientY: 60 });
+  expect(screen.queryByRole("form")).toBeNull();
+
+  fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 20, clientY: 10 });
+  fireEvent.pointerDown(surface, { button: 0, pointerId: 2, clientX: 150, clientY: 90 });
+  fireEvent.pointerMove(surface, { pointerId: 2, clientX: 190, clientY: 95 });
+  fireEvent.pointerCancel(surface, { pointerId: 2 });
+  fireEvent.pointerUp(surface, { pointerId: 2, clientX: 190, clientY: 95 });
+  // The picture scrolls 40 pixels up under the pointer before it lets go.
+  surface.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: -40, width: 200, height: 100 });
+  fireEvent.pointerUp(surface, { pointerId: 1, clientX: 120, clientY: 20 });
+
+  const form = within(screen.getByRole("form", { name: "Box A" }));
+  fireEvent.click(form.getByRole("button", { name: "Add to the draft" }));
+  await waitFor(() => {
+    expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "?", at: [0.1, 0.1, 0.5, 0.5], said: "" }] }]]);
+  });
+});
+
+it("refers to an area by its number, and keeps the box waiting, note and all, when the app refuses it", async () => {
+  feedback.refuseSave = "the app is down";
+  await startDrawing();
+  drag(drawingSurface(), [20, 10], [120, 60]);
+  const formElement = screen.getByRole("form", { name: "Box A" });
+  const form = within(formElement);
+  fireEvent.change(form.getByRole("textbox", { name: "Note on box A" }), { target: { value: "見出しの一部" } });
+  fireEvent.change(form.getByRole("combobox", { name: "What box A is to another box or area" }), { target: { value: "refer" } });
+  fireEvent.change(form.getByRole("combobox", { name: "The box or area box A is to" }), { target: { value: "area 1" } });
+  expect(fireEvent.submit(formElement)).toBe(false);
+  expect(await screen.findByText("Couldn't save it: the app is down.")).toBeDefined();
+  expect(form.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on box A" }).value).toBe("見出しの一部");
+
+  feedback.refuseSave = null;
+  fireEvent.click(form.getByRole("button", { name: "Add to the draft" }));
+  expect(await screen.findByRole("button", { name: "Box A, ?: 見出しの一部" })).toBeDefined();
+  expect(screen.queryByRole("form", { name: "Box A" })).toBeNull();
+  const box = { kind: "?", at: [0.1, 0.1, 0.5, 0.5], said: "見出しの一部", as: "refer", to: 1 };
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [box] }],
+    ["POST", { page: 1, boxes: [box] }],
+  ]);
+});
+
+it("offers no drawing on a page that holds as many boxes as the draft takes", async () => {
+  const boxes = Array.from({ length: 52 }, (_, i) => ({ kind: "note", at: [(i % 10) / 10, Math.floor(i / 10) / 10, 0.05, 0.05], said: "" }));
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
+  feedback.next = 2;
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  expect(await screen.findByRole("button", { name: "Box AZ, note" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Draw a box" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe("This page holds 52 boxes, the most the draft takes for a page.");
 });

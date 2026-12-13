@@ -1,1 +1,1 @@
-export { boxLetter } from "./boxLetter";
+export { boxLetter, maxBoxes } from "./boxLetter";

@@ -13,7 +13,7 @@ import { usePageView } from "./usePageView";
 export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onTakeOut }: PageViewProps) {
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView(boxes, onDraw, onTakeOut);
-  const canDraw = drafts.loaded && read?.state === "built" && read.picture;
+  const canDraw = drafts.loaded && !view.full && read?.state === "built" && read.picture;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground" onKeyDown={view.onKeyDown}>
       <PageToolbar
@@ -21,6 +21,7 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
         areas={areas}
         doubts={doubts}
         drawing={view.drawing}
+        full={view.full}
         canDraw={canDraw}
         onDraw={view.toggleDrawing}
       />

@@ -1,10 +1,11 @@
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
+import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { PageToolbarProps } from "./type";
 
 /** The bar over the page: its name, how many areas and doubts it has, and the button that starts drawing a box. */
-export function PageToolbar({ title, areas, doubts, drawing, canDraw, onDraw }: PageToolbarProps) {
+export function PageToolbar({ title, areas, doubts, drawing, full, canDraw, onDraw }: PageToolbarProps) {
   return (
     <div
       className={clsx(
@@ -21,6 +22,7 @@ export function PageToolbar({ title, areas, doubts, drawing, canDraw, onDraw }: 
       {doubts !== null && doubts > 0 ? <Pill tone="warning">{doubts === 1 ? "1 doubt" : `${String(doubts)} doubts`}</Pill> : null}
       <span role="status" className="ml-auto truncate text-xs text-muted">
         {drawing ? "Drag over the page from one corner of the box to the other. Escape stops." : null}
+        {full ? `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.` : null}
       </span>
       <Button type="button" tone="outline" className="shrink-0 text-xs/4" aria-pressed={drawing} disabled={!canDraw} onClick={onDraw}>
         Draw a box

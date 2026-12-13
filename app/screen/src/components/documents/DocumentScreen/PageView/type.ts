@@ -27,8 +27,8 @@ export type PageViewProps = {
     /** Why the last change made on the page failed; null when it didn't. */
     pageSaveProblem: string | null;
   };
-  /** Puts a box drawn on the page in the draft. */
-  onDraw: (box: DrawnBox) => void;
+  /** Puts a box drawn on the page in the draft; resolves to whether the app took it. */
+  onDraw: (box: DrawnBox) => Promise<boolean>;
   /** Takes the page's box at index in its areas reply out of the draft. */
   onTakeOut: (index: number) => void;
 };
