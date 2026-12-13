@@ -1,2 +1,2 @@
 export { useMermaidDiagram } from "./useMermaidDiagram";
-export type { MermaidDiagram } from "./type";
+export type { UseMermaidDiagram } from "./type";

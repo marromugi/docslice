@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import Markdown from "react-markdown";
 import { afterEach, expect, it, vi } from "vitest";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { CodeBlock } from "./CodeBlock";
 
 const draw = vi.hoisted(() => vi.fn<(source: string) => Promise<unknown>>());
@@ -10,33 +12,100 @@ vi.mock("./MermaidDiagram/useMermaidDiagram/drawMermaid", () => ({ drawMermaid: 
 afterEach(() => {
   cleanup();
   draw.mockReset();
+  vi.restoreAllMocks();
 });
 
-function show(markdown: string) {
-  return render(<Markdown components={{ pre: CodeBlock }}>{markdown}</Markdown>);
+function view(markdown: string) {
+  return (
+    <StrictMode>
+      <ErrorBoundary>
+        <Markdown components={{ pre: CodeBlock }}>{markdown}</Markdown>
+      </ErrorBoundary>
+    </StrictMode>
+  );
 }
 
-const flow = "```mermaid\nflowchart TD\n  a --> b\n```\n";
+function show(markdown: string) {
+  return render(view(markdown));
+}
+
+function mermaid(source: string) {
+  return "```mermaid\n" + source + "```\n";
+}
+
+function drawing(name: string) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.id = name;
+  return { ok: true, svg, sheet: new CSSStyleSheet() };
+}
+
+const flow = mermaid("flowchart TD\n  a --> b\n");
 
 it("draws a mermaid block as its diagram, in a shadow root with its styles", async () => {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const sheet = new CSSStyleSheet();
-  draw.mockResolvedValue({ ok: true, svg, sheet });
+  const drawn = drawing("a");
+  draw.mockResolvedValue(drawn);
   const { container } = show(flow);
   expect(screen.getByText("Drawing the diagram…")).toBeDefined();
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.firstChild).toBe(svg);
+    expect(container.querySelector("div")?.shadowRoot?.firstChild).toBe(drawn.svg);
   });
   expect(draw).toHaveBeenCalledWith("flowchart TD\n  a --> b\n");
-  expect(container.querySelector("div")?.shadowRoot?.adoptedStyleSheets).toEqual([sheet]);
+  expect(container.querySelector("div")?.shadowRoot?.adoptedStyleSheets).toEqual([drawn.sheet]);
   expect(container.querySelector("pre")).toBeNull();
 });
 
-it("shows a diagram that can't be drawn as its code, with why", async () => {
+it("shows a diagram that can't be drawn as its code, with why, in red", async () => {
   draw.mockResolvedValue({ ok: false, reason: "Parse error on line 2" });
   const { container } = show(flow);
-  expect(await screen.findByText("This diagram couldn't be drawn, so its code is shown: Parse error on line 2.")).toBeDefined();
+  const reason = await screen.findByText("This diagram couldn't be drawn, so its code is shown: Parse error on line 2.");
+  expect(reason.classList.contains("text-error")).toBe(true);
   expect(container.querySelector("pre code")?.textContent).toBe("flowchart TD\n  a --> b\n");
+});
+
+it("draws the new diagram when the block's text changes", async () => {
+  draw.mockImplementation((source) => Promise.resolve(drawing(source.trim())));
+  const { container, rerender } = show(mermaid("graph A\n"));
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("graph A");
+  });
+  rerender(view(mermaid("graph B\n")));
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("graph B");
+  });
+});
+
+it("stops showing the old diagram as soon as the block's text changes", async () => {
+  draw.mockImplementation((source) => (source.startsWith("graph A") ? Promise.resolve(drawing("A")) : new Promise(() => undefined)));
+  const { container, rerender } = show(mermaid("graph A\n"));
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("A");
+  });
+  rerender(view(mermaid("graph B\n")));
+  expect(screen.getByText("Drawing the diagram…")).toBeDefined();
+});
+
+it("drops a drawing that comes after the block's text has changed", async () => {
+  let finishA: (value: unknown) => void = () => undefined;
+  draw.mockImplementation((source) =>
+    source.startsWith("graph A") ? new Promise((resolve) => (finishA = resolve)) : Promise.resolve(drawing("B")),
+  );
+  const { container, rerender } = show(mermaid("graph A\n"));
+  rerender(view(mermaid("graph B\n")));
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("B");
+  });
+  await act(async () => {
+    finishA(drawing("A"));
+    await Promise.resolve();
+  });
+  expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("B");
+});
+
+it("lets the error boundary show a failure drawMermaid does not return", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  draw.mockRejectedValue(new Error("mermaid drew no <svg>"));
+  show(flow);
+  expect(await screen.findByText(/^Something went wrong on this page/)).toBeDefined();
 });
 
 it("keeps any other code block as code, without loading mermaid", () => {

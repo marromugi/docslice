@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Drawing } from "./drawMermaid";
-import type { MermaidDiagram } from "./type";
+import type { UseMermaidDiagram } from "./type";
 
 /** Draws the diagram once it is on screen, loading mermaid, which is large, only then. `show` is the ref of the element the
  * drawing is shown in: it is put in that element's shadow root, so the page's styles and the drawing's don't mix. */
-export function useMermaidDiagram(source: string): MermaidDiagram {
+export function useMermaidDiagram(source: string): UseMermaidDiagram {
   const [got, setGot] = useState<{ source: string; drawing: Drawing } | null>(null);
   useEffect(() => {
     let current = true;

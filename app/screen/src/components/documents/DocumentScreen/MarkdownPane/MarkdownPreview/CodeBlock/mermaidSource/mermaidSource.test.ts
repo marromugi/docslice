@@ -28,3 +28,34 @@ it("gives null for a <pre> holding no <code>, and for none", () => {
   expect(mermaidSource({ type: "element", tagName: "pre", properties: {}, children: [{ type: "text", value: "x" }] })).toBeNull();
   expect(mermaidSource(undefined)).toBeNull();
 });
+
+it("finds the <code> after text before it, and joins text split across elements as written", () => {
+  const node: Element = {
+    type: "element",
+    tagName: "pre",
+    properties: {},
+    children: [
+      { type: "text", value: "\n" },
+      {
+        type: "element",
+        tagName: "code",
+        properties: { className: ["language-mermaid"] },
+        children: [
+          { type: "element", tagName: "span", properties: {}, children: [{ type: "text", value: "flowchart" }] },
+          { type: "text", value: " TD\n" },
+        ],
+      },
+    ],
+  };
+  expect(mermaidSource(node)).toBe("flowchart TD\n");
+});
+
+it("gives null when the <pre>'s first element is not <code>", () => {
+  const node: Element = {
+    type: "element",
+    tagName: "pre",
+    properties: {},
+    children: [{ type: "element", tagName: "span", properties: { className: ["language-mermaid"] }, children: [{ type: "text", value: "a" }] }],
+  };
+  expect(mermaidSource(node)).toBeNull();
+});

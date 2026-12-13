@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview";
+
+vi.mock("./CodeBlock/MermaidDiagram/useMermaidDiagram/drawMermaid", () => ({ drawMermaid: () => new Promise(() => undefined) }));
 
 afterEach(cleanup);
 
@@ -34,4 +36,10 @@ it("shows a picture's name instead of loading it, from here or elsewhere", () =>
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText(/Picture area_2.png: 業務フロー/)).toBeDefined();
   expect(screen.getByText(/Picture https:\/\/example.com\/x.png/)).toBeDefined();
+});
+
+it("draws a mermaid code block as a diagram instead of showing its code", () => {
+  const { container } = render(<MarkdownPreview markdown={"```mermaid\nflowchart TD\n  a --> b\n```\n"} />);
+  expect(screen.getByText("Drawing the diagram…")).toBeDefined();
+  expect(container.querySelector("pre")).toBeNull();
 });

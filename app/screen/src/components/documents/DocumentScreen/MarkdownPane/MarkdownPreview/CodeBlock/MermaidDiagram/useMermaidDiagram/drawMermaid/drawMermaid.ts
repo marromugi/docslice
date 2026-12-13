@@ -1,10 +1,12 @@
 import mermaid from "mermaid";
+import { narrowest } from "./narrowest";
+import { reasonOf } from "./reasonOf";
 import { svgParts } from "./svgParts";
 import type { Drawing } from "./type";
 
 mermaid.initialize({
   startOnLoad: false,
-  // Labels are cleaned of HTML and scripts, and click handlers are refused.
+  // Unsafe HTML in labels is removed and click callbacks are refused; safe HTML, links included, stays.
   securityLevel: "strict",
   // A diagram that can't be drawn throws instead of leaving mermaid's own error picture on the page.
   suppressErrorRendering: true,
@@ -13,9 +15,6 @@ mermaid.initialize({
   // are measured in has to be the one they are shown in.
   fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-sans"),
 });
-
-/** The narrowest a diagram is shrunk to fit the pane; narrower panes scroll it sideways, so its words stay readable. */
-const narrowest = "40rem";
 
 let drawn = 0;
 
@@ -30,15 +29,8 @@ export async function drawMermaid(source: string): Promise<Drawing> {
     return { ok: false, reason: reasonOf(error) };
   }
   const parts = svgParts(svg, document);
-  // mermaid sets max-width to the diagram's own width; one narrower than `narrowest` keeps its own.
-  parts.svg.style.minWidth = parts.svg.style.maxWidth === "" ? narrowest : `min(${parts.svg.style.maxWidth}, ${narrowest})`;
+  parts.svg.style.minWidth = narrowest(parts.svg.style.maxWidth);
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(parts.css);
   return { ok: true, svg: parts.svg, sheet };
-}
-
-/** The first line of what mermaid said, which names the line of the diagram it stopped at. */
-function reasonOf(error: unknown): string {
-  const said = error instanceof Error ? error.message : String(error);
-  return (said.split("\n")[0] ?? "").replace(/:\s*$/, "") || "mermaid gave no reason";
 }
