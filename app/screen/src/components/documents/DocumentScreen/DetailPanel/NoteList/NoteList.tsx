@@ -7,7 +7,7 @@ import type { NoteListProps } from "./type";
 /** Everything in the draft, each to take out. */
 export function NoteList({ items, disabled, onRemove }: NoteListProps) {
   if (items.length === 0) {
-    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, or select an area on the page and write a note on it.</Note>;
+    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, select an area on the page and write a note on it, or draw a box on the page.</Note>;
   }
   return (
     <ul aria-label="The draft" className="flex flex-col gap-2 text-[13px]">

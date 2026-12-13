@@ -56,6 +56,10 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           doubted={screen.doubted}
           selected={screen.selected}
           onSelect={screen.select}
+          boxes={drafts.boxes}
+          drafts={drafts}
+          onDraw={drafts.draw}
+          onTakeOut={drafts.takeOutBox}
         />
       </div>
       <div className="row-span-2 min-h-0">

@@ -24,6 +24,24 @@ it("takes out what was said of the whole page", () => {
   expect(withoutNote({ on: "areas", page: 1, boxes: [a], said: "whole", ordered: false }, "page")).toEqual({ on: "areas", page: 1, boxes: [a], said: "", ordered: false });
 });
 
+it("names a box pointed at by its new letter once a box before it is gone, and leaves areas as they are named", () => {
+  const d: DrawnBox = { kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "", as: "on", to: "C" };
+  const e: DrawnBox = { kind: "note", at: [0.5, 0.9, 0.1, 0.1], said: "", as: "refer", to: 2 };
+  const f: DrawnBox = { kind: "note", at: [0.7, 0.9, 0.1, 0.1], said: "", as: "on", to: "A" };
+  expect(withoutNote({ on: "areas", page: 1, boxes: [a, b, c, d, e, f], said: "", ordered: false }, 1)?.boxes).toEqual([
+    a,
+    c,
+    { ...d, to: "B" },
+    e,
+    f,
+  ]);
+});
+
+it("takes the relation off a box that pointed at the box gone", () => {
+  const d: DrawnBox = { kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "x", as: "refer", to: "B" };
+  expect(withoutNote({ on: "areas", page: 1, boxes: [a, b, d], said: "", ordered: false }, 1)?.boxes).toEqual([a, { kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "x" }]);
+});
+
 it("leaves nothing when the last note goes", () => {
   expect(withoutNote({ on: "areas", page: 1, boxes: [a], said: "", ordered: false }, 0)).toBeNull();
   expect(withoutNote({ on: "areas", page: 1, boxes: [], said: "whole", ordered: false }, "page")).toBeNull();

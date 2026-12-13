@@ -1,0 +1,22 @@
+import { expect, it } from "vitest";
+import type { Area } from "@/lib/documents/readPage";
+import type { DrawnBox } from "@/lib/documents/reply";
+import { pageBoxes } from "./pageBoxes";
+
+const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null };
+const placed: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "" };
+const note: DrawnBox = { ...placed, said: "線が抜けている" };
+const drawn: DrawnBox = { kind: "omit", at: [0.9, 0.95, 0.1, 0.05], said: "" };
+const shown = { page: 1, areas: [{ area, box: placed }] };
+
+it("letters the boxes and names the area each note is on", () => {
+  expect(pageBoxes({ on: "areas", page: 1, boxes: [note, drawn], said: "", ordered: false }, shown)).toEqual([
+    { index: 0, letter: "A", box: note, area },
+    { index: 1, letter: "B", box: drawn, area: null },
+  ]);
+});
+
+it("has none for no reply, or another page's", () => {
+  expect(pageBoxes(undefined, shown)).toEqual([]);
+  expect(pageBoxes({ on: "areas", page: 2, boxes: [drawn], said: "", ordered: false }, shown)).toEqual([]);
+});

@@ -1,5 +1,7 @@
 import type { ReadState } from "@/hooks/documents/useRead";
+import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Page } from "@/lib/documents/readPage";
+import type { DrawnBox } from "@/lib/documents/reply";
 
 export type PageViewProps = {
   page: ReadState<Page>;
@@ -14,4 +16,19 @@ export type PageViewProps = {
   doubted: ReadonlySet<number>;
   selected: number | null;
   onSelect: (area: number) => void;
+  /** The page's boxes in the draft: notes on its areas, and boxes a person drew. */
+  boxes: PageBox[];
+  /** The draft, as useFeedbackDrafts gives it. */
+  drafts: {
+    /** It is read. */
+    loaded: boolean;
+    /** It can be changed now. */
+    ready: boolean;
+    /** Why the last change made on the page failed; null when it didn't. */
+    pageSaveProblem: string | null;
+  };
+  /** Puts a box drawn on the page in the draft. */
+  onDraw: (box: DrawnBox) => void;
+  /** Takes the page's box at index in its areas reply out of the draft. */
+  onTakeOut: (index: number) => void;
 };

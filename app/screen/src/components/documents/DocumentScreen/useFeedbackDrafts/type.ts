@@ -1,4 +1,5 @@
 import type { DraftItem, DraftRemoval } from "@/lib/documents/draftItems";
+import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { KeptReply, Send } from "@/lib/documents/readFeedback";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 
@@ -15,12 +16,17 @@ export type UseFeedbackDrafts = {
   onDoubts: ReadonlyMap<string, KeptReply>;
   /** What the draft says of each of the shown page's areas, by the area's number. */
   onAreas: ReadonlyMap<number, string>;
+  /** The shown page's boxes in the draft, each with its letter: notes on its areas, and boxes a person drew. */
+  boxes: PageBox[];
   /** The draft can be sent: it can be changed, and holds something. */
   canSend: boolean;
   saving: boolean;
   sending: boolean;
-  /** Why the last change to the draft failed, in words for people; null when it didn't. */
+  /** Why the last change to the draft made in the panel under the page failed, in words for people; null when it
+   * didn't. */
   saveProblem: string | null;
+  /** Why the last change made on the page, a box drawn or taken out, failed; null when it didn't. */
+  pageSaveProblem: string | null;
   /** The last send, while it is shown. */
   sent: Send | null;
   /** Why the last send failed, in words for people; null when it didn't. */
@@ -29,8 +35,12 @@ export type UseFeedbackDrafts = {
   answer: (reply: Reply) => void;
   /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. */
   note: (box: DrawnBox) => void;
+  /** Puts a box a person drew on the shown page in the draft, after the page's other boxes. */
+  draw: (box: DrawnBox) => void;
   /** Takes one item out of the draft. */
   remove: (removal: DraftRemoval) => void;
+  /** Takes the shown page's box at index out of the draft. */
+  takeOutBox: (index: number) => void;
   /** Writes the draft into WORK. */
   send: () => void;
   /** Stops showing the last send or why it failed. */

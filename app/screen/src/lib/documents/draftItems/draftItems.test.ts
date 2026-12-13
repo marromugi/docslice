@@ -24,8 +24,8 @@ it("lists the draft, one item per answer, note, flow, area note and page note, l
     { key: "1", where: "p2 · doubt flow-2-n2", kind: null, text: "Option 3", remove: { replyId: 1 } },
     { key: "2", where: "p1 · doubt charts", kind: null, text: "グラフは要らない", remove: { replyId: 2 } },
     { key: "3", where: "p2 · flow 2", kind: "flow", text: "開始から", remove: { replyId: 3 } },
-    { key: "4-0", where: "p2 · flow", kind: "flow", text: "線が抜けている", remove: { replyId: 4, note: 0 } },
-    { key: "4-1", where: "p2 · ?", kind: "?", text: "", remove: { replyId: 4, note: 1 } },
+    { key: "4-0", where: "p2 · Box A flow", kind: "flow", text: "線が抜けている", remove: { replyId: 4, note: 0 } },
+    { key: "4-1", where: "p2 · Box B ?", kind: "?", text: "", remove: { replyId: 4, note: 1 } },
     { key: "4-page", where: "p2 · the whole page", kind: null, text: "全体", remove: { replyId: 4, note: "page" } },
   ]);
 });
@@ -33,5 +33,12 @@ it("lists the draft, one item per answer, note, flow, area note and page note, l
 it("names the area a note is on when its page is on screen", () => {
   const shown = { page: 2, areas: [{ area, box: { ...flowBox, said: "" } }] };
   expect(draftItems(replies, shown).find((item) => item.key === "4-0")?.where).toBe("p2 · Area 2 flow");
-  expect(draftItems(replies, { ...shown, page: 1 }).find((item) => item.key === "4-0")?.where).toBe("p2 · flow");
+  expect(draftItems(replies, { ...shown, page: 1 }).find((item) => item.key === "4-0")?.where).toBe("p2 · Box A flow");
+});
+
+it("says what a box is to another box or area", () => {
+  const omit: DrawnBox = { kind: "omit", at: [0, 0, 0.1, 0.1], said: "", as: "on", to: "A" };
+  const note: DrawnBox = { kind: "note", at: [0, 0.5, 0.1, 0.1], said: "", as: "refer", to: 2 };
+  const items = draftItems([kept(1, { on: "areas", page: 1, boxes: [flowBox, omit, note], said: "", ordered: false })], null);
+  expect(items.map((item) => item.where)).toEqual(["p1 · Box A flow", "p1 · Box B omit, a note on Box A", "p1 · Box C note, referred to from Area 2"]);
 });
