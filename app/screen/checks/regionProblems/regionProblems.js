@@ -1,7 +1,9 @@
 /**
  * What is wrong with how a screen's regions are laid out, each element child of `screen` being one region: a region
  * smaller than `limits` (`minWidths` sets the width for a region by its name), a region reaching past the window's
- * sides, two regions overlapping, and anything inside a region drawn outside it. Empty when nothing is wrong.
+ * sides, a region below the window when the screen can't scroll to it, two regions overlapping, and anything inside a
+ * region drawn outside it. Empty when nothing is wrong. Something inside positioned absolutely or fixed is taken to
+ * be cut off by every scrolling box around it, so one that escapes them is not seen.
  *
  * It measures the page as laid out, so it runs in a browser (jsdom lays nothing out): paste this file without the
  * `export` word into the console of the open screen, then run
@@ -14,8 +16,11 @@
 export function regionProblems(screen, { minWidth = 320, minHeight = 40, minWidths = {} } = {}) {
   const slack = 0.5;
   const windowWidth = screen.ownerDocument.documentElement.clientWidth;
+  const windowHeight = screen.ownerDocument.documentElement.clientHeight;
   const view = screen.ownerDocument.defaultView;
   if (view === null) throw new Error("regionProblems needs a screen in a window");
+  const screenStyle = view.getComputedStyle(screen);
+  const scrolls = ["auto", "scroll"].includes(screenStyle.overflowY) || (screenStyle.overflowY === "visible" && screenStyle.position !== "fixed");
   /** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
   /** @param {Box} a @param {Box} b @returns {Box} */
   const meet = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
@@ -38,6 +43,9 @@ export function regionProblems(screen, { minWidth = 320, minHeight = 40, minWidt
     }
     if (box.left < -slack || box.right > windowWidth + slack) {
       problems.push(`${name} reaches past the window: ${px(box.left)} to ${px(box.right)} in a window ${px(windowWidth)} px wide`);
+    }
+    if (!scrolls && box.bottom > windowHeight + slack) {
+      problems.push(`${name} reaches below the window, to ${px(box.bottom)} of ${px(windowHeight)} px, and the screen can't scroll`);
     }
   }
   regions.forEach((a, i) => {

@@ -70,3 +70,42 @@ it("finds something drawn outside its region, and not what a scrolling box insid
   child(scroller, { left: 0, top: 110, width: 900, height: 20 });
   expect(regionProblems(screen)).toEqual(["a div (inside) in Left is drawn outside it"]);
 });
+
+it("finds a region reaching past the window's left side, and one too low", () => {
+  region(screen, "Off", { left: -20, top: 0, width: 500, height: 600 });
+  region(screen, "Flat", { left: 480, top: 0, width: 520, height: 30 });
+  expect(regionProblems(screen)).toEqual(["Off reaches past the window: -20 to 480 in a window 1000 px wide", "Flat is 520×30 px, smaller than 320×40"]);
+});
+
+it("finds something drawn above, below or left of its region, each side on its own", () => {
+  const middle = region(screen, "Middle", { left: 300, top: 300, width: 400, height: 300 });
+  child(middle, { left: 310, top: 280, width: 50, height: 40 });
+  child(middle, { left: 310, top: 580, width: 50, height: 40 });
+  child(middle, { left: 280, top: 400, width: 50, height: 40 });
+  expect(regionProblems(screen)).toEqual([
+    "a div (inside) in Middle is drawn outside it",
+    "a div (inside) in Middle is drawn outside it",
+    "a div (inside) in Middle is drawn outside it",
+  ]);
+});
+
+it("leaves out what a box scrolling up and down cuts off, what the region itself cuts off, and what has no size", () => {
+  const left = region(screen, "Left", { left: 0, top: 0, width: 400, height: 600 });
+  const scroller = child(left, { left: 0, top: 100, width: 400, height: 100 }, "overflow-y: auto");
+  child(scroller, { left: 0, top: 150, width: 400, height: 900 });
+  const clipped = region(screen, "Clipped", { left: 400, top: 0, width: 600, height: 600 });
+  clipped.setAttribute("style", "overflow: hidden");
+  child(clipped, { left: 400, top: 500, width: 600, height: 400 });
+  child(left, { left: 500, top: 10, width: 0, height: 0 });
+  expect(regionProblems(screen)).toEqual([]);
+});
+
+it("finds a region below the window only when the screen can't scroll to it", () => {
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 800 });
+  region(screen, "Top", { left: 0, top: 0, width: 1000, height: 600 });
+  region(screen, "Bottom", { left: 0, top: 600, width: 1000, height: 600 });
+  screen.setAttribute("style", "position: fixed; overflow-y: visible");
+  expect(regionProblems(screen)).toEqual(["Bottom reaches below the window, to 1200 of 800 px, and the screen can't scroll"]);
+  screen.setAttribute("style", "position: fixed; overflow-y: auto");
+  expect(regionProblems(screen)).toEqual([]);
+});

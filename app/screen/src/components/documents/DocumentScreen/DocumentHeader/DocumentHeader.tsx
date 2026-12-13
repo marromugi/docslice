@@ -10,7 +10,7 @@ export function DocumentHeader({ name, progress, back, drafts, canSend, sending,
   return (
     <header
       className={clsx(
-        // layout: on a phone the name and the send button wrap onto lines of their own
+        // layout: on a phone what doesn't fit wraps onto the next line
         "relative flex h-full flex-wrap items-center gap-x-3 gap-y-1.5 md:flex-nowrap",
         // spacing
         "px-4 py-2 md:py-0",
