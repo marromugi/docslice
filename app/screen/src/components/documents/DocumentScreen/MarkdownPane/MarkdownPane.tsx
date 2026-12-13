@@ -16,7 +16,15 @@ export function MarkdownPane({ page, lines }: MarkdownPaneProps) {
   const [view, setView] = useState<(typeof views)[number]["value"]>("source");
   const markdown = page.status === "loaded" ? page.value.markdown : undefined;
   return (
-    <section aria-label="Markdown" className="flex h-full flex-col border-l border-line">
+    <section
+      aria-label="Markdown"
+      className={clsx(
+        // layout
+        "flex h-full flex-col",
+        // shape: a line above it where it sits under the page, beside it from lg
+        "border-t border-line lg:border-t-0 lg:border-l",
+      )}
+    >
       <div
         className={clsx(
           // layout

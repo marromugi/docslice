@@ -104,7 +104,7 @@ it("shows a running command with its pages done of its pages, and when it last w
   answer(running);
   show();
   await wait(0);
-  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 1/3")).toBeDefined();
   expect(screen.getByText(/^Last update /)).toBeDefined();
 });
 
@@ -122,11 +122,12 @@ it("shows a running command whose start named no pages without a count", async (
   expect(screen.getByText("Running grid")).toBeDefined();
 });
 
-it("shows a failed command with its error, in red", async () => {
+it("shows a failed command in its pill, with its error below in red", async () => {
   answer(failed);
   show();
   await wait(0);
-  const error = screen.getByText("Failed in arrange apply: arrange: there is no outline.json in the WORK folder");
+  expect(screen.getByText("Failed in arrange apply")).toBeDefined();
+  const error = screen.getByText("arrange: there is no outline.json in the WORK folder");
   expect(error.classList.contains("text-error")).toBe(true);
   expect(screen.getByText(/^Stopped /)).toBeDefined();
 });
@@ -151,11 +152,11 @@ it("reads the progress again two seconds after each answer, and shows what chang
   expect(screen.getByText("Not started")).toBeDefined();
   await wait(1);
   expect(asked).toHaveLength(first + 1);
-  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 1/3")).toBeDefined();
 
   answer(answerWith("running", { pagesDone: [1, 2] }));
   await wait(2000);
-  expect(screen.getByText("Running build: 2 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 2/3")).toBeDefined();
 
   answer(done);
   await wait(2000);
@@ -189,7 +190,7 @@ it("says why the progress can't be had, and shows it again once it can", async (
 
   answer(running);
   await wait(2000);
-  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 1/3")).toBeDefined();
   expect(screen.queryByText(/^Progress unknown/)).toBeNull();
 });
 
@@ -224,7 +225,7 @@ it("gives up on an answer that doesn't come in ten seconds, says the app can't b
   answer(running);
   show();
   await wait(0);
-  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 1/3")).toBeDefined();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
     asked.push(url);
     return new Promise<Response>((_, reject) => {
@@ -236,7 +237,7 @@ it("gives up on an answer that doesn't come in ten seconds, says the app can't b
   await wait(2000);
   const stuck = asked.length;
   await wait(9999);
-  expect(screen.getByText("Running build: 1 of 3 pages done")).toBeDefined();
+  expect(screen.getByText("Running build · 1/3")).toBeDefined();
   await wait(1);
   expect(screen.getByText("Progress unknown: the app can't be reached. Check that docslice-app is still running.")).toBeDefined();
   expect(asked).toHaveLength(stuck);

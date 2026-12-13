@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
+import { StateBadge } from "@/components/documents/StateBadge";
 import { Button } from "@/components/ui/Button";
 import { SentLine } from "./SentLine";
-import { StateBadge } from "./StateBadge";
 import type { DocumentHeaderProps } from "./type";
 
 /** The detail screen's top bar: back to the list, the document's name, where its slicing stands, and sending the
@@ -10,10 +10,10 @@ export function DocumentHeader({ name, progress, back, drafts, canSend, sending,
   return (
     <header
       className={clsx(
-        // layout
-        "relative flex h-full items-center gap-3",
+        // layout: on a phone what doesn't fit wraps onto the next line
+        "relative flex h-full flex-wrap items-center gap-x-3 gap-y-1.5 md:flex-nowrap",
         // spacing
-        "px-4",
+        "px-4 py-2 md:py-0",
         // shape
         "border-b border-line",
       )}
@@ -22,7 +22,7 @@ export function DocumentHeader({ name, progress, back, drafts, canSend, sending,
         ← Documents
       </a>
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
-      <h1 className="truncate text-[15px] font-semibold">{name ?? "…"}</h1>
+      <h1 className="min-w-0 truncate text-[15px] font-semibold">{name ?? "…"}</h1>
       <StateBadge progress={progress} />
       <Button tone="accent" className="ml-auto shrink-0" disabled={!canSend} onClick={onSend}>
         {sending ? "Sending…" : `Send feedback (${String(drafts)})`}
