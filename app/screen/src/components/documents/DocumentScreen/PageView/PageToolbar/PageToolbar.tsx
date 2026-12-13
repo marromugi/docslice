@@ -9,18 +9,18 @@ export function PageToolbar({ title, areas, doubts, drawing, full, canDraw, onDr
   return (
     <div
       className={clsx(
-        // layout
-        "flex h-10 shrink-0 items-center gap-3",
+        // layout: what doesn't fit scrolls inside the bar instead of spilling over the Markdown beside it
+        "flex h-10 shrink-0 items-center gap-3 overflow-x-auto",
         // spacing
         "px-4",
         // shape and color
         "border-b border-line bg-white",
       )}
     >
-      <h2 className="truncate text-[13px] font-semibold">{title}</h2>
-      {areas === null ? null : <span className="text-xs text-muted">{areas === 1 ? "1 area" : `${String(areas)} areas`}</span>}
-      {doubts !== null && doubts > 0 ? <Pill tone="warning">{doubts === 1 ? "1 doubt" : `${String(doubts)} doubts`}</Pill> : null}
-      <span role="status" className="ml-auto truncate text-xs text-muted">
+      <h2 className="min-w-12 truncate text-[13px] font-semibold">{title}</h2>
+      {areas === null ? null : <span className="shrink-0 text-xs whitespace-nowrap text-muted">{areas === 1 ? "1 area" : `${String(areas)} areas`}</span>}
+      {doubts !== null && doubts > 0 ? <Pill tone="warning" className="shrink-0">{doubts === 1 ? "1 doubt" : `${String(doubts)} doubts`}</Pill> : null}
+      <span role="status" className="ml-auto min-w-0 truncate text-xs text-muted">
         {drawing ? "Drag over the page from one corner of the box to the other. Escape stops." : null}
         {full ? `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.` : null}
       </span>
