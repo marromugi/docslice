@@ -42,6 +42,9 @@ func CacheDir() (string, error) {
 	return filepath.Abs(dir)
 }
 
+// drawing is raised when the same file comes to be drawn otherwise, so pictures kept by an earlier version are not used.
+const drawing = 2
+
 // fileCache returns a folder for what is made from the file as it is now, made if it is not there.
 func fileCache(path string) (string, error) {
 	st, err := os.Stat(path)
@@ -52,7 +55,7 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d", filepath.Base(path), st.ModTime().Unix(), st.Size()))
+	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d-%d", filepath.Base(path), st.ModTime().Unix(), st.Size(), drawing))
 	return folder, os.MkdirAll(folder, 0o755)
 }
 

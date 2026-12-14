@@ -300,11 +300,11 @@ func (c *context) drawNode(el *ooxml.Node, m ooxml.Map, box *rect) {
 			return
 		}
 		uri := gd.AttrOr("uri", "?")
-		from := ""
-		if box != nil && *frame != *box {
-			from = ` data-anchor="` + f1(box.x) + ` ` + f1(box.y) + `"`
+		names := ""
+		if chart := el.Within(ooxml.C, "chart"); chart != nil && c.rels.Chart(chart) != "" {
+			names = ` data-chart="` + escape(c.rels.Chart(chart)) + `"`
 		}
-		c.holeFrom(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]", from)
+		c.holeFrom(*frame, "[未対応: "+uri[strings.LastIndex(uri, "/")+1:]+"]", names)
 		return
 	}
 	spPr, style := el.Child("spPr"), el.Child("style")

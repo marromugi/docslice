@@ -408,7 +408,7 @@ func TestRenderPlacesWhatAnAbsoluteAnchorHoldsOnThePage(t *testing.T) {
 }
 
 // A group or a frame an anchor holds, turned a quarter, is drawn where the page's facts put it: in the anchor's
-// outline before turning, so what a group holds lands in the box its fact gives. A frame's hole names its anchor's corner.
+// outline before turning, so what a group holds lands in the box its fact gives. A chart's hole names the chart's part.
 func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {
 	const (
 		turned = "5400000"
@@ -433,10 +433,12 @@ func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {
 	}{
 		"group": {group, inGrp, func(b model.Box) string { return `<g transform="translate(` + f2(b.X) + ` ` + f2(b.Y) + `)">` }},
 		"frame": {chart, frame, func(b model.Box) string {
-			return `<rect x="` + f1(b.X) + `" y="` + f1(b.Y) + `" width="` + f1(b.W) + `" height="` + f1(b.H) + `" fill="#F3E8FF" data-anchor="160.0 100.0"`
+			return `<rect x="` + f1(b.X) + `" y="` + f1(b.Y) + `" width="` + f1(b.W) + `" height="` + f1(b.H) + `" fill="#F3E8FF" data-chart="xl/charts/chart1.xml"`
 		}},
 	} {
 		parts := anchoring(c.inside)
+		parts["xl/drawings/_rels/drawing1.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>`
 		r, err := read.Open(packSheet(t, parts))
 		if err != nil {
 			t.Fatal(err)
