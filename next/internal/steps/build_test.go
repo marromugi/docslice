@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/canvas"
 	"github.com/marromugi/docslice/internal/draw"
+	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
@@ -187,6 +189,70 @@ func TestBuildKeepsEachPiecesLinesAndThePlainPicture(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A picture areas.json ties to a cell is kept as the file its footnote names, cut from the page's picture where the
+// picture lies; one an earlier build kept is gone, and the joined document finds it in the page's folder.
+func TestBuildKeepsThePictureOfANote(t *testing.T) {
+	file := testFile(t, "book.xlsx")
+	r, err := read.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	page, err := r.Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pic model.Shape
+	for _, s := range page.Shapes {
+		if s.Kind == model.KindPicture {
+			pic = s
+			break
+		}
+	}
+	if pic.ID == "" {
+		t.Fatal("no picture on the sheet")
+	}
+	at, _ := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1}, 0)
+	dir := lay(t, map[string]string{"p1/note_99.png": "old",
+		"p1/areas.json": `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}], "notes": [{"range": "` + at + `", "on": "A1"}]}`}, nil)
+	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "p1")
+	md, err := os.ReadFile(filepath.Join(out, work.PageFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := regexp.MustCompile(`\[\^1-1\]: !\[注釈\]\((note_[0-9]+\.png)\)`).FindStringSubmatch(string(md))
+	if named == nil {
+		t.Fatalf("no footnote that is a picture in\n%s", md)
+	}
+	if got, want := pngSize(t, filepath.Join(out, named[1])), [2]int{int(pic.Box.W), int(pic.Box.H)}; got != want {
+		t.Errorf("%s is %v, the picture %v", named[1], got, want)
+	}
+	if exists(filepath.Join(out, "note_99.png")) {
+		t.Error("a picture of an earlier build is left")
+	}
+	if joined := inFolder(string(md), 1); !strings.Contains(joined, "](p1/"+named[1]+")") {
+		t.Errorf("the document does not reach %s:\n%s", named[1], joined)
+	}
+}
+
+// A slide has no cells to tie a note to, so an areas.json that says so is refused, not read without it.
+func TestNotesOnASlideAreRefused(t *testing.T) {
+	file := testFile(t, "slides.pptx")
+	r, err := read.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dir := lay(t, map[string]string{"p1/areas.json": `{"areas": [], "notes": [{"range": "A1", "on": "B2"}]}`}, nil)
+	_, err = buildPage(r, plainDrawer{}, file, 1, work.Folder(dir))
+	if err == nil || !strings.Contains(err.Error(), "p1 areas.json: notes tie a note to a cell of a sheet") {
+		t.Errorf("not refused: %v", err)
 	}
 }
 
