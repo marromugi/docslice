@@ -274,7 +274,10 @@ func (c *context) drawNode(el *ooxml.Node, m ooxml.Map, box *rect) {
 		} else {
 			inside = unturned(xf, *box)
 		}
-		inner := m.Inside(xf, model.Box{X: inside.x, Y: inside.y, W: inside.w, H: inside.h})
+		inner := ooxml.Page()
+		if xf.Child("chOff") != nil && xf.Child("chExt") != nil {
+			inner = m.Inside(xf, model.Box{X: inside.x, Y: inside.y, W: inside.w, H: inside.h})
+		}
 		for _, k := range ooxml.Chosen(el) {
 			c.drawNode(k, inner, nil)
 		}

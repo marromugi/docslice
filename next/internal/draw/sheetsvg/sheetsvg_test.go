@@ -364,6 +364,49 @@ func TestRenderScalesATurnedLineInAGroupAsItLies(t *testing.T) {
 	}
 }
 
+// scaledGroup is a group filling the anchor (160,100)-(360,200) that scales down by 2, holding inside.
+func scaledGroup(inside string) string {
+	return `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
+		`<xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + emu(200) + `" cy="` + emu(100) + `"/><a:chOff x="0" y="0"/><a:chExt cx="` + emu(200) + `" cy="` + emu(50) + `"/></a:xfrm></xdr:grpSpPr>` +
+		inside + `</xdr:grpSp>`
+}
+
+// rectAt is a rect at (10,5), 50 by 25, in the units of what holds it.
+const rectAt = `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="5" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+	`<xdr:spPr><a:xfrm><a:off x="95250" y="47625"/><a:ext cx="476250" cy="238125"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>`
+
+// What a scaled group holds is placed by its map: a group in it, and the rect that group holds, at (170,110); a
+// frame in it at (170,110), 50 by 50. A group in it with no chOff or chExt places what it holds on the page's map.
+func TestRenderPlacesWhatAScaledGroupHoldsByItsMap(t *testing.T) {
+	inner := func(child string) string {
+		return `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="h"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
+			`<xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + emu(100) + `" cy="` + emu(50) + `"/>` + child + `</a:xfrm></xdr:grpSpPr>` + rectAt + `</xdr:grpSp>`
+	}
+	frame := `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="f"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+		`<xdr:xfrm><a:off x="95250" y="47625"/><a:ext cx="476250" cy="238125"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">` +
+		`<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId9"/>` +
+		`</a:graphicData></a:graphic></xdr:graphicFrame>`
+	for name, c := range map[string]struct{ inside, want string }{
+		"group":                   {inner(`<a:chOff x="0" y="0"/><a:chExt cx="` + emu(100) + `" cy="` + emu(50) + `"/>`), `<g transform="translate(170.00 110.00)">`},
+		"group with no child box": {inner(""), `<g transform="translate(10.00 5.00)">`},
+		"frame":                   {frame, `<rect x="170.0" y="110.0" width="50.0" height="50.0" fill="#F3E8FF"`},
+	} {
+		if svg := drawnAt(t, scaledGroup(c.inside)); !strings.Contains(svg, c.want) {
+			t.Errorf("%s: no %s in\n%s", name, c.want, svg)
+		}
+	}
+}
+
+// An absolute anchor gives no box: what it holds lies where its xfrm says on the page.
+func TestRenderPlacesWhatAnAbsoluteAnchorHoldsOnThePage(t *testing.T) {
+	parts := anchoring("")
+	parts["xl/drawings/drawing1.xml"] = `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+		`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="0" cy="0"/>` + rectAt + `<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`
+	if svg, want := render(t, openSheet(t, parts), nil), `<g transform="translate(10.00 5.00)">`; !strings.Contains(svg, want) {
+		t.Errorf("no %s in\n%s", want, svg)
+	}
+}
+
 // A group or a frame an anchor holds, turned a quarter, is drawn where the page's facts put it: in the anchor's
 // outline before turning, so what a group holds lands in the box its fact gives. A frame's hole names its anchor's corner.
 func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {

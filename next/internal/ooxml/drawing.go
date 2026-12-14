@@ -27,8 +27,8 @@ type Map struct{ sx, sy, tx, ty float64 }
 // Page is the map of what lies on the page itself, in no group.
 func Page() Map { return Map{sx: 1 / EMU, sy: 1 / EMU} }
 
-// Box returns the box an xfrm gives before turning, and whether it gives one. Its center is mapped; a turn that
-// lays it Sideways takes the scales swapped, so its width scales down and its height across, as it lies.
+// Box returns the box an xfrm gives before turning, and whether it gives one. In a map whose scales differ, a turn
+// that lays it Sideways keeps its center and takes the scales swapped: its width scales down and its height across.
 func (m Map) Box(xfrm *Node) (model.Box, bool) {
 	off, ext := xfrm.Child("off"), xfrm.Child("ext")
 	if off == nil || ext == nil {
@@ -36,11 +36,11 @@ func (m Map) Box(xfrm *Node) (model.Box, bool) {
 	}
 	x, y := float64(Int(off.Must("x"))), float64(Int(off.Must("y")))
 	w, h := float64(Int(ext.Must("cx"))), float64(Int(ext.Must("cy")))
-	if !Sideways(xfrm) {
-		return model.Box{X: m.tx + x*m.sx, Y: m.ty + y*m.sy, W: w * m.sx, H: h * m.sy}, true
+	if m.sx == m.sy || !Sideways(xfrm) {
+		return model.Box{X: m.tx + float64(x*m.sx), Y: m.ty + float64(y*m.sy), W: w * m.sx, H: h * m.sy}, true
 	}
-	cx, cy := m.tx+(x+w/2)*m.sx, m.ty+(y+h/2)*m.sy
-	return model.Box{X: cx - w*m.sy/2, Y: cy - h*m.sx/2, W: w * m.sy, H: h * m.sx}, true
+	cx, cy := m.tx+float64((x+w/2)*m.sx), m.ty+float64((y+h/2)*m.sy)
+	return model.Box{X: cx - float64(w*m.sy)/2, Y: cy - float64(h*m.sx)/2, W: w * m.sy, H: h * m.sx}, true
 }
 
 // Inside returns the map of what lies in the group whose xfrm and box are given.
@@ -152,8 +152,8 @@ func Turn(xfrm *Node) float64 {
 	return float64(Int(xfrm.AttrOr("rot", "0"))) / 60000 * degree
 }
 
-// Sideways reports whether an anchor holds an xfrm's outline turned rather than as it is before turning: for a
-// turn in [45°, 135°) or [225°, 315°), Excel saves the anchor with width and height swapped about the same center.
+// Sideways reports whether an xfrm's turn, in [45°, 135°) or [225°, 315°), lays it on its side: Excel saves its
+// anchor with width and height swapped about the same center, and a group scales it as it lies (Map.Box).
 func Sideways(xfrm *Node) bool {
 	turn := Int(xfrm.AttrOr("rot", "0")) % (180 * 60000)
 	if turn < 0 {
