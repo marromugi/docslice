@@ -31,8 +31,11 @@ func TestTheContainersCacheIsMounted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	cache := filepath.Join(real, ".docslice", "cache")
-	for _, want := range []string{"DOCSLICE_CACHE=" + cache + "\n", cache + ":" + cache} {
+	made, err := filepath.Glob(filepath.Join(real, ".docslice", "cache", "*"))
+	if err != nil || len(made) != 1 {
+		t.Fatalf("made the caches %v, %v; want one", made, err)
+	}
+	for _, want := range []string{"DOCSLICE_CACHE=" + made[0] + "\n", made[0] + ":" + made[0]} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the container is not given %q:\n%s", want, out)
 		}

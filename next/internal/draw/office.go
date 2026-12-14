@@ -23,7 +23,9 @@ var standIns = [][2]string{{"メイリオ", "Hiragino Sans"}, {"Meiryo", "Hiragi
 // elsewhere: what to draw with where a stand-in is not installed either.
 var elsewhere = map[string]string{"Hiragino Sans": "Noto Sans CJK JP", "Hiragino Mincho ProN": "Noto Serif CJK JP"}
 
-// CacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else ~/.docslice/cache.
+// CacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else the current folder's own in
+// ~/.docslice/cache. Runs in two folders share neither a file's pictures nor LibreOffice's profile, which only one run
+// can hold at a time.
 func CacheDir() (string, error) {
 	dir := os.Getenv("DOCSLICE_CACHE")
 	if dir == "" {
@@ -31,18 +33,13 @@ func CacheDir() (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("find where to keep the cache (give one with DOCSLICE_CACHE): %w", err)
 		}
-		dir = filepath.Join(home, ".docslice", "cache")
+		here, err := os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("find which folder's cache to use (give one with DOCSLICE_CACHE): %w", err)
+		}
+		dir = filepath.Join(home, ".docslice", "cache", fmt.Sprintf("%x", sha256.Sum256([]byte(here)))[:12])
 	}
 	return filepath.Abs(dir)
-}
-
-// placeMark tells one path on the machine from another in a name in the cache, which every folder shares.
-func placeMark(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(abs)))[:12], nil
 }
 
 // fileCache returns a folder for what is made from the file as it is now, made if it is not there.
@@ -55,12 +52,8 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mark, err := placeMark(path)
-	if err != nil {
-		return "", err
-	}
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d-%s", name, st.ModTime().Unix(), st.Size(), mark))
+	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d", name, st.ModTime().Unix(), st.Size()))
 	return folder, os.MkdirAll(folder, 0o755)
 }
 
@@ -90,14 +83,8 @@ func fontsConf(cache string) (string, error) {
 	return path, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-// office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings. The
-// profile is the current folder's own: LibreOffice fails while another run holds the same one.
+// office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
 func office(cache string, args ...string) error {
-	mark, err := placeMark(".")
-	if err != nil {
-		return err
-	}
-	cache = filepath.Join(cache, "office-"+mark)
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return err
 	}
