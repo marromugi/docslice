@@ -124,6 +124,27 @@ func TestPageReadsWhatBuildWrote(t *testing.T) {
 	}
 }
 
+// Only an area build read as a flow takes a reply on a flow; a flow_N.json left from an area of another kind says nothing.
+func TestPageSaysWhichFlowsWereRead(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{
+		"p1/doubts.json": []byte(`{"size":[10,10],"areas":[{"n":1,"kind":"flow","label":"","box":null},{"n":2,"kind":"flow","label":"","box":null},{"n":3,"kind":"table","label":"","box":null}],"doubts":[]}`),
+		"p1/flow_1.json": []byte("{}"),
+		"p1/flow_3.json": []byte("{}"),
+	})
+	got, err := open(t, dir).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flows := []bool{}
+	for _, a := range got.Report.Areas {
+		flows = append(flows, a.Flow)
+	}
+	if want := []bool{true, false, false}; !reflect.DeepEqual(flows, want) {
+		t.Errorf("Flow of the areas = %v, want %v", flows, want)
+	}
+}
+
 func TestPageReadsAFlowQuestion(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string][]byte{"p2/doubts.json": fixture(t, "slide.json")})

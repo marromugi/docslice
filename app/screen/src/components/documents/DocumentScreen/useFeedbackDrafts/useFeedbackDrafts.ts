@@ -112,7 +112,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   if (shown !== null) {
     const areas = areasOf(shown.page);
     for (const { area, box } of shown.areas) {
-      const said = area.kind === "flow" ? flowNotes.get(area.n) : box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
+      const said = area.flow ? flowNotes.get(area.n) : box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -144,7 +144,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
       void save(reply);
     },
     note: ({ area, box }, said) => {
-      if (area.kind === "flow") void save({ on: "flow", page, flow: area.n, said });
+      if (area.flow) void save({ on: "flow", page, flow: area.n, said });
       else if (box !== null) void save(withNote(areasOf(page), page, { ...box, said }));
     },
     notePage: (said) => {

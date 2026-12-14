@@ -32,8 +32,8 @@ const answers: Record<string, [number, unknown]> = {
       linesKept: true,
       size: [100, 50],
       areas: [
-        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1] },
-        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4] },
+        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false },
+        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: true },
       ],
       doubts: [
         {
@@ -386,6 +386,21 @@ it("puts a note on the page as a whole in the draft, starts from it again, and t
   await screen.findByRole("button", { name: "Add the page's note" });
   expect(note().value).toBe("");
   expect(changes()).toEqual([["POST", { page: 1, boxes: [], said: "表は 1 つ" }], "DELETE api/documents/7/feedback/1"]);
+});
+
+it("puts a note on a flow build read nothing from in the page's areas reply, as the CLI takes none on it as a flow", async () => {
+  const page = answers["api/documents/7/pages/1"]?.[1] as { areas: object[] };
+  vi.stubGlobal("fetch", ((real: typeof fetch) => (url: string, init?: RequestInit) =>
+    url === "api/documents/7/pages/1"
+      ? Promise.resolve(new Response(JSON.stringify({ ...page, areas: page.areas.map((area) => ({ ...area, flow: false })) })))
+      : real(url, init))(fetch));
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "線が抜けている" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  await screen.findByText("p1 · Area 2 flow");
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" }] }]]);
 });
 
 const orderOf = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Read p1 in the order of its boxes/ });

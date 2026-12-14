@@ -30,11 +30,11 @@ function parseLines(value: unknown): Lines | null | undefined {
 
 function parseArea(item: unknown): Area | undefined {
   if (!isRecord(item)) return undefined;
-  const { n, kind, label } = item;
+  const { n, kind, label, flow } = item;
   const box = parseBox(item.box);
   const pageMdLines = parseLines(item.pageMdLines);
-  if (!isWholeNumber(n, 1) || typeof kind !== "string" || typeof label !== "string" || box === undefined || pageMdLines === undefined) return undefined;
-  return { n, kind, label, box, pageMdLines };
+  if (!isWholeNumber(n, 1) || typeof kind !== "string" || typeof label !== "string" || typeof flow !== "boolean" || box === undefined || pageMdLines === undefined) return undefined;
+  return { n, kind, label, box, pageMdLines, flow };
 }
 
 function parseOption(item: unknown): DoubtOption | undefined {
