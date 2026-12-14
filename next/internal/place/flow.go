@@ -21,7 +21,7 @@ func (p *placing) readFlow(a *Area, answers doubt.Answers) []doubt.Doubt {
 			}
 		}
 	}
-	f, asked := doubt.ReadFlow(p.page, a.N, model.Union([]model.Box{a.Hint, *a.Box}), a.Form, answers, others, hidden, p.applied, p.refused)
+	f, asked := doubt.ReadFlow(p.page, a.N, model.Union([]model.Box{a.Hint, *a.Box}), a.FlowForms, answers, others, hidden, p.applied, p.refused)
 	a.Flow = f
 	return asked
 }

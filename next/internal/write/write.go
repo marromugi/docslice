@@ -140,6 +140,10 @@ func Blocks(p *place.Placement) []Block {
 		if a.Box == nil {
 			md = []string{"（何も入らなかった）"}
 		}
+		var flows [][]string
+		if a.Flow != nil {
+			flows = a.Flow.Texts
+		}
 		for _, part := range a.Parts() {
 			switch {
 			case a.Box == nil:
@@ -147,8 +151,10 @@ func Blocks(p *place.Placement) []Block {
 				md = append(md, "", fmt.Sprintf("![%s](area_%d.png)", a.Label, a.N))
 			case part == kinds.Redraw && a.Flow != nil:
 				md = append(md, "", fmt.Sprintf("![%s（読み取った構造から描いた図）](flow_%d.svg)", a.Label, a.N))
-			case (part == kinds.FlowAsRead || part == kinds.Steps || part == kinds.Mermaid) && a.Flow != nil:
-				md = append(append(md, ""), a.Flow.Lines...)
+			case part == kinds.FlowAsRead || part == kinds.Steps || part == kinds.Mermaid:
+				if len(flows) > 0 { // none is left for a form said again
+					md, flows = append(append(md, ""), flows[0]...), flows[1:]
+				}
 			case part == kinds.Words && a.Kind == kinds.Title:
 				md = append(md, heading(a.Items)...)
 			case part == kinds.Words:

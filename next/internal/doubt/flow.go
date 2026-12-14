@@ -13,7 +13,7 @@ import (
 // ReadFlow reads the flow of area n inside a box, with the answers given to it, and returns the flow (nil when
 // flow.Build reads none) and its doubts. The keys of the answers it used go into applied, and why each answer
 // that could not be read was refused into refused.
-func ReadFlow(page *model.Page, n int, box model.Box, form string, answers Answers, others, hidden map[string]bool,
+func ReadFlow(page *model.Page, n int, box model.Box, forms []string, answers Answers, others, hidden map[string]bool,
 	applied map[string]bool, refused map[string]string) (*flow.Flow, []Doubt) {
 	whole := fmt.Sprintf("flow-%d", n)
 	mine := whole + "-"
@@ -36,7 +36,7 @@ func ReadFlow(page *model.Page, n int, box model.Box, form string, answers Answe
 	if said.Choice == kinds.AcceptAll {
 		given[flow.Every] = kinds.Accept
 	}
-	f := flow.Build(page, box, form, given, others, hidden)
+	f := flow.Build(page, box, forms, given, others, hidden)
 	if f == nil {
 		return nil, nil
 	}

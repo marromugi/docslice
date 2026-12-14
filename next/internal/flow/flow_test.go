@@ -154,7 +154,7 @@ func dump(f *flow.Flow) map[string]any {
 		asks = append(asks, map[string]any{"key": q.Key, "question": q.Question, "box": b4(q.Box), "write": q.Write, "options": options,
 			"texts": pairs(q.Texts), "lines": pairs(q.Lines), "marks": marks})
 	}
-	return map[string]any{"lines": f.Lines, "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
+	return map[string]any{"lines": f.Texts[0], "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
 		"asks": asks, "applied": f.Applied, "refused": f.Refused, "other_unsettled": f.OtherUnsettled, "other_boxes": boxes(f.OtherBoxes),
 		"not_in_file": f.NotInFile, "structure": pyjson.Dump(f.Structure)}
 }
@@ -247,7 +247,7 @@ func load(t *testing.T) []fileCase {
 func TestBuildReadsAsTheFirstImplementationDoes(t *testing.T) {
 	for _, c := range load(t) {
 		t.Run(c.Name, func(t *testing.T) {
-			f := flow.Build(c.Page.model(), bx(c.Box), c.Form, c.Answers, set(c.Others), set(c.Hidden))
+			f := flow.Build(c.Page.model(), bx(c.Box), []string{c.Form}, c.Answers, set(c.Others), set(c.Hidden))
 			switch {
 			case c.Want == nil && f != nil:
 				t.Fatalf("read a flow of %d steps, want none", f.Steps)
@@ -265,7 +265,7 @@ func TestBuildReadsAsTheFirstImplementationDoes(t *testing.T) {
 
 func TestEveryAnswerIsUsedOrRefusedAtMostOnce(t *testing.T) {
 	for _, c := range load(t) {
-		f := flow.Build(c.Page.model(), bx(c.Box), c.Form, c.Answers, set(c.Others), set(c.Hidden))
+		f := flow.Build(c.Page.model(), bx(c.Box), []string{c.Form}, c.Answers, set(c.Others), set(c.Hidden))
 		if f == nil {
 			continue
 		}
@@ -297,7 +297,7 @@ func TestALineTiedToAShapeOutsideTheBox(t *testing.T) {
 		Shapes: []model.Shape{{ID: "s", Box: model.Box{X: 100, W: 40, H: 20}, Kind: model.KindShape, Text: "申請"}},
 		Lines:  []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
 	for _, form := range []string{kinds.Mermaid, kinds.Steps} {
-		if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, form, nil, nil, nil); f != nil {
+		if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, []string{form}, nil, nil, nil); f != nil {
 			t.Errorf("%s: read a flow with no box: %+v", form, f)
 		}
 	}
@@ -315,7 +315,7 @@ func TestALineTiedOutsideBesideBoxesNotDrawn(t *testing.T) {
 				{ID: "x", Box: model.Box{X: 200, Y: 150, W: 40, H: 20}, Kind: model.KindShape, Text: c.text}},
 			Lines: []model.Line{{ID: "l", Box: model.Box{X: 50, Y: 10, W: 70, H: 90}, Ends: [2]model.Point{{X: 50, Y: 100}, {X: 120, Y: 10}}, Connects: [2]string{"", "s"}, Arrow: [2]bool{false, true}}}}
 		for _, form := range []string{kinds.Mermaid, kinds.Steps} {
-			if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, form, nil, c.others, nil); f != nil {
+			if f := flow.Build(page, model.Box{Y: 50, W: 300, H: 150}, []string{form}, nil, c.others, nil); f != nil {
 				t.Errorf("%s, %s: read a flow with no box: %+v", c.name, form, f)
 			}
 		}

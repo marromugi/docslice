@@ -70,7 +70,7 @@ func (c writtenCase) placement() *place.Placement {
 			area.Box = &b
 		}
 		if a.Flow != nil {
-			area.Flow = &flow.Flow{Lines: a.Flow}
+			area.Flow = &flow.Flow{Texts: [][]string{a.Flow}}
 		}
 		p.Areas = append(p.Areas, area)
 	}

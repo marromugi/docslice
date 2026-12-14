@@ -613,7 +613,11 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 		p.mismatch(a, "セルの上に描かれた図形も画像もありません")
 	case a.Kind == kinds.Flow:
 		asSaid = append(kinds.PartsSaid(a.SaidAs), kinds.PartsSaid(forms[kinds.Flow])...) // the area's own word comes first
-		p.readFlow(a, asSaid, answers)
+		written := kinds.FlowForms(kinds.PartsSaid(a.SaidAs))
+		if written == nil {
+			written = kinds.FlowForms(asSaid)
+		}
+		p.readFlow(a, written, answers)
 	}
 	if a.Kind == kinds.Table && len(cells) > 0 && a.Ruled == 0 && !oneARow {
 		p.mismatch(a, fmt.Sprintf("四方を罫線で囲まれたセルがありません（%d 個中 0）", len(cells)))
@@ -636,7 +640,9 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 		md = append(md, fmt.Sprintf("![%s](area_%d.png)\n", named(a), a.N))
 	}
 	if a.Flow != nil {
-		md = append(append(md, a.Flow.Lines...), "")
+		for _, text := range a.Flow.Texts {
+			md = append(append(md, text...), "")
+		}
 		if slices.Contains(asSaid, kinds.Redraw) {
 			md = append(md, fmt.Sprintf("![%s（読み取った構造から描いた図）](flow_%d.svg)\n", named(a), a.N))
 		}
@@ -644,8 +650,8 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 	return md
 }
 
-// readFlow reads the flow of an area, in the wording said first for it.
-func (p *placing) readFlow(a *Area, asSaid []string, answers doubt.Answers) {
+// readFlow reads the flow of an area, in the forms said for it.
+func (p *placing) readFlow(a *Area, flowForms []string, answers doubt.Answers) {
 	others := map[string]bool{}
 	for _, q := range p.said {
 		others[q.ID] = true
@@ -661,7 +667,7 @@ func (p *placing) readFlow(a *Area, asSaid []string, answers doubt.Answers) {
 			}
 		}
 	}
-	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, kinds.Form(asSaid), answers, others, nil, p.applied, p.refused)
+	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, flowForms, answers, others, nil, p.applied, p.refused)
 	a.Flow = f
 	if p.doubts = append(p.doubts, asked...); f == nil {
 		p.mismatch(a, "図形に結ばれた線がありません")
