@@ -104,10 +104,14 @@ func hasNoFill(z *ooxml.Zip, part string) bool {
 // hiddenSheet is the mark of a sheet of the workbook that is not shown; LibreOffice leaves such a sheet out.
 var hiddenSheet = regexp.MustCompile(`(<(?:\w+:)?sheet\s[^>]*?)\sstate=(?:"[^"]*"|'[^']*')`)
 
+// defaultHidden is the mark of a sheet that hides the rows it does not list.
+var defaultHidden = regexp.MustCompile(`(<(?:\w+:)?sheetFormatPr\s[^>]*?)\szeroHeight=(?:"[^"]*"|'[^']*')`)
+
 // chartsAlone returns the parts to change so that the charts are all that lies over the cells and every sheet is
 // shown, and the charts' parts in the order LibreOffice then writes their pictures. It writes a picture in its cell
 // or after the sheet's table, by what lies under it; with a sheet's charts all at one cell, only the first can be in
-// the cell, and the order is the drawing's either way. That cell is one that is shown: in a hidden one none is written.
+// the cell, and the order is the drawing's either way. That cell is one that is shown: in a hidden one none is written. The rows a
+// sheet does not list are shown in the copy, as the reader takes them to be. A sheet with no cell shown gives no chart.
 func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []string, err error) {
 	r, err := read.Open(path)
 	if err != nil {
@@ -126,6 +130,7 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 		if at < 0 {
 			continue
 		}
+		changed[rel.Target] = defaultHidden.ReplaceAllString(string(z.Read(rel.Target)), "$1")
 		drawing := of[at]
 		changed[relsPart(rel.Target)] = relsXML([]ooxml.Rel{drawing})
 		var its []model.Shape
@@ -138,6 +143,9 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 			}
 			if page.Cells != nil {
 				row, col = firstShown(page.Cells.Ys), firstShown(page.Cells.Xs)
+			}
+			if row < 0 || col < 0 {
+				its = nil
 			}
 		}
 		var xml strings.Builder
@@ -158,14 +166,14 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 	return changed, parts, nil
 }
 
-// firstShown returns the first row or column that has a size, by the edges between them.
+// firstShown returns the first row or column that has a size, by the edges between them; -1 when none has.
 func firstShown(edges []float64) int {
 	for i := 1; i < len(edges); i++ {
 		if edges[i] > edges[i-1] {
 			return i - 1
 		}
 	}
-	return 0
+	return -1
 }
 
 // relsPart returns the part that holds a part's relationships.

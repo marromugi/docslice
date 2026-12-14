@@ -10,17 +10,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
 	"github.com/marromugi/docslice/internal/read"
 )
 
 const chartNS = `xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
 
-// barChart is a chart of one bar in the color; filled puts a white fill under it, and without it the chart says it has none.
+// barChart is a chart of one bar in the color, whose plot area has no fill; filled puts a white fill under it all,
+// and without it the chart says it has none.
 func barChart(color string, filled bool) string {
 	fill := `<a:noFill/>`
 	if filled {
@@ -31,65 +34,86 @@ func barChart(color string, filled bool) string {
 		`<c:val><c:numRef><c:f>Data!$A$1:$A$1</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>5</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>` +
 		`<c:axId val="1"/><c:axId val="2"/></c:barChart>` +
 		`<c:catAx><c:axId val="1"/><c:scaling/><c:delete val="1"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>` +
-		`<c:valAx><c:axId val="2"/><c:scaling><c:min val="0"/></c:scaling><c:delete val="1"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart>` +
+		`<c:valAx><c:axId val="2"/><c:scaling><c:min val="0"/></c:scaling><c:delete val="1"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx><c:spPr><a:noFill/></c:spPr></c:plotArea></c:chart>` +
 		`<c:spPr>` + fill + `</c:spPr></c:chartSpace>`
 }
 
-// chartBook is a workbook of a hidden sheet Data with a green chart, and a sheet Shown whose row 1 and column A are
-// hidden, with a value in every cell under its red chart and none under its blue one. Shown's drawing holds the blue
-// chart first and a rectangle between the two. The red chart has no fill.
-func chartBook(t *testing.T) string {
+const (
+	greenPart = "xl/charts/green.xml"
+	bluePart  = "xl/charts/blue & co.xml"
+	redPart   = "xl/charts/red.xml"
+	dataSheet = "xl/worksheets/data.xml"
+	shown     = "xl/worksheets/shown.xml"
+	shownOver = "xl/drawings/shown.xml"
+	hidRows   = `<row r="1" hidden="1"/><row r="2" hidden="1"/>`
+)
+
+// chartBook is a workbook of a hidden sheet Data with a green chart, a sheet Notes with nothing over it, and the sheet
+// Shown, open, whose rows 1 and 2 and column A are hidden, with a value in every cell under its red chart and none
+// under its blue one. Shown's drawing holds the blue chart, which is rId2 there, a rectangle, a diagram, and the red
+// chart, which is rId1 and has no fill. change, when given, changes the parts before they are written.
+func chartBook(t *testing.T, change ...func(parts map[string]string)) string {
 	t.Helper()
-	frame := func(id, col, row int) string {
-		return `<xdr:twoCellAnchor>` + anchorCell("from", col, row) + anchorCell("to", col+4, row+10) +
-			fmt.Sprintf(`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="%d" name="c"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`, id+1) +
-			fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><c:chart xmlns:c="%s" r:id="rId%d"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`, ooxml.C, ooxml.C, id)
+	between := func(col, row, toCol, toRow int, inner string) string {
+		return `<xdr:twoCellAnchor>` + anchorCell("from", col, row) + anchorCell("to", toCol, toRow) + inner + `<xdr:clientData/></xdr:twoCellAnchor>`
 	}
-	rect := `<xdr:twoCellAnchor>` + anchorCell("from", 2, 14) + anchorCell("to", 8, 24) +
-		`<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`
+	frame := func(uri, inner string) string {
+		return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="5" name="f"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
+			`<a:graphic><a:graphicData uri="` + uri + `">` + inner + `</a:graphicData></a:graphic></xdr:graphicFrame>`
+	}
+	chart := func(id string) string {
+		return frame(ooxml.C, `<c:chart xmlns:c="`+ooxml.C+`" r:id="`+id+`"/>`)
+	}
+	rect := `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="r"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` +
+		`<a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill></xdr:spPr></xdr:sp>`
 	rel := func(id int, kind, target string) string {
 		return fmt.Sprintf(`<Relationship Id="rId%d" Type="%s/%s" Target="%s"/>`, id, relNS, kind, target)
 	}
 	var rows strings.Builder
-	for r := 2; r <= 12; r++ {
+	for r := 3; r <= 12; r++ {
 		fmt.Fprintf(&rows, `<row r="%d">`, r)
 		for _, c := range "BCDEF" {
 			fmt.Fprintf(&rows, `<c r="%c%d" t="inlineStr"><is><t>under</t></is></c>`, c, r)
 		}
 		rows.WriteString(`</row>`)
 	}
-	kind := func(part, kind string) string {
-		return `<Override PartName="/xl/` + part + `" ContentType="application/vnd.openxmlformats-officedocument.` + kind + `+xml"/>`
+	types := `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+	for _, k := range [][2]string{{"workbook.xml", "spreadsheetml.sheet.main"}, {"styles.xml", "spreadsheetml.styles"},
+		{"worksheets/data.xml", "spreadsheetml.worksheet"}, {"worksheets/notes.xml", "spreadsheetml.worksheet"}, {"worksheets/shown.xml", "spreadsheetml.worksheet"},
+		{"drawings/data.xml", "drawing"}, {"drawings/shown.xml", "drawing"},
+		{"charts/green.xml", "drawingml.chart"}, {"charts/blue &amp; co.xml", "drawingml.chart"}, {"charts/red.xml", "drawingml.chart"}} {
+		types += `<Override PartName="/xl/` + k[0] + `" ContentType="application/vnd.openxmlformats-officedocument.` + k[1] + `+xml"/>`
 	}
-	types := `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
-		kind("workbook.xml", "spreadsheetml.sheet.main") + kind("worksheets/sheet1.xml", "spreadsheetml.worksheet") + kind("worksheets/sheet2.xml", "spreadsheetml.worksheet") +
-		kind("styles.xml", "spreadsheetml.styles") + kind("drawings/drawing1.xml", "drawing") + kind("drawings/drawing2.xml", "drawing") +
-		kind("charts/green.xml", "drawingml.chart") + kind("charts/blue.xml", "drawingml.chart") + kind("charts/red.xml", "drawingml.chart") + `</Types>`
-	path := filepath.Join(t.TempDir(), "charts & cells.xlsx")
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := zip.NewWriter(f)
-	for name, data := range map[string]string{
-		"[Content_Types].xml":        types,
-		"_rels/.rels":                rels(rel(1, "officeDocument", "xl/workbook.xml")),
-		"xl/workbook.xml":            `<workbook ` + sheetNS + `><sheets><sheet name="Data" sheetId="1" state="veryHidden" r:id="rId1"/><sheet name="Shown" sheetId="2" r:id="rId2"/></sheets></workbook>`,
-		"xl/_rels/workbook.xml.rels": rels(rel(1, "worksheet", "worksheets/sheet1.xml") + rel(2, "worksheet", "worksheets/sheet2.xml") + rel(3, "styles", "styles.xml")),
+	sheetXML := func(inner string) string { return `<worksheet ` + sheetNS + `>` + inner + `</worksheet>` }
+	parts := map[string]string{
+		"[Content_Types].xml": types + `</Types>`,
+		"_rels/.rels":         rels(rel(1, "officeDocument", "xl/workbook.xml")),
+		"xl/workbook.xml": `<workbook ` + sheetNS + `><bookViews><workbookView activeTab="2"/></bookViews><sheets><sheet name="Data" sheetId="1" state="veryHidden" r:id="rId1"/>` +
+			`<sheet name="Notes" sheetId="2" r:id="rId2"/><sheet name="Shown" sheetId="3" r:id="rId3"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": rels(rel(1, "worksheet", "worksheets/data.xml") + rel(2, "worksheet", "worksheets/notes.xml") + rel(3, "worksheet", "worksheets/shown.xml") + rel(4, "styles", "styles.xml")),
 		"xl/styles.xml": `<styleSheet ` + sheetNS + `><fonts><font><sz val="11"/><name val="Calibri"/></font></fonts><fills><fill><patternFill patternType="none"/></fill></fills>` +
 			`<borders><border/></borders><cellStyleXfs><xf/></cellStyleXfs><cellXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>`,
-		"xl/worksheets/sheet1.xml":            `<worksheet ` + sheetNS + `><sheetData><row r="1"><c r="A1"><v>5</v></c></row></sheetData><drawing r:id="rId1"/></worksheet>`,
-		"xl/worksheets/sheet2.xml":            `<worksheet ` + sheetNS + `><cols><col min="1" max="1" width="0" hidden="1" customWidth="1"/></cols><sheetData><row r="1" hidden="1"/>` + rows.String() + `</sheetData><drawing r:id="rId1"/></worksheet>`,
-		"xl/worksheets/_rels/sheet1.xml.rels": rels(rel(1, "drawing", "../drawings/drawing1.xml")),
-		"xl/worksheets/_rels/sheet2.xml.rels": rels(rel(1, "drawing", "../drawings/drawing2.xml")),
-		"xl/drawings/drawing1.xml":            `<xdr:wsDr ` + xdrNS + `>` + frame(1, 2, 2) + `</xdr:wsDr>`,
-		"xl/drawings/_rels/drawing1.xml.rels": rels(rel(1, "chart", "../charts/green.xml")),
-		"xl/drawings/drawing2.xml":            `<xdr:wsDr ` + xdrNS + `>` + frame(1, 7, 2) + rect + frame(2, 1, 1) + `</xdr:wsDr>`,
-		"xl/drawings/_rels/drawing2.xml.rels": rels(rel(1, "chart", "../charts/blue.xml") + rel(2, "chart", "../charts/red.xml")),
-		"xl/charts/green.xml":                 barChart("00FF00", true),
-		"xl/charts/blue.xml":                  barChart("0000FF", true),
-		"xl/charts/red.xml":                   barChart("FF0000", false),
-	} {
+		dataSheet:                            sheetXML(`<sheetData><row r="1"><c r="A1"><v>5</v></c></row></sheetData><drawing r:id="rId1"/>`),
+		"xl/worksheets/notes.xml":            sheetXML(`<sheetData/>`),
+		shown:                                sheetXML(`<cols><col min="1" max="1" width="0" hidden="1" customWidth="1"/></cols><sheetData>` + hidRows + rows.String() + `</sheetData><drawing r:id="rId1"/>`),
+		"xl/worksheets/_rels/data.xml.rels":  rels(rel(1, "drawing", "../drawings/data.xml")),
+		"xl/worksheets/_rels/shown.xml.rels": rels(rel(1, "drawing", "../drawings/shown.xml")),
+		"xl/drawings/data.xml":               `<xdr:wsDr ` + xdrNS + `>` + between(2, 2, 6, 12, chart("rId1")) + `</xdr:wsDr>`,
+		"xl/drawings/_rels/data.xml.rels":    rels(rel(1, "chart", "../charts/green.xml")),
+		shownOver: `<xdr:wsDr ` + xdrNS + `>` + between(7, 2, 11, 12, chart("rId2")) + between(2, 14, 8, 24, rect) +
+			between(9, 14, 13, 24, frame("http://schemas.openxmlformats.org/drawingml/2006/diagram", `<a:ext/>`)) + between(1, 1, 5, 11, chart("rId1")) + `</xdr:wsDr>`,
+		"xl/drawings/_rels/shown.xml.rels": rels(rel(1, "chart", "../charts/red.xml") + rel(2, "chart", "../charts/blue &amp; co.xml")),
+		greenPart:                          barChart("00FF00", true),
+		bluePart:                           barChart("0000FF", true),
+		redPart:                            barChart("FF0000", false),
+	}
+	for _, c := range change {
+		c(parts)
+	}
+	path := filepath.Join(t.TempDir(), "charts & cells.xlsx")
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for name, data := range parts {
 		part, err := w.Create(name)
 		if err != nil {
 			t.Fatal(err)
@@ -101,10 +125,21 @@ func chartBook(t *testing.T) string {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Close(); err != nil {
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// replacing changes a part of a workbook, which has to hold what is replaced.
+func replacing(t *testing.T, part, from, to string) func(map[string]string) {
+	return func(parts map[string]string) {
+		t.Helper()
+		if !strings.Contains(parts[part], from) {
+			t.Fatalf("no %s in %s: %s", from, part, parts[part])
+		}
+		parts[part] = strings.Replace(parts[part], from, to, 1)
+	}
 }
 
 // officeWriting puts a soffice on PATH that writes the web page, and a picture holding its own name for each named.
@@ -121,38 +156,57 @@ func officeWriting(t *testing.T, web string, pictures ...string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 }
 
-func webPageOf(t *testing.T, path string, number int) (string, int) {
+func sheetOf(t *testing.T, path string, number int) *model.Page {
 	t.Helper()
 	page, err := sheet(path, number)
 	if err != nil {
 		t.Fatal(err)
 	}
-	web, holes, err := (&Own{}).webPage(path, page)
+	return page
+}
+
+func webPageOf(t *testing.T, path string, number int) (string, int) {
+	t.Helper()
+	web, holes, err := (&Own{}).webPage(path, sheetOf(t, path, number))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return web, holes
 }
 
-var placedPicture = regexp.MustCompile(`(<rect x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*" fill="#FFFFFF"/>)?<image [^>]*href="data:image/png;base64,([^"]*)"/>`)
+var placedPicture = regexp.MustCompile(`(?:<rect ([^>]*) fill="#FFFFFF"/>)?<image (x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*") [^>]*href="data:image/png;base64,([^"]*)"/>`)
 
-// Each chart takes its own picture, wherever on the web page LibreOffice writes it, and only a chart with no fill
-// leaves the cells under it seen.
+// picturesIn returns the pictures of charts in a web page: where the white under each lies, "" for none, where the
+// picture lies, and what it holds.
+func picturesIn(web string) (out [][3]string) {
+	for _, m := range placedPicture.FindAllStringSubmatch(web, -1) {
+		held, _ := base64.StdEncoding.DecodeString(m[3])
+		out = append(out, [3]string{m[1], m[2], string(held)})
+	}
+	return out
+}
+
+// Each chart takes its own picture in its own place, wherever on the web page LibreOffice writes it, and only a chart
+// with no fill leaves the cells under it seen.
 func TestEachChartTakesItsOwnPicture(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	officeWriting(t, `<table><tr><td><img src="1.png"></td></tr></table><table><tr><td></td></tr></table><img src="2.png"><img src="3.png">`, "1.png", "2.png", "3.png")
 	path := chartBook(t)
-	web, holes := webPageOf(t, path, 2)
-	var got []string
-	for _, m := range placedPicture.FindAllStringSubmatch(web, -1) {
-		name, _ := base64.StdEncoding.DecodeString(m[2])
-		got = append(got, fmt.Sprintf("%s white under %t", name, m[1] != ""))
+	shapes := sheetOf(t, path, 3).Shapes
+	at := func(b model.Box) string {
+		return fmt.Sprintf(`x="%.1f" y="%.1f" width="%.1f" height="%.1f"`, b.X, b.Y, b.W, b.H)
 	}
-	if want := "[2.png white under true 3.png white under false]"; fmt.Sprint(got) != want || holes != 0 {
-		t.Errorf("sheet 2 has %v and %d holes; want %s", got, holes, want)
+	blue, red := at(shapes[0].Box), at(shapes[3].Box)
+	web, holes := webPageOf(t, path, 3)
+	if got, want := picturesIn(web), [][3]string{{blue, blue, "2.png"}, {"", red, "3.png"}}; !reflect.DeepEqual(got, want) || holes != 0 {
+		t.Errorf("the sheet has\n%v and %d holes; want\n%v", got, holes, want)
 	}
-	if file, err := (&Own{}).ChartPicture(path, 1); err != nil || filepath.Base(file) != "1.png" {
-		t.Errorf("sheet 1's chart is %q, %v; want 1.png", file, err)
+	file, err := (&Own{}).ChartPicture(path, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "1.png" {
+		t.Errorf("sheet 1's chart is %q in %s, %v; want 1.png", data, file, err)
 	}
 }
 
@@ -161,27 +215,73 @@ func TestChartsStayHolesWhenThePicturesDoNotTell(t *testing.T) {
 	for _, web := range []string{`<img src="1.png"><img src="2.png">`, `<img src="1.png"><img src="2.png"><img src="3.png"><img src="4.png">`} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		officeWriting(t, web, "1.png", "2.png", "3.png", "4.png")
-		page, holes := webPageOf(t, chartBook(t), 2)
-		if holes != 2 || placedPicture.MatchString(page) {
-			t.Errorf("%s: %d holes; want 2 and no picture", web, holes)
+		if page, holes := webPageOf(t, chartBook(t), 3); holes != 2 || picturesIn(page) != nil {
+			t.Errorf("%s: %d holes and the pictures %v; want 2 and none", web, holes, picturesIn(page))
 		}
 	}
+}
+
+// LibreOffice is run again after it made no page, and not once it has drawn the charts.
+func TestTheChartsAreDrawnOnce(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	path := chartBook(t)
+	for _, run := range []struct {
+		what  string
+		ready func()
+		holes int
+	}{
+		{"makes no page", func() { fakePrograms(t, map[string]string{"soffice": ""}) }, 2},
+		{"draws", func() {
+			officeWriting(t, `<img src="1.png"><img src="2.png"><img src="3.png">`, "1.png", "2.png", "3.png")
+		}, 0},
+		{"would draw nothing now", func() { officeWriting(t, "") }, 0},
+	} {
+		run.ready()
+		if _, holes := webPageOf(t, path, 3); holes != run.holes {
+			t.Errorf("when LibreOffice %s, %d holes; want %d", run.what, holes, run.holes)
+		}
+		kept, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(kept, "charts", "charts.xlsx")); err == nil {
+			t.Errorf("when LibreOffice %s, the copy is kept", run.what)
+		}
+	}
+}
+
+// A chart whose part is missing stays a hole, and one whose part is broken is taken for filled.
+func TestAMissingOrBrokenChartLeavesTheOthersTheirPictures(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	officeWriting(t, `<img src="1.png"><img src="2.png">`, "1.png", "2.png")
+	web, holes := webPageOf(t, chartBook(t, func(parts map[string]string) {
+		delete(parts, bluePart)
+		parts[redPart] = "<broken"
+	}), 3)
+	if got := picturesIn(web); holes != 1 || len(got) != 1 || got[0][0] == "" || got[0][2] != "2.png" {
+		t.Errorf("%d holes and the pictures %v; want 1 hole, and 2.png over white", holes, got)
+	}
+}
+
+func aloneOf(t *testing.T, path string) (z *ooxml.Zip, changed map[string]string, parts []string) {
+	t.Helper()
+	z, err := ooxml.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { z.Close() })
+	if changed, parts, err = chartsAlone(path, z); err != nil {
+		t.Fatal(err)
+	}
+	return z, changed, parts
 }
 
 // The copy LibreOffice is given has each sheet's charts and nothing else, all at the first cell shown, in sheets all shown.
 func TestTheCopyHoldsTheChartsAlone(t *testing.T) {
 	path := chartBook(t)
-	z, err := ooxml.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer z.Close()
-	changed, parts, err := chartsAlone(path, z)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "[xl/charts/green.xml xl/charts/blue.xml xl/charts/red.xml]"; fmt.Sprint(parts) != want {
-		t.Errorf("the charts come as %v; want %s", parts, want)
+	z, changed, parts := aloneOf(t, path)
+	if want := []string{greenPart, bluePart, redPart}; !reflect.DeepEqual(parts, want) {
+		t.Errorf("the charts come as %v; want %v", parts, want)
 	}
 	to := filepath.Join(t.TempDir(), "copy.xlsx")
 	if err := writeCopy(to, z, changed); err != nil {
@@ -195,29 +295,46 @@ func TestTheCopyHoldsTheChartsAlone(t *testing.T) {
 	if hidden, err := r.Hidden(); err != nil || len(hidden) != 0 {
 		t.Errorf("sheets %v of the copy are hidden, %v", hidden, err)
 	}
-	was, err := sheet(path, 2)
-	if err != nil {
-		t.Fatal(err)
+	was, page := sheetOf(t, path, 3).Shapes, sheetOf(t, to, 3).Shapes
+	if was[2].Geometry != "" {
+		t.Errorf("a diagram is read as %+v", was[2])
 	}
-	page, err := r.Page(2)
-	if err != nil {
-		t.Fatal(err)
+	if len(page) != 2 {
+		t.Fatalf("the sheet of the copy holds %+v; want its 2 charts", page)
 	}
-	if len(page.Shapes) != 2 {
-		t.Fatalf("sheet 2 of the copy holds %+v; want its 2 charts", page.Shapes)
-	}
-	for i, from := range []int{0, 2} {
-		got, want := page.Shapes[i], was.Shapes[from]
-		if got.Chart != want.Chart || got.Box.W != want.Box.W || got.Box.H != want.Box.H || got.Box.X != 0 || got.Box.Y != 0 {
+	for i, want := range []model.Shape{was[0], was[3]} {
+		if got := page[i]; got.Chart != want.Chart || got.Box.W != want.Box.W || got.Box.H != want.Box.H || got.Box.X != 0 || got.Box.Y != 0 {
 			t.Errorf("chart %d of the copy is %+v; want %+v at the corner", i+1, got, want)
 		}
 	}
-	if !strings.Contains(changed["xl/drawings/drawing2.xml"], `<xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>`) {
-		t.Errorf("the charts are not at B2: %s", changed["xl/drawings/drawing2.xml"])
+	if !strings.Contains(changed[shownOver], `<xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row>`) {
+		t.Errorf("the charts are not at B3: %s", changed[shownOver])
 	}
 }
 
-// LibreOffice itself gives each chart its picture, which shows through where the chart has no fill.
+// What is odd about one sheet or chart leaves the charts of the others told apart.
+func TestTheCopyOfAnOddWorkbook(t *testing.T) {
+	red := anchorCell("from", 1, 1) + anchorCell("to", 5, 11)
+	for _, c := range []struct {
+		what           string
+		part, from, to string
+		charts         []string
+		size           string
+	}{
+		{"a sheet with no column shown", shown, `max="1"`, `max="16384"`, []string{greenPart}, ""},
+		{"a sheet that cannot be read", dataSheet, `</worksheet>`, ``, []string{bluePart, redPart}, ""},
+		{"a chart with no width", shownOver, red, anchorCell("from", 0, 1) + anchorCell("to", 1, 11), []string{greenPart, bluePart, redPart}, `<xdr:ext cx="9525" cy="`},
+		{"a chart with no height", shownOver, red, anchorCell("from", 1, 0) + anchorCell("to", 5, 2), []string{greenPart, bluePart, redPart}, ` cy="9525"/>`},
+	} {
+		_, changed, parts := aloneOf(t, chartBook(t, replacing(t, c.part, c.from, c.to)))
+		if !reflect.DeepEqual(parts, c.charts) || !strings.Contains(changed[shownOver], c.size) {
+			t.Errorf("%s: the charts are %v, in %s; want %v", c.what, parts, changed[shownOver], c.charts)
+		}
+	}
+}
+
+// LibreOffice itself gives each chart its picture, which shows through where the chart has no fill, also where the
+// sheet hides its first rows by not listing them.
 func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs LibreOffice")
@@ -226,19 +343,19 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 		t.Skip(err)
 	}
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
-	found, err := charts(chartBook(t))
+	found, err := charts(chartBook(t, replacing(t, shown, hidRows, ``), replacing(t, shown, `<cols>`, `<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/><cols>`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]struct {
+	for part, want := range map[string]struct {
 		bar   color.NRGBA
 		clear bool
 	}{
-		"green": {color.NRGBA{0, 255, 0, 255}, false},
-		"blue":  {color.NRGBA{0, 0, 255, 255}, false},
-		"red":   {color.NRGBA{255, 0, 0, 255}, true},
+		greenPart: {color.NRGBA{0, 255, 0, 255}, false},
+		bluePart:  {color.NRGBA{0, 0, 255, 255}, false},
+		redPart:   {color.NRGBA{255, 0, 0, 255}, true},
 	} {
-		data, err := os.ReadFile(found["xl/charts/"+name+".xml"].File)
+		data, err := os.ReadFile(found[part].File)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -249,10 +366,10 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 		at := func(x, y int) color.NRGBA { return color.NRGBAModel.Convert(pic.At(x, y)).(color.NRGBA) }
 		b := pic.Bounds()
 		if got := at(b.Dx()/2, b.Dy()/2); got != want.bar {
-			t.Errorf("the middle of the %s chart's picture is %v", name, got)
+			t.Errorf("the middle of the picture of %s is %v", part, got)
 		}
 		if got := at(3, 3).A == 0; got != want.clear {
-			t.Errorf("the corner of the %s chart's picture is clear: %t; want %t", name, got, want.clear)
+			t.Errorf("the corner of the picture of %s is clear: %t; want %t", part, got, want.clear)
 		}
 	}
 }
