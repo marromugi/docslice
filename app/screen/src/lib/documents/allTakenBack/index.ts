@@ -1,1 +1,1 @@
-export { allTakenBack, isAllTakenBack } from "./allTakenBack";
+export { allTakenBack, isAllTakenBack, takenBackWords } from "./allTakenBack";

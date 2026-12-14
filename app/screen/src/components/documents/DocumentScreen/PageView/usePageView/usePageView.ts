@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useWrittenWords } from "@/hooks/documents/useWrittenWords";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { type LinkTo, relinked } from "@/lib/documents/relinked";
@@ -17,12 +18,14 @@ const hints = {
  * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
  * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
  * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked
- * for after it is taken, a box is drawn or taken out, or a box is selected. */
-export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
+ * for after it is taken, a box is drawn or taken out, or a box is selected. What is being written of the whole page is
+ * kept here, not in the bar, which shows it only while no box is selected. */
+export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes }: PageViewBoxes): UsePageView {
   const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
   // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
   const [turnedAway, setTurnedAway] = useState<number | null>(null);
   const asked = useRef(0);
+  const words = useWrittenWords(kept, onWords);
   const at = chosen === null ? undefined : boxes[chosen.index];
   const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
   const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
@@ -97,6 +100,12 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
     takeOut: () => {
       if (selected === null) return;
       onTakeOut(selected.index);
+      setChosen(null);
+      setTurnedAway(null);
+    },
+    words,
+    takeBackBoxes: () => {
+      onTakeBackBoxes();
       setChosen(null);
       setTurnedAway(null);
     },

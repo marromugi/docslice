@@ -26,7 +26,16 @@ export type Reply =
   | { on: "answer"; page: number; id: string; answer: string; area?: number; kind?: string }
   | { on: "said"; page: number; id: string; said: string }
   | { on: "flow"; page: number; flow: number; said: string }
-  | { on: "areas"; page: number; boxes: DrawnBox[]; said: string; ordered: boolean };
+  | {
+      on: "areas";
+      page: number;
+      boxes: DrawnBox[];
+      said: string;
+      ordered: boolean;
+      /** `said` is the screen's own words for taking back all that was sent, not a person's; only with no box. The app's
+       * own, as toArea is. */
+      takenBack?: true;
+    };
 
 /** The reply over a page's areas: every box on the page, and what is said of the page as a whole. */
 export type AreasReply = Extract<Reply, { on: "areas" }>;

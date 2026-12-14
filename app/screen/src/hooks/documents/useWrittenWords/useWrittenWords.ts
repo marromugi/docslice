@@ -27,7 +27,8 @@ export function useWrittenWords(kept: string | undefined, put: (words: string) =
     canAdd: written !== "" && written !== words,
     add: () => {
       void put(written).then((taken) => {
-        if (taken) setOwn(null);
+        // Words written while the draft was taking these stay, begun over the ones it took.
+        if (taken) setOwn((now) => (now === null || now === own ? null : { text: now.text, over: written }));
       });
     },
     adds: kept === undefined ? "Add to the draft" : "Change it in the draft",

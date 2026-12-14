@@ -1,3 +1,4 @@
+import type { UseWrittenWords } from "@/hooks/documents/useWrittenWords";
 import type { ReadState } from "@/hooks/documents/useRead";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Page } from "@/lib/documents/readPage";
@@ -6,6 +7,8 @@ import type { At, DrawnBox } from "@/lib/documents/reply";
 export type PageViewBoxes = {
   /** The page's boxes, in the draft or last sent, notes on areas among them. */
   boxes: readonly PageBox[];
+  /** What a person wrote of the whole page, in the draft or last sent; undefined when nothing is. */
+  words: string | undefined;
   drafts: {
     /** The draft is read. */
     loaded: boolean;
@@ -17,6 +20,8 @@ export type PageViewBoxes = {
   onDraw: (box: DrawnBox) => Promise<boolean>;
   onChange: (index: number, box: DrawnBox) => Promise<boolean>;
   onTakeOut: (index: number) => void;
+  onWords: (said: string) => Promise<boolean>;
+  onTakeBackBoxes: () => void;
 };
 
 /** A page build has run on. */
@@ -53,4 +58,8 @@ export type UsePageView = {
   linkSelected: (to: string | number | null) => void;
   /** Takes the selected box out of the draft. */
   takeOut: () => void;
+  /** What is being written of the whole page. */
+  words: UseWrittenWords;
+  /** Takes back every one of the page's boxes. */
+  takeBackBoxes: () => void;
 };

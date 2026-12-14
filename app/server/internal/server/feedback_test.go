@@ -253,7 +253,14 @@ func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 // which hold those carried over from the sends before. The screen's DocumentScreen.test.tsx makes the same replies from
 // what a person does. Skips where the CLI can't draw sheets.
 func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
-	data, err := os.ReadFile("testdata/sent-again.json")
+	built := clitest.Build(t).BuildBook(t)
+	for _, steps := range []string{"sent-again.json", "page-words.json"} {
+		t.Run(steps, func(t *testing.T) { sentInTurn(t, built, steps) })
+	}
+}
+
+func sentInTurn(t *testing.T, built clitest.Document, file string) {
+	data, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +272,6 @@ func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newFeedbackApp(t)
-	built := clitest.Build(t).BuildBook(t)
 	if err := os.CopyFS(a.doc.Work, os.DirFS(built.Work)); err != nil {
 		t.Fatal(err)
 	}
@@ -278,8 +284,11 @@ func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
 		// The screen's test has area 1 elsewhere than the book.
 		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
 		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
-		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)
-		got, err := built.Answer(t, sent["send"].(map[string]any)["file"].(string))
+		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)["send"].(map[string]any)["file"].(string)
+		if written, err := os.ReadFile(sent); err != nil || bytes.Contains(written, []byte("takenBack")) || bytes.Contains(written, []byte("toArea")) {
+			t.Errorf("%s: the file for the CLI holds the app's own members (%v): %s", step.Does, err, written)
+		}
+		got, err := built.Answer(t, sent)
 		if err != nil || got.Refused != 0 || len(got.OnAreas) != 1 {
 			t.Fatalf("%s: the CLI did not take it in: %v\n%s", step.Does, err, got.Printed)
 		}

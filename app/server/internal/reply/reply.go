@@ -45,9 +45,11 @@ type wire struct {
 	// on a flow: what a person wrote under it, in Said
 	Flow *int `json:"flow"`
 
-	// over a page's areas: the boxes drawn, and what a person wrote of the page, in Said
-	Boxes   *[]box `json:"boxes"`
-	Ordered *bool  `json:"ordered"`
+	// over a page's areas: the boxes drawn, and what a person wrote of the page, in Said; with no box, whether Said is
+	// the screen's own words for everything taken back
+	Boxes     *[]box `json:"boxes"`
+	Ordered   *bool  `json:"ordered"`
+	TakenBack *bool  `json:"takenBack"`
 }
 
 type box struct {
@@ -69,8 +71,8 @@ type Area struct {
 	Box  [4]float64 `json:"box"`
 }
 
-// The replies as the CLI reads them, members in the order the pages wrote them, but for toArea, which is the app's own
-// and which ForCLI takes out.
+// The replies as the CLI reads them, members in the order the pages wrote them, but for toArea and takenBack, which are
+// the app's own and which ForCLI takes out.
 type (
 	doubtAnswer struct {
 		Page   int     `json:"page"`
@@ -102,6 +104,9 @@ type (
 		Boxes   []drawn `json:"boxes"`
 		Said    string  `json:"said"`
 		Ordered bool    `json:"ordered,omitempty"`
+		// TakenBack tells the screen's own words in Said from a person's, whatever they are; nil in a reply from before
+		// the screen said so.
+		TakenBack *bool `json:"takenBack,omitempty"`
 	}
 )
 
@@ -134,7 +139,13 @@ func Read(data []byte) (json.RawMessage, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
+		if w.TakenBack != nil && len(r.Boxes) > 0 {
+			return nil, "", refuse("takenBack goes with no box")
+		}
+		r.TakenBack = w.TakenBack
 		out, target = r, fmt.Sprintf("p%d areas", page)
+	case w.TakenBack != nil:
+		return nil, "", refuse("takenBack goes with boxes, when there are none")
 	case w.Flow != nil:
 		if w.ID != nil || w.Answer != nil || w.Area != nil || w.Kind != nil || w.Ordered != nil {
 			return nil, "", refuse("a reply on a flow holds page, flow and said only")
@@ -213,8 +224,8 @@ func readDoubt(page int, w wire) (any, error) {
 	return r, nil
 }
 
-func readBoxes(page int, boxes []box, said *string, ordered *bool) (any, error) {
-	r := overAreas{Page: page, Said: trimmed(said), Boxes: make([]drawn, len(boxes))}
+func readBoxes(page int, boxes []box, said *string, ordered *bool) (*overAreas, error) {
+	r := &overAreas{Page: page, Said: trimmed(said), Boxes: make([]drawn, len(boxes))}
 	if len(boxes) == 0 && r.Said == "" {
 		return nil, refuse("a reply over a page's areas needs a box drawn or said written")
 	}
@@ -324,6 +335,7 @@ func ForCLI(kept json.RawMessage, now func(AreaLink) (int, error)) (json.RawMess
 	if r.Boxes == nil {
 		return kept, nil
 	}
+	r.TakenBack = nil
 	for i := range r.Boxes {
 		b := &r.Boxes[i]
 		linked, ok := areaNumber(b.To)

@@ -14,7 +14,9 @@ import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
+import { withPageWords } from "@/lib/documents/withPageWords";
 import { withNote } from "@/lib/documents/withNote";
+import { withoutBoxes } from "@/lib/documents/withoutBoxes";
 import { withoutNote } from "@/lib/documents/withoutNote";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { Written } from "@/lib/documents/writeJson";
@@ -172,6 +174,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     canSend: ready && items.length > 0,
     onDoubts,
     onAreas,
+    onPage: areasOf(page)?.said || undefined,
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
     saving,
     sending,
@@ -198,6 +201,11 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     takeOutBox: (index) => {
       const current = areasOf(page);
       if (current !== undefined) void keepAreas(page, withoutNote(current, index) ?? undefined, "page");
+    },
+    sayOfPage: (said) => keepAreas(page, withPageWords(areasOf(page), page, said), "page"),
+    takeBackBoxes: () => {
+      const current = areasOf(page);
+      if (current !== undefined) void keepAreas(page, withoutBoxes(current), "page");
     },
     send: () => {
       setSending(true);

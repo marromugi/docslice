@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import pageWords from "../../../../../server/internal/server/testdata/page-words.json";
 import sentAgain from "../../../../../server/internal/server/testdata/sent-again.json";
 
 const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", createdAt: "2026-12-12T10:00:00Z" };
@@ -150,6 +151,13 @@ beforeEach(() => {
       }, 0);
     });
   });
+  // jsdom has no showModal: the dialog only opens here, where a browser also lays it over the page.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
   scrolled.mockClear();
   Element.prototype.scrollIntoView = scrolled;
 });
@@ -157,6 +165,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   window.history.replaceState(null, "", "/");
 });
 
@@ -1458,4 +1468,184 @@ it("says beside a box sent before that no area is there now, apart from an area 
   await settled();
   expect(texts("The draft")).toEqual(["p1 · Area 2 flow線が抜けているDraftTake out", `${gone}DraftTake out`, "p1 · Box C ?DraftTake out"]);
   expect(changes()).toEqual([["POST", { page: 1, boxes: [area2Note, onNone, { kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] }]]);
+});
+
+/** The field over the page for words about the whole of it, while no box is selected. */
+const pageField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Words about the whole page" });
+
+function writeOfPage(text: string) {
+  fireEvent.change(pageField(), { target: { value: text } });
+}
+
+/** Puts what is in the field in the draft, with its button once it can be. */
+async function addWords() {
+  const button = screen.getByRole("button", { name: /in the draft: words about the whole page$|to the draft: words about the whole page$/ });
+  await waitFor(() => {
+    expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(button);
+}
+
+/** Takes back all the boxes, answering the dialog, which says it as said. */
+async function takeBackAll(said: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Take back all" }));
+  expect(dialog.getByText(`Take back ${said} on this page?`)).toBeDefined();
+  const yes = dialog.getByRole("button", { name: `Take back ${said}` });
+  await waitFor(() => {
+    expect(yes.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(yes);
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Take back all…" })).toBeNull();
+  });
+}
+
+const letGo = () => fireEvent.keyDown(stage(), { key: "Escape" });
+
+// The Go server's test hands the same replies, page-words.json, to the real CLI, one send after another.
+it("sends words about the whole page alone, with boxes, after the boxes are taken back, and tells them from its own", async () => {
+  const [alone, withBoxes, boxesBack, allBack, anew, sameWords, sameAlone] = pageWords.map((step) => step.reply);
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  writeOfPage(` ${alone?.said ?? ""}\n`);
+  await addWords();
+  await send(1);
+  expect(lastSent()).toEqual(alone);
+  expect(within(screen.getByRole("list", { name: "Sent before" })).getByText(alone?.said ?? "")).toBeDefined();
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box A" });
+  await settled();
+  letGo();
+  expect(pageField().value).toBe(alone?.said);
+  drag([120, 50], [180, 70]);
+  await screen.findByRole("group", { name: "Box B" });
+  await send(3);
+  expect(lastSent()).toEqual(withBoxes);
+
+  await takeBackAll("2 boxes");
+  await send(1);
+  expect(lastSent()).toEqual(boxesBack);
+
+  await takeOut("p1 · the whole page");
+  await screen.findByText("Takes back every note and box sent before");
+  await send(1);
+  expect(lastSent()).toEqual(allBack);
+
+  // The words taken out are still in the field, and go nowhere by themselves.
+  expect(pageField().value).toBe(alone?.said);
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box A" });
+  await send(1);
+  expect(lastSent()).toEqual(anew);
+
+  letGo();
+  writeOfPage(allBack?.said ?? "");
+  await addWords();
+  await send(2);
+  expect(lastSent()).toEqual(sameWords);
+  await takeBackAll("1 box");
+  await send(1);
+  expect(lastSent()).toEqual(sameAlone);
+  expect(within(screen.getByRole("list", { name: "Sent before" })).getByText(allBack?.said ?? "")).toBeDefined();
+  expect(screen.queryByText("Takes back every note and box sent before")).toBeNull();
+});
+
+it("takes back every box and note on the page, sent ones too, only once the person says so, and leaves the rest", async () => {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  const doubted = { id: 2, target: "p1 doubt flow-2-n2", reply: { page: 1, id: "flow-2-n2", answer: "2" }, updatedAt: sent.at, sent: null };
+  const onFlow = { id: 3, target: "p1 flow 2", reply: { page: 1, flow: 2, said: "矢印が逆" }, updatedAt: sent.at, sent: null };
+  const elsewhere = { id: 4, target: "p3 areas", reply: { page: 3, boxes: [drawnAt(0, 0)] }, updatedAt: sent.at, sent };
+  await openWithSent([area2Note, drawnAt(0.5, 0.5), drawnAt(0.7, 0.1)], [doubted, onFlow, elsewhere]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
+  const dialog = screen.getByRole("dialog", { name: "Take back all" });
+  expect(within(dialog).getByText(/words about the whole page stay, and so do answers and notes on doubts and flows/)).toBeDefined();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep them" }));
+  expect(dialog.hasAttribute("open")).toBe(false);
+  expect(changes()).toEqual([]);
+
+  await takeBackAll("2 boxes and 1 note");
+  expect(changes()).toEqual([["POST", sentAgain[3]?.reply]]);
+  expect(screen.getAllByRole("button", { name: /^Take out / }).map((b) => b.getAttribute("aria-label"))).toEqual([
+    "Take out p1 · doubt flow-2-n2",
+    "Take out p1 · flow 2",
+    "Take out p1 · the whole page",
+    "Take out p3 · Box A note",
+  ]);
+});
+
+it("says over the page why the boxes couldn't be taken back or the words kept, and loses neither", async () => {
+  await openWithSent([drawnAt(0.5, 0.5)]);
+  feedback.refuseSave = "the disk is full";
+  writeOfPage("この二つは一つ");
+  fireEvent.keyDown(pageField(), { key: "Enter" });
+  const said = await screen.findByText(/the disk is full/);
+  expect(screen.getByRole("region", { name: "Page" }).contains(said)).toBe(true);
+  expect(pageField().value).toBe("この二つは一つ");
+
+  fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Take back 1 box" }));
+  await waitFor(() => {
+    expect(changes()).toHaveLength(2);
+  });
+  expect(await screen.findByText(/the disk is full/)).toBeDefined();
+  expect(screen.getByRole("button", { name: "Box A, note" })).toBeDefined();
+  expect(pageField().value).toBe("この二つは一つ");
+});
+
+it("keeps the words being written of the page while a box is drawn and selected, and through a send, and adds them with Enter alone", async () => {
+  await openWith();
+  writeOfPage("この二つは");
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box A" });
+  await settled();
+  expect(screen.queryByRole("textbox", { name: "Words about the whole page" })).toBeNull();
+  await send(1);
+  letGo();
+  expect(pageField().value).toBe("この二つは");
+  expect(lastSent()).not.toHaveProperty("said");
+
+  fireEvent.keyDown(pageField(), { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(pageField(), { key: "Enter", isComposing: true });
+  fireEvent.keyDown(pageField(), { key: "a" });
+  expect(changes()).toHaveLength(2);
+  fireEvent.keyDown(pageField(), { key: "Enter" });
+  expect(await screen.findByRole("button", { name: "Send feedback (2)" })).toBeDefined();
+  expect(feedback.kept.at(-1)?.reply.said).toBe("この二つは");
+  // What is kept already is not put again.
+  fireEvent.keyDown(pageField(), { key: "Enter" });
+  expect(changes()).toHaveLength(3);
+});
+
+it("shows the words of the page that changing them would replace, when the draft goes back to those sent under words being written", async () => {
+  feedback.kept.push(
+    { id: 1, target: "p1 areas", reply: { page: 1, boxes: [area2Note], said: "送った言葉" }, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } },
+    { id: 2, target: "p1 areas", reply: { ...sentAgain[3]?.reply }, updatedAt: "2026-12-12T12:00:00Z", sent: null },
+  );
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  writeOfPage("書きかけ");
+  await takeOut("p1 · the whole page");
+  expect(await screen.findByText("The draft now holds other words about the whole page, and changing them replaces these: 送った言葉")).toBeDefined();
+  expect(pageField().value).toBe("書きかけ");
+});
+
+it("opens the dialog on the click that leaves a box's note, and takes the box back once the note is saved", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const note = screen.getByRole("textbox", { name: "Note on box A" });
+  fireEvent.change(note, { target: { value: "表" } });
+  fireEvent.blur(note);
+  fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
+  const yes = screen.getByRole("button", { name: "Take back 1 box" });
+  expect(yes.hasAttribute("disabled")).toBe(true);
+  await waitFor(() => {
+    expect(yes.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(yes);
+  expect(await screen.findByRole("button", { name: "Send feedback (0)" })).toBeDefined();
+  expect(changes()).toHaveLength(2);
+  expect(pageField().value).toBe("");
 });

@@ -18,6 +18,8 @@ export type PageViewProps = {
   onSelect: (area: number) => void;
   /** The page's boxes, in the draft or last sent: notes on its areas, and boxes a person drew. */
   boxes: PageBox[];
+  /** What a person wrote of the whole page, in the draft or last sent; undefined when nothing is. */
+  words: string | undefined;
   /** The draft, as useFeedbackDrafts gives it. */
   drafts: {
     /** It is read. */
@@ -33,4 +35,8 @@ export type PageViewProps = {
   onChange: (index: number, box: DrawnBox) => Promise<boolean>;
   /** Takes the page's box at index in its areas reply out of the draft. */
   onTakeOut: (index: number) => void;
+  /** Puts what is written of the whole page in the draft; resolves to whether the app took it. */
+  onWords: (said: string) => Promise<boolean>;
+  /** Takes back every one of the page's boxes. */
+  onTakeBackBoxes: () => void;
 };

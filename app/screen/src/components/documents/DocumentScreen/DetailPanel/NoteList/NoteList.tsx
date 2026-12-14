@@ -7,7 +7,7 @@ import type { NoteListProps } from "./type";
 /** Everything in the draft, each to take out, and under it what was sent and still stands, each to take back. */
 export function NoteList({ items, sent, disabled, onRemove }: NoteListProps) {
   if (items.length === 0 && sent.length === 0) {
-    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, select an area on the page and write a note on it, or draw a box on the page.</Note>;
+    return <Note className="text-[13px]">Nothing is in the draft yet. Answer a doubt, select an area on the page and write a note on it, draw a box on the page, or write about the whole page over it.</Note>;
   }
   const lists = [
     { name: "The draft", tag: "Draft", items },

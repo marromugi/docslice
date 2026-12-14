@@ -18,6 +18,9 @@ export type UseFeedbackDrafts = {
   onDoubts: ReadonlyMap<string, KeptReply>;
   /** The note that stands on each of the shown page's areas, by the area's number: the draft's, else the last sent. */
   onAreas: ReadonlyMap<number, string>;
+  /** What a person wrote of the shown page as a whole, that stands: the draft's, else the last sent; undefined when
+   * nothing is. */
+  onPage: string | undefined;
   /** The shown page's boxes that stand, each with its letter: notes on its areas, and boxes a person drew. They are the
    * draft's, or the last sent while the draft says nothing of the page's areas. */
   boxes: PageBox[];
@@ -48,6 +51,12 @@ export type UseFeedbackDrafts = {
   remove: (removal: DraftRemoval) => void;
   /** Takes the shown page's box at index out, as remove does. */
   takeOutBox: (index: number) => void;
+  /** Puts what a person wrote of the shown page as a whole in the draft, in place of what stood; resolves to whether the
+   * app took it. */
+  sayOfPage: (said: string) => Promise<boolean>;
+  /** Takes back every box and note on the shown page's areas, the ones sent included; what is written of the whole page
+   * stays, and so does all that is on its doubts and flows. */
+  takeBackBoxes: () => void;
   /** Writes the draft into WORK. */
   send: () => void;
   /** Stops showing the last send or why it failed. */

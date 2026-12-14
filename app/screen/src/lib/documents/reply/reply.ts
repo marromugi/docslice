@@ -1,3 +1,4 @@
+import { takenBackWords } from "@/lib/documents/allTakenBack";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
 import type { At, DrawnBox, Reply, ToArea } from "./type";
@@ -39,7 +40,8 @@ export function parseReply(value: unknown): Reply | undefined {
   if (!isRecord(value) || !isWholeNumber(value.page, 1)) return undefined;
   const { page } = value;
   if (value.boxes !== undefined) {
-    const { boxes, said, ordered } = value;
+    const { boxes, said, ordered, takenBack } = value;
+    if (takenBack !== undefined && typeof takenBack !== "boolean") return undefined;
     if (!Array.isArray(boxes) || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
     const parsed: DrawnBox[] = [];
     for (const box of boxes) {
@@ -47,7 +49,9 @@ export function parseReply(value: unknown): Reply | undefined {
       if (one === undefined) return undefined;
       parsed.push(one);
     }
-    return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false };
+    // One from before the app kept takenBack is told by its words: no person could write words on a page then.
+    const all = parsed.length === 0 && (takenBack ?? said === takenBackWords);
+    return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false, ...(all ? { takenBack: true } : {}) };
   }
   if (value.flow !== undefined) {
     const { flow, said } = value;
@@ -83,6 +87,7 @@ export function replyBody(reply: Reply): unknown {
         boxes: reply.boxes,
         ...(reply.said === "" ? {} : { said: reply.said }),
         ...(reply.ordered ? { ordered: true } : {}),
+        ...(reply.boxes.length === 0 ? { takenBack: reply.takenBack === true } : {}),
       };
     default: {
       const unknown: never = reply;
