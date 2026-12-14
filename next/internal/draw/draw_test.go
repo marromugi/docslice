@@ -494,11 +494,15 @@ func TestCacheDirDefaultsToHome(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", "")
 	t.Setenv("HOME", home)
 	kept := map[string]bool{}
-	for _, dir := range []string{t.TempDir(), t.TempDir()} {
+	for _, in := range []string{t.TempDir(), t.TempDir()} {
+		dir := filepath.Join(in, "same")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		t.Chdir(dir)
 		for range 2 {
 			got, err := CacheDir()
-			if err != nil || filepath.Dir(got) != filepath.Join(home, ".docslice", "cache") {
+			if err != nil || filepath.Dir(got) != filepath.Join(home, ".docslice", "cache") || len(filepath.Base(got)) < 12 {
 				t.Errorf("CacheDir() = %q, %v", got, err)
 			}
 			kept[got] = true

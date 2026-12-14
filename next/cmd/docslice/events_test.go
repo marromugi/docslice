@@ -394,7 +394,7 @@ func TestLookingWritesNothing(t *testing.T) {
 
 // A run given no work folder writes no events, in the folder it runs in or anywhere.
 func TestNoWorkWritesNothing(t *testing.T) {
-	for _, argv := range [][]string{{"grid", "", ""}, {"build", "", ""}, {"document", "", ""}, {"answer", "", ""}, {"arrange", "list", "", ""}} {
+	for _, argv := range [][]string{{"grid", "", ""}, {"build", "", ""}, {"document", "", ""}, {"answer", "", ""}, {"arrange", "list", "", ""}, {"arrange", "apply", "", ""}} {
 		if got := run(t, argv...); got.code == 0 {
 			t.Errorf("%v: exit 0", argv)
 		}

@@ -139,6 +139,18 @@ func TestRunMakesThePrivateDatabaseFolder(t *testing.T) {
 	}
 }
 
+// A folder given with -db keeps the permissions its owner chose.
+func TestRunLeavesAGivenFolderAsItIs(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start(t, filepath.Join(folder, "app.db"))
+	if info, err := os.Stat(folder); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("%s: %v, %v; want mode 755", folder, info.Mode(), err)
+	}
+}
+
 func TestRunStopsPromptlyWithAnUnfinishedRequestOpen(t *testing.T) {
 	u, stop := startRun(t, filepath.Join(t.TempDir(), "app.db"))
 	c, err := net.Dial("tcp", u.Host)
