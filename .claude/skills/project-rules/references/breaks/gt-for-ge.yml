@@ -1,0 +1,5 @@
+id: gt-for-ge
+language: Go
+rule:
+  pattern: $A > $B
+fix: $A >= $B

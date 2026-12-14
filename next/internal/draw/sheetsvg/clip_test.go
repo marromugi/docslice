@@ -1,0 +1,138 @@
+package sheetsvg_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// cutSheet draws a sheet whose columns are A 70 px, B hidden, G 61 px, H 4 px, and the rest 64 px, with the rows
+// given; the workbook's first font is firstSize pt. Style 10 is right-aligned, 11 centered, 12 left, 13 general, 14
+// centerContinuous, and 15 in the 14 pt font. The drawing of testdata/sheet makes J the last column drawn.
+func cutSheet(t *testing.T, rows, merges, firstSize string) string {
+	t.Helper()
+	styles, err := os.ReadFile(filepath.Join("testdata", "sheet", "xl", "styles.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aligned := ""
+	for _, h := range []string{"right", "center", "left", "general", "centerContinuous"} {
+		aligned += `<xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="` + h + `"/></xf>`
+	}
+	aligned += `<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/></cellXfs>`
+	st := strings.Replace(string(styles), "</cellXfs>", aligned, 1)
+	st = strings.Replace(st, `<sz val="11"/>`, `<sz val="`+firstSize+`"/>`, 1)
+	return render(t, openSheet(t, map[string]string{
+		"xl/styles.xml": st,
+		"xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetFormatPr defaultRowHeight="15"/>` +
+			`<cols><col min="1" max="1" width="10"/><col min="2" max="2" width="20" hidden="1"/><col min="7" max="7" width="8.7143"/>` +
+			`<col min="8" max="8" width="0.5"/></cols><sheetData>` + rows + `</sheetData>` + merges + `</worksheet>`,
+	}), nil)
+}
+
+// clipOf returns where the text is cut: the x and width of the place around it, or "" when it is not drawn.
+func clipOf(t *testing.T, svg, text string) string {
+	t.Helper()
+	m := regexp.MustCompile(`<svg x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)"[^>]*>\n(?:<text[^>]*>[^<]*</text>\n)*<text[^>]*>` + regexp.QuoteMeta(text) + `</text>`).FindStringSubmatch(svg)
+	if m == nil {
+		if strings.Contains(svg, ">"+text+"<") {
+			t.Fatalf("%s is drawn uncut", text)
+		}
+		return ""
+	}
+	return m[1] + " " + m[2]
+}
+
+func str(ref, style, text string) string {
+	return `<c r="` + ref + `" t="inlineStr" s="` + style + `"><is><t>` + text + `</t></is></c>`
+}
+
+func TestRenderRunsTextOnUntilACellWithAValue(t *testing.T) {
+	row := func(r string, cells ...string) string {
+		return `<row r="` + r + `">` + strings.Join(cells, "") + `</row>`
+	}
+	svg := cutSheet(t,
+		row("1", str("A1", "0", "runs to the sheet's end"))+
+			row("2", str("A2", "0", "over the hidden and the empty"), str("D2", "0", "x"))+
+			row("3", str("A3", "0", "a"), str("D3", "10", "runs left"), str("F3", "0", "f"))+
+			row("4", str("C4", "0", "c"), str("D4", "11", "runs both ways"))+
+			row("5", str("A5", "0", "held by the hidden"), str("B5", "0", "b"))+
+			row("6", str("A6", "6", "wrapped"))+
+			row("7", str("A7", "0", "merged stays in its cells"))+
+			row("8", str("A8", "0", "held by the last column"), str("J8", "0", "j"))+
+			row("9", str("A9", "0", "over a styled empty cell"), `<c r="C9" s="2"/>`)+
+			row("10", str("A10", "0", "held by a formula of nothing"), `<c r="C10" t="str"><f>""</f><v></v></c>`)+
+			row("11", str("A11", "0", "held by an empty merged cell"))+
+			row("12", str("F12", "10", "held by a covered cell"))+
+			row("13", str("D13", "11", "centered runs left too"))+
+			row("14", str("A14", "0", "a"), str("C14", "0", "c"), str("F14", "10", "held by the nearest"))+
+			row("15", str("A15", "12", "left runs right"))+
+			row("16", str("A16", "13", "general runs right"))+
+			row("17", str("D17", "14", "continuous runs both ways")),
+		`<mergeCells count="3"><mergeCell ref="A7:C7"/><mergeCell ref="C11:D11"/><mergeCell ref="C12:D12"/></mergeCells>`, "11")
+	for text, want := range map[string]string{
+		"runs to the sheet's end":       "0.0 1048455.0",
+		"over the hidden and the empty": "0.0 134.0",
+		"runs left":                     "70.0 128.0",
+		"runs both ways":                "134.0 1048321.0",
+		"held by the hidden":            "0.0 70.0",
+		"wrapped":                       "0.0 70.0",
+		"merged stays in its cells":     "0.0 134.0",
+		"held by the last column":       "0.0 455.0",
+		"over a styled empty cell":      "0.0 1048455.0",
+		"held by a formula of nothing":  "0.0 70.0",
+		"held by an empty merged cell":  "0.0 70.0",
+		"held by a covered cell":        "198.0 128.0",
+		"centered runs left too":        "0.0 1048455.0",
+		"held by the nearest":           "134.0 192.0",
+		"left runs right":               "0.0 1048455.0",
+		"general runs right":            "0.0 1048455.0",
+		"continuous runs both ways":     "0.0 1048455.0",
+	} {
+		if got := clipOf(t, svg, text); got != want {
+			t.Errorf("%s is cut at %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestRenderDrawsNoTextOfAHiddenColumnOrRow(t *testing.T) {
+	svg := cutSheet(t, `<row r="1">`+str("B1", "0", "in a hidden column")+`<c r="C1"><v>5</v></c></row>`+
+		`<row r="2" hidden="1">`+str("A2", "0", "in a hidden row")+`</row>`, "", "11")
+	for _, text := range []string{"in a hidden column", "in a hidden row"} {
+		if strings.Contains(svg, text) {
+			t.Errorf("%s is drawn", text)
+		}
+	}
+	if !strings.Contains(svg, ">5</text>") {
+		t.Error("the shown cell beside them is not drawn")
+	}
+}
+
+func TestRenderShowsANumberTooWideAsHashes(t *testing.T) {
+	svg := cutSheet(t, `<row r="1"><c r="C1"><v>1234567890</v></c><c r="D1"><v>12345678</v></c>`+str("E1", "0", "e")+
+		`<c r="G1"><v>12345678</v></c><c r="H1"><v>1</v></c></row>`+
+		`<row r="2"><c r="C2" s="15"><v>1234567</v></c><c r="G2"><v>123456789</v></c></row>`+
+		`<row r="3"><c r="C3" s="8"><v>1234567890</v></c></row>`, "", "11")
+	for text, want := range map[string]int{
+		">#######<":  1, // ten digits in a column of eight
+		">12345678<": 2, // eight digits fit in 64 px, and just fit in 61 px
+		">######<":   1, // nine digits in 61 px, as many #s as fit
+		">#####<":    1, // a 14 pt font holds fewer digits in 64 px
+		">12<":       1, // vertical text is never #s: its first two digits stand in the first line
+	} {
+		if got := strings.Count(svg, text); got != want {
+			t.Errorf("%s is drawn %d times, want %d", text, got, want)
+		}
+	}
+	if strings.Contains(svg, `>1</text>`) {
+		t.Error("a digit is drawn in a column narrower than one")
+	}
+	if got := clipOf(t, svg, "12345678"); got != "0.0 1048455.0" {
+		t.Errorf("a number that fits is cut at %q", got)
+	}
+	if !strings.Contains(cutSheet(t, `<row r="1"><c r="D1"><v>12345678</v></c></row>`, "", "22"), ">12345678<") {
+		t.Error("digits are measured against a first font of 11 pt, not the workbook's")
+	}
+}

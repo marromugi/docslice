@@ -130,7 +130,7 @@ func TestXlsxOverTheCells(t *testing.T) {
 			{ID: "4", Box: box(70, 70, 88, 80), Kind: model.KindPicture, Geometry: "chart"},
 			{ID: "5", Box: box(5, 165, 60, 70), Kind: model.KindShape, Text: "Side", Geometry: "rect", FrameOnly: true}, // turned onto its side within its anchor
 			{ID: "7", Box: box(189, 0, 64, 30), Kind: model.KindShape, Text: "Yes", Geometry: "ellipse", Group: "6"},
-			{ID: "None", Box: box(189, 30, 32, 30), Kind: model.KindShape, Geometry: "rect", Group: "6"},
+			{ID: "noid-1", Box: box(189, 30, 32, 30), Kind: model.KindShape, Geometry: "rect", Group: "6"},
 		},
 		Lines: []model.Line{
 			{ID: "8", Box: box(253, 0, 64, 60), Ends: [2]model.Point{pt(253, 60), pt(317, 0)}, Path: []model.Point{pt(253, 60), pt(317, 60), pt(317, 0)},
@@ -263,5 +263,57 @@ func TestXlsxTurned64HoldsTheOutlineSideways(t *testing.T) {
 func TestXlsxTurned347KeepsTheAnchor(t *testing.T) {
 	if b, want := turnedRect(t, "20820000"), box(100, 100, 65, 190); b != want {
 		t.Errorf("box %+v, want %+v", b, want)
+	}
+}
+
+// A width and a fill on every column, and cells with neither text nor a border at the last column and the last row,
+// leave the sheet as wide and as tall as the cells with text or a border, and the one column and row after them
+// every sheet has.
+func TestXlsxSheetFormattedToTheLastColumn(t *testing.T) {
+	sheet := `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetFormatPr defaultRowHeight="15"/>
+<cols><col min="1" max="16384" width="10" style="5"/></cols>
+<sheetData><row r="1" spans="1:16384"><c r="A1"><v>1</v></c><c r="XFD1" s="5"/></row>
+<row r="2" spans="1:16384"><c r="B2" s="2"/><c r="XFC2" s="5"/></row>
+<row r="1048576" s="5" customFormat="1"><c r="A1048576" s="5"/></row></sheetData></worksheet>`
+	pg, err := openBook(t, map[string]string{"xl/worksheets/sheet2.xml": sheet}).Page(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []float64{0, 70, 140, 210}; !slices.Equal(pg.Cells.Xs, want) || pg.Width != 210 {
+		t.Errorf("Xs = %v, width %v; want %v, 210", pg.Cells.Xs, pg.Width, want)
+	}
+	if want := []float64{0, 20, 40, 60}; !slices.Equal(pg.Cells.Ys, want) || pg.Height != 60 {
+		t.Errorf("Ys = %v, height %v; want %v, 60", pg.Cells.Ys, pg.Height, want)
+	}
+}
+
+func TestXlsxAHiddenShapeFarOffDoesNotStretchThePage(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "book", "xl", "drawings", "drawing1.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	far := `<xdr:twoCellAnchor><xdr:from><xdr:col>40</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>100</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+		`<xdr:to><xdr:col>41</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>101</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="99" name="far" hidden="1"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`
+	drawing := strings.Replace(string(raw), "</xdr:wsDr>", far+"</xdr:wsDr>", 1)
+	pg, err := openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg.Width != 637 || pg.Height != 410 {
+		t.Errorf("size = %v x %v, want 637 x 410", pg.Width, pg.Height)
+	}
+	sheet, err := os.ReadFile(filepath.Join("testdata", "book", "xl", "worksheets", "sheet1.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenOn := strings.Replace(string(sheet), "</cols>", `<col min="14" max="16384" hidden="1"/></cols>`, 1) // columns N on are hidden
+	pg, err = openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing, "xl/worksheets/sheet1.xml": hiddenOn}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Cells.Xs) != 14 {
+		t.Errorf("%d column edges, want 14 as without the hidden shape", len(pg.Cells.Xs))
 	}
 }

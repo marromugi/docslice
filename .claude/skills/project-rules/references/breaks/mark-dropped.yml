@@ -1,0 +1,5 @@
+id: mark-dropped
+language: Go
+rule:
+  pattern: $M[$K] = true
+fix: $M[$K] = false

@@ -2,6 +2,7 @@ package ooxml
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -129,6 +130,15 @@ func Ident(el *Node) (string, bool) {
 		return "", false
 	}
 	return el.Children[0].Child("cNvPr").Attr("id")
+}
+
+// Hidden reports whether the file hides a shape or group: its cNvPr's hidden is true, written 1 or true.
+func Hidden(el *Node) bool {
+	if len(el.Children) == 0 {
+		return false
+	}
+	hidden, _ := el.Children[0].Child("cNvPr").Attr("hidden")
+	return hidden == "1" || hidden == "true"
 }
 
 // pi is a variable so that degree is worked out in float64, as the angles of the files' lines were settled with.
@@ -273,26 +283,50 @@ func Geometry(sp *Node) (string, *Node) {
 // a14 is the namespace of Office 2010's drawing additions, among them the cameraTool that marks a linked picture.
 const a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
 
-// Anchors returns the anchors of a sheet's drawing, also those an mc:AlternateContent holds: its first Choice that
-// holds any element, else its Fallback.
-func Anchors(drawing *Node) []*Node {
+// The shapes the drawing and the facts read, and what holds them: a sheet's anchors and a group.
+var (
+	shapes  = map[string]bool{"sp": true, "cxnSp": true, "pic": true, "graphicFrame": true}
+	holders = map[string]bool{"twoCellAnchor": true, "oneCellAnchor": true, "absoluteAnchor": true, "grpSp": true}
+)
+
+// holdsShape reports whether n holds one of shapes, itself or in what holds them. An mc:AlternateContent holds one
+// when any of its branches does, since Chosen takes a Choice that holds one before the Fallback. It looks at each
+// element below n once.
+func holdsShape(n *Node) bool {
+	return slices.ContainsFunc(n.Kids(), func(k *Node) bool {
+		switch {
+		case shapes[k.Local]:
+			return true
+		case holders[k.Local]:
+			return holdsShape(k)
+		case k.Local == "AlternateContent":
+			return slices.ContainsFunc(k.Kids(), func(b *Node) bool { return (b.Local == "Choice" || b.Local == "Fallback") && holdsShape(b) })
+		}
+		return false
+	})
+}
+
+// Chosen returns n's child elements with each mc:AlternateContent among them replaced by the elements its chosen
+// branch holds, chosen the same way: its first Choice that holds a shape, itself or in an anchor, group or branch, else
+// its Fallback. The facts and the drawing both read a drawing's elements through it, so the two show the same branch.
+func Chosen(n *Node) []*Node {
 	var out []*Node
-	for _, an := range drawing.Kids() {
-		if an.Local != "AlternateContent" {
-			out = append(out, an)
+	for _, el := range n.Kids() {
+		if el.Local != "AlternateContent" {
+			out = append(out, el)
 			continue
 		}
 		var pick *Node
-		for _, c := range an.Children {
-			if c.Local == "Choice" && len(c.Children) > 0 {
+		for _, c := range el.Children {
+			if c.Local == "Choice" && holdsShape(c) {
 				pick = c
 				break
 			}
 		}
 		if pick == nil {
-			pick = an.Child("Fallback")
+			pick = el.Child("Fallback")
 		}
-		out = append(out, Anchors(pick)...)
+		out = append(out, Chosen(pick)...)
 	}
 	return out
 }

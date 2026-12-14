@@ -16,7 +16,7 @@ type Paragraph struct {
 	Frame Box
 	Text  string
 	Level int
-	Owner string // id of the shape that holds it; "" when the file gives none
+	Owner string // id of the shape that holds it
 }
 
 // Table is a table as the file has it: rows of cell texts.

@@ -21,12 +21,6 @@ var (
 	svgOpening = regexp.MustCompile(`^<svg [^>]*?(viewBox="[^"]*")`)
 )
 
-// The most rows and columns a sheet has.
-const (
-	sheetRows    = 1048576
-	sheetColumns = 16384
-)
-
 // withLinked puts the range each linked picture's frame names in place of the frame. A frame whose range names no
 // range of a sheet here stays.
 func withLinked(drawing, path string, page *model.Page, metafile func(part string) []byte) (string, error) {
@@ -102,7 +96,7 @@ func linkedSVG(path string, page *model.Page, ref string, w, h float64, metafile
 	}
 	r1, r2 := min(rows[0], rows[len(rows)-1]), max(rows[0], rows[len(rows)-1])
 	c1, c2 := min(cols[0], cols[len(cols)-1]), max(cols[0], cols[len(cols)-1])
-	if r2 >= sheetRows || c2 >= sheetColumns { // no sheet goes so far: only a broken file says so
+	if r2 >= model.SheetRows || c2 >= model.SheetColumns { // no sheet goes so far: only a broken file says so
 		return "", nil
 	}
 	box := read.RangeBox(src.Cells, r1, c1, r2, c2)

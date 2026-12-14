@@ -79,11 +79,11 @@ func (p *pptx) Page(number int) (pg *model.Page, err error) {
 		}
 	}
 
-	for _, el := range tree.Kids() {
+	for _, el := range ooxml.Chosen(tree) {
 		s.walk(el, ooxml.Page(), "")
 	}
 	for _, t := range s.above {
-		for _, el := range t.Kids() {
+		for _, el := range ooxml.Chosen(t) {
 			s.backdropText(el, ooxml.Page())
 		}
 	}
@@ -96,18 +96,22 @@ type slide struct {
 	pg     *model.Page
 	images map[string]string
 	above  []*ooxml.Node // the shape trees of the slide's layout, then of its master
+	ids    unnamed
 }
 
 // walk adds what an element of the shape tree draws.
 func (s *slide) walk(el *ooxml.Node, m ooxml.Map, top string) {
-	id, _ := ooxml.Ident(el)
+	if ooxml.Hidden(el) {
+		return
+	}
 	switch el.Local {
 	case "grpSp":
+		id, _ := ooxml.Ident(el)
 		s.group(el, m, top, id)
 	case "graphicFrame":
-		s.frame(el, m, top, id)
+		s.frame(el, m, top, s.ids.ident(el))
 	case "sp", "cxnSp", "pic":
-		s.shape(el, m, top, id)
+		s.shape(el, m, top, s.ids.ident(el))
 	}
 }
 
@@ -121,7 +125,7 @@ func (s *slide) group(el *ooxml.Node, m ooxml.Map, top, id string) {
 		return
 	}
 	inner, top := enterGroup(m, xf, box, top, id)
-	for _, c := range el.Children {
+	for _, c := range ooxml.Chosen(el) {
 		s.walk(c, inner, top)
 	}
 }
@@ -209,7 +213,7 @@ func pageNumberOnly(paras []ooxml.Para) bool {
 func (s *slide) inherited(ph *ooxml.Node) (model.Box, bool) {
 	idx, _ := ph.Attr("idx")
 	for _, t := range s.above {
-		for _, cand := range t.Kids() {
+		for _, cand := range ooxml.Chosen(t) {
 			cp := placeholder(cand)
 			if cp == nil {
 				continue
@@ -236,7 +240,7 @@ func (s *slide) backdropText(el *ooxml.Node, m ooxml.Map) {
 			return
 		}
 		if box, ok := m.Box(xf); ok {
-			for _, c := range el.Children {
+			for _, c := range ooxml.Chosen(el) {
 				s.backdropText(c, m.Inside(xf, box))
 			}
 		}
@@ -256,7 +260,7 @@ func (s *slide) backdropText(el *ooxml.Node, m ooxml.Map) {
 // backdrop adds the box of each thing the layout and master draw that is not a placeholder, at least a pixel each way.
 func (s *slide) backdrop() {
 	for _, t := range s.above {
-		for _, el := range t.Kids() {
+		for _, el := range ooxml.Chosen(t) {
 			switch el.Local {
 			case "sp", "cxnSp", "pic", "grpSp", "graphicFrame":
 			default:

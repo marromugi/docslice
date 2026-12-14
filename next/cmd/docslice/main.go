@@ -143,18 +143,7 @@ func grid(a args) error {
 		a.log.Write(events.Start, startedOn(c))
 	}
 	err = steps.Grid(ask, chosen, func(p steps.GridPage) {
-		switch {
-		case p.ChartOnly:
-			fmt.Printf("p%d a chart and nothing else\n", p.Number)
-		case p.Sheet:
-			hidden := ""
-			if p.Hidden {
-				hidden = "(hidden)"
-			}
-			fmt.Printf("p%d %s | %s %s\n", p.Number, strings.Join(p.Files, " "), p.Name, hidden)
-		default:
-			fmt.Printf("p%d %s\n", p.Number, strings.Join(p.Files, " "))
-		}
+		fmt.Println(gridLine(p))
 		a.log.Write(events.Page, gridPageOf(p))
 	})
 	if err != nil {
@@ -162,6 +151,28 @@ func grid(a args) error {
 	}
 	a.log.Write(events.Done, nil)
 	return nil
+}
+
+// gridLine is the line grid prints for a page it made.
+func gridLine(p steps.GridPage) string {
+	switch {
+	case p.ChartOnly:
+		return fmt.Sprintf("p%d a chart and nothing else", p.Number)
+	case p.Sheet:
+		hidden := ""
+		if p.Hidden {
+			hidden = "(hidden)"
+		}
+		if p.NotDrawn != "" {
+			name := p.Name
+			if p.Hidden {
+				name += " " + hidden
+			}
+			return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, name, p.NotDrawn)
+		}
+		return fmt.Sprintf("p%d %s | %s %s", p.Number, strings.Join(p.Files, " "), p.Name, hidden)
+	}
+	return fmt.Sprintf("p%d %s", p.Number, strings.Join(p.Files, " "))
 }
 
 func kindNames() []string {

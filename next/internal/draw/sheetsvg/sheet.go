@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
@@ -20,6 +21,7 @@ type cell struct {
 	row, col, style int
 	value           string
 	number          bool
+	formula         bool
 }
 
 // at returns item i of a list the styles hold, or fails saying what is missing.
@@ -56,6 +58,9 @@ type sheet struct {
 	lastRow      int
 	lastCol      int
 	xs, ys       []float64
+	end          float64 // the right edge of the sheet's last column
+	digit        float64 // the width of a digit of the workbook's first font, in px
+	digitSize    float64 // the size of that font, in px
 	merged       map[model.Cell]model.Cell
 	covered      map[model.Cell]bool
 	anchors      []*ooxml.Node
@@ -100,7 +105,7 @@ func render(z *ooxml.Zip, index int, x, y string, width, height float64, maxRows
 		dc := c.at(s.drawingPart)
 		for _, an := range s.anchors {
 			box := s.anchored(an)
-			for _, el := range an.Children {
+			for _, el := range ooxml.Chosen(an) {
 				dc.drawNode(el, pageScaling, box)
 			}
 		}
@@ -114,10 +119,12 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		drawingPart: drawingPart, fonts: st.Find(ooxml.X, "fonts").Kids(), fills: st.Find(ooxml.X, "fills").Kids(),
 		borders: st.Find(ooxml.X, "borders").Kids(), xfs: st.Find(ooxml.X, "cellXfs").Kids()}
 	digit := 8.0
-	switch strings.ToLower(at(s.fonts, 0, "font").Child("name").AttrOr("val", "")) {
+	first := at(s.fonts, 0, "font")
+	switch strings.ToLower(first.Child("name").AttrOr("val", "")) {
 	case "calibri", "arial", "aptos narrow":
 		digit = 7
 	}
+	s.digit, s.digitSize = digit, sizeOf(first)
 	var shared []string
 	if z.Has("xl/sharedStrings.xml") {
 		for _, si := range z.Tree("xl/sharedStrings.xml").Children {
@@ -148,7 +155,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		if hidden, _ := col.Attr("hidden"); hidden != "1" {
 			w = math.RoundToEven(ooxml.Float(col.AttrOr("width", "8.38")) * digit)
 		}
-		for i := ooxml.Int(col.Must("min")) - 1; i < min(ooxml.Int(col.Must("max")), maxCols); i++ {
+		for i := ooxml.Int(col.Must("min")) - 1; i < min(ooxml.Int(col.Must("max")), model.SheetColumns); i++ {
 			s.colWidth[i] = w
 		}
 	}
@@ -158,13 +165,13 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	}
 	for _, row := range data.Children {
 		r := ooxml.Int(row.Must("r")) - 1
-		if r >= maxRows {
-			continue
-		}
 		if hidden, _ := row.Attr("hidden"); hidden == "1" {
 			s.rowHeight[r] = 0
 		} else if has(row, "ht") {
 			s.rowHeight[r] = ooxml.Float(row.Must("ht")) * pt
+		}
+		if r >= maxRows {
+			continue
 		}
 		for _, k := range row.Children {
 			ci := model.ColIndex(k.Must("r"))
@@ -192,14 +199,14 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 					val = shownNumber(val)
 				}
 			}
-			s.cells = append(s.cells, cell{r, ci, ooxml.Int(k.AttrOr("s", "0")), val, number})
+			s.cells = append(s.cells, cell{r, ci, ooxml.Int(k.AttrOr("s", "0")), val, number, k.Find(ooxml.X, "f") != nil})
 			if val != "" || has(k, "s") {
 				s.lastRow, s.lastCol = max(s.lastRow, r), max(s.lastCol, ci)
 			}
 		}
 	}
 	if drawingPart != "" {
-		for _, an := range ooxml.Anchors(z.Tree(drawingPart)) {
+		for _, an := range ooxml.Chosen(z.Tree(drawingPart)) {
 			s.anchors = append(s.anchors, an)
 			for _, tag := range []string{"from", "to"} {
 				if e := an.Child(tag); e != nil {
@@ -211,19 +218,12 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	}
 	s.xs, s.ys = []float64{0}, []float64{0}
 	for i := 0; i < s.lastCol+2; i++ {
-		w, ok := s.colWidth[i]
-		if !ok {
-			w = s.defaultW
-		}
-		s.xs = append(s.xs, s.xs[len(s.xs)-1]+w)
+		s.xs = append(s.xs, s.xs[len(s.xs)-1]+s.width(i))
 	}
 	for i := 0; i < s.lastRow+2; i++ {
-		h, ok := s.rowHeight[i]
-		if !ok {
-			h = s.defaultH
-		}
-		s.ys = append(s.ys, s.ys[len(s.ys)-1]+h)
+		s.ys = append(s.ys, s.ys[len(s.ys)-1]+s.height(i))
 	}
+	s.end = beyond(s.xs, model.SheetColumns, s.width)
 	corner := func(ref string) model.Cell {
 		digits := strings.Map(func(ch rune) rune {
 			if unicode.IsDigit(ch) {
@@ -254,14 +254,28 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 // drawCells draws the fills, the grid, the borders and the text, in that order.
 func (s *sheet) drawCells(c *context) {
 	W, H := s.xs[s.lastCol+1], s.ys[s.lastRow+1]
-	grid := `<path d="`
+	var path strings.Builder
+	path.WriteString(`<path d="`)
 	for _, x := range s.xs[:s.lastCol+2] {
-		grid += "M" + f1(x) + ",0V" + f1(H)
+		path.WriteString("M" + f1(x) + ",0V" + f1(H))
 	}
 	for _, y := range s.ys[:s.lastRow+2] {
-		grid += "M0," + f1(y) + "H" + f1(W)
+		path.WriteString("M0," + f1(y) + "H" + f1(W))
 	}
-	grid += `" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`
+	path.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
+	grid := path.String()
+	filled := map[model.Cell]bool{}
+	for _, k := range s.cells {
+		if k.value != "" || k.formula {
+			filled[model.Cell{Row: k.row, Col: k.col}] = true
+		}
+	}
+	for first := range s.merged {
+		filled[first] = true
+	}
+	for k := range s.covered {
+		filled[k] = true
+	}
 	var fills, borders, texts []string
 	for _, k := range s.cells {
 		if k.row > s.lastRow || k.col > s.lastCol {
@@ -311,10 +325,39 @@ func (s *sheet) drawCells(c *context) {
 		if k.value == "" || s.covered[at] {
 			continue
 		}
-		if last, ok := s.merged[at]; ok {
+		last, merged := s.merged[at]
+		if merged {
 			x1, y1 = s.xs[min(last.Col, s.lastCol)+1], s.ys[min(last.Row, s.lastRow)+1]
 		}
-		texts = append(texts, s.cellText(c, k, xf, x0, y0, x1, y1)...)
+		if x1 <= x0 || y1 <= y0 { // a hidden column or row shows nothing of its cells
+			continue
+		}
+		spill := func(align string) (left, right float64) {
+			left, right = x0, x1
+			if align != "r" {
+				right = s.end
+				for col := k.col + 1; col <= s.lastCol; col++ {
+					if filled[model.Cell{Row: k.row, Col: col}] {
+						right = s.xs[col]
+						break
+					}
+				}
+			}
+			if align != "l" {
+				left = 0
+				for col := k.col - 1; col >= 0; col-- {
+					if filled[model.Cell{Row: k.row, Col: col}] {
+						left = s.xs[col+1]
+						break
+					}
+				}
+			}
+			return left, right
+		}
+		if merged {
+			spill = nil
+		}
+		texts = append(texts, s.cellText(c, k, xf, x0, y0, x1, y1, spill)...)
 	}
 	*c.out = append(*c.out, fills...)
 	*c.out = append(*c.out, grid)
@@ -322,13 +365,19 @@ func (s *sheet) drawCells(c *context) {
 	*c.out = append(*c.out, texts...)
 }
 
-// cellText draws a cell's value into the place from (x0, y0) to (x1, y1).
-func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 float64) []string {
-	font := at(s.fonts, ooxml.Int(xf.AttrOr("fontId", "0")), "font")
-	size := 11 * pt
+// sizeOf returns the size of a font of the styles, in px.
+func sizeOf(font *ooxml.Node) float64 {
 	if fs := font.Child("sz"); fs != nil {
-		size = ooxml.Float(fs.Must("val")) * pt
+		return ooxml.Float(fs.Must("val")) * pt
 	}
+	return 11 * pt
+}
+
+// cellText draws a cell's value into the place from (x0, y0) to (x1, y1), cut at its edges as Excel cuts it. Text
+// that may run on past the place sideways is cut where spill says, given the alignment; spill is nil when it may not.
+func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 float64, spill func(align string) (left, right float64)) []string {
+	font := at(s.fonts, ooxml.Int(xf.AttrOr("fontId", "0")), "font")
+	size := sizeOf(font)
 	al := xf.Find(ooxml.X, "alignment")
 	ha, _ := al.Attr("horizontal")
 	va, rot := al.AttrOr("vertical", "bottom"), al.AttrOr("textRotation", "")
@@ -345,13 +394,22 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 		align = "l"
 	}
 	vertical := rot == "255"
+	turned := rot != "" && rot != "0" && !vertical
 	wrap, _ := al.Attr("wrapText")
+	value := k.value
+	if k.number && !turned && !vertical {
+		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number with
+		// more is shown as #s filling the cell.
+		if float64(utf8.RuneCountInString(value))*s.digit*size/s.digitSize > x1-x0-5 {
+			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
+		}
+	}
 	color := sheetColorOr(font.Child("color"), c.th, "#000000")
 	if color == "" {
 		color = "#000000"
 	}
 	var lines []textLine
-	for _, seg := range strings.Split(k.value, "\n") {
+	for _, seg := range strings.Split(value, "\n") {
 		pieces := []string{seg}
 		if vertical {
 			pieces = wrapped(seg, size, y1-y0-4)
@@ -368,16 +426,57 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	}
 	var out []string
 	emitLines(&out, lines, rect{x0 + 3, y0 + 1, x1 - x0 - 6, y1 - y0 - 2}, valign, vertical)
-	if rot != "" && rot != "0" && rot != "255" {
+	if turned {
 		deg := ooxml.Int(rot)
 		if deg <= 90 {
 			deg = -deg
 		} else {
 			deg -= 90
 		}
-		out = append(append([]string{`<g transform="rotate(` + strconv.Itoa(deg) + " " + f1((x0+x1)/2) + " " + f1((y0+y1)/2) + `)">`}, out...), "</g>")
+		return append(append([]string{`<g transform="rotate(` + strconv.Itoa(deg) + " " + f1((x0+x1)/2) + " " + f1((y0+y1)/2) + `)">`}, out...), "</g>")
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	left, right := x0, x1
+	switch {
+	case k.number: // shown whole or as #s, never cut
+		left, right = 0, s.end
+	case spill != nil && !vertical && wrap != "1" && (ha == "" || ha == "general" || ha == "left" || ha == "right" ||
+		ha == "center" || ha == "centerContinuous"):
+		left, right = spill(align)
+	}
+	place := f1(left) + `" y="` + f1(y0) + `" width="` + f1(right-left) + `" height="` + f1(y1-y0)
+	viewBox := f1(left) + " " + f1(y0) + " " + f1(right-left) + " " + f1(y1-y0)
+	return append(append([]string{`<svg x="` + place + `" viewBox="` + viewBox + `" overflow="hidden">`}, out...), "</svg>")
+}
+
+// width returns the width of column i, hidden or past the columns drawn.
+func (s *sheet) width(i int) float64 {
+	if w, ok := s.colWidth[i]; ok {
+		return w
+	}
+	return s.defaultW
+}
+
+// height returns the height of row i, hidden or past the rows drawn.
+func (s *sheet) height(i int) float64 {
+	if h, ok := s.rowHeight[i]; ok {
+		return h
+	}
+	return s.defaultH
+}
+
+// beyond returns edge i of edges, adding the sizes of the rows or columns past the last.
+func beyond(edges []float64, i int, size func(int) float64) float64 {
+	if i < len(edges) {
+		return edges[i]
+	}
+	var steps []float64
+	for k := len(edges) - 1; k < i; k++ {
+		steps = append(steps, size(k))
+	}
+	return edges[len(edges)-1] + pynum.Sum(steps)
 }
 
 // anchored returns where an anchor of the drawing puts what it holds; nil for an anchor that names no cell.
@@ -388,13 +487,7 @@ func (s *sheet) anchored(an *ooxml.Node) *rect {
 		if col < 0 || row < 0 {
 			ooxml.Fail("an anchor names column %d, row %d", col, row)
 		}
-		x, y = s.xs[min(col, len(s.xs)-1)], s.ys[min(row, len(s.ys)-1)]
-		if col >= len(s.xs) {
-			x = s.xs[len(s.xs)-1] + float64(float64(col-len(s.xs)+1)*s.defaultW)
-		}
-		if row >= len(s.ys) {
-			y = s.ys[len(s.ys)-1] + float64(float64(row-len(s.ys)+1)*s.defaultH)
-		}
+		x, y = beyond(s.xs, col, s.width), beyond(s.ys, row, s.height)
 		return x + float64(n("colOff"))/ooxml.EMU, y + float64(n("rowOff"))/ooxml.EMU
 	}
 	switch an.Local {

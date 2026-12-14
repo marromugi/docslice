@@ -1,5 +1,11 @@
 package model
 
+// The most rows and columns a sheet has.
+const (
+	SheetRows    = 1048576
+	SheetColumns = 16384
+)
+
 // Cell names a worksheet cell. Rows and columns count from 0.
 type Cell struct{ Row, Col int }
 

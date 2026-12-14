@@ -1,0 +1,5 @@
+id: and-for-or
+language: Go
+rule:
+  pattern: $A && $B
+fix: $A || $B

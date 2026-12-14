@@ -10,30 +10,50 @@
 <line x1="222.0" y1="40.0" x2="286.0" y2="40.0" stroke="#0000FF" stroke-width="3"/>
 <line x1="70.0" y1="80.0" x2="70.0" y2="100.0" stroke="#000000" stroke-width="1"/>
 <line x1="70.0" y1="100.0" x2="70.0" y2="100.0" stroke="#0000FF" stroke-width="3"/>
+<svg x="0.0" y="0.0" width="70.0" height="40.0" viewBox="0.0 0.0 70.0 40.0" overflow="hidden">
 <text x="35.0" y="19.3" font-size="18.67" fill="#FF0000" text-anchor="middle" font-weight="bold" xml:space="preserve">見出し</text>
+</svg>
+<svg x="0.0" y="0.0" width="1048542.0" height="40.0" viewBox="0.0 0.0 1048542.0 40.0" overflow="hidden">
 <text x="155.0" y="35.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">45000.12346</text>
+</svg>
+<svg x="158.0" y="0.0" width="64.0" height="40.0" viewBox="158.0 0.0 64.0 40.0" overflow="hidden">
 <text x="161.0" y="-35.6" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">A long l</text>
 <text x="161.0" y="-21.2" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">ine of t</text>
 <text x="161.0" y="-6.8" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">ext that</text>
 <text x="161.0" y="7.6" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve"> wraps &lt;</text>
 <text x="161.0" y="22.0" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">here&gt; &amp; </text>
 <text x="161.0" y="36.4" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">there</text>
+</svg>
 <g transform="rotate(-45 35.0 50.0)">
 <text x="3.0" y="55.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">Rich text</text>
 </g>
+<svg x="70.0" y="40.0" width="88.0" height="20.0" viewBox="70.0 40.0 88.0 20.0" overflow="hidden">
 <text x="131.6" y="41.0" font-size="14.67" fill="#000000" writing-mode="vertical-rl" text-anchor="start" xml:space="preserve">縦</text>
 <text x="114.0" y="41.0" font-size="14.67" fill="#000000" writing-mode="vertical-rl" text-anchor="start" xml:space="preserve">書</text>
 <text x="96.4" y="41.0" font-size="14.67" fill="#000000" writing-mode="vertical-rl" text-anchor="start" xml:space="preserve">き</text>
+</svg>
 <g transform="rotate(45 190.0 50.0)">
 <text x="219.0" y="55.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">turned</text>
 </g>
+<svg x="222.0" y="40.0" width="1048320.0" height="20.0" viewBox="222.0 40.0 1048320.0 20.0" overflow="hidden">
 <text x="225.0" y="38.2" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">two</text>
 <text x="225.0" y="55.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">lines</text>
+</svg>
+<svg x="0.0" y="60.0" width="70.0" height="20.0" viewBox="0.0 60.0 70.0 20.0" overflow="hidden">
 <text x="3.0" y="75.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">  padded &amp; spaced  </text>
+</svg>
+<svg x="0.0" y="60.0" width="1048542.0" height="20.0" viewBox="0.0 60.0 1048542.0 20.0" overflow="hidden">
 <text x="155.0" y="75.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">1e+20</text>
+</svg>
+<svg x="158.0" y="60.0" width="64.0" height="20.0" viewBox="158.0 60.0 64.0 20.0" overflow="hidden">
 <text x="161.0" y="75.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">#N/A</text>
+</svg>
+<svg x="0.0" y="60.0" width="1048542.0" height="20.0" viewBox="0.0 60.0 1048542.0 20.0" overflow="hidden">
 <text x="283.0" y="75.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">-0</text>
+</svg>
+<svg x="0.0" y="80.0" width="1048542.0" height="40.0" viewBox="0.0 80.0 1048542.0 40.0" overflow="hidden">
 <text x="67.0" y="115.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">merged</text>
+</svg>
 <g transform="translate(0.00 140.00)">
 <path transform=" " d="M12.0,0H58.0A12.0,12.0 0 0 1 70.0,12.0V28.0A12.0,12.0 0 0 1 58.0,40.0H12.0A12.0,12.0 0 0 1 0,28.0V12.0A12.0,12.0 0 0 1 12.0,0Z" fill="#ED7D31" stroke="#223962" stroke-width="0.75" fill-rule="evenodd"/>
 <text x="30.2" y="4.7" font-size="18.67" fill="#335693" text-anchor="middle" font-weight="bold" xml:space="preserve">Round</text>
