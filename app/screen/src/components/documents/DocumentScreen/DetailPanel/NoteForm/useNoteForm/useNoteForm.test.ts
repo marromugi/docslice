@@ -81,6 +81,35 @@ it.each([undefined, ""])("keeps the draft's words when it lets go of them for %j
   expect(f.shows()).toEqual(["old", "mine"]);
 });
 
+it("keeps the last words the draft held, followed or added, when it lets go of them", async () => {
+  const f = form("old");
+  f.draft("mine");
+  f.draft(undefined);
+  expect(f.shows()).toEqual(["mine", null]);
+  const added = form("old");
+  added.write("typed");
+  await added.add(true);
+  added.draft(undefined);
+  expect(added.shows()).toEqual(["typed", null]);
+});
+
+it("warns through every edit of words it hasn't shown, and of none it showed before the first", () => {
+  const empty = form();
+  empty.write("a");
+  empty.draft("mine");
+  empty.write("ab");
+  expect(empty.shows()).toEqual(["ab", "mine"]);
+  const f = form("old");
+  f.write("a");
+  f.write("ab");
+  expect(f.shows()).toEqual(["ab", null]);
+  const back = form("old");
+  back.draft(undefined);
+  back.write("a");
+  back.draft("old");
+  expect(back.shows()).toEqual(["a", null]);
+});
+
 it("warns of no words it has shown itself, nor of the very words written", () => {
   expect(form("old ").shows()).toEqual(["old ", null]);
   const f = form("old");

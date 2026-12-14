@@ -880,6 +880,23 @@ it("keeps an area's words typed back to the note taken out when the next box on 
   expect(note.value).toBe("線が抜けている");
 });
 
+it("shows the words of the other box on an area once the note just kept on it is taken out", async () => {
+  await openWith([area2Note, { ...area2Note, kind: "title", said: "二つめ" }]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  fireEvent.change(note, { target: { value: "書いた" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await waitFor(() => {
+    expect(changes()).toHaveLength(1);
+    expect(note.disabled).toBe(false);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await waitFor(() => {
+    expect(note.value).toBe("二つめ");
+  });
+});
+
 it("keeps the words written on an area when the app refuses them", async () => {
   await openWith([area2Note]);
   feedback.refuseSave = "the app is down";
