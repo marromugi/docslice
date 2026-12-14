@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import type { UseMarkdownWidth } from "./type";
 
@@ -39,6 +39,11 @@ export function useMarkdownWidth(): UseMarkdownWidth {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = { x: event.clientX, width: drawn(event.currentTarget), moved: false };
+      },
+      onMouseDown(event: MouseEvent<HTMLElement>) {
+        // else the browser drags a picture the widened Markdown brings under the pointer, and ends this drag
+        event.preventDefault();
+        event.currentTarget.focus();
       },
       onPointerMove: follow,
       onPointerUp: follow,

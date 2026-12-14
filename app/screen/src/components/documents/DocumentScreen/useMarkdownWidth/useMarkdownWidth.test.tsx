@@ -48,6 +48,13 @@ it("widens by as much as the edge is dragged to the left, from the width shown",
   expect(shown()).toBe("500");
 });
 
+it("starts no drag of the browser's own on a press, and takes the focus for the keys", () => {
+  render(<Pane />);
+  const edge = screen.getByRole("separator");
+  expect(fireEvent.mouseDown(edge)).toBe(false);
+  expect(document.activeElement).toBe(edge);
+});
+
 it("is never narrower than 280px", () => {
   render(<Pane />);
   const edge = screen.getByRole("separator");
