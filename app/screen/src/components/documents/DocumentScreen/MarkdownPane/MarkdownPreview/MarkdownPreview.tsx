@@ -4,15 +4,15 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
-import { onlyTablesAndBreaks } from "./onlyTablesAndBreaks";
+import { onlyCliHtml } from "./onlyCliHtml";
 import { PreviewLink } from "./PreviewLink";
 import { PageFilesContext, PreviewPicture } from "./PreviewPicture";
 import type { MarkdownPreviewProps } from "./type";
 
 const plugins = [remarkGfm];
-/** A table written as HTML, as build writes one with merged cells, is drawn, and so is a line break; what GitHub would
- * strip from them, such as a script, is stripped. */
-const htmlPlugins = [onlyTablesAndBreaks, rehypeRaw, rehypeSanitize];
+/** A table written as HTML, as build writes one with merged cells, is drawn, and so are a line break and raised or
+ * lowered text; what GitHub would strip from them, such as a script, is stripped. */
+const htmlPlugins = [onlyCliHtml, rehypeRaw, rehypeSanitize];
 
 /** A picture beside page.md is shown; one elsewhere is not loaded. A link within the page
  * or to a file beside page.md would leave this screen, so only a link to the web or to mail stays a link. A Mermaid
