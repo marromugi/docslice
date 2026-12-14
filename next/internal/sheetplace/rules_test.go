@@ -122,3 +122,46 @@ func TestARangeOnRowZeroIsWrittenWrongly(t *testing.T) {
 		t.Errorf("A1:B3 holds %v", p.Areas)
 	}
 }
+
+// A note whose tail ends on a cell with text marks that cell with its footnote, as a line from it would; one whose
+// tail ends on an empty cell with no text running over it is a doubt.
+func TestACalloutsTailMarksTheCellItEndsOn(t *testing.T) {
+	pg := sheet()
+	pg.Shapes = []model.Shape{
+		{ID: "4", Box: model.Box{X: 70, Y: 0, W: 50, H: 15}, Kind: model.KindShape, Text: "注", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 80, Y: 50}},
+		{ID: "5", Box: model.Box{X: 70, Y: 20, W: 50, H: 15}, Kind: model.KindShape, Text: "空", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 10, Y: 30}},
+	}
+	p := sheetplace.Place(pg, hint("A1:B3"), doubt.Answers{}, 0, nil)
+	for _, want := range []string{"三[^1-1]", "[^1-1]: 注", "> 空"} {
+		if !strings.Contains(p.Markdown, want) {
+			t.Errorf("no %q in\n%s", want, p.Markdown)
+		}
+	}
+	if len(p.Doubts) != 1 || p.Doubts[0].ID != "pointer-5" || p.Doubts[0].What != "吹き出しの先に文字のあるセルがない" ||
+		p.Doubts[0].Boxes[0] != (model.Box{X: 10, Y: 20, W: 110, H: 15}) {
+		t.Errorf("doubts %+v", p.Doubts)
+	}
+}
+
+// A tail that ends on another shape points at that shape: the note stays a quote and is no doubt. A shape that holds
+// the note as well, such as a frame round the table, is not what it points at.
+func TestACalloutsTailOnAShapePointsAtTheShape(t *testing.T) {
+	note := model.Shape{ID: "4", Box: model.Box{X: 70, Y: 0, W: 50, H: 15}, Kind: model.KindShape, Text: "注", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 80, Y: 50}}
+	stamp := model.Shape{ID: "6", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindShape, Geometry: "rect"}
+	frame := model.Shape{ID: "7", Box: model.Box{X: 0, Y: 0, W: 128, H: 60}, Kind: model.KindShape, Geometry: "rect"}
+	for _, c := range []struct {
+		name   string
+		shapes []model.Shape
+		want   string
+	}{
+		{"on a stamp", []model.Shape{note, stamp}, "> 注"},
+		{"in a frame", []model.Shape{note, frame}, "三[^1-1]"},
+	} {
+		pg := sheet()
+		pg.Shapes = c.shapes
+		p := sheetplace.Place(pg, hint("A1:B3"), doubt.Answers{}, 0, nil)
+		if !strings.Contains(p.Markdown, c.want) || len(p.Doubts) != 0 {
+			t.Errorf("%s: no %q, or doubts %+v, in\n%s", c.name, c.want, p.Doubts, p.Markdown)
+		}
+	}
+}

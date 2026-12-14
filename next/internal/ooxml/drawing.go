@@ -202,6 +202,37 @@ func linePoints(box model.Box, xfrm *Node, geometry string, adjust map[string]fl
 	return out
 }
 
+// tailed is each callout whose tail ends at adj1 and adj2 from its centre, each a part of the width or height, with
+// the values its preset gives when the file leaves them out.
+var tailed = map[string][2]float64{
+	"wedgeRectCallout":      {-0.20833, 0.625},
+	"wedgeRoundRectCallout": {-0.20833, 0.625},
+	"wedgeEllipseCallout":   {-0.20833, 0.625},
+	"cloudCallout":          {-0.20833, 0.625},
+}
+
+// Tip returns where a callout's tail ends on the page, and false for a shape that is not such a callout or whose tail
+// ends inside its own box. geom is the preset's element, as Geometry returns it; xfrm may be nil.
+func Tip(box model.Box, xfrm, geom *Node, geometry string) (model.Point, bool) {
+	given, ok := tailed[geometry]
+	if !ok {
+		return model.Point{}, false
+	}
+	adjust := map[string]float64{}
+	if geom != nil {
+		adjust = adjustments(geom)
+	}
+	for i, k := range []string{"adj1", "adj2"} {
+		if v, ok := adjust[k]; ok {
+			given[i] = v
+		}
+	}
+	if math.Abs(given[0]) <= 0.5 && math.Abs(given[1]) <= 0.5 {
+		return model.Point{}, false
+	}
+	return onPage(box, xfrm, model.Point{X: box.W * (0.5 + given[0]), Y: box.H * (0.5 + given[1])}), true
+}
+
 // onPage returns where a point given in a shape's own box, from its top left, lies on the page once the shape is
 // flipped and turned. xfrm may be nil: the shape is then neither flipped nor turned.
 func onPage(box model.Box, xfrm *Node, p model.Point) model.Point {
