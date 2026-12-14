@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview";
 
@@ -23,7 +23,18 @@ it("keeps a footnote, a link within the page and a link to a file beside page.md
   expect(screen.getByText("file")).toBeDefined();
 });
 
-it("leaves out HTML written in the Markdown", () => {
+it("draws a table written as HTML, with its merged cells and line breaks", () => {
+  const { container } = render(<MarkdownPreview markdown={'<table>\n<tr><td colspan="2">見出し\n<tr><td>a<br>b<td>c\n</table>\n'} />);
+  expect(screen.getByRole("table")).toBeDefined();
+  expect([...container.querySelectorAll("td")].map((td) => [td.textContent.trim(), td.getAttribute("colspan")])).toEqual([
+    ["見出し", "2"],
+    ["ab", null],
+    ["c", null],
+  ]);
+  expect(container.querySelector("td br")).not.toBeNull();
+});
+
+it("strips a script and a comment written in the Markdown, and loads no picture it names", () => {
   const { container } = render(<MarkdownPreview markdown={'before\n\n<img src="https://example.com/x.png"><script>alert(1)</script>\n\n<!-- note -->\n\nafter'} />);
   expect(container.querySelector("img")).toBeNull();
   expect(container.querySelector("script")).toBeNull();
@@ -31,11 +42,83 @@ it("leaves out HTML written in the Markdown", () => {
   expect(screen.getByText("after")).toBeDefined();
 });
 
-it("shows a picture's name instead of loading it, from here or elsewhere", () => {
+it("without the page's files, shows every picture by its name instead of loading it", () => {
   const { container } = render(<MarkdownPreview markdown={"![業務フロー](area_2.png)\n\n![](https://example.com/x.png)"} />);
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText(/Picture area_2.png: 業務フロー/)).toBeDefined();
   expect(screen.getByText(/Picture https:\/\/example.com\/x.png/)).toBeDefined();
+});
+
+it("shows a picture beside page.md from the page's folder, and one elsewhere or one that fails by its name", () => {
+  const files = (name: string) => `api/documents/7/pages/2/files/${name}`;
+  const { container } = render(
+    <MarkdownPreview files={files} markdown={"![業務フロー](area_2.png)\n\n![](https://example.com/x.png)\n\n![](../p1/page.png)\n\n![gone](area_3.png)"} />,
+  );
+  const shown = [...container.querySelectorAll("img")];
+  expect(shown.map((img) => [img.getAttribute("src"), img.getAttribute("alt")])).toEqual([
+    ["api/documents/7/pages/2/files/area_2.png", "業務フロー"],
+    ["api/documents/7/pages/2/files/area_3.png", "gone"],
+  ]);
+  expect(screen.getByText(/Picture https:\/\/example.com\/x.png/)).toBeDefined();
+  expect(screen.getByText(/Picture \.\.\/p1\/page.png/)).toBeDefined();
+  fireEvent.error(screen.getByAltText("gone"));
+  expect(container.querySelectorAll("img")).toHaveLength(1);
+  expect(screen.getByText(/Picture area_3.png: gone/)).toBeDefined();
+});
+
+it("leaves out HTML other than a whole table or a line break, so text naming a tag changes nothing around it", () => {
+  const { container } = render(
+    <MarkdownPreview
+      markdown={"<table><tr><td> の順に書く\n\n## 次の節\n\n記号 <plaintext> の説明\n\n## 最後\n\n| 欄 | 説明 |\n|---|---|\n| <input> | 入力<br>欄 |\n| <td> | セル |\n"}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "次の節" })).toBeDefined();
+  expect(screen.getByRole("heading", { name: "最後" })).toBeDefined();
+  expect(container.querySelector("input")).toBeNull();
+  expect([...container.querySelectorAll("tr")].map((tr) => tr.children.length)).toEqual([2, 2, 2]);
+  expect(container.querySelector("td br")).not.toBeNull();
+});
+
+it("strips what could run or leave its place from a table written as HTML", () => {
+  const { container } = render(
+    <MarkdownPreview markdown={'<table><tr><td style="position:fixed" onclick="alert(1)">a<script>alert(1)</script><iframe src="/"></iframe><form action="/"></form></td></tr></table>'} />,
+  );
+  expect(container.querySelector("script, iframe, form")).toBeNull();
+  expect(container.querySelector("td")?.getAttributeNames()).toEqual([]);
+});
+
+it.each(['<table align="left">\n<tr><td>a<br/>b\n</table>', "<TABLE>\n<tr><td>a<BR />b\n</TABLE>", "  <table>\n<tr><td>a<br>b\n</table>"])("draws a table however its tags are spelled: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={markdown} />);
+  expect(container.querySelector("table td br")).not.toBeNull();
+});
+
+it.each(["a<br/>b", "a<br />b"])("draws a line break however it is spelled: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={markdown} />);
+  expect(container.querySelector("p br")).not.toBeNull();
+});
+
+it.each(["<div><table><tr><td>a</table>", "<table><tr><td>a</table><div>"])("leaves out a table with other HTML around it: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={`${markdown}\n\n## after`} />);
+  expect(container.querySelector("table")).toBeNull();
+  expect(screen.getByRole("heading", { name: "after" }).closest("div div div")).toBeNull();
+});
+
+it("shows another picture in the place of one that failed", () => {
+  const files = (name: string) => `files/${name}`;
+  const { rerender } = render(<MarkdownPreview files={files} markdown="![one](area_1.png)" />);
+  fireEvent.error(screen.getByAltText("one"));
+  rerender(<MarkdownPreview files={files} markdown="![two](area_2.png)" />);
+  expect(screen.getByAltText("two").getAttribute("src")).toBe("files/area_2.png");
+});
+
+it("asks for a picture by its file name as written, encoded once", () => {
+  const files = (name: string) => `files/${encodeURIComponent(name)}`;
+  const { container } = render(<MarkdownPreview files={files} markdown={"![](グラフ.png)\n\n![](<my pic.png>)\n\n![](a%2Fb.png)\n\n![](%E0%A4%A.png)"} />);
+  expect([...container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+    "files/%E3%82%B0%E3%83%A9%E3%83%95.png",
+    "files/my%20pic.png",
+  ]);
+  expect(screen.getByText(/Picture a%2Fb.png/)).toBeDefined();
 });
 
 it("draws a mermaid code block as a diagram instead of showing its code", () => {
