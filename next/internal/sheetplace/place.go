@@ -306,23 +306,20 @@ func (p *placing) notesSaid(hint Hint) {
 			ask("注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）")
 			continue
 		}
-		inside := func(s model.Span) model.Box {
-			return p.s.Box(model.Span{R1: s.R1, C1: s.C1, R2: min(s.R2, p.nr-1), C2: min(s.C2, p.nc-1)})
-		}
 		var named []*model.Shape
 		for i := range p.page.Shapes {
 			q := &p.page.Shapes[i]
-			if part := (Part{Shape: q}); (isNote(part) || part.isPicture()) && inside(over).Holds(q.Box.Centre()) {
+			if part := (Part{Shape: q}); (isNote(part) || part.isPicture()) && p.s.Box(over).Holds(q.Box.Centre()) {
 				named = append(named, q)
 			}
 		}
 		if len(named) == 0 {
-			ask("注釈の範囲に、文字のある図形も絵もない", inside(over), inside(on))
+			ask("注釈の範囲に、文字のある図形も絵もない", p.s.Box(over), p.s.Box(on))
 			continue
 		}
 		target, ok := p.firstIn(on)
 		if !ok {
-			ask("注釈の付け先に、文書に書かれる文字のあるセルがない", inside(over), inside(on))
+			ask("注釈の付け先に、文書に書かれる文字のあるセルがない", p.s.Box(over), p.s.Box(on))
 			continue
 		}
 		for _, q := range named {

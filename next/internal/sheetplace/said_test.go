@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/doubt"
+	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/sheetplace"
 )
@@ -115,9 +116,8 @@ func TestAPictureSaidIsAFootnote(t *testing.T) {
 func TestANoteSaidIsWrittenWhereverItLies(t *testing.T) {
 	for name, area := range map[string]string{"picture": `, {"range": "C4:D5", "kind": "figure"}`, "left out": `, {"range": "C4:D5", "kind": "note", "omit": true}`, "none": ""} {
 		p := placeSaid(t, saidSheet(over(false)), `{"areas": [{"range": "A1:C3", "kind": "other"}`+area+`], "notes": [{"range": "C4:D4", "on": "A1"}]}`)
-		has(t, p, "一[^1-1]", "[^1-1]: 注")
-		if t.Failed() {
-			t.Fatal(name)
+		if !strings.Contains(p.Markdown, "一[^1-1]") || strings.Count(p.Markdown, "注") != 1 || !strings.Contains(p.Markdown, "[^1-1]: 注") {
+			t.Errorf("%s: not one footnote in\n%s", name, p.Markdown)
 		}
 	}
 }
@@ -125,22 +125,49 @@ func TestANoteSaidIsWrittenWhereverItLies(t *testing.T) {
 // The note goes on the first cell with text in "on", row by row; a merged cell is met by any of its cells. A note
 // said twice goes on both cells, and a range takes every note whose centre it holds, and no other.
 func TestWhichCellsAndWhichNotes(t *testing.T) {
-	p := placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "B1:C3"}]}`)
-	has(t, p, "二[^1-1]")
-	hasNot(t, p, "三[^", "一[^")
+	for range 20 { // the cells are looked through in no order of their own
+		p := placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "B1:C3"}]}`)
+		has(t, p, "二[^1-1]")
+		hasNot(t, p, "三[^", "一[^")
+	}
 
 	pg := saidSheet(over(false))
 	pg.Cells.Merged.Set(model.Cell{Row: 2, Col: 1}, model.Cell{Row: 2, Col: 2}) // B3:C3
 	has(t, placeSaid(t, pg, whole+`[{"range": "C4:D4", "on": "C3"}]}`), "三[^1-1]")
 
-	p = placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "A1"}, {"range": "C4:D4", "on": "B3"}]}`)
+	p := placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "A1"}, {"range": "C4:D4", "on": "B3"}]}`)
 	has(t, p, "一[^1-1]", "三[^1-1]")
+	if n := strings.Count(p.Markdown, "[^1-1]: 注"); n != 1 {
+		t.Errorf("the footnote is written %d times in\n%s", n, p.Markdown)
+	}
+
+	blank := model.Shape{ID: "5", Box: model.Box{X: 130, Y: 60, W: 120, H: 20}, Kind: model.KindShape, Geometry: "rect"} // the frame the text lies in
+	p = placeSaid(t, saidSheet(blank, over(false)), whole+`[{"range": "C4:D4", "on": "A1"}]}`)
+	has(t, p, "一[^1-1]", "[^1-1]: 注")
+	hasNot(t, p, "[^1-2]")
 
 	beside := model.Shape{ID: "5", Box: model.Box{X: 130, Y: 78, W: 120, H: 20}, Kind: model.KindShape, Text: "隣"} // meets row 4, centre in row 5
 	p = placeSaid(t, saidSheet(over(false), beside), whole+`[{"range": "C4:D4", "on": "A1"}]}`)
 	has(t, p, "[^1-1]: 注", "> 隣")
 	p = placeSaid(t, saidSheet(over(false), beside), whole+`[{"range": "C4:D5", "on": "A1"}]}`)
 	has(t, p, "一[^1-1][^1-2]", "[^1-1]: 注", "[^1-2]: 隣")
+}
+
+// A cell in no area takes a note as it is written with the rest of them, and none once they are left out.
+func TestANoteSaidOnACellInNoArea(t *testing.T) {
+	var h sheetplace.Hint
+	if err := json.Unmarshal([]byte(`{"areas": [{"range": "A2:D5", "kind": "other"}], "notes": [{"range": "C4:D4", "on": "A1"}]}`), &h); err != nil {
+		t.Fatal(err)
+	}
+	has(t, sheetplace.Place(saidSheet(over(false)), h, doubt.Answers{}, 0, nil), "一[^1-1]", "[^1-1]: 注")
+
+	var omit doubt.Answers
+	omit.Add("loose", doubt.Answer{Choice: kinds.Omit})
+	p := sheetplace.Place(saidSheet(over(false)), h, omit, 0, nil)
+	has(t, p, "> 注")
+	if got := ids(p); !reflect.DeepEqual(got, []string{"note-1"}) {
+		t.Errorf("doubts %v", got)
+	}
 }
 
 // What areas.json says and cannot be done is a doubt, and the note stays as the file has it.
