@@ -786,6 +786,25 @@ it("names a box whose kind was changed by its area in the link's arrow, the bar 
   expect(screen.getByText("p1 · Box B note, a note on Area 2 as title")).toBeDefined();
 });
 
+it("says beside a box in the draft that no area is there now, and sends it as any other", async () => {
+  const onNone = { kind: "?", at: [0.6, 0.3, 0.3, 0.15], said: "" }; // over area 2 were the page as tall as it is wide
+  feedback.kept.push({ id: 9, target: "p3 areas", reply: { page: 3, boxes: [onNone] }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
+  await openWith([area2Note, onNone]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  const said = within(screen.getByRole("list", { name: "The draft" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+  expect(said).toEqual(["p3 · Box A ?DraftTake out", "p1 · Area 2 flow線が抜けているDraftTake out", "p1 · Box B ?No area here nowDraftTake out"]);
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback (3)" }));
+  await waitFor(() => {
+    expect(feedback.kept.every((k) => k.sent !== null)).toBe(true);
+  });
+  expect(feedback.kept.map((k) => k.reply)).toEqual([
+    { page: 3, boxes: [onNone] },
+    { page: 1, boxes: [area2Note, onNone] },
+  ]);
+});
+
 it("shows the words of the other box on an area once the area's note is taken out, so they aren't replaced unseen", async () => {
   await openWith([area2Note, { ...area2Note, kind: "title", said: "見出しの話" }]);
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
@@ -1421,4 +1440,19 @@ it("lets nothing be changed or sent when what was sent can't be read again after
   expect(await screen.findByText(/The app couldn't read this document/)).toBeDefined();
   expect(feedback.kept.at(-1)?.reply.boxes).toHaveLength(2);
   expect(screen.getByRole("button", { name: /^Send feedback/ }).hasAttribute("disabled")).toBe(true);
+});
+
+it("says beside a box sent before that no area is there now, apart from an area it is linked to that is gone, and carries it on", async () => {
+  // Over where an area was when it was sent, as the area it is linked to was elsewhere: neither is on the page now.
+  const onNone = { kind: "note", at: [0.6, 0.6, 0.3, 0.3], said: "消えた表", as: "on", to: 3, toArea: { kind: "table", box: [60, 30, 30, 15] } };
+  await openWithSent([area2Note, onNone]);
+  const texts = (list: string) => within(screen.getByRole("list", { name: list })).getAllByRole("listitem").map((item) => item.textContent);
+  const gone = "p1 · Box B note, a note on Area 3, not on the page now消えた表No area here now";
+  expect(texts("Sent before")).toEqual(["p1 · Area 2 flow線が抜けているSentTake out", `${gone}SentTake out`]);
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box C" });
+  await settled();
+  expect(texts("The draft")).toEqual(["p1 · Area 2 flow線が抜けているDraftTake out", `${gone}DraftTake out`, "p1 · Box C ?DraftTake out"]);
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [area2Note, onNone, { kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] }]]);
 });

@@ -11,8 +11,12 @@ export type DraftItem = {
   /** The kind its box says, or flow for words on a flow, for its color; null for the rest. */
   kind: string | null;
   text: string;
+  /** Whether its box overlaps none of the areas its page has now; undefined when it is no box, or those areas aren't
+   * known. */
+  overNoArea?: boolean;
   remove: DraftRemoval;
 };
 
-/** The page on screen and its areas, each with the box a note on it is put as, to name the area a note is on. */
-export type Shown = { page: number; areas: AreaPlace[] };
+/** The page on screen, its size in the units of each area's box, and its areas, each with the box a note on it is put as,
+ * to name the area a note is on. */
+export type Shown = { page: number; size: [width: number, height: number]; areas: AreaPlace[] };
