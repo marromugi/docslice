@@ -731,6 +731,11 @@ func (p *placing) undrawn(looseOmitted bool) {
 				if !it.Drawn {
 					blind = append(blind, it)
 				}
+				for _, from := range it.From {
+					if !from.Drawn {
+						blind = append(blind, from)
+					}
+				}
 			}
 		}
 	}
@@ -765,10 +770,7 @@ func inOrder(items []*Item) []*Item {
 			rest = append(rest, it)
 		}
 	}
-	sort.SliceStable(named, func(i, j int) bool {
-		a, b := named[i].Seq, named[j].Seq
-		return a[0] < b[0] || a[0] == b[0] && a[1] < b[1]
-	})
+	sort.SliceStable(named, func(i, j int) bool { return earlier(named[i].Seq, named[j].Seq) })
 	rest = readingOrder(rest, func(it *Item) model.Box { return it.Box })
 	at := map[string][]int{}
 	for k, it := range rest {

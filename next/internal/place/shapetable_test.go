@@ -73,7 +73,7 @@ func TestChevronsThatOverlapANeighbourStillMakeATable(t *testing.T) {
 	shapes := append([]laid(nil), stepGrid...)
 	for i, s := range shapes {
 		if s.id == "a2" || s.id == "b2" {
-			shapes[i].box = at(380, s.box.Y, 270, s.box.H) // reaches back into the column before, short of its middle
+			shapes[i].box = at(300, s.box.Y, 350, s.box.H) // reaches back to the middle of the column before, and no further
 		}
 	}
 	p := putAs(gridPage(shapes...), "table")
@@ -87,8 +87,19 @@ func TestShapesThatAreNoGridAreLeftAsParagraphs(t *testing.T) {
 	across = append(across, laid{"wide", at(200, 400, 450, 60), "二つの列にまたがる"})
 	twoInACell := append([]laid(nil), stepGrid...)
 	twoInACell = append(twoInACell, laid{"also", at(220, 120, 160, 40), "同じマス"})
+	tall := append([]laid(nil), stepGrid...)
+	tall = append(tall, laid{"tall", at(920, 100, 30, 250), "縦"})
 	oneRow := []laid{{"x", at(100, 100, 100, 50), "一"}, {"y", at(300, 100, 100, 50), "二"}}
-	for name, shapes := range map[string][]laid{"across two columns": across, "two in a cell": twoInACell, "one row": oneRow} {
+	oneColumn := []laid{{"x", at(100, 100, 100, 50), "一"}, {"y", at(100, 300, 100, 50), "二"}}
+	stairs := []laid{{"x", at(100, 100, 100, 50), "一"}, {"y", at(300, 250, 100, 50), "二"}, {"z", at(500, 400, 100, 50), "三"}}
+	sameID := append([]laid(nil), stepGrid...)
+	for i := range sameID {
+		if sameID[i].id == "b3" {
+			sameID[i].id = "a1"
+		}
+	}
+	for name, shapes := range map[string][]laid{"across two columns": across, "two in a cell": twoInACell, "across two rows": tall, "one row": oneRow,
+		"one column": oneColumn, "stairs": stairs, "two shapes of one id": sameID} {
 		p := putAs(gridPage(shapes...), "table")
 		for _, it := range p.Areas[0].Items {
 			if it.Kind != place.Paragraph {
@@ -105,6 +116,16 @@ func TestOnlyATableAreaWithNoTableOfTheFileIsMadeATable(t *testing.T) {
 		for _, it := range p.Areas[0].Items {
 			if it.Kind == place.Table {
 				t.Errorf("%s: made a table", kind)
+			}
+		}
+	}
+	omitted := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L7", Ranged: true, Kind: "table", Omit: true}}}
+	picture := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L7", Ranged: true, Kind: "table", As: []string{"picture"}}}}
+	for name, hint := range map[string]place.Hint{"omitted": omitted, "a picture only": picture} {
+		p := place.Put(gridPage(stepGrid...), nil, hint, doubt.Answers{}, nil)
+		for _, it := range p.Areas[0].Items {
+			if it.Kind == place.Table {
+				t.Errorf("%s: made a table", name)
 			}
 		}
 	}
@@ -143,5 +164,87 @@ func TestACellIsItsShapesParagraphsInTheFilesOrder(t *testing.T) {
 	}
 	if got := its[0].Rows[1][1]; got != "書く\n下の段" {
 		t.Errorf("cell = %q", got)
+	}
+}
+
+func TestTwoRowsOfTwoAreATable(t *testing.T) {
+	p := putAs(gridPage(laid{"x", at(100, 100, 100, 50), "一"}, laid{"y", at(300, 100, 100, 50), "二"},
+		laid{"z", at(100, 300, 100, 50), "三"}, laid{"w", at(300, 300, 100, 50), "四"}), "table")
+	its := p.Areas[0].Items
+	if len(its) != 1 || its[0].Kind != place.Table || !reflect.DeepEqual(its[0].Rows, [][]string{{"一", "二"}, {"三", "四"}}) {
+		t.Errorf("items = %v", kindsOf(its))
+	}
+}
+
+// A band narrows to what all its boxes span: a box whose centre lies past that starts the next band.
+func TestARowIsWhatAllItsBoxesSpan(t *testing.T) {
+	p := putAs(gridPage(laid{"a", at(0, 100, 100, 100), "高い"}, laid{"b", at(200, 148, 100, 4), "細い"},
+		laid{"c", at(0, 170, 100, 60), "下"}, laid{"d", at(200, 175, 100, 50), "下の右"}), "table")
+	its := p.Areas[0].Items
+	if len(its) != 1 || its[0].Kind != place.Table || !reflect.DeepEqual(its[0].Rows, [][]string{{"高い", "細い"}, {"下", "下の右"}}) {
+		t.Errorf("items = %v", kindsOf(its))
+	}
+}
+
+func undrawnDoubt(p *place.Placement) *doubt.Doubt {
+	for i, d := range p.Doubts {
+		if d.ID == "undrawn" {
+			return &p.Doubts[i]
+		}
+	}
+	return nil
+}
+
+// Each cell the picture does not spell is asked about where it lies, as a paragraph outside a table is.
+func TestACellThePictureDoesNotSpellIsAskedAbout(t *testing.T) {
+	var drawn []draw.TextLine
+	for _, s := range stepGrid {
+		if s.text != "" && s.id != "b3" {
+			drawn = append(drawn, draw.TextLine{Box: at(s.box.X+5, s.box.Y+5, 60, 16), Text: s.text})
+		}
+	}
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L7", Ranged: true, Kind: "table"}}}
+	p := place.Put(gridPage(stepGrid...), drawn, hint, doubt.Answers{}, nil)
+	if its := p.Areas[0].Items; len(its) != 1 || its[0].Kind != place.Table {
+		t.Fatalf("items = %v", kindsOf(its))
+	}
+	d := undrawnDoubt(p)
+	if d == nil || len(d.Boxes) != 1 || d.Boxes[0] != at(700, 250, 200, 100) {
+		t.Errorf("undrawn doubt = %+v", d)
+	}
+	if d := undrawnDoubt(putAs(gridPage(stepGrid...), "table")); d == nil || len(d.Boxes) != 11 {
+		t.Errorf("with nothing drawn, undrawn doubt = %+v", d)
+	}
+}
+
+func TestACellKeepsTheNumberDrawnBeforeItsText(t *testing.T) {
+	var drawn []draw.TextLine
+	for _, s := range stepGrid {
+		if s.text != "" {
+			text := s.text
+			if s.id == "a1" {
+				text = "1. " + text
+			}
+			drawn = append(drawn, draw.TextLine{Box: at(s.box.X+5, s.box.Y+5, 60, 16), Text: text})
+		}
+	}
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L7", Ranged: true, Kind: "table"}}}
+	p := place.Put(gridPage(stepGrid...), drawn, hint, doubt.Answers{}, nil)
+	its := p.Areas[0].Items
+	if len(its) != 1 || its[0].Kind != place.Table {
+		t.Fatalf("items = %v", kindsOf(its))
+	}
+	if got := its[0].Rows[1][1]; got != "1. 書く" {
+		t.Errorf("cell = %q", got)
+	}
+}
+
+// Drawn text no paragraph accounts for stays beside the table, in reading order.
+func TestTextBesideTheTableStaysInReadingOrder(t *testing.T) {
+	drawn := []draw.TextLine{{Box: at(200, 5, 100, 16), Text: "ぬけ"}}
+	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L7", Ranged: true, Kind: "table"}}}
+	p := place.Put(gridPage(stepGrid...), drawn, hint, doubt.Answers{}, nil)
+	if got := kindsOf(p.Areas[0].Items); !reflect.DeepEqual(got, []string{place.Row, place.Table}) {
+		t.Errorf("items = %v", got)
 	}
 }

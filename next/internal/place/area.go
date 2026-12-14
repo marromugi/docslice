@@ -15,7 +15,7 @@ import (
 // The kinds of an item.
 const (
 	Paragraph = "paragraph" // a paragraph of the file
-	Table     = "table"     // a table of the file
+	Table     = "table"     // a table of the file, or of shapes in rows and columns
 	Row       = "row"       // drawn text no paragraph accounts for
 )
 
