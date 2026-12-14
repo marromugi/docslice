@@ -8,7 +8,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /docslice ./cmd/docslic
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libreoffice-impress libreoffice-calc poppler-utils chromium \
+        libreoffice-impress libreoffice-calc libreoffice-writer poppler-utils chromium \
         fonts-noto-cjk fonts-ipafont fonts-ipaexfont fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /docslice /usr/local/bin/docslice
