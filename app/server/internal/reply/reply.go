@@ -274,10 +274,10 @@ func readBoxes(page int, boxes []box, said *string, ordered *bool) (any, error) 
 
 // AreaLink is a box of a page's reply linked to an area by the area's number.
 type AreaLink struct {
-	Page int
-	Box  string // the box's letter
-	At   [4]float64
-	Area int
+	Page  int
+	Index int    // the box's place in the reply, from 0
+	Box   string // the box's letter
+	Area  int
 }
 
 // AreaLinks returns the links to areas in a reply as Read returned it; none in a reply that isn't over a page's areas.
@@ -289,7 +289,7 @@ func AreaLinks(read json.RawMessage) ([]AreaLink, error) {
 	var links []AreaLink
 	for i, b := range r.Boxes {
 		if n, err := strconv.Atoi(string(b.To)); err == nil {
-			links = append(links, AreaLink{r.Page, letter(i), b.At, n})
+			links = append(links, AreaLink{r.Page, i, letter(i), n})
 		}
 	}
 	return links, nil

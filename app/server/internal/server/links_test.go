@@ -141,3 +141,37 @@ func TestALinkSentBeforePlacesWereKeptIsHeldToTheNumberOnly(t *testing.T) {
 	a.link(t, 1, "2", "third")
 	a.sends(t)
 }
+
+// A box is still the one sent after it was moved or rewritten, or one before it was taken out; one drawn since is not.
+func TestACarriedLinkIsKnownWhateverElseChangedOfItsBox(t *testing.T) {
+	const left, right = "[0,0,10,10]", "[40,0,10,10]"
+	plain, linked := `{"kind":"text","at":[0,0,1,1],"said":""}`, func(at, said string, to int) string {
+		return fmt.Sprintf(`{"kind":"note","at":%s,"said":%q,"as":"on","to":%d}`, at, said, to)
+	}
+	was := linked("[0,0,0.5,1]", "", 2)
+	for _, c := range []struct {
+		name, boxes, box string // box is the one held; "" when all are sent
+	}{
+		{"moved", plain + "," + linked("[0.4,0.4,0.1,0.1]", "", 2), "B"},
+		{"rewritten", plain + "," + linked("[0,0,0.5,1]", "x", 2), "B"},
+		{"after one taken out", linked("[0.4,0.4,0.1,0.1]", "", 2), "A"},
+		{"drawn since", plain + "," + linked("[0,0,0.5,1]", "", 1) + "," + linked("[0,0,0.2,1]", "", 2), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := newFeedbackApp(t)
+			over := func(boxes string) {
+				answer(t, a.h, "POST", linksFeedback, `{"page":1,"boxes":[`+boxes+`]}`, http.StatusCreated)
+			}
+			a.cut(t, 1, map[int]string{1: left, 2: right})
+			over(plain + "," + was)
+			a.sends(t)
+			a.cut(t, 1, map[int]string{1: right, 2: left})
+			over(c.boxes)
+			if c.box == "" {
+				a.sends(t)
+				return
+			}
+			a.held(t, fmt.Sprintf("the areas of page 1 were cut again since box %s was sent, and area 1 is now where area 2 was. Reload the page to see them, then link the box to area 1, or take the link or the box out, and send again", c.box))
+		})
+	}
+}

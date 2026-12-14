@@ -16,17 +16,21 @@ type cannotSend struct{ why string }
 
 func (c cannotSend) Error() string { return c.why }
 
-// sentLinks is where the area of each link last sent on a page was then. A box sent again with the same link means that
-// area, whatever has its number now.
-type sentLinks map[sentLink][4]float64
+// sentLinks is, by page and then by area number, the link to that area in the last reply sent on the page.
+type sentLinks map[int]map[int]sentLink
 
 type sentLink struct {
-	page int
-	at   [4]float64
-	area int
+	upTo  int // the place in the reply of the last box linked to the area
+	place [4]float64
 }
 
-func linkOf(l reply.AreaLink) sentLink { return sentLink{l.Page, l.At, l.Area} }
+// carried returns where the area of link l was when l was last sent, and whether l may have been sent before. A box
+// keeps its place in the reply when it is changed, moves up when one before it is taken out, and a new box goes last:
+// so a box sent with a link to the area stood at l's place or after it.
+func (s sentLinks) carried(l reply.AreaLink) ([4]float64, bool) {
+	sent, there := s[l.Page][l.Area]
+	return sent.place, there && l.Index <= sent.upTo
+}
 
 // lastLinks reads the links the last reply sent on each page holds. One sent before the app kept where its area was is
 // not among them.
@@ -54,7 +58,10 @@ func lastLinks(folder *work.Folder, replies []store.Reply) (sentLinks, error) {
 		}
 		for _, l := range links {
 			if place, kept := places[l.Page][l.Area]; kept {
-				out[linkOf(l)] = place
+				if out[l.Page] == nil {
+					out[l.Page] = map[int]sentLink{}
+				}
+				out[l.Page][l.Area] = sentLink{l.Index, place} // links come in the boxes' order
 			}
 		}
 	}
@@ -88,7 +95,7 @@ func linksHold(folder *work.Folder, replies []json.RawMessage, last sentLinks) (
 			if !there {
 				return nil, cannotSend{fmt.Sprintf("on page %d, box %s is linked to area %d, which the page no longer has. Reload the page to see its areas as they are, then link it to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
 			}
-			if was, sent := last[linkOf(l)]; sent {
+			if was, sent := last.carried(l); sent {
 				if now := areaAt(page.Report.Areas, was); now == nil {
 					return nil, cannotSend{fmt.Sprintf("the areas of page %d were cut again since box %s was sent, and none is now where area %d was. Reload the page to see them, then link the box to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
 				} else if alike(area.Box, was) < alike(now.Box, was) {
