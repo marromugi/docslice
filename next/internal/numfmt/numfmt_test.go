@@ -81,6 +81,27 @@ func TestShown(t *testing.T) {
 		{"a section for text", `0.0;"△"0.0;"-";@`, "-5", "△5.0"},
 		{"a section for text", "0.0;@", "-5", "-5.0"},
 		{"a fourth section", `0;0;"-";"x"`, "0", "-"},
+		{"15 digits with their decimals", "0.00", "1234567890123", "1234567890123.00"},
+		{"15 digits", "#,##0", "123456789012345", "123,456,789,012,345"},
+		{"past 15 digits", "0", "12345678901234567", "12345678901234600"},
+		{"a zero of the file with a sign", "0", "-0", "0"},
+		{"thousands over filled places", "?,??0", "1234", "1,234"},
+		{"percent twice", "0.0%%", "5", "50000.0%%"},
+		{"by the billion", "0,,,", "1234567", "0"},
+		{"by the billion", "0,,,", "123456789012345", "123457"},
+		{"by the million, before the point", "0,,.0", "123456789012345", "123456789.0"},
+		{"one section's commas are not the next's", "0,;0.0", "-1234", "1234.0"},
+		{"one section's grouping is not the next's", "#,##0;0", "-1234", "1234"},
+		{"one section's letters are not the next's", "a;0", "-5", "5"},
+		{"a section of another kind is not used", "0;[h]", "5", "5"},
+		{"a space as wide as a character", "0_)", "5", "5 "},
+		{"characters shown as they are", "$+:!^&'~{}<>=0é±", "5", "$+:!^&'~{}<>=5é±"},
+		{"literals only", `"x""y"`, "5", "xy"},
+		{"literals only", `."x"`, "5", "x"},
+		{"no digit and a point", ".", "5", ""},
+		{"a literal, and no place before the point", `"x".00`, "5", "x5.00"},
+		{"a point and no place after it", "0.", "5", "5."},
+		{"no place before the point", "0;.0", "-5", "5.0"},
 		{"accounting", accounting, "1234", " 1,234 "},
 		{"accounting", accounting, "0", " -   "},
 		{"nothing", ";;;", "5", ""},
@@ -94,12 +115,30 @@ func TestShown(t *testing.T) {
 	}
 }
 
+func TestShownDropsColorsAndLocales(t *testing.T) {
+	for _, dropped := range []string{"Black", "Blue", "Cyan", "Green", "Magenta", "Red", "White", "Yellow", "blue", "Color1", "Color 10",
+		"$-411", "$-F800", "$-f800", "$-ja-JP", "$-fil-PH", "$-zh-Hant-TW"} {
+		if got, ok := Shown("5", 176, map[int]string{176: "[" + dropped + "]0"}); !ok || got != "5" {
+			t.Errorf("[%s]0 writes 5 as %q, %v", dropped, got, ok)
+		}
+	}
+	for _, other := range []string{"Infrared", "Reddish", "x$-9", "$-F8001", "h"} {
+		if got, ok := Shown("5", 176, map[int]string{176: "[" + other + "]0"}); ok {
+			t.Errorf("[%s]0 writes 5 as %q", other, got)
+		}
+	}
+	if got, _ := Shown("5", 176, map[int]string{176: "[$<-409]0"}); got != "<5" {
+		t.Errorf("a currency sign that a condition could begin with is written %q", got)
+	}
+}
+
 func TestShownBuiltIn(t *testing.T) {
 	for _, c := range []struct {
 		id          int
 		value, want string
 	}{
 		{1, "5.5", "6"}, {2, "5", "5.00"}, {3, "205349", "205,349"}, {4, "1234.5", "1,234.50"}, {9, "0.5", "50%"}, {10, "0.5", "50.00%"},
+		{37, "1234", "1,234"}, {38, "1234", "1,234"}, {39, "5", "5.00"}, {40, "5", "5.00"}, {41, "1234", " 1,234 "}, {43, "-5", " -5.00 "},
 		{37, "-1234", "-1,234"}, {38, "-1234", "-1,234"}, {39, "-1234", "-1,234.00"}, {40, "-1234", "-1,234.00"},
 		{41, "-1234", " -1,234 "}, {41, "0", " - "}, {43, "1234", " 1,234.00 "}, {43, "0", " -   "},
 	} {
@@ -115,7 +154,8 @@ func TestShownBuiltIn(t *testing.T) {
 func TestShownLeavesOtherFormats(t *testing.T) {
 	for what, code := range map[string]string{
 		"General": "General", "General with more": `General"人"`, "a date": "yyyy/m/d", "a time": "[h]:mm", "an exponent": "0.00E+00",
-		"a fraction": "# ?/?", "a condition": "[>=1000]#,##0;0", "Japanese digits": "[DBNum1]0", "other digits": "[$-D07041E]0",
+		"a fraction": "# ?/?", "a condition": "[>=1000]#,##0;0", "a condition below": "0;[<1]0", "a condition above": "0;[>1]0", "a condition of one": "0;[=1]0",
+		"an open quote later": `0;0"x`, "an open bracket later": "0;[Red", "nothing after a later escape": `0;0\`, "five sections, the last for text": "0;0;0;0;@", "Japanese digits": "[DBNum1]0", "other digits": "[$-D07041E]0",
 		"text": "@", "two points": "0.0.0", "a letter before thousands": "a#,##0", "a letter before decimals": "a0.0", "a comma before any digit": ",0", "no code": "", "an open quote": `0"円`, "an open bracket": "0[Red",
 		"nothing after an escape": `0\`, "five sections": "0;0;0;0;0", "text before a number": "@;0",
 	} {
@@ -126,10 +166,13 @@ func TestShownLeavesOtherFormats(t *testing.T) {
 	for _, c := range []struct {
 		value string
 		id    int
-	}{{"5", 0}, {"5", 5}, {"5", 11}, {"5", 12}, {"5", 14}, {"5", 49}, {"x", 1}, {"nan", 1}, {"inf", 1}} {
+	}{{"5", 0}, {"5", 5}, {"5", 42}, {"5", 11}, {"5", 12}, {"5", 14}, {"5", 49}, {"x", 1}, {"nan", 1}, {"inf", 1}, {"-inf", 1}} {
 		if got, ok := Shown(c.value, c.id, nil); ok {
 			t.Errorf("%s under %d is written %q", c.value, c.id, got)
 		}
+	}
+	if got, ok := Shown("5", 3, map[int]string{3: ""}); ok {
+		t.Errorf("a built-in id the workbook gives no code is written %q", got)
 	}
 	if got, ok := Shown("-5", 176, map[int]string{176: "0;"}); ok {
 		t.Errorf("a negative under a section left open is written %q", got)

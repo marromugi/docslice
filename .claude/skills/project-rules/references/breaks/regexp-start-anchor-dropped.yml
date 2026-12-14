@@ -1,0 +1,20 @@
+id: regexp-start-anchor-dropped
+language: Go
+rule:
+  kind: raw_string_literal
+  pattern: $S
+  regex: '^`\^|^`\(\?[a-z]+\)\^'
+  inside:
+    kind: argument_list
+    inside:
+      kind: call_expression
+      regex: ^regexp\.MustCompile\(
+transform:
+  T:
+    replace:
+      source: $S
+      replace: '^(`(\(\?[a-z]+\))?)\^'
+      by: '$1'
+fix: $T
+ignores:
+  - "**/*_test.go"
