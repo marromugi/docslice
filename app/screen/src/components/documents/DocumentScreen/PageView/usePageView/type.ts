@@ -1,32 +1,49 @@
-import type { KeyboardEvent } from "react";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 
+export type PageViewBoxes = {
+  /** The page's boxes in the draft, notes on areas among them. */
+  boxes: readonly PageBox[];
+  drafts: {
+    /** The draft is read. */
+    loaded: boolean;
+    /** It can be changed now. */
+    ready: boolean;
+  };
+  /** The page is built and has a picture to draw on. */
+  pictured: boolean;
+  onDraw: (box: DrawnBox) => Promise<boolean>;
+  onChange: (index: number, box: DrawnBox) => Promise<boolean>;
+  onTakeOut: (index: number) => void;
+};
+
 export type UsePageView = {
-  /** The boxes a person drew on the page that the draft holds. */
-  drawn: PageBox[];
-  /** The letter the next box drawn gets. */
-  letter: string;
-  /** The page holds as many boxes as a reply takes: no more can be drawn. */
-  full: boolean;
-  /** The pointer draws a box on the picture. */
-  drawing: boolean;
-  /** The box drawn and waiting for its kind and note; null when there is none. */
-  pending: At | null;
+  /** A new box can be drawn: the page has fewer boxes than a reply takes. */
+  canDraw: boolean;
+  /** The page's boxes can be changed now. */
+  canEdit: boolean;
+  /** What the bar over the page says can be done on the picture; null when nothing can. */
+  hint: string | null;
   /** The drawn box selected; null when none is. */
   selected: PageBox | null;
-  /** Starts drawing, or stops it; either drops a box waiting and the selection. */
-  toggleDrawing: () => void;
-  /** A box was drawn: it waits for its kind and note. */
-  onDrawn: (at: At) => void;
-  /** Stops drawing, and drops the box waiting. */
-  cancel: () => void;
-  /** Puts the box waiting in the draft, as box; it stops waiting once the app has taken it. */
-  add: (box: DrawnBox) => void;
-  /** Selects the drawn box at index in the page's areas reply, or unselects it when it is selected. */
-  select: (index: number) => void;
+  /** Selects the drawn box at index in the page's areas reply, or none. */
+  select: (index: number | null) => void;
+  /** Puts a box drawn at at in the draft, its kind left open (?) and nothing written, and selects it once the app has
+   * taken it. */
+  draw: (at: At) => void;
+  /** Moves or resizes the box at index to at; settles once the app has taken it or refused it. */
+  reshape: (index: number, at: At) => Promise<boolean>;
+  /** Links the box at index to a box's letter or an area's number, as a note on it unless it was linked as referred
+   * to from something. */
+  link: (index: number, to: string | number) => void;
+  /** Takes the link off the box at index. */
+  unlink: (index: number) => void;
+  /** Changes the selected box's kind, what is written of it, or what it is to what it is linked to. */
+  setKind: (kind: string) => void;
+  setSaid: (said: string) => void;
+  setAs: (as: "on" | "refer") => void;
+  /** Links the selected box to a box's letter or an area's number, or to nothing. */
+  linkSelected: (to: string | number | null) => void;
   /** Takes the selected box out of the draft. */
   takeOut: () => void;
-  /** Escape stops drawing and drops the box waiting. */
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 };

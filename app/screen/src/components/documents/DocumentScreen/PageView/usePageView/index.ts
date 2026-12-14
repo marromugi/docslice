@@ -1,2 +1,2 @@
 export { usePageView } from "./usePageView";
-export type { UsePageView } from "./type";
+export type { PageViewBoxes, UsePageView } from "./type";

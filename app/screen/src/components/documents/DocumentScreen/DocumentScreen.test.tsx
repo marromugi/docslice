@@ -395,210 +395,289 @@ it("says so when the draft can't be read, and offers nothing to change", async (
   expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
 });
 
-/** The surface laid over the picture of 200 x 100 pixels at the screen's top left, to draw on. */
-function drawingSurface() {
-  const surface = screen.getByRole("application", { name: /Drag over the page/ });
-  surface.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 100 });
-  Object.assign(surface, { setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn() });
-  return surface;
+/** The picture of page 1, 200 x 100 pixels at the screen's top left, which every drag and key on it goes through. */
+function stage() {
+  const element = screen.getByRole("group", { name: "The page, to draw boxes on" });
+  element.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 100 });
+  Object.assign(element, { setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn() });
+  return element;
 }
 
-/** Drags the pointer over surface from one point to another, in pixels. */
-function drag(surface: HTMLElement, from: [number, number], to: [number, number]) {
-  fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] });
-  fireEvent.pointerMove(surface, { pointerId: 1, clientX: to[0], clientY: to[1] });
-  fireEvent.pointerUp(surface, { pointerId: 1, clientX: to[0], clientY: to[1] });
+/** Drags the pointer from one point to another, in pixels, starting on target (the picture when none is given). */
+function drag(from: [number, number], to: [number, number], target: Element = stage()) {
+  fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] });
+  fireEvent.pointerMove(target, { pointerId: 1, clientX: to[0], clientY: to[1] });
+  fireEvent.pointerUp(target, { pointerId: 1, clientX: to[0], clientY: to[1] });
+}
+
+/** Where a drawn box's frame is, in percent of the picture. */
+function placeOf(name: string) {
+  const frame = screen.getByRole("button", { name }).parentElement;
+  return [frame?.style.left, frame?.style.top, frame?.style.width, frame?.style.height];
+}
+
+/** The part of drawn box index that a drag takes hold of: its handle on a side or corner, or its link knob. */
+function grip(index: number, which: string) {
+  const element = window.document.querySelector(`[data-box="${String(index)}"] [data-grip="${which}"]`);
+  if (element === null) throw new Error(`box ${String(index)} has no ${which}`);
+  return element;
+}
+
+/** Opens page 1 with the draft holding boxes, loads its picture, and waits until the draft can be changed. */
+async function openWith(boxes: object[] = []) {
+  if (boxes.length > 0) {
+    feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
+    feedback.next = 2;
+  }
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  await screen.findByText(/^Drag over the page to draw a box|^This page holds/);
+  stage();
+}
+
+/** Waits until the change on its way is in the draft. */
+async function settled() {
+  await waitFor(() => {
+    expect(screen.getByRole("status").textContent).not.toBe("");
+    expect(feedback.asked.length).toBeGreaterThan(0);
+  });
+  await waitFor(() => {
+    expect(within(screen.getByRole("group", { name: /^Box / })).getByRole("button", { name: "Take it out of the draft" }).hasAttribute("disabled")).toBe(false);
+  });
 }
 
 const area2Note = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
+const drawnAt = (left: number, top: number, extra: object = {}) => ({ kind: "note", at: [left, top, 0.2, 0.2], said: "", ...extra });
 
-it("draws a box on the page, with a kind, a note and what it is to a box, after the notes on areas, and shows it there", async () => {
-  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes: [area2Note] }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
-  feedback.next = 2;
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  const draw = await screen.findByRole("button", { name: "Draw a box" });
-  await waitFor(() => {
-    expect(draw.hasAttribute("disabled")).toBe(false);
-  });
-  fireEvent.click(draw);
-  expect(draw.getAttribute("aria-pressed")).toBe("true");
-  drag(drawingSurface(), [180, 90], [20, 80]);
+it("puts a box dragged out over the page in the draft at once, its kind left open, and changes its kind, note and link in the bar", async () => {
+  await openWith([area2Note]);
+  drag([180, 90], [20, 80]);
 
-  const form = within(screen.getByRole("form", { name: "Box B" }));
-  expect(draw.getAttribute("aria-pressed")).toBe("false");
-  const kinds = form.getByRole<HTMLSelectElement>("combobox", { name: "Kind of box B" });
+  const box = await screen.findByRole("button", { name: "Box B, ?" });
+  expect(box.getAttribute("aria-pressed")).toBe("true");
+  expect(placeOf("Box B, ?")).toEqual(["10%", "80%", "80%", "10%"]);
+  const bar = within(screen.getByRole("group", { name: "Box B" }));
+  const kinds = bar.getByRole<HTMLSelectElement>("combobox", { name: "Kind of box B" });
   expect(kinds.value).toBe("?");
   expect([...kinds.options].map((o) => o.value).slice(-2)).toEqual(["omit", "?"]);
+
   fireEvent.change(kinds, { target: { value: "omit" } });
-  fireEvent.change(form.getByRole("textbox", { name: "Note on box B" }), { target: { value: " ページ番号 " } });
-  fireEvent.change(form.getByRole("combobox", { name: "What box B is to another box or area" }), { target: { value: "on" } });
-  expect(form.getByRole("button", { name: "Add to the draft" }).hasAttribute("disabled")).toBe(true);
-  const others = form.getByRole<HTMLSelectElement>("combobox", { name: "The box or area box B is to" });
-  expect([...others.options].map((o) => o.text)).toEqual(["Choose a box or area…", "Box A, the note on Area 2", "Area 1 title", "Area 2 flow"]);
-  fireEvent.change(others, { target: { value: "box 0" } });
-  fireEvent.click(form.getByRole("button", { name: "Add to the draft" }));
+  await settled();
+  const note = bar.getByRole("textbox", { name: "Note on box B" });
+  fireEvent.change(note, { target: { value: " ページ番号 " } });
+  fireEvent.keyDown(note, { key: "Enter" });
+  await settled();
+  fireEvent.blur(note);
+  const links = bar.getByRole<HTMLSelectElement>("combobox", { name: "What box B is linked to" });
+  expect([...links.options].map((o) => o.text)).toEqual(["Not linked", "Linked to Box A, the note on Area 2", "Linked to Area 1 title", "Linked to Area 2 flow"]);
+  fireEvent.change(links, { target: { value: "box A" } });
+  await settled();
+  fireEvent.change(bar.getByRole("combobox", { name: "What box B is to what it is linked to" }), { target: { value: "refer" } });
+  await settled();
 
-  const box = await screen.findByRole("button", { name: "Box B, omit: ページ番号" });
-  expect(box.textContent).toBe("B omit");
-  const frame = box.parentElement;
-  expect([frame?.style.left, frame?.style.top, frame?.style.width, frame?.style.height]).toEqual(["10%", "80%", "80%", "10%"]);
-  expect(screen.queryByRole("form", { name: "Box B" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Link from Box B to Box A: referred to from it" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Box B, omit: ページ番号" })).toBeDefined();
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
-  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("p1 · Box B omit, a note on Box A")).toBeDefined();
+  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("p1 · Box B omit, referred to from Box A")).toBeDefined();
 
-  const drawn = { kind: "omit", at: [0.1, 0.8, 0.8, 0.1], said: "ページ番号", as: "on", to: "A" };
-  expect(changes()).toEqual([["POST", { page: 1, boxes: [area2Note, drawn] }]]);
+  const drawn = { kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" };
+  const omitted = { ...drawn, kind: "omit" };
+  const noted = { ...omitted, said: "ページ番号" };
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [area2Note, drawn] }],
+    ["POST", { page: 1, boxes: [area2Note, omitted] }],
+    ["POST", { page: 1, boxes: [area2Note, noted] }],
+    ["POST", { page: 1, boxes: [area2Note, { ...noted, as: "on", to: "A" }] }],
+    ["POST", { page: 1, boxes: [area2Note, { ...noted, as: "refer", to: "A" }] }],
+  ]);
 });
 
-it("names a box pointed at by its new letter when a box before it is taken out, and takes a selected box out", async () => {
-  const drawn = (x: number, extra: object = {}) => ({ kind: "note", at: [x, 0.9, 0.05, 0.05], said: "", ...extra });
-  feedback.kept.push({
-    id: 1,
-    target: "p1 areas",
-    reply: { page: 1, boxes: [area2Note, drawn(0), drawn(0.5, { as: "refer", to: "B" }), drawn(0.7, { as: "on", to: "A" })] },
-    updatedAt: "2026-12-12T12:00:00Z",
-    sent: null,
+it("selects the area under a click that doesn't drag, and draws nothing", async () => {
+  await openWith();
+  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
+  fireEvent.pointerDown(area, { button: 0, pointerId: 1, clientX: 40, clientY: 45 });
+  fireEvent.pointerMove(area, { pointerId: 1, clientX: 42, clientY: 46 });
+  fireEvent.pointerUp(area, { pointerId: 1, clientX: 42, clientY: 46 });
+  fireEvent.click(area);
+  expect(area.getAttribute("aria-pressed")).toBe("true");
+
+  drag([10, 10], [17, 60]);
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
+  expect(changes()).toEqual([]);
+});
+
+it("moves a box dragged by its body and resizes it by a handle, keeping it where it was put while the draft takes it", async () => {
+  await openWith([area2Note, drawnAt(0.5, 0.5)]);
+  const tag = screen.getByRole("button", { name: "Box B, note" });
+  // The picture moves 50 pixels down under a pointer that is pressed and let go without moving: a click, no move.
+  fireEvent.pointerDown(tag, { button: 0, pointerId: 1, clientX: 110, clientY: 55 });
+  stage().getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 50, width: 200, height: 100 });
+  fireEvent.pointerUp(tag, { pointerId: 1, clientX: 110, clientY: 55 });
+  fireEvent.click(tag);
+  expect(tag.getAttribute("aria-pressed")).toBe("true");
+  expect(changes()).toEqual([]);
+  stage();
+  fireEvent.pointerDown(tag, { button: 0, pointerId: 1, clientX: 110, clientY: 55 });
+  fireEvent.pointerMove(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  expect(placeOf("Box B, note")).toEqual(["60%", "60%", "20%", "20%"]);
+  fireEvent.pointerUp(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  fireEvent.click(tag);
+  expect(tag.getAttribute("aria-pressed")).toBe("true");
+  expect(placeOf("Box B, note")).toEqual(["60%", "60%", "20%", "20%"]);
+  await settled();
+
+  drag([160, 80], [170, 90], grip(1, "se"));
+  await settled();
+  drag([120, 60], [500, 60], grip(1, "w"));
+  await settled();
+  expect(placeOf("Box B, note")).toEqual(["81%", "60%", "4%", "30%"]);
+
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [area2Note, { ...drawnAt(0.6, 0.6) }] }],
+    ["POST", { page: 1, boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.6, 0.6, 0.25, 0.3] }] }],
+    ["POST", { page: 1, boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.81, 0.6, 0.04, 0.3] }] }],
+  ]);
+});
+
+it("puts a moved box back where the draft has it when the app refuses the move", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  feedback.refuseSave = "the app is down";
+  drag([110, 55], [130, 65], screen.getByRole("button", { name: "Box A, note" }));
+  expect(await screen.findByText("Couldn't save it: the app is down.")).toBeDefined();
+  expect(placeOf("Box A, note")).toEqual(["50%", "50%", "20%", "20%"]);
+});
+
+it("moves the selected box with the arrow keys, saving when the key is let go, takes it out with Delete and lets it go with Escape", async () => {
+  await openWith([drawnAt(0.5, 0.5), drawnAt(0.1, 0.1)]);
+  const picture = stage();
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(picture, { key: "ArrowRight" });
+  fireEvent.keyDown(picture, { key: "ArrowRight" });
+  expect(placeOf("Box A, note")).toEqual(["51%", "50%", "20%", "20%"]);
+  expect(changes()).toEqual([]);
+  fireEvent.keyUp(picture, { key: "ArrowRight" });
+  await settled();
+  fireEvent.keyDown(picture, { key: "ArrowDown", shiftKey: true });
+  fireEvent.keyUp(picture, { key: "ArrowDown" });
+  await settled();
+  fireEvent.keyDown(picture, { key: "ArrowLeft", altKey: true });
+  fireEvent.keyUp(picture, { key: "ArrowLeft" });
+  await settled();
+
+  fireEvent.keyDown(picture, { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "Box A" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  fireEvent.keyDown(picture, { key: "Delete" });
+  await waitFor(() => {
+    expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note"]);
   });
-  feedback.next = 2;
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  expect((await screen.findAllByRole("button", { name: /^Box / })).map((b) => b.textContent)).toEqual(["B note", "C note", "D note"]);
+  expect(screen.queryByRole("group", { name: /^Box / })).toBeNull();
+
+  const moved = { ...drawnAt(0.51, 0.55), at: [0.51, 0.55, 0.195, 0.2] };
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [drawnAt(0.51, 0.5), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.51, 0.55), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [moved, drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [moved] }],
+  ]);
+});
+
+it("links a box to the area its knob is dropped on, shows the link as an arrow, and takes it off with Delete", async () => {
+  await openWith([drawnAt(0.5, 0.5), drawnAt(0.75, 0.75)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const knob = grip(0, "link");
+  fireEvent.pointerDown(knob, { button: 0, pointerId: 1, clientX: 150, clientY: 60 });
+  fireEvent.pointerMove(knob, { pointerId: 1, clientX: 190, clientY: 5 });
+  fireEvent.pointerUp(knob, { pointerId: 1, clientX: 190, clientY: 5 });
+  expect(changes()).toEqual([]);
+
+  drag([150, 60], [60, 60], grip(0, "link"));
+  await settled();
+  const arrow = screen.getByRole("button", { name: "Link from Box A to Area 2: a note on it" });
+  expect(arrow.getAttribute("aria-pressed")).toBe("true");
+  drag([150, 60], [165, 85], grip(0, "link"));
+  await settled();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Link from Box A to Box B: a note on it" }), { key: "Delete" });
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: /^Link from/ })).toBeNull();
+  });
+  expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
+
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: 2 }), drawnAt(0.75, 0.75)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: "B" }), drawnAt(0.75, 0.75)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5), drawnAt(0.75, 0.75)] }],
+  ]);
+});
+
+it("names a box linked to by its new letter when a box before it is taken out, and takes a selected box out", async () => {
+  await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.5, 0.8, { as: "refer", to: "B" }), drawnAt(0.7, 0.8, { as: "on", to: "A" })]);
+  expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["B note", "C note", "D note"]);
 
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
   fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
   await waitFor(() => {
     expect(screen.queryByRole("button", { name: "Box D, note" })).toBeNull();
   });
+  expect(screen.getByRole("button", { name: "Link from Box B to Box A: referred to from it" })).toBeDefined();
 
-  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
-  expect(screen.getByRole("button", { name: "Box B, note" }).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
-  expect(screen.getByRole("button", { name: "Box B, note" }).getAttribute("aria-pressed")).toBe("false");
-  expect(screen.queryByRole("group", { name: "Box B" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
   fireEvent.click(within(screen.getByRole("group", { name: "Box B" })).getByRole("button", { name: "Take it out of the draft" }));
   await waitFor(() => {
     expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
   });
-  expect(screen.queryByRole("group", { name: "Box B" })).toBeNull();
+  expect(screen.queryByRole("group", { name: /^Box / })).toBeNull();
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [drawn(0), drawn(0.5, { as: "refer", to: "A" }), drawn(0.7)] }],
-    ["POST", { page: 1, boxes: [drawn(0), drawn(0.7)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0, 0.8), drawnAt(0.5, 0.8, { as: "refer", to: "A" }), drawnAt(0.7, 0.8)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0, 0.8), drawnAt(0.7, 0.8)] }],
   ]);
 });
 
-it("stops drawing on Escape, drops a box drawn before it is added, and takes no box too small to be meant", async () => {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  const draw = await screen.findByRole("button", { name: "Draw a box" });
-  await waitFor(() => {
-    expect(draw.hasAttribute("disabled")).toBe(false);
-  });
-
-  fireEvent.click(draw);
-  fireEvent.keyDown(draw, { key: "Escape" });
-  expect(draw.getAttribute("aria-pressed")).toBe("false");
-  expect(screen.queryByRole("application")).toBeNull();
-
-  fireEvent.click(draw);
-  const surface = drawingSurface();
-  fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
-  fireEvent.pointerMove(surface, { pointerId: 1, clientX: 100, clientY: 60 });
-  fireEvent.keyDown(surface, { key: "Escape" });
-  fireEvent.pointerUp(surface, { pointerId: 1, clientX: 100, clientY: 60 });
-  expect(screen.queryByRole("form")).toBeNull();
-  expect(draw.getAttribute("aria-pressed")).toBe("true");
-
-  drag(surface, [10, 10], [17, 60]);
-  expect(screen.queryByRole("form")).toBeNull();
-
-  drag(surface, [10, 10], [100, 60]);
-  const form = screen.getByRole("form", { name: "Box A" });
-  const kind = within(form).getByRole("combobox", { name: "Kind of box A" });
-  expect(window.document.activeElement).toBe(kind);
-  fireEvent.keyDown(kind, { key: "Escape" });
-  expect(screen.queryByRole("form")).toBeNull();
-
-  fireEvent.click(draw);
-  drag(drawingSurface(), [10, 10], [100, 60]);
-  fireEvent.click(within(screen.getByRole("form", { name: "Box A" })).getByRole("button", { name: "Drop it" }));
-  expect(screen.queryByRole("form")).toBeNull();
+it("stops a drag on Escape, takes no box too small to be meant, and draws only with the main button and the pointer that started", async () => {
+  await openWith();
+  const picture = stage();
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 100, clientY: 60 });
+  fireEvent.keyDown(picture, { key: "Escape" });
+  fireEvent.pointerUp(picture, { pointerId: 1, clientX: 100, clientY: 60 });
+  drag([10, 10], [17, 60]);
+  fireEvent.pointerDown(picture, { button: 2, pointerId: 1, clientX: 10, clientY: 10 });
+  fireEvent.pointerUp(picture, { button: 2, pointerId: 1, clientX: 100, clientY: 60 });
   expect(changes()).toEqual([]);
-});
 
-/** Opens page 1 with its picture loaded, waits until a box can be drawn, and starts drawing. */
-async function startDrawing() {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  const draw = await screen.findByRole("button", { name: "Draw a box" });
-  await waitFor(() => {
-    expect(draw.hasAttribute("disabled")).toBe(false);
-  });
-  fireEvent.click(draw);
-  return draw;
-}
-
-it("draws only with the main button and the pointer that started, and keeps the box under the pointer when the picture scrolls", async () => {
-  await startDrawing();
-  const surface = drawingSurface();
-  fireEvent.pointerDown(surface, { button: 2, pointerId: 1, clientX: 10, clientY: 10 });
-  fireEvent.pointerUp(surface, { button: 2, pointerId: 1, clientX: 100, clientY: 60 });
-  expect(screen.queryByRole("form")).toBeNull();
-
-  fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 20, clientY: 10 });
-  fireEvent.pointerDown(surface, { button: 0, pointerId: 2, clientX: 150, clientY: 90 });
-  fireEvent.pointerMove(surface, { pointerId: 2, clientX: 190, clientY: 95 });
-  fireEvent.pointerCancel(surface, { pointerId: 2 });
-  fireEvent.pointerUp(surface, { pointerId: 2, clientX: 190, clientY: 95 });
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 1, clientX: 20, clientY: 10 });
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 2, clientX: 150, clientY: 90 });
+  fireEvent.pointerMove(picture, { pointerId: 2, clientX: 190, clientY: 95 });
+  fireEvent.pointerCancel(picture, { pointerId: 2 });
+  fireEvent.pointerUp(picture, { pointerId: 2, clientX: 190, clientY: 95 });
   // The picture scrolls 40 pixels up under the pointer before it lets go.
-  surface.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: -40, width: 200, height: 100 });
-  fireEvent.pointerUp(surface, { pointerId: 1, clientX: 120, clientY: 20 });
-
-  const form = within(screen.getByRole("form", { name: "Box A" }));
-  fireEvent.click(form.getByRole("button", { name: "Add to the draft" }));
+  picture.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: -40, width: 200, height: 100 });
+  fireEvent.pointerUp(picture, { pointerId: 1, clientX: 120, clientY: 20 });
   await waitFor(() => {
     expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "?", at: [0.1, 0.1, 0.5, 0.5], said: "" }] }]]);
   });
 });
 
-it("refers to an area by its number, and keeps the box waiting, note and all, when the app refuses it", async () => {
+it("says why a box drawn wasn't taken, and draws the next one", async () => {
+  await openWith();
   feedback.refuseSave = "the app is down";
-  await startDrawing();
-  drag(drawingSurface(), [20, 10], [120, 60]);
-  const formElement = screen.getByRole("form", { name: "Box A" });
-  const form = within(formElement);
-  fireEvent.change(form.getByRole("textbox", { name: "Note on box A" }), { target: { value: "見出しの一部" } });
-  fireEvent.change(form.getByRole("combobox", { name: "What box A is to another box or area" }), { target: { value: "refer" } });
-  fireEvent.change(form.getByRole("combobox", { name: "The box or area box A is to" }), { target: { value: "area 1" } });
-  expect(fireEvent.submit(formElement)).toBe(false);
+  drag([20, 10], [120, 60]);
   expect(await screen.findByText("Couldn't save it: the app is down.")).toBeDefined();
-  expect(form.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on box A" }).value).toBe("見出しの一部");
-
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
   feedback.refuseSave = null;
-  fireEvent.click(form.getByRole("button", { name: "Add to the draft" }));
-  expect(await screen.findByRole("button", { name: "Box A, ?: 見出しの一部" })).toBeDefined();
-  expect(screen.queryByRole("form", { name: "Box A" })).toBeNull();
-  const box = { kind: "?", at: [0.1, 0.1, 0.5, 0.5], said: "見出しの一部", as: "refer", to: 1 };
-  expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [box] }],
-    ["POST", { page: 1, boxes: [box] }],
-  ]);
+  drag([20, 10], [120, 60]);
+  expect(await screen.findByRole("button", { name: "Box A, ?" })).toBeDefined();
+  expect(screen.queryByText("Couldn't save it: the app is down.")).toBeNull();
 });
 
-it("offers no drawing on a page that holds as many boxes as the draft takes", async () => {
+it("draws no more boxes on a page that holds as many as the draft takes", async () => {
   const boxes = Array.from({ length: 52 }, (_, i) => ({ kind: "note", at: [(i % 10) / 10, Math.floor(i / 10) / 10, 0.05, 0.05], said: "" }));
-  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
-  feedback.next = 2;
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  expect(await screen.findByRole("button", { name: "Box AZ, note" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "Draw a box" }).hasAttribute("disabled")).toBe(true);
+  await openWith(boxes);
+  expect(screen.getByRole("button", { name: "Box AZ, note" })).toBeDefined();
   expect(screen.getByRole("status").textContent).toBe("This page holds 52 boxes, the most the draft takes for a page.");
+  drag([195, 95], [199, 99]);
+  drag([2, 98], [60, 99]);
+  expect(changes()).toEqual([]);
 });

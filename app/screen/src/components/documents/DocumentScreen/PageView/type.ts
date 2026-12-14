@@ -29,6 +29,8 @@ export type PageViewProps = {
   };
   /** Puts a box drawn on the page in the draft; resolves to whether the app took it. */
   onDraw: (box: DrawnBox) => Promise<boolean>;
+  /** Puts box in place of the page's box at index in its areas reply; resolves to whether the app took it. */
+  onChange: (index: number, box: DrawnBox) => Promise<boolean>;
   /** Takes the page's box at index in its areas reply out of the draft. */
   onTakeOut: (index: number) => void;
 };

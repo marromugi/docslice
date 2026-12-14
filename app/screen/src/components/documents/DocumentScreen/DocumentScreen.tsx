@@ -66,6 +66,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           boxes={drafts.boxes}
           drafts={drafts}
           onDraw={drafts.draw}
+          onChange={drafts.changeBox}
           onTakeOut={drafts.takeOutBox}
         />
       </div>

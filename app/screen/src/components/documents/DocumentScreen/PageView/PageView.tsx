@@ -1,42 +1,40 @@
 import { clsx } from "clsx";
 import { Note } from "@/components/ui/Note";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
-import { DrawnBoxForm } from "./DrawnBoxForm";
+import { BoxBar } from "./BoxBar";
+import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
 import { PageToolbar } from "./PageToolbar";
-import { SelectedBox } from "./SelectedBox";
 import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 
-/** The page's picture with its areas framed on it and the boxes drawn in the draft, or why it can't be shown; and
- * drawing a new box on it, to put in the draft with a kind and a note. */
-export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onTakeOut }: PageViewProps) {
+/** The page's picture with its areas framed on it and the boxes drawn in the draft, or why it can't be shown; boxes
+ * drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it. */
+export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewProps) {
   const read = page.status === "loaded" ? page.value : undefined;
-  const view = usePageView(boxes, onDraw, onTakeOut);
-  const canDraw = drafts.loaded && !view.full && read?.state === "built" && read.picture;
+  const built = read?.state === "built" ? read : undefined;
+  const view = usePageView({ boxes, drafts, pictured: built?.picture === true, onDraw, onChange, onTakeOut });
   return (
-    <section aria-label="Page" className="flex h-full flex-col bg-ground" onKeyDown={view.onKeyDown}>
-      <PageToolbar
-        title={title}
-        areas={areas}
-        doubts={doubts}
-        drawing={view.drawing}
-        full={view.full}
-        canDraw={canDraw}
-        onDraw={view.toggleDrawing}
-      />
-      {view.pending !== null && read?.state === "built" ? (
-        <DrawnBoxForm
-          letter={view.letter}
-          at={view.pending}
-          boxes={boxes}
-          areas={read.areas}
-          disabled={!drafts.ready}
-          onAdd={view.add}
-          onCancel={view.cancel}
-        />
-      ) : null}
-      {view.selected === null ? null : <SelectedBox box={view.selected} disabled={!drafts.ready} onTakeOut={view.takeOut} />}
+    <section aria-label="Page" className="flex h-full flex-col bg-ground">
+      <PageToolbar title={title} areas={areas} doubts={doubts} />
+      {view.hint === null ? null : (
+        <BoxBar hint={view.hint}>
+          {view.selected === null || built === undefined ? null : (
+            <BoxInspector
+              key={view.selected.index}
+              box={view.selected}
+              boxes={boxes}
+              areas={built.areas}
+              disabled={!drafts.ready}
+              onKind={view.setKind}
+              onSaid={view.setSaid}
+              onLink={view.linkSelected}
+              onAs={view.setAs}
+              onTakeOut={view.takeOut}
+            />
+          )}
+        </BoxBar>
+      )}
       {drafts.pageSaveProblem === null ? null : (
         <Note tone="error" className="border-b border-line bg-white px-4 py-2.5 text-[13px]">
           {drafts.pageSaveProblem}
@@ -46,7 +44,7 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
         className={clsx(
           // layout
           "min-h-0 flex-1 overflow-auto",
-          // spacing: room above for the tags over the frames at the top of the page
+          // spacing: room above for the tags over the frames at the top of the page, and right for a box's link knob
           "px-6 pt-8 pb-6",
         )}
       >
@@ -54,23 +52,27 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
         {page.status === "failed" ? <Note tone="error" className="text-sm">{readFailureMessage(page.failure, "page")}</Note> : null}
         {read?.state === "unbuilt" ? <Note className="text-sm">This page isn&apos;t built yet. Its picture, areas and Markdown show here once build has run on it.</Note> : null}
         {read?.state === "chartOnly" ? <Note className="text-sm">This sheet is a chart and nothing else. build draws no areas on it and keeps no picture of it.</Note> : null}
-        {read?.state === "built" && !read.picture ? (
+        {built !== undefined && !built.picture ? (
           <Note className="text-sm">This page has no picture: it was built before build kept one. Build it again to see it with its areas.</Note>
         ) : null}
-        {read?.state === "built" && read.picture ? (
+        {built?.picture === true ? (
           <PagePicture
             src={picture}
-            size={read.size}
-            areas={read.areas}
+            size={built.size}
+            areas={built.areas}
             doubted={doubted}
             selected={selected}
             onSelect={onSelect}
-            drawn={view.drawn}
+            boxes={boxes}
             selectedBox={view.selected?.index ?? null}
             onSelectBox={view.select}
-            drawing={view.drawing}
-            pending={view.pending}
-            onDrawn={view.onDrawn}
+            canDraw={view.canDraw}
+            canEdit={view.canEdit}
+            onDraw={view.draw}
+            onReshape={view.reshape}
+            onLink={view.link}
+            onUnlink={view.unlink}
+            onTakeOut={view.takeOut}
           />
         ) : null}
       </div>
