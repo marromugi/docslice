@@ -5,21 +5,27 @@ import { BoxBar } from "./BoxBar";
 import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
 import { PageToolbar } from "./PageToolbar";
+import { PageWords } from "./PageWords";
+import { TakeBackBoxes } from "./TakeBackBoxes";
 import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 
 /** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
- * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it. */
-export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewProps) {
+ * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it, which otherwise takes words about the whole page. */
+export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, words, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes }: PageViewProps) {
   const read = page.status === "loaded" ? page.value : undefined;
-  const view = usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut });
+  const view = usePageView({ page, boxes, words, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes });
   const { built } = view;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
-      <PageToolbar title={title} areas={areas} doubts={doubts} />
+      <PageToolbar title={title} areas={areas} doubts={doubts}>
+        {view.hint === null || boxes.length === 0 ? null : <TakeBackBoxes boxes={boxes} disabled={!drafts.ready} onTakeBack={view.takeBackBoxes} />}
+      </PageToolbar>
       {view.hint === null ? null : (
         <BoxBar hint={view.hint}>
-          {view.selected === null || built === undefined ? null : (
+          {view.selected === null || built === undefined ? (
+            <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
+          ) : (
             <BoxInspector
               key={view.selected.index}
               box={view.selected}
@@ -34,6 +40,11 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
             />
           )}
         </BoxBar>
+      )}
+      {view.words.replaces === null ? null : (
+        <Note role="status" className="border-b border-line bg-white px-4 py-2 text-xs">
+          The draft now holds other words about the whole page, and changing them replaces these: {view.words.replaces}
+        </Note>
       )}
       {drafts.pageSaveProblem === null ? null : (
         <Note tone="error" className="border-b border-line bg-white px-4 py-2.5 text-[13px]">

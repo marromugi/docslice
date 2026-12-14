@@ -180,6 +180,32 @@ func TestTheAreaLinkedToIsKeptAndLeftOutForTheCLI(t *testing.T) {
 	}
 }
 
+// Whether a page's words are the screen's own for everything taken back is the app's to keep: Read keeps it, and the CLI
+// reads the words alone.
+func TestWhoseWordsAPageHoldsIsKeptAndLeftOutForTheCLI(t *testing.T) {
+	const forCLI = `{"page":1,"boxes":[],"said":"x"}`
+	for _, in := range []string{`{"page":1,"boxes":[],"said":"x","takenBack":true}`, `{"page":1,"boxes":[],"said":"x","takenBack":false}`, forCLI} {
+		kept, target, err := Read([]byte(in))
+		if err != nil || string(kept) != in || target != "p1 areas" {
+			t.Errorf("Read(%s) = %s, %q, %v", in, kept, target, err)
+			continue
+		}
+		if out, err := ForCLI(kept, nil); err != nil || string(out) != forCLI {
+			t.Errorf("ForCLI(%s) = %s, %v; want %s", kept, out, err, forCLI)
+		}
+	}
+	for _, in := range []string{
+		`{"page":1,"boxes":[],"takenBack":true}`, `{"page":1,"boxes":[],"said":"x","takenBack":1}`,
+		`{"page":1,"boxes":[` + boxOf("text") + `],"said":"x","takenBack":false}`,
+		`{"page":1,"flow":2,"said":"x","takenBack":true}`, `{"page":1,"id":"loose","said":"x","takenBack":false}`,
+	} {
+		var refused Refusal
+		if out, _, err := Read([]byte(in)); !errors.As(err, &refused) {
+			t.Errorf("Read(%s) = %s, %v; want a Refusal", in, out, err)
+		}
+	}
+}
+
 // An area can start left of the page or above it.
 func TestReadTakesAnAreaLinkedToThatStartsOffThePage(t *testing.T) {
 	in := overPage1(onArea("1", `,"toArea":{"kind":"text","box":[-3,-4.5,10,10]}`))

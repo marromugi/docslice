@@ -41,7 +41,7 @@
   },
   {
     "does": "takes back all that is left",
-    "reply": { "page": 1, "boxes": [], "said": "前に送ったこのページの領域への指摘は、すべて取り消す" }
+    "reply": { "page": 1, "boxes": [], "said": "前に送ったこのページの領域への指摘は、すべて取り消す", "takenBack": true }
   },
   {
     "does": "draws a box again",

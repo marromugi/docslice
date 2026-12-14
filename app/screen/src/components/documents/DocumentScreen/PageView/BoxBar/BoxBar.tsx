@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import type { BoxBarProps } from "./type";
 
-/** The bar between the page's toolbar and its picture: the selected box's controls, if any, on a line of their own,
+/** The bar between the page's toolbar and its picture: the selected box's controls, or what is written of the whole page, on a line of their own,
  * and under them what can be done on the picture now. It keeps one height whatever it holds, so selecting a box never
  * moves the picture under the pointer; controls wider than the bar scroll sideways, never under the hint. */
 export function BoxBar({ hint, children }: BoxBarProps) {
@@ -16,7 +16,7 @@ export function BoxBar({ hint, children }: BoxBarProps) {
         "border-b border-line bg-white text-[13px]",
       )}
     >
-      {children === null || children === undefined ? null : <div className="flex min-w-0 overflow-x-auto">{children}</div>}
+      <div className="flex min-w-0 overflow-x-auto">{children}</div>
       <span
         role="status"
         title={hint}
