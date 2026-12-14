@@ -26,12 +26,13 @@ func nothingDraws(t *testing.T) {
 	t.Setenv("DOCSLICE_DRAW", "")
 }
 
-// builtFolder is a work folder whose page 1 was built, with one doubt open; mark is its drawing.json, "" for none.
+// builtFolder is a work folder whose page 1 was built, with a flow and one doubt open; mark is its drawing.json, "" for none.
 func builtFolder(t *testing.T, mark string) work.Folder {
 	t.Helper()
 	files := map[string]string{
 		"p1/areas.json":  `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`,
 		"p1/doubts.json": `{"page": 1, "areas": [], "doubts": [{"id": "loose"}]}`,
+		"p1/flow_1.json": `{}`,
 	}
 	if mark != "" {
 		files[work.DrawingFile] = mark
@@ -209,8 +210,8 @@ func TestRepliesInAFolderWithNoMarkNeedNoDrawer(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	folder := builtFolder(t, "")
 	taken, err := TakeReplies(testFile(t, "slides.pptx"), folder, "libreoffice", []byte(`[{"page": 1, "flow": 1, "said": "a line is wrong"}]`))
-	if err != nil || len(taken.Refused) != 1 || !strings.Contains(taken.Refused[0], "has no flow in area 1") {
-		t.Errorf("a reply on a flow the page does not have: %+v, %v", taken, err)
+	if err != nil || len(taken.OnFlows) != 1 {
+		t.Errorf("a reply on a flow: %+v, %v", taken, err)
 	}
 }
 
