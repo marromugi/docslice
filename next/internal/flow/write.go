@@ -228,12 +228,15 @@ func labelOf(e *edge) string {
 	return "（" + e.label + e.labelMark + "）"
 }
 
-// write writes the flow in a form, and returns it with its counts, questions and structure.
+// write writes the flow in both forms, and returns it with the counts, questions and structure of the one asked.
 func (b *building) write(form string) *Flow {
-	if form == "" || form == kinds.Mermaid {
-		return b.asMermaid()
+	chart, steps := b.asMermaid(), b.asSteps()
+	f := chart
+	if form == kinds.Steps {
+		f = steps
 	}
-	return b.asSteps()
+	f.As = map[string][]string{kinds.Mermaid: chart.Lines, kinds.Steps: steps.Lines}
+	return f
 }
 
 func (b *building) onStep(n *node) bool { _, ok := b.number[n]; return n != nil && ok }

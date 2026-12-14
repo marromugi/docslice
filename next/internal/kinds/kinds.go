@@ -1,6 +1,8 @@
 // Package kinds is the words areas, their writing and the answers to doubts are said in.
 package kinds
 
+import "slices"
+
 // Kind is a kind of area, and what a person is shown for it.
 type Kind struct{ Key, Name string }
 
@@ -48,13 +50,23 @@ func PartsSaid(said []string) []string {
 	return got
 }
 
+// Form returns the first of FlowForms, or "" when there is none.
 func Form(parts []string) string {
-	for _, p := range parts {
-		if p == Steps || p == Mermaid {
-			return p
-		}
+	if f := FlowForms(parts); f != nil {
+		return f[0]
 	}
 	return ""
+}
+
+// FlowForms keeps the parts that write a flow in words, each once, in the order said; nil when none is one.
+func FlowForms(parts []string) []string {
+	var got []string
+	for _, p := range parts {
+		if (p == Steps || p == Mermaid) && !slices.Contains(got, p) {
+			got = append(got, p)
+		}
+	}
+	return got
 }
 
 const (

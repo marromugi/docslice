@@ -49,7 +49,8 @@ type Question struct {
 }
 
 type Flow struct {
-	Lines          []string
+	Lines          []string            // in the form asked
+	As             map[string][]string // kinds.Mermaid or kinds.Steps -> the flow in that form
 	Steps          int
 	ByPosition     int
 	Unsettled      int

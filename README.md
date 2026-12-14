@@ -175,7 +175,7 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 ```
 
-部品は `picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。
+部品は `picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。フロー図に `mermaid` と `steps` の両方を書けば、Mermaid の図と番号つきの手順が、書いた順に 1 つずつ置かれる。
 
 ## 文字の出どころ
 

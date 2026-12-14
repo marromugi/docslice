@@ -495,7 +495,16 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 		md = append(md, fmt.Sprintf("![%s](area_%d.png)\n", named(a), a.N))
 	}
 	if a.Flow != nil {
-		md = append(append(md, a.Flow.Lines...), "")
+		written := kinds.FlowForms(kinds.PartsSaid(a.SaidAs))
+		if written == nil {
+			written = kinds.FlowForms(kinds.PartsSaid(forms[kinds.Flow]))
+		}
+		if written == nil {
+			md = append(append(md, a.Flow.Lines...), "")
+		}
+		for _, form := range written {
+			md = append(append(md, a.Flow.As[form]...), "")
+		}
 		if slices.Contains(asSaid, kinds.Redraw) {
 			md = append(md, fmt.Sprintf("![%s（読み取った構造から描いた図）](flow_%d.svg)\n", named(a), a.N))
 		}

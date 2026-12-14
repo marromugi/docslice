@@ -147,8 +147,10 @@ func Blocks(p *place.Placement) []Block {
 				md = append(md, "", fmt.Sprintf("![%s](area_%d.png)", a.Label, a.N))
 			case part == kinds.Redraw && a.Flow != nil:
 				md = append(md, "", fmt.Sprintf("![%s（読み取った構造から描いた図）](flow_%d.svg)", a.Label, a.N))
-			case (part == kinds.FlowAsRead || part == kinds.Steps || part == kinds.Mermaid) && a.Flow != nil:
+			case part == kinds.FlowAsRead && a.Flow != nil:
 				md = append(append(md, ""), a.Flow.Lines...)
+			case (part == kinds.Steps || part == kinds.Mermaid) && a.Flow != nil:
+				md = append(append(md, ""), a.Flow.As[part]...)
 			case part == kinds.Words && a.Kind == kinds.Title:
 				md = append(md, heading(a.Items)...)
 			case part == kinds.Words:
