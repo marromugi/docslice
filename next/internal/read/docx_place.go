@@ -75,6 +75,18 @@ func (l *docxLaid) findParas() {
 			last = paras[i].found.Parts[0].Page
 		}
 	}
+	// A row's cells are drawn side by side, so in a row that goes on to the next page each cell turns back to the first.
+	rows := map[*docxRow][2]int{} // the first and the last page of each row's sure paragraphs
+	for _, p := range paras {
+		if p.row != nil && sure[p] {
+			at := p.found.Parts[0].Page
+			span, ok := rows[p.row]
+			if !ok {
+				span = [2]int{at, at}
+			}
+			rows[p.row] = [2]int{min(span[0], at), max(span[1], at)}
+		}
+	}
 	before := 0
 	for i, p := range paras {
 		if sure[p] {
@@ -84,8 +96,14 @@ func (l *docxLaid) findParas() {
 			continue
 		}
 		lo, hi := before, after[i]
+		if span, ok := rows[p.row]; ok {
+			lo, hi = min(lo, span[0]), max(hi, span[1])
+		}
 		if p.float {
 			lo, hi = 0, len(l.pages)-1
+		}
+		if len(p.found.Parts) == 0 && hi-lo > fewPages {
+			continue
 		}
 		first := p.found
 		if l.find(p, lo, hi); p.found.Hits < first.Hits && (p.float || ordered[p]) {
@@ -163,6 +181,10 @@ func (p *docxPage) inRows() []int {
 	}
 	return order
 }
+
+// fewPages is how far apart its neighbours may be for a paragraph found nowhere to be looked for again between them.
+// A file whose words are drawn in no way that can be read has all its paragraphs found nowhere.
+const fewPages = 3
 
 // anyUsed reports whether a word a paragraph was found to be is another's already.
 func (l *docxLaid) anyUsed(p *docxPara) bool {
@@ -263,9 +285,11 @@ func (p *docxPara) dropStrayParts() {
 			most = i
 		}
 	}
-	holds := func(i, beside int) bool { // a paragraph goes on from page to page with none left out
-		apart := parts[i].Page - parts[beside].Page
-		return apart*apart == 1 && 2*parts[i].Hits >= utf8.RuneCountInString(withoutLeaders(text[parts[i].Start:parts[i].End]))
+	// A paragraph goes on from page to page, with none left out but those its drawings and page breaks take.
+	skips := len(p.anchors) + p.after - p.breaks
+	holds := func(i, beside int) bool {
+		apart := max(parts[i].Page-parts[beside].Page, parts[beside].Page-parts[i].Page)
+		return apart <= 1+skips && 2*parts[i].Hits >= utf8.RuneCountInString(withoutLeaders(text[parts[i].Start:parts[i].End]))
 	}
 	first, end := most, most
 	for first > 0 && holds(first-1, first) {
@@ -437,7 +461,7 @@ func (l *docxLaid) placeDrawings() error {
 		empties++
 		if parts := p.found.Parts; len(parts) > 0 {
 			end := parts[len(parts)-1]
-			last, empties = flowEnd{end.Page, end.Box.Bottom(), p.breaks}, 0
+			last, empties = flowEnd{end.Page, end.Box.Bottom(), p.after}, 0
 		}
 		for _, a := range p.anchors {
 			if a.inline && (a.page > last.page || a.page == last.page && a.y+a.h > last.bottom) {
@@ -878,7 +902,8 @@ func (l *docxLaid) spotTable(t *docxTable) {
 			}
 		}
 	}
-	if first == nil {
+	if first == nil { // the file gives no cell a paragraph, though each must have one
+		t.spot.page = -1
 		return
 	}
 	left, _, _ := l.sides(first.spot.page, first.section)

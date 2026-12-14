@@ -336,7 +336,7 @@ func (rs Rels) First(kind string) string {
 func (z *Zip) RelsOf(part string) Rels {
 	folder, name := path.Split(part)
 	folder = strings.TrimSuffix(folder, "/")
-	file := folder + "/_rels/" + name + ".rels"
+	file := path.Join(folder, "_rels", name+".rels")
 	var out Rels
 	if !z.Has(file) {
 		return out

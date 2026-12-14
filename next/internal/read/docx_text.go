@@ -22,9 +22,13 @@ type docxPara struct {
 	align   string // "center", "right" or another w:jc; "" when the file gives none
 	float   bool   // drawn apart from the flow: in a textbox or a footnote
 	cell    *docxCell
+	row     *docxRow  // of its cell
 	holder  *docxLeaf // the textbox that holds it
 	anchors []*docxAnchor
-	breaks  int // page breaks the file asks for before it
+	breaks  int  // page breaks the file asks for before its text
+	after   int  // and before the end of its text
+	begun   bool // some of its text was read
+	onTop   bool // it asks to begin a page
 	section *docxSection
 	fields  []docxField
 	found   paging.Found
@@ -73,6 +77,9 @@ type docxTable struct {
 	spot  docxSpot          // of a table no word of which was found: where it is taken to be
 }
 
+// maxLevel is the deepest level of a list, counted from 0.
+const maxLevel = 8
+
 // maxColumns is the most columns Word gives a table.
 const maxColumns = 63
 
@@ -84,6 +91,7 @@ type docxRow struct {
 
 type docxCell struct {
 	table *docxTable
+	row   *docxRow
 	col   int // the first column of the grid it covers
 	span  int
 	paras []*docxPara
@@ -194,17 +202,21 @@ func (b *docxBody) para(el *ooxml.Node, in within) {
 	if ppr != nil {
 		props = append([]*ooxml.Node{ppr}, props...)
 	}
-	p := &docxPara{style: b.styles[id].name, align: wval(firstOf(props, "jc")), float: in.float, cell: in.cell, holder: in.holder}
+	p := &docxPara{style: b.styles[id].name, align: wval(firstOf(props, "jc")), float: in.float, cell: in.cell, holder: in.holder, onTop: on(firstOf(props, "pageBreakBefore"))}
+	if in.cell != nil {
+		p.row = in.cell.row
+	}
 	// The level of a numbered heading is the outline's, not a list's; outline level 9 is body text.
 	if outline := firstOf(props, "outlineLvl"); outline == nil || wval(outline) == "9" {
 		if num := firstOf(props, "numPr"); num != nil && wval(num.Child("numId")) != "0" {
-			p.level, _ = strconv.Atoi(wval(num.Child("ilvl")))
+			level, _ := strconv.Atoi(wval(num.Child("ilvl")))
+			p.level = min(max(level, 0), maxLevel)
 		}
 	}
-	if on(firstOf(props, "pageBreakBefore")) {
+	if p.onTop && len(b.paras) > 0 {
 		b.breaks++
 	}
-	p.breaks = b.breaks
+	p.breaks, p.after = b.breaks, b.breaks
 	b.paras = append(b.paras, p)
 	if in.cell != nil {
 		in.cell.paras = append(in.cell.paras, p)
@@ -264,6 +276,13 @@ func (r *docxRuns) walk(n *ooxml.Node, struck bool) {
 }
 
 func (r *docxRuns) add(text string, m pytext.Marks) {
+	if strings.TrimSpace(text) != "" {
+		p := r.para
+		if !p.begun {
+			p.begun, p.breaks = true, r.body.breaks
+		}
+		p.after = r.body.breaks
+	}
 	if text != "" {
 		r.para.runs = append(r.para.runs, pytext.Run{Text: text, Marks: m})
 	}
@@ -382,7 +401,7 @@ func (b *docxBody) cells(n *ooxml.Node, t *docxTable, row *docxRow, col *int, in
 				span = 1
 			}
 			span = min(span, maxColumns)
-			c := &docxCell{table: t, col: *col, span: span}
+			c := &docxCell{table: t, row: row, col: *col, span: span}
 			*col += span
 			row.cells = append(row.cells, c)
 			b.blocks(el, within{float: in.float, cell: c})
@@ -406,11 +425,15 @@ func twips(n *ooxml.Node, name string) float64 {
 func (b *docxBody) endSection(sect *ooxml.Node) {
 	mar := sect.Child("pgMar")
 	s := &docxSection{top: math.Abs(twips(mar, "top")), right: twips(mar, "right"), bottom: math.Abs(twips(mar, "bottom")), left: twips(mar, "left")}
-	onNewPage := b.begun > 0 && wval(sect.Child("type")) != "continuous"
+	onNewPage := b.begun > 0 && b.begun < len(b.paras) && !b.paras[b.begun].onTop && wval(sect.Child("type")) != "continuous"
 	for _, p := range b.paras[b.begun:] {
 		p.section = s
 		if onNewPage {
 			p.breaks++
+			p.after++
+			for _, a := range p.anchors {
+				a.breaks++
+			}
 		}
 	}
 	if onNewPage {

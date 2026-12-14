@@ -399,6 +399,7 @@ func TestDocxTextNotDrawnGoesPastThePageBreakBeforeIt(t *testing.T) {
 	plain := par(run("最初の頁の段落"))
 	for name, body := range map[string]string{
 		"break":           plain + par(`<w:r><w:br w:type="page"/></w:r>`) + par(run("XYZ")),
+		"break in it":     plain + par(pageBreak, run("XYZ")),
 		"pageBreakBefore": plain + par(`<w:pPr><w:pageBreakBefore/></w:pPr>`, run("XYZ")),
 		"section":         par(`<w:pPr><w:sectPr/></w:pPr>`, run("最初の頁の段落")) + par(run("XYZ")),
 	} {
@@ -649,6 +650,10 @@ func TestDocxPageNumberDoesNotTakeInTheWordBesideIt(t *testing.T) {
 			r := openDocx(t, par(run("最初の頁の本文")), drawnAs{{words: words}}, map[string]string{"footer1": "ftr|" + foot})
 			same(t, beside, pageOf(t, r, 1).PageNumberBoxes, []model.Box{box(300, 770, 10, 16)})
 		}
+		r := openDocx(t, par(run("最初の頁の本文")), drawnAs{{words: []model.BoxText{w("最初の頁の本文", 50, 100), w(beside, 50, 770)}}}, map[string]string{"footer1": "ftr|" + page, "footer2": "ftr|" + par(run(beside))})
+		if got := pageOf(t, r, 1).PageNumberBoxes; len(got) != 0 {
+			t.Errorf("a page that draws only %q: page number %+v", beside, got)
+		}
 	}
 }
 
@@ -710,4 +715,154 @@ func TestDocxVMLLineIsALine(t *testing.T) {
 	if len(pg.Shapes) != 0 || len(pg.Lines) != 1 || pg.Lines[0].Ends != [2]model.Point{pt(60, 120), pt(150, 120)} || !pg.Lines[0].Guessed {
 		t.Errorf("shapes %+v, lines %+v", pg.Shapes, pg.Lines)
 	}
+}
+
+const pageBreak = `<w:r><w:br w:type="page"/></w:r>`
+
+func TestDocxListLevelIsOneWordHas(t *testing.T) {
+	for given, want := range map[string]int{"-1": 0, "2": 2, "40": 8, "99999999999999999999": 8, "x": 0} {
+		r := openDocx(t, par(`<w:pPr><w:numPr><w:ilvl w:val="`+given+`"/><w:numId w:val="1"/></w:numPr></w:pPr>`, run("一つの項目です")), drawnAs{{words: []model.BoxText{w("一つの項目です", 50, 50)}}}, nil)
+		same(t, given, pageOf(t, r, 1).Paragraphs[0].Level, want)
+	}
+}
+
+func TestDocxParagraphGoesOnPastThePageOfItsPicture(t *testing.T) {
+	first, second := "段落の前半はこの頁に描かれている。", "後半は絵の頁を越えて描かれている。"
+	for name, body := range map[string]string{
+		"picture": par(run(first), inline(500, 700, picture("")), run(second)),
+		"breaks":  par(run(first), pageBreak, pageBreak, run(second)),
+	} {
+		r := openDocx(t, body, drawnAs{{words: []model.BoxText{w(first, 50, 50)}}, {pictures: []model.Box{box(50, 50, 500, 700)}}, {words: []model.BoxText{w(second, 50, 50)}}}, nil)
+		same(t, name+" page 1", paraTexts(pageOf(t, r, 1)), []string{first})
+		same(t, name+" page 3", paraTexts(pageOf(t, r, 3)), []string{second})
+	}
+}
+
+func TestDocxRowAcrossPagesHasEachCellsTextOnThePageThatDrawsIt(t *testing.T) {
+	left, right := []string{"左の欄の一番目", "左の欄の二番目", "左の欄の三番目"}, []string{"右の欄の最初だ", "右の欄の真中だ", "右の欄の最後だ"}
+	pars := func(ss []string) (out string) {
+		for _, s := range ss {
+			out += par(run(s))
+		}
+		return out
+	}
+	r := openDocx(t, grid(row(cell(pars(left)), cell(pars(right)))), drawnAs{
+		{words: []model.BoxText{w(left[0], 60, 700), w(right[0], 260, 700), w(left[1], 60, 730), w(right[1], 260, 730)}},
+		{words: []model.BoxText{w(left[2], 60, 50), w(right[2], 260, 50)}}}, nil)
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{left[0] + " " + left[1], right[0] + " " + right[1]}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{left[2], right[2]}})
+}
+
+func TestDocxPageBreakIsCountedOnce(t *testing.T) {
+	bare := `<wps:wsp><wps:spPr><a:prstGeom prst="ellipse"/></wps:spPr></wps:wsp>`
+	mark := par(inline(50, 20, bare))
+	one, two, three := "最初の頁の段落", "次の頁の見出し", "最後の頁の見出し"
+	drawn := drawnAs{{words: []model.BoxText{w(one, 50, 50)}}, {words: []model.BoxText{w(two, 50, 50)}}, {words: []model.BoxText{w(three, 50, 50)}}}
+	for name, body := range map[string]string{
+		"in the paragraph": par(run(one)) + par(pageBreak, run(two)) + mark + par(pageBreak, run(three)),
+		"after the text":   par(run(one), pageBreak) + mark + par(pageBreak, run(three)),
+		"section":          par(`<w:pPr><w:sectPr/></w:pPr>`, run(one)) + par(run(two)) + mark + par(pageBreak, run(three)),
+		"section on top":   par(`<w:pPr><w:sectPr/></w:pPr>`, run(one)) + `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>` + inline(50, 20, bare) + `</w:p>` + par(pageBreak, run(three)),
+	} {
+		r := openDocx(t, body, drawn, nil)
+		var on []int
+		for n := 1; n <= 3; n++ {
+			for range pageOf(t, r, n).Shapes {
+				on = append(on, n)
+			}
+		}
+		same(t, name, on, []int{2})
+	}
+	r := openDocx(t, `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>`+inline(50, 20, bare)+`</w:p>`+par(pageBreak, run(two)), drawnAs{{}, drawn[1]}, nil)
+	if got := pageOf(t, r, 1).Shapes; len(got) != 1 {
+		t.Errorf("a break before the first paragraph: %+v", got)
+	}
+}
+
+func TestDocxPictureInTheBreaksOfASectionIsCountedWithIt(t *testing.T) {
+	bare := `<wps:wsp><wps:spPr><a:prstGeom prst="ellipse"/></wps:spPr></wps:wsp>`
+	r := openDocx(t, par(`<w:pPr><w:sectPr/></w:pPr>`, run("最初の頁の段落"))+par(inline(200, 100, picture("")))+par(inline(50, 20, bare))+par(pageBreak, run("最後の頁の見出し")), drawnAs{
+		{words: []model.BoxText{w("最初の頁の段落", 50, 50)}}, {pictures: []model.Box{box(50, 50, 200, 100)}}, {words: []model.BoxText{w("最後の頁の見出し", 50, 50)}}}, nil)
+	if got := pageOf(t, r, 2).Shapes; len(got) != 2 || got[0].Guessed || !got[1].Guessed {
+		t.Errorf("page 2 shapes %+v, want the picture found and the ellipse guessed", got)
+	}
+}
+
+func TestDocxMainPartIsTheOneTheFileNames(t *testing.T) {
+	file := repack(t, func(name, text string) (string, string) {
+		return strings.Replace(name, "word/document.xml", "word/document2.xml", 1), text
+	}, map[string]string{"_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document2.xml"/></Relationships>`})
+	same(t, "texts", paraTexts(pageOf(t, file, 1)), []string{"本文の段落です"})
+}
+
+func TestDocxStrictIsRefused(t *testing.T) {
+	file := repack(t, func(name, text string) (string, string) {
+		return name, strings.ReplaceAll(text, "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main")
+	}, nil)
+	if _, err := file.Page(1); err == nil || !strings.Contains(err.Error(), "Strict") {
+		t.Errorf("%v, want it refused as Strict", err)
+	}
+}
+
+// repack opens a docx of one paragraph, each part of it changed, with more parts.
+func repack(t *testing.T, change func(name, text string) (string, string), more map[string]string) read.Reader {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "b.docx")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	add := func(name, text string) {
+		p, err := z.Create(name)
+		if err == nil {
+			_, err = p.Write([]byte(text))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(change("word/document.xml", `<w:document`+docxSpaces+`><w:body>`+par(run("本文の段落です"))+`</w:body></w:document>`))
+	for name, text := range more {
+		add(name, text)
+	}
+	if err := errors.Join(z.Close(), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := read.OpenDocx(path, drawnAs{{words: []model.BoxText{w("本文の段落です", 50, 50)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	return r
+}
+
+func TestDocxWhatCannotBePlacedIsLeftOutWithoutACrash(t *testing.T) {
+	r := openDocx(t, par(run("本文の段落です"))+`<w:tbl><w:tr><w:tc/></w:tr></w:tbl>`, drawnAs{{words: []model.BoxText{w("本文の段落です", 50, 50)}}}, nil)
+	if got := pageOf(t, r, 1).Tables; len(got) != 0 {
+		t.Errorf("tables %+v", got)
+	}
+	var none read.NoPage
+	if _, err := openDocx(t, par(run("本文の段落です")), drawnAs{}, nil).Page(1); !errors.As(err, &none) {
+		t.Errorf("no pages: %v, want NoPage", err)
+	}
+}
+
+func TestDocxTextOfAVMLTextboxWithAPictureIsKept(t *testing.T) {
+	r := openDocx(t, par(run("箱を留めた段落"), `<w:r><w:pict><v:rect id="b" style="position:absolute;width:200pt;height:150pt"><v:textbox><w:txbxContent>`+par(run("箱の中の文字"))+
+		par(`<w:r><w:pict><v:shape id="p" style="width:75pt;height:37.5pt"><v:imagedata r:id="rIdImage"/></v:shape></w:pict></w:r>`)+`</w:txbxContent></v:textbox></v:rect></w:pict></w:r>`), drawnAs{
+		{words: []model.BoxText{w("箱を留めた段落", 50, 100), w("箱の中の文字", 109.6, 204.8)}, pictures: []model.Box{box(110, 230, 100, 50)}}}, nil)
+	got := pageOf(t, r, 1).Shapes
+	if len(got) != 2 || got[0].ID != "b" || got[0].Text != "箱の中の文字" || got[1].ID != "p" || got[1].Guessed {
+		t.Errorf("shapes %+v", got)
+	}
+}
+
+func TestDocxVMLPictureOfLinesIsGuessed(t *testing.T) {
+	old := func(rid string) string {
+		return par(`<w:r><w:pict><v:shape style="width:150pt;height:75pt"><v:imagedata r:id="` + rid + `"/></v:shape></w:pict></w:r>`)
+	}
+	r := openDocx(t, old("rIdLines")+old("rIdImage"), drawnAs{{pictures: []model.Box{box(50, 250, 200, 100)}}}, nil)
+	got := pageOf(t, r, 1).Shapes
+	same(t, "guessed", []bool{got[0].Guessed, got[1].Guessed}, []bool{true, false})
 }

@@ -85,6 +85,9 @@ func (d *docx) lay() (l *docxLaid, err error) {
 		return got, err
 	}
 	d.read(l)
+	if len(pages) == 0 {
+		return l, nil
+	}
 	l.findParas()
 	return l, l.placeDrawings()
 }
@@ -122,17 +125,26 @@ func (d *docx) drawnPages() ([]docxPage, error) {
 	return pages, nil
 }
 
+// strictW is the namespace of a document saved as Strict Open XML. Its other namespaces differ too.
+const strictW = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+
 // read reads the file's parts.
 func (d *docx) read(l *docxLaid) {
 	z := d.z
-	const main = "word/document.xml"
-	rels := z.RelsOf(main)
+	main := z.RelsOf("").First("officeDocument") // not always word/document.xml
+	if main == "" {
+		main = "word/document.xml"
+	}
+	root, rels := z.Tree(main), z.RelsOf(main)
+	if root.Space == strictW {
+		ooxml.Fail("the file is a Strict Open XML document, which is not read: save it in Word as an ordinary Word document (.docx)")
+	}
 	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels)}
 	if part := rels.First("styles"); part != "" {
 		b.styles = readStyles(z.Tree(part))
 	}
 	l.body = b
-	body := z.Tree(main).MustChild("body")
+	body := root.MustChild("body")
 	b.blocks(body, within{})
 	if sect := body.Child("sectPr"); sect != nil {
 		b.endSection(sect)
@@ -247,7 +259,7 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 		if !repeated && !slices.Contains(pages[i], n) {
 			continue
 		}
-		out.Guessed = out.Guessed || unsure[i] && !repeated
+		out.Guessed = out.Guessed || unsure[i]
 		row := []string{}
 		for _, c := range r.cells {
 			for len(row) < c.col {
