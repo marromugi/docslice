@@ -129,8 +129,76 @@ func TestATextNotDrawnHasNoParts(t *testing.T) {
 }
 
 func TestCharactersNFKCJoinsMapBackToTheBytesTheyCameFrom(t *testing.T) {
-	d, from := clusters("ｶﾞ１ A")
-	if string(d) != "ガ1A" || !reflect.DeepEqual(from, []int{0, 6, 10}) {
-		t.Errorf("%q %v", string(d), from)
+	for _, c := range []struct {
+		text, folded string
+		from         []int
+	}{
+		{"ｶﾞ１ A", "ガ1A", []int{0, 6, 10}},
+		{"xb\u0301\u0323y", "xḅ\u0301y", []int{0, 1, 1, 6}}, // the later mark joins the letter, the earlier stays after it
+		{"n\u0302\u0323", "ṇ\u0302", []int{0, 0}},
+		{"ﾊ\u0301\u3099", "バ\u0301", []int{0, 0}},
+		{"a\xffb", "a\uFFFDb", []int{0, 1, 2}},
+	} {
+		d, from := clusters(c.text)
+		if string(d) != c.folded || string(d) != string(fold(c.text)) || !reflect.DeepEqual(from, c.from) {
+			t.Errorf("%q: %q %v, want %q %v", c.text, string(d), from, c.folded, c.from)
+		}
+	}
+}
+
+func TestAHeaderIsFoundOnEachPageWhenEachPageIsGivenAlone(t *testing.T) {
+	header := []Paragraph{{Text: "住民記録標準仕様書", Float: true}}
+	pages := [][]model.BoxText{page(line(0, "住民記録", "標準仕様書"), line(20, "本文")), page(line(0, "住民記録", "標準仕様書"), line(20, "続き"))}
+	if got := Find(header, pages)[0].Parts; len(got) != 1 {
+		t.Errorf("all pages at once: %+v, want the header once", got)
+	}
+	for i := range pages {
+		got := Find(header, pages[i:i+1])[0]
+		if got.Ratio() != 1 || !reflect.DeepEqual(got.Parts[0].Words, []int{0, 1}) {
+			t.Errorf("page %d alone: %+v", i, got)
+		}
+	}
+}
+
+func TestTextThatIsNotUTF8IsLookedForWithoutAPanic(t *testing.T) {
+	for _, text := range []string{"\xff", "ab\xff", "住民\xe4"} {
+		Find([]Paragraph{{Text: text}}, [][]model.BoxText{line(0, "abc")})
+	}
+}
+
+func TestTheHeadOfAParagraphNotFoundStaysInItsFirstPart(t *testing.T) {
+	text := "※注記：届出は本人が行う。"
+	got := Find([]Paragraph{{Text: text}}, [][]model.BoxText{page(line(0, "届出は本人が行う。"))})[0]
+	if len(got.Parts) != 1 || got.Parts[0].Start != 0 || got.Parts[0].End != len(text) {
+		t.Errorf("%+v, want one part over the whole text", got.Parts)
+	}
+}
+
+func TestAOneCharacterParagraphIsFoundAtTheFirstWord(t *testing.T) {
+	got := Find([]Paragraph{{Text: "A"}}, [][]model.BoxText{page(line(0, "A", "B"))})[0]
+	if got.Ratio() != 1 || len(got.Parts) != 1 || !reflect.DeepEqual(got.Parts[0].Words, []int{0}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A character not drawn is looked for only so far ahead: the 1 of a figure number counted again is not taken from a
+// later paragraph.
+func TestACharacterNotDrawnIsNotTakenFromFarAhead(t *testing.T) {
+	pages := [][]model.BoxText{page(line(0, "図２-4", "業務の流れ"), line(20, "住民基本台帳の事務は市区町村が行い、届出の受付から証明書の交付までを含む。"), line(40, "第1項"))}
+	got := Find([]Paragraph{{Text: "図 ２１ 業務の流れ"}}, pages)[0]
+	if got.Hits != 7 || !reflect.DeepEqual(got.Parts[0].Words, []int{0, 1}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A flow paragraph found only in small part does not move where the next flow paragraph is looked for.
+func TestAFlowParagraphFoundInSmallPartLeavesTheFlowWhereItWas(t *testing.T) {
+	pages := [][]model.BoxText{page(line(0, "次の文"), line(20, "説明"), line(40, "あいうえおかきく"), line(60, "次の文"))}
+	got := Find([]Paragraph{{Text: "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふ"}, {Text: "次の文"}}, pages)
+	if got[0].Ratio() >= flowShare {
+		t.Fatalf("first paragraph found %v", got[0].Ratio())
+	}
+	if got[1].Parts[0].Words[0] != 0 {
+		t.Errorf("next paragraph at word %d, want 0", got[1].Parts[0].Words[0])
 	}
 }

@@ -41,7 +41,8 @@ type Part struct {
 	Words []int     // indexes into that page's words, ascending
 	Box   model.Box // the words' boxes together
 	// Start and End are the bytes of Paragraph.Text drawn on this page. The parts of a paragraph cover its text with
-	// no gap: a character not found goes with the page of the character found before it.
+	// no gap: a character not found goes with the page of the character found before it. A character NFKC makes two
+	// of, such as ﬁ, drawn across a page break goes with the later page, and leaves the earlier part no text.
 	Start, End int
 }
 
@@ -59,7 +60,9 @@ type drawn struct {
 	page, word int
 }
 
-// Find looks for each paragraph among the words drawn on the pages, each page's words in reading order.
+// Find looks for each paragraph among the words drawn on the pages, each page's words in reading order. Boxes are in
+// whatever units the words are given in. Each paragraph is found once: a paragraph drawn on every page, such as a
+// header's, is looked for on each page by calling Find with that page alone.
 func Find(paragraphs []Paragraph, pages [][]model.BoxText) []Found {
 	var chars []drawn
 	for p, words := range pages {
@@ -126,15 +129,17 @@ func fold(s string) []rune {
 
 func leader(r rune) bool { return strings.ContainsRune(".…‥·・-_", r) }
 
-// clusters folds the text as fold does, and gives for each folded character the byte in s it comes from. Characters
-// NFKC joins, such as a half-width kana and its sound mark, are folded together.
+// clusters folds the text as fold does, and gives for each folded character the byte in s it comes from. A character
+// is folded together with the marks after it and with what NFKC joins it to, such as a half-width kana's sound mark.
 func clusters(s string) (folded []rune, from []int) {
-	start := 0
-	for start < len(s) {
-		end := start + utf8.RuneLen([]rune(s[start:])[0])
+	for start := 0; start < len(s); {
+		_, size := utf8.DecodeRuneInString(s[start:])
+		end := start + size
 		for end < len(s) {
-			_, size := utf8.DecodeRuneInString(s[end:])
-			if pytext.NFKC(s[start:end+size]) == pytext.NFKC(s[start:end])+pytext.NFKC(s[end:end+size]) {
+			r, size := utf8.DecodeRuneInString(s[end:])
+			next := pytext.NFKC(string(r))
+			mark, _ := utf8.DecodeRuneInString(next)
+			if !unicode.Is(unicode.M, mark) && pytext.NFKC(s[start:end+size]) == pytext.NFKC(s[start:end])+next {
 				break
 			}
 			end += size
