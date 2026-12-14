@@ -1,60 +1,99 @@
-import { useState } from "react";
-import { boxLetter, maxBoxes } from "@/lib/documents/boxLetter";
-import type { PageBox } from "@/lib/documents/pageBoxes";
-import type { At, DrawnBox } from "@/lib/documents/reply";
-import { sameArea } from "@/lib/documents/sameArea";
-import type { UsePageView } from "./type";
+import { useRef, useState } from "react";
+import { maxBoxes } from "@/lib/documents/boxLetter";
+import type { DrawnBox } from "@/lib/documents/reply";
+import { relinked } from "@/lib/documents/relinked";
+import { sameBox } from "@/lib/documents/sameBox";
+import type { PageViewBoxes, UsePageView } from "./type";
 
-/** Drawing a box on the page and choosing one drawn: whether the pointer draws, the box drawn and waiting for its kind
- * and note, and the drawn box selected. boxes are the page's boxes in the draft, notes on areas among them; the
- * selected one is kept as the box itself, so taking out another box, which moves its place, keeps it selected. A box
- * waiting stays until the app has taken it, so a refused save loses nothing written. */
-export function usePageView(boxes: readonly PageBox[], onDraw: (box: DrawnBox) => Promise<boolean>, onTakeOut: (index: number) => void): UsePageView {
-  const [drawing, setDrawing] = useState(false);
-  const [pending, setPending] = useState<At | null>(null);
-  const [chosen, setChosen] = useState<DrawnBox | null>(null);
-  const drawn = boxes.filter((b) => b.area === null);
-  const selected = chosen === null ? null : (drawn.find((b) => sameArea(b.box, chosen) && b.box.said === chosen.said) ?? null);
-  const stop = () => {
-    setDrawing(false);
-    setPending(null);
+const hints = {
+  draw: "Drag over the page to draw a box; click an area to select it.",
+  selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
+  turnedAway: "That change wasn't made: another was still being saved. Do it again.",
+  full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
+};
+
+/** The boxes drawn on the page, as the person draws, selects and changes them. boxes are the page's boxes in the
+ * draft, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
+ * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
+ * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
+ * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked
+ * for after it is taken, a box is drawn or taken out, or a box is selected. */
+export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
+  const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
+  // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
+  const [turnedAway, setTurnedAway] = useState<number | null>(null);
+  const asked = useRef(0);
+  const at = chosen === null ? undefined : boxes[chosen.index];
+  const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
+  const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
+  const pictured = built?.picture === true;
+  const change = (index: number, edit: (box: DrawnBox) => DrawnBox) => {
+    asked.current += 1;
+    const number = asked.current;
+    if (!drafts.ready) {
+      setTurnedAway(number);
+      return Promise.resolve(false);
+    }
+    const box = boxes[index]?.box;
+    if (box === undefined) throw new Error(`the page has no box ${String(index)} to change`);
+    const changed = edit(box);
+    return onChange(index, changed).then((taken) => {
+      if (!taken) return taken;
+      setTurnedAway((now) => (now !== null && now < number ? null : now));
+      setChosen((now) => (now?.index === index && sameBox(now.box, box) ? { index, box: changed } : now));
+      return taken;
+    });
   };
+  const changeSelected = (edit: (box: DrawnBox) => DrawnBox) => {
+    if (selected !== null) void change(selected.index, edit);
+  };
+  const full = boxes.length >= maxBoxes;
+  const canDraw = pictured && drafts.ready && !full;
   return {
-    drawn,
-    letter: boxLetter(boxes.length),
-    full: boxes.length >= maxBoxes,
-    drawing,
-    pending,
+    built,
+    canDraw,
+    canEdit: pictured && drafts.ready,
+    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
     selected,
-    toggleDrawing: () => {
-      setPending(null);
-      setChosen(null);
-      setDrawing(!drawing);
+    select: (index) => {
+      const box = index === null ? undefined : boxes[index]?.box;
+      setChosen(index === null || box === undefined ? null : { index, box });
+      setTurnedAway(null);
     },
-    onDrawn: (at) => {
-      setDrawing(false);
-      setPending(at);
-    },
-    cancel: stop,
-    add: (box) => {
-      const waiting = pending;
+    draw: (place) => {
+      if (!canDraw) return;
+      const index = boxes.length;
+      const box = { kind: "?", at: place, said: "" };
       void onDraw(box).then((taken) => {
-        if (taken) setPending((now) => (now === waiting ? null : now));
+        if (!taken) return;
+        setTurnedAway(null);
+        setChosen({ index, box });
       });
     },
-    select: (index) => {
-      const box = drawn.find((b) => b.index === index)?.box ?? null;
-      setChosen(selected?.index === index ? null : box);
+    reshape: (index, at) => change(index, (box) => ({ ...box, at })),
+    link: (index, to) => {
+      void change(index, (box) => relinked(box, { as: box.as ?? "on", to }));
+    },
+    unlink: (index) => {
+      void change(index, (box) => relinked(box, null));
+    },
+    setKind: (kind) => {
+      changeSelected((box) => ({ ...box, kind }));
+    },
+    setSaid: (said) => {
+      changeSelected((box) => ({ ...box, said: said.trim() }));
+    },
+    linkSelected: (to) => {
+      changeSelected((box) => relinked(box, to === null ? null : { as: box.as ?? "on", to }));
+    },
+    setAs: (as) => {
+      changeSelected((box) => (box.to === undefined ? box : relinked(box, { as, to: box.to })));
     },
     takeOut: () => {
       if (selected === null) return;
       onTakeOut(selected.index);
       setChosen(null);
-    },
-    onKeyDown: (event) => {
-      if (event.key !== "Escape" || (!drawing && pending === null)) return;
-      event.preventDefault();
-      stop();
+      setTurnedAway(null);
     },
   };
 }

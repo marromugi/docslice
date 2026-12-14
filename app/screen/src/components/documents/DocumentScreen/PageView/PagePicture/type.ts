@@ -12,15 +12,24 @@ export type PagePictureProps = {
   doubted: ReadonlySet<number>;
   selected: number | null;
   onSelect: (area: number) => void;
-  /** The boxes a person drew on the page that the draft holds. */
-  drawn: PageBox[];
+  /** The page's boxes in the draft: notes on areas, and boxes a person drew. */
+  boxes: PageBox[];
   /** The selected drawn box, by its place in the page's areas reply; null when none is. */
   selectedBox: number | null;
-  onSelectBox: (index: number) => void;
-  /** A box is being drawn: the pointer draws on the picture. */
-  drawing: boolean;
-  /** A box drawn and waiting for its kind and note; null when there is none. */
-  pending: At | null;
+  /** Selects a drawn box, by its place in the page's areas reply, or none. */
+  onSelectBox: (index: number | null) => void;
+  /** A new box can be drawn. */
+  canDraw: boolean;
+  /** The draft can be changed now. */
+  canEdit: boolean;
   /** A box was drawn, at these fractions of the picture. */
-  onDrawn: (at: At) => void;
+  onDraw: (at: At) => void;
+  /** The box at index was moved or resized to at; settles once the draft has it or refused it. */
+  onReshape: (index: number, at: At) => Promise<unknown>;
+  /** The box at index was linked to a box's letter or an area's number. */
+  onLink: (index: number, to: string | number) => void;
+  /** The box at index was unlinked. */
+  onUnlink: (index: number) => void;
+  /** Takes the selected box out of the draft. */
+  onTakeOut: () => void;
 };
