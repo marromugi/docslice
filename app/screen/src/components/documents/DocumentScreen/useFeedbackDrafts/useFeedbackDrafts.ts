@@ -142,7 +142,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     },
     note: (box: DrawnBox) => {
       if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
-      void save(withNote(areasOf(shown.page), shown, box));
+      return save(withNote(areasOf(shown.page), shown, box));
     },
     draw: (box: DrawnBox) => {
       return save(withDrawnBox(areasOf(page), page, box), "page");

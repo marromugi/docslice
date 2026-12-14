@@ -10,5 +10,5 @@ export type NoteFormProps = {
   notes: ReadonlyMap<number, string>;
   /** The draft can't be changed now. */
   disabled: boolean;
-  onNote: (box: DrawnBox) => void;
+  onNote: (box: DrawnBox) => Promise<boolean>;
 };

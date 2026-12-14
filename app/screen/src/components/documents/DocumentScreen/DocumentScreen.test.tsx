@@ -860,6 +860,41 @@ it("keeps words being written on an area when a box without words is drawn over 
   await keeps(note, "書きかけ", 2);
 });
 
+it("keeps an area's words typed back to the note taken out when the next box on it is taken out too", async () => {
+  await openWith([area2Note, { ...area2Note, kind: "title", said: "二つめ" }, { ...area2Note, kind: "omit", said: "三つめ" }]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  const warns = async (words: string) => {
+    await waitFor(() => {
+      expect(screen.getByText(/^The draft now holds another note/).textContent).toContain(words);
+      expect(note.disabled).toBe(false);
+    });
+  };
+  fireEvent.change(note, { target: { value: "線が抜けている。直す" } });
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await warns("二つめ");
+  fireEvent.change(note, { target: { value: "線が抜けている" } });
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 as title" }));
+  await warns("三つめ");
+  expect(note.value).toBe("線が抜けている");
+});
+
+it("keeps the words written on an area when the app refuses them", async () => {
+  await openWith([area2Note]);
+  feedback.refuseSave = "the app is down";
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  fireEvent.change(note, { target: { value: "書きかけ" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  expect(await screen.findByText("Couldn't save it: the app is down.")).toBeDefined();
+  await waitFor(() => {
+    expect(note.disabled).toBe(false);
+  });
+  expect(note.value).toBe("書きかけ");
+});
+
 it("starts an area's empty note from the words of a box moved onto it", async () => {
   await openWith([{ kind: "note", at: [0.095, 0.4, 0.4, 0.5], said: "動かした枠の話" }]);
   fireEvent.click(screen.getByRole("button", { name: "Box A, note: 動かした枠の話" }));
