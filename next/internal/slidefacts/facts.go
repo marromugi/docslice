@@ -44,6 +44,12 @@ func Facts(page *model.Page, cols int) pyjson.Object {
 		if p.Paragraphs > 0 {
 			d = append(d, pyjson.Member{Key: "paragraphs", Value: p.Paragraphs})
 		}
+		if styles := stylesOf(page, p.ID); len(styles) > 0 {
+			d = append(d, pyjson.Member{Key: "styles", Value: styles})
+		}
+		if guessed(page, p.ID) {
+			d = append(d, pyjson.Member{Key: "guessed", Value: true})
+		}
 		if p.Type == model.PartTable {
 			for _, t := range page.Tables {
 				if t.ID == p.ID {
@@ -58,13 +64,19 @@ func Facts(page *model.Page, cols int) pyjson.Object {
 		}
 		parts = append(parts, d)
 	}
-	unnumbered, tied := 0, 0
+	unnumbered, tied, unsure := 0, 0, 0
 	for _, s := range page.Shapes {
 		if !held[s.ID] {
 			unnumbered++
+			if s.Guessed {
+				unsure++
+			}
 		}
 	}
 	for _, ln := range page.Lines {
+		if ln.Guessed {
+			unsure++
+		}
 		if ln.Connects[0] != "" && ln.Connects[1] != "" {
 			tied++
 		}
@@ -73,10 +85,73 @@ func Facts(page *model.Page, cols int) pyjson.Object {
 	for _, b := range page.PageNumberBoxes {
 		frames = append(frames, g.squares(b))
 	}
-	return pyjson.Object{{Key: "cols", Value: cols}, {Key: "rows", Value: g.rows}, {Key: "parts", Value: parts},
+	out := pyjson.Object{{Key: "cols", Value: cols}, {Key: "rows", Value: g.rows}, {Key: "parts", Value: parts},
 		{Key: "shapes_without_a_number", Value: unnumbered},
 		{Key: "lines", Value: pyjson.Object{{Key: "count", Value: len(page.Lines)}, {Key: "tied_at_both_ends", Value: tied}}},
 		{Key: "page_number_frames", Value: frames}}
+	if unsure > 0 {
+		out = append(out, pyjson.Member{Key: "guessed_without_a_number", Value: unsure})
+	}
+	if text := bodyText(page, g); len(text) > 0 {
+		out = append(out, pyjson.Member{Key: "body", Value: text})
+	}
+	return out
+}
+
+// bodyText returns a document's running text, a paragraph each, in the file's order. The style is what
+// the file calls it: whether it makes a heading is the reader's to judge.
+func bodyText(page *model.Page, g grid) []any {
+	var out []any
+	for _, q := range page.Paragraphs {
+		if !q.Body {
+			continue
+		}
+		d := pyjson.Object{{Key: "squares", Value: g.squares(q.Frame)}, {Key: "starts", Value: pytext.Flat(q.Text, 30)}}
+		if q.Style != "" {
+			d = append(d, pyjson.Member{Key: "style", Value: q.Style})
+		}
+		if q.Guessed {
+			d = append(d, pyjson.Member{Key: "guessed", Value: true})
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// stylesOf returns the names of the styles of the paragraphs a shape holds, each once.
+func stylesOf(page *model.Page, id string) []any {
+	var out []any
+	seen := map[string]bool{"": true}
+	for _, q := range page.Paragraphs {
+		if q.Owner == id && !seen[q.Style] {
+			seen[q.Style] = true
+			out = append(out, q.Style)
+		}
+	}
+	return out
+}
+
+// guessed reports whether the place of a shape or table was worked out from the file, not found on the drawn page.
+func guessed(page *model.Page, id string) bool {
+	for _, s := range page.Shapes {
+		if s.ID == id {
+			return s.Guessed
+		}
+	}
+	for _, t := range page.Tables {
+		if t.ID == id {
+			return t.Guessed
+		}
+	}
+	return false
+}
+
+// unsurePlace is added to what is told of a place that was worked out from the file.
+func unsurePlace(guessed bool) string {
+	if guessed {
+		return "（位置は推定）"
+	}
+	return ""
 }
 
 func or(a, b string) string {
@@ -139,7 +214,7 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 		if p.Type == model.PartTable {
 			line += " " + strconv.Itoa(len(tables[p.ID].Rows)) + " 行"
 		}
-		line += " " + g.squares(p.Box)
+		line += " " + g.squares(p.Box) + unsurePlace(guessed(page, p.ID))
 		if s, ok := shapes[p.ID]; ok && s.Group != "" {
 			line += " グループ " + s.Group
 		}
@@ -147,6 +222,16 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 			line += " 「" + pytext.Flat(text, 40) + "」"
 		}
 		out = append(out, line)
+	}
+	for _, q := range page.Paragraphs {
+		if !q.Body || !keep(q.Frame, q.Text) {
+			continue
+		}
+		line := "- 段落"
+		if q.Style != "" {
+			line += "（スタイル " + q.Style + "）"
+		}
+		out = append(out, line+" "+g.squares(q.Frame)+unsurePlace(q.Guessed)+" 「"+pytext.Flat(q.Text, 40)+"」")
 	}
 	for _, s := range page.Shapes {
 		if _, ok := number[s.ID]; ok || !keep(s.Box, s.Text) {
@@ -156,7 +241,7 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 		if s.Kind == model.KindPicture {
 			line = "- 番号のない画像（"
 		}
-		line += or(s.Geometry, string(s.Kind)) + "） " + g.squares(s.Box)
+		line += or(s.Geometry, string(s.Kind)) + "） " + g.squares(s.Box) + unsurePlace(s.Guessed)
 		if s.Group != "" {
 			line += " グループ " + s.Group
 		}
@@ -186,7 +271,7 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 		default:
 			sign += "、矢印なし"
 		}
-		line := "- " + sign + ": " + end(0) + " から " + end(1) + " へ"
+		line := "- " + sign + ": " + end(0) + " から " + end(1) + " へ" + unsurePlace(ln.Guessed)
 		if ln.Group != "" {
 			line += " グループ " + ln.Group
 		}
