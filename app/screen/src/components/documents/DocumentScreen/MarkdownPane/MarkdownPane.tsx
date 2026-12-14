@@ -12,7 +12,7 @@ const views = [
 ] as const;
 
 /** The page's Markdown, as its source with the selected area's lines marked, or as it reads. */
-export function MarkdownPane({ page, lines }: MarkdownPaneProps) {
+export function MarkdownPane({ page, lines, files }: MarkdownPaneProps) {
   const [view, setView] = useState<(typeof views)[number]["value"]>("source");
   const markdown = page.status === "loaded" ? page.value.markdown : undefined;
   return (
@@ -50,7 +50,7 @@ export function MarkdownPane({ page, lines }: MarkdownPaneProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         {markdown === null ? <Note className="p-4 text-[13px]">This page has no page.md yet.</Note> : null}
         {markdown !== null && markdown !== undefined && view === "source" ? <MarkdownSource markdown={markdown} lines={lines.state === "lines" ? lines.lines : null} /> : null}
-        {markdown !== null && markdown !== undefined && view === "preview" ? <MarkdownPreview markdown={markdown} /> : null}
+        {markdown !== null && markdown !== undefined && view === "preview" ? <MarkdownPreview markdown={markdown} files={files} /> : null}
       </div>
     </section>
   );
