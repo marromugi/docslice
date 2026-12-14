@@ -71,7 +71,7 @@ next/release/assemble.sh /tmp/docslice-release
 claude --plugin-dir /tmp/docslice-release/plugin
 ```
 
-新しくする時は、次の 2 つを順に打ち、Claude Code を開き直す（または `/reload-plugins`）。プラグインの中の CLI も一緒に新しくなる。
+新しくする時は、次の 2 つを順に打ち、Claude Code を開き直す（または `/reload-plugins`）。プラグインの中の CLI と画面のアプリも一緒に新しくなる。
 
 ```bash
 claude plugin marketplace update docslice
@@ -80,7 +80,8 @@ claude plugin update docslice@docslice
 
 | 入るもの | 何か |
 |---|---|
-| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない） |
+| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない）。始める時に、資料を画面の一覧に足す |
+| スキル `docslice:ui` | 画面のアプリを起動して、開く URL を渡す。`/docslice:ui` と打つか、画面を開きたいと言う。Claude Code を閉じると止まる |
 | サブエージェント `docslice:worker` | 絵を見て決める作業（領域、怪しい所、並べ方）をすべて受け持つ作業役。既定は安いモデル（Haiku） |
 
 作業役への指示は [skills/slice/](skills/slice/) にある。CLI を自分のエージェントから使う時も、そのまま手順として使える。
