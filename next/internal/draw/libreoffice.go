@@ -1,7 +1,9 @@
 package draw
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +50,14 @@ func (LibreOffice) pdf(path string) (string, error) {
 			return "", err
 		}
 		if err := office(cache, "--convert-to", "pdf", "--outdir", folder, abs); err != nil {
+			return "", err
+		}
+		if _, err := os.Stat(out); errors.Is(err, fs.ErrNotExist) {
+			if strings.EqualFold(filepath.Ext(path), ".docx") {
+				return "", fmt.Errorf("%s: %w", path, ErrNoWriter)
+			}
+			return "", fmt.Errorf("soffice made no PDF of %s", path)
+		} else if err != nil {
 			return "", err
 		}
 	}

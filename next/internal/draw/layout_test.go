@@ -284,3 +284,60 @@ func TestDrawsDocx(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// On a turned page pdftohtml writes a picture from its far edge, with a width or height below 0; these are what it
+// wrote for the same picture with the page turned by 90, 180 and 270.
+func TestHtmlPicturesOnATurnedPage(t *testing.T) {
+	for _, c := range []struct {
+		name, page, image string
+		want              model.Box // in pdftohtml's units
+	}{
+		{"90", `height="595" width="841"`, `top="524" left="433" width="195" height="-453"`, model.Box{X: 433, Y: 71, W: 195, H: 453}},
+		{"180", `height="841" width="595"`, `top="628" left="524" width="-453" height="-194"`, model.Box{X: 71, Y: 434, W: 453, H: 194}},
+		{"270", `height="595" width="841"`, `top="71" left="409" width="-194" height="454"`, model.Box{X: 215, Y: 71, W: 194, H: 454}},
+	} {
+		data := []byte(`<pdf2xml><page number="1" position="absolute" top="0" left="0" ` + c.page + `><image ` + c.image + ` src="x.png"/></page></pdf2xml>`)
+		got, err := htmlPictures(data, 1, 100, 100)
+		var pw, ph float64
+		if c.name == "180" {
+			pw, ph = 595, 841
+		} else {
+			pw, ph = 841, 595
+		}
+		sx, sy := 100/pw, 100/ph
+		want := []model.Box{pt(c.want.X*sx, c.want.Y*sy, c.want.Right()*sx, c.want.Bottom()*sy)}
+		if err != nil || !near(got, want) {
+			t.Errorf("turned %s: %+v, %v; want %+v", c.name, got, err, want)
+		}
+	}
+}
+
+// pdftotext reads every page when asked for page 0 or below, so those are refused before it runs.
+func TestPdfWordsOfNoPage(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdftotext": `<doc><page><line xMin="1" yMin="2" xMax="3" yMax="4"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></line></page></doc>`})
+	for _, n := range []int{0, -1} {
+		if got, err := pdfWords("x.pdf", n); err == nil {
+			t.Errorf("page %d: %v and no error", n, got)
+		}
+		if got, err := pdfTextLines("x.pdf", n); err == nil {
+			t.Errorf("page %d: %v and no error", n, got)
+		}
+	}
+}
+
+// soffice that exits well and makes no PDF, as it does for a docx without Writer, is an error naming the file.
+func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
+	fakePrograms(t, map[string]string{"soffice": ""})
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	dir := t.TempDir()
+	for _, name := range []string{"letter.docx", "deck.pptx"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LibreOffice{}.Pages(path)
+		if err == nil || !strings.Contains(err.Error(), path) || errors.Is(err, ErrNoWriter) != (name == "letter.docx") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

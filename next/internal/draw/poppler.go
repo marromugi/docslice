@@ -179,7 +179,8 @@ func htmlPictures(data []byte, number int, w, h float64) ([]model.Box, error) {
 	return out, nil
 }
 
-// htmlBox reads the box pdftohtml writes on a <page> or <image>.
+// htmlBox reads the box pdftohtml writes on a <page> or <image>. On a turned page it writes a picture from its far
+// edge, with a width or height below 0.
 func htmlBox(t xml.StartElement) (model.Box, error) {
 	var e [4]float64
 	for i, a := range []string{"left", "top", "width", "height"} {
@@ -189,7 +190,14 @@ func htmlBox(t xml.StartElement) (model.Box, error) {
 		}
 		e[i] = v
 	}
-	return model.Box{X: e[0], Y: e[1], W: e[2], H: e[3]}, nil
+	b := model.Box{X: e[0], Y: e[1], W: e[2], H: e[3]}
+	if b.W < 0 {
+		b.X, b.W = b.X+b.W, -b.W
+	}
+	if b.H < 0 {
+		b.Y, b.H = b.Y+b.H, -b.H
+	}
+	return b, nil
 }
 
 // within returns the part of b inside the page, and whether any of it is.
@@ -222,6 +230,9 @@ func pdfWords(pdf string, number int) ([]model.BoxText, error) {
 
 // pdfLayout reads the lines and words pdftotext finds on a page of a PDF.
 func pdfLayout(pdf string, number int) (*bboxLayout, error) {
+	if number < 1 { // pdftotext reads every page for these
+		return nil, fmt.Errorf("no page %d: pages are counted from 1", number)
+	}
 	n := strconv.Itoa(number)
 	o, err := run("pdftotext", "-bbox-layout", "-f", n, "-l", n, pdf, "-")
 	if err != nil {
