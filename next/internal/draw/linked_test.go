@@ -454,13 +454,15 @@ func TestTheRangeIsDrawnWithTheEMFPicturesOfItsWorkbook(t *testing.T) {
 }
 
 func TestAChartInTheRangeIsNotTakenForAChartOfTheSheet(t *testing.T) {
-	drawing, _ := linkedBook{ref: "素材!$5:$5", change: withPicture(
-		`<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="c"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm/>`+
+	for _, frame := range []string{
+		`<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="c"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm/>` +
 			`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame>`,
-		"", nil,
-	)}.drawn(t, nil)
-	if chartHole.MatchString(drawing) || !strings.Contains(drawing, "[未対応: リンクされた図の中のグラフ]") {
-		t.Errorf("drawing %s", drawing[innerOpening.FindStringIndex(drawing)[0]:])
+		chartexFrame,
+	} {
+		drawing, _ := linkedBook{ref: "素材!$5:$5", change: withPicture(frame, "", nil)}.drawn(t, nil)
+		if chartHole.MatchString(drawing) || !strings.Contains(drawing, "[未対応: リンクされた図の中のグラフ]") {
+			t.Errorf("drawing %s", drawing[innerOpening.FindStringIndex(drawing)[0]:])
+		}
 	}
 }
 
