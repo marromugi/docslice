@@ -1,14 +1,18 @@
 import { clsx } from "clsx";
+import { useCallback, type CSSProperties } from "react";
+import { pageFileUrl } from "@/lib/documents/pictureUrl";
 import { useProgress } from "@/hooks/documents/useProgress";
 import { DetailPanel } from "./DetailPanel";
 import { DocumentHeader } from "./DocumentHeader";
 import { MarkdownPane } from "./MarkdownPane";
 import { PageList } from "./PageList";
 import { PageView } from "./PageView";
+import { WidthHandle } from "./WidthHandle";
 import type { DocumentScreenProps } from "./type";
 import { useDocument } from "./useDocument";
 import { useDocumentScreen } from "./useDocumentScreen";
 import { useFeedbackDrafts } from "./useFeedbackDrafts";
+import { useMarkdownWidth } from "./useMarkdownWidth";
 import { usePage } from "./usePage";
 
 /** One document: its pages on the left, the page's picture with its areas in the middle, the page's Markdown on the
@@ -20,6 +24,10 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const progress = useProgress(id);
   const screen = useDocumentScreen(id, page, document, shown);
   const drafts = useFeedbackDrafts(id, page, screen.shown);
+  const markdownWidth = useMarkdownWidth();
+  const files = useCallback((name: string) => pageFileUrl(id, page, name), [id, page]);
+  const widthStyle: CSSProperties & { "--markdown-width"?: string } =
+    markdownWidth.width === null ? {} : { "--markdown-width": `${String(markdownWidth.width)}px` };
   return (
     <div
       className={clsx(
@@ -27,12 +35,14 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         "fixed inset-0 grid grid-cols-1 grid-rows-[max-content_160px_max-content_280px_70vh] overflow-y-auto",
         // layout from md: the pages beside the page and its details, the Markdown under them
         "md:grid-cols-[196px_minmax(0,1fr)] md:grid-rows-[52px_max-content_280px_70vh]",
-        // layout from lg: the mock's three columns in the window, the side ones narrower until xl
-        "lg:grid-cols-[176px_minmax(0,1fr)_360px] lg:grid-rows-[52px_minmax(0,1fr)_236px] lg:overflow-hidden",
-        "xl:grid-cols-[196px_minmax(0,1fr)_460px]",
+        // layout from lg: the mock's three columns in the window, the side ones narrower until xl, the Markdown as wide
+        // as it was dragged
+        "lg:grid-cols-[176px_minmax(0,1fr)_var(--markdown-width,360px)] lg:grid-rows-[52px_minmax(0,1fr)_236px] lg:overflow-hidden",
+        "xl:grid-cols-[196px_minmax(0,1fr)_var(--markdown-width,460px)]",
         // color
         "bg-white text-ink",
       )}
+      style={widthStyle}
     >
       <div className="col-span-full min-h-[52px] min-w-0">
         <DocumentHeader
@@ -70,8 +80,9 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           onTakeOut={drafts.takeOutBox}
         />
       </div>
-      <div className="row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
-        <MarkdownPane page={shown} lines={screen.lines} />
+      <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
+        <WidthHandle width={markdownWidth.width} {...markdownWidth.handle} />
+        <MarkdownPane page={shown} lines={screen.lines} files={files} />
       </div>
       <div className="min-h-0 min-w-0">
         <DetailPanel

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview";
 
@@ -23,7 +23,18 @@ it("keeps a footnote, a link within the page and a link to a file beside page.md
   expect(screen.getByText("file")).toBeDefined();
 });
 
-it("leaves out HTML written in the Markdown", () => {
+it("draws a table written as HTML, with its merged cells and line breaks", () => {
+  const { container } = render(<MarkdownPreview markdown={'<table>\n<tr><td colspan="2">見出し\n<tr><td>a<br>b<td>c\n</table>\n'} />);
+  expect(screen.getByRole("table")).toBeDefined();
+  expect([...container.querySelectorAll("td")].map((td) => [td.textContent.trim(), td.getAttribute("colspan")])).toEqual([
+    ["見出し", "2"],
+    ["ab", null],
+    ["c", null],
+  ]);
+  expect(container.querySelector("td br")).not.toBeNull();
+});
+
+it("strips a script and a comment written in the Markdown, and loads no picture it names", () => {
   const { container } = render(<MarkdownPreview markdown={'before\n\n<img src="https://example.com/x.png"><script>alert(1)</script>\n\n<!-- note -->\n\nafter'} />);
   expect(container.querySelector("img")).toBeNull();
   expect(container.querySelector("script")).toBeNull();
@@ -36,6 +47,23 @@ it("shows a picture's name instead of loading it, from here or elsewhere", () =>
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText(/Picture area_2.png: 業務フロー/)).toBeDefined();
   expect(screen.getByText(/Picture https:\/\/example.com\/x.png/)).toBeDefined();
+});
+
+it("shows a picture beside page.md from the page's folder, and one elsewhere or one that fails by its name", () => {
+  const files = (name: string) => `api/documents/7/pages/2/files/${name}`;
+  const { container } = render(
+    <MarkdownPreview files={files} markdown={"![業務フロー](area_2.png)\n\n![](https://example.com/x.png)\n\n![](../p1/page.png)\n\n![gone](area_3.png)"} />,
+  );
+  const shown = [...container.querySelectorAll("img")];
+  expect(shown.map((img) => [img.getAttribute("src"), img.getAttribute("alt")])).toEqual([
+    ["api/documents/7/pages/2/files/area_2.png", "業務フロー"],
+    ["api/documents/7/pages/2/files/area_3.png", "gone"],
+  ]);
+  expect(screen.getByText(/Picture https:\/\/example.com\/x.png/)).toBeDefined();
+  expect(screen.getByText(/Picture \.\.\/p1\/page.png/)).toBeDefined();
+  fireEvent.error(screen.getByAltText("gone"));
+  expect(container.querySelectorAll("img")).toHaveLength(1);
+  expect(screen.getByText(/Picture area_3.png: gone/)).toBeDefined();
 });
 
 it("draws a mermaid code block as a diagram instead of showing its code", () => {
