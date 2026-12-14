@@ -12,8 +12,8 @@ const hints = {
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
 };
 
-/** The boxes drawn on the page, as the person draws, selects and changes them. boxes are the page's boxes in the
- * draft, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
+/** The boxes drawn on the page, as the person draws, selects and changes them. boxes are the page's
+ * boxes, in the draft or last sent, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
  * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
  * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
  * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked

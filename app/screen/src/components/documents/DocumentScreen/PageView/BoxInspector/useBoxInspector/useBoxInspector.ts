@@ -8,7 +8,7 @@ const kindLabels: Record<string, string> = { omit: "omit: leave it out of the do
 
 /** The selected box's kind, note and link as the bar over the page edits them. The note is kept here while it is
  * written and goes in the draft when it is left (onSaid); the bar is keyed by the box, so another box starts from
- * its own note. boxes are the page's boxes in the draft and areas its areas, any of which, but the box itself, it can
+ * its own note. boxes are the page's boxes and areas its areas, any of which, but the box itself, it can
  * be linked to. */
 export function useBoxInspector(
   box: PageBox,

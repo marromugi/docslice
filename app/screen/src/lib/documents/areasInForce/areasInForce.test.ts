@@ -26,3 +26,8 @@ it("wants nothing once all was taken back, in the draft or sent", () => {
   expect(areasInForce([first, draft], 1)).toEqual({ draft, sent: first, wanted: undefined });
   expect(areasInForce([first, { ...draft, sent: { n: 2, at: "" } }], 1)).toEqual({ draft: undefined, sent: undefined, wanted: undefined });
 });
+
+it("takes the last draft, as one sent without the app's answer coming back still reads as a draft", () => {
+  const replies = [kept(1, areas("sent, as it happens"), null), kept(2, areas("put after"), null)];
+  expect(areasInForce(replies, 1).wanted).toEqual(areas("put after"));
+});

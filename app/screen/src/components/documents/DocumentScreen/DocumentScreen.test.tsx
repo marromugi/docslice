@@ -1010,5 +1010,59 @@ it("takes back what was sent on a page that isn't the one shown", async () => {
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
   await takeOut("p3 · Box A note");
   await screen.findByRole("list", { name: "The draft" });
-  expect(changes()).toEqual([["POST", { page: 3, boxes: [drawnAt(0.5, 0.5)] }]]);
+  await takeOut("p3 · Box A note");
+  await screen.findByText("Takes back every note and box sent before");
+  expect(changes()).toEqual([
+    ["POST", { page: 3, boxes: [drawnAt(0.5, 0.5)] }],
+    ["POST", sentAgain[3] && { ...sentAgain[3].reply, page: 3 }],
+  ]);
+});
+
+/** Opens page 1 with boxes sent on it, and the panel on the notes. */
+async function openWithSent(boxes: object[], others: Kept[] = []) {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes }, updatedAt: sent.at, sent }, ...others);
+  feedback.next = 10;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+}
+
+it("takes back the last box sent with Take it out on the page, and says there why it couldn't", async () => {
+  await openWithSent([drawnAt(0.5, 0.5)]);
+  const takeItOut = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+    fireEvent.click(within(await screen.findByRole("group", { name: "Box A" })).getByRole("button", { name: "Take it out" }));
+  };
+  feedback.refuseSave = "the disk is full";
+  await takeItOut();
+  const said = await screen.findByText(/the disk is full/);
+  expect(screen.getByRole("region", { name: "Page" }).contains(said)).toBe(true);
+
+  await takeOut("p1 · Box A note");
+  expect(screen.getByRole("region", { name: "Page" }).contains(await screen.findByRole("alert"))).toBe(false);
+
+  feedback.refuseSave = null;
+  await takeItOut();
+  expect(await screen.findByText("Takes back every note and box sent before")).toBeDefined();
+});
+
+it("starts the note on an area from the one sent, and shows no answer sent to a doubt as in the draft", async () => {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  await openWithSent([area2Note], [{ id: 2, target: "p1 doubt flow-2-n2", reply: { page: 1, id: "flow-2-n2", answer: "2" }, updatedAt: sent.at, sent }]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" })).value).toBe("線が抜けている");
+  fireEvent.click(screen.getByRole("tab", { name: /^Doubts/ }));
+  expect(screen.getByText("Nothing for this doubt is in the draft.")).toBeDefined();
+});
+
+it("lists the draft over what was sent on other pages, each by its own tag", async () => {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  await openWithSent([area2Note], [{ id: 2, target: "p3 areas", reply: { page: 3, boxes: [drawnAt(0, 0)] }, updatedAt: sent.at, sent }]);
+  await takeOut("p1 · Area 2 flow");
+  await screen.findByRole("list", { name: "The draft" });
+  const tags = screen.getAllByRole("list").filter((list) => ["The draft", "Sent before"].includes(list.getAttribute("aria-label") ?? ""));
+  expect(tags.map((list) => [list.getAttribute("aria-label"), within(list).getByText(/^(Draft|Sent)$/).textContent])).toEqual([
+    ["The draft", "Draft"],
+    ["Sent before", "Sent"],
+  ]);
 });

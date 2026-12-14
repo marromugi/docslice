@@ -40,3 +40,7 @@ it("still offers the area a box is linked to once the page no longer has it, so 
   expect(inspector.link).toBe("area 9");
   expect(inspector.targets.at(-1)).toEqual({ value: "area 9", label: "Area 9, not on the page now" });
 });
+
+it("still offers the area a box is linked to when the area has no place on the page", () => {
+  expect(inspect({ ...b, box: { ...b.box, to: 1 } }).inspector.targets.map((t) => t.value)).toContain("area 1");
+});

@@ -16,7 +16,7 @@ export type PageViewProps = {
   doubted: ReadonlySet<number>;
   selected: number | null;
   onSelect: (area: number) => void;
-  /** The page's boxes in the draft: notes on its areas, and boxes a person drew. */
+  /** The page's boxes, in the draft or last sent: notes on its areas, and boxes a person drew. */
   boxes: PageBox[];
   /** The draft, as useFeedbackDrafts gives it. */
   drafts: {

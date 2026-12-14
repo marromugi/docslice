@@ -276,6 +276,7 @@ func readBoxes(page int, boxes []box, said *string, ordered *bool) (any, error) 
 type AreaLink struct {
 	Page int
 	Box  string // the box's letter
+	At   [4]float64
 	Area int
 }
 
@@ -288,7 +289,7 @@ func AreaLinks(read json.RawMessage) ([]AreaLink, error) {
 	var links []AreaLink
 	for i, b := range r.Boxes {
 		if n, err := strconv.Atoi(string(b.To)); err == nil {
-			links = append(links, AreaLink{r.Page, letter(i), n})
+			links = append(links, AreaLink{r.Page, letter(i), b.At, n})
 		}
 	}
 	return links, nil

@@ -6,7 +6,7 @@ export type NoteFormProps = {
   page: number;
   /** The selected area; null when none is. */
   selected: Shown["areas"][number] | null;
-  /** The notes the draft holds on the page's areas, by the area's number. */
+  /** The notes on the page's areas, in the draft or last sent, by the area's number. */
   notes: ReadonlyMap<number, string>;
   /** The draft can't be changed now. */
   disabled: boolean;

@@ -4,13 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -191,36 +189,25 @@ func clearDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedb
 	}{n}, "the draft cleared")
 }
 
-// cannotSend says, for people, why a draft is not one the CLI would take in now.
-type cannotSend struct{ why string }
-
-func (c cannotSend) Error() string { return c.why }
-
-// linksHold returns a cannotSend when a box in replies is linked to an area its page no longer has. The CLI refuses all
-// of a page's boxes for one such link, so the boxes sent with it would not be taken in. A page that isn't built has no
-// areas to hold a link to; its replies go as they are.
-func linksHold(folder *work.Folder, replies []json.RawMessage) error {
-	for _, r := range replies {
-		links, err := reply.AreaLinks(r)
-		if err != nil {
-			return err
-		}
-		for _, l := range links {
-			page, err := folder.Page(l.Page)
-			switch {
-			case errors.Is(err, work.ErrNoPage):
-				continue
-			case errors.Is(err, work.ErrMalformed):
-				return cannotSend{fmt.Sprintf("page %d could not be read from the WORK folder; if build is running, send again once it is done", l.Page)}
-			case err != nil:
-				return err
-			}
-			if page.Report != nil && !slices.ContainsFunc(page.Report.Areas, func(a work.Area) bool { return a.N == l.Area }) {
-				return cannotSend{fmt.Sprintf("on page %d, box %s is linked to area %d, which the page no longer has: link it to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
-			}
-		}
+// writeSend writes replies as send n, and beside it where the areas they are linked to are, once every link is found to
+// hold. before holds the replies sent before it.
+func writeSend(folder *work.Folder, n int, replies []json.RawMessage, before []store.Reply) (string, error) {
+	last, err := lastLinks(folder, before)
+	if err != nil {
+		return "", err
 	}
-	return nil
+	places, err := linksHold(folder, replies, last)
+	if err != nil {
+		return "", err
+	}
+	if err := folder.WriteAreaPlaces(n, places); err != nil {
+		return "", err
+	}
+	ordered, err := linkedFirst(replies)
+	if err != nil {
+		return "", err
+	}
+	return folder.WriteSent(n, ordered)
 }
 
 // sendDraft writes the document's draft into its WORK folder as a file `docslice answer --from` reads, and answers
@@ -241,12 +228,14 @@ func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedba
 		return
 	}
 	defer folder.Close()
+	before, _, err := fb.Feedback(r.Context(), doc.ID)
+	if err != nil {
+		feedbackFailed(w, doc.ID, "the send could not be recorded in the database", err)
+		return
+	}
 	var writeErr error
 	sent, replies, err := fb.SendDraft(r.Context(), doc.ID, time.Now(), func(n int, replies []json.RawMessage) (string, error) {
-		if writeErr = linksHold(folder, replies); writeErr != nil {
-			return "", writeErr
-		}
-		file, err := folder.WriteSent(n, replies)
+		file, err := writeSend(folder, n, replies, before)
 		writeErr = err
 		return file, err
 	})
