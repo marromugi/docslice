@@ -44,6 +44,7 @@ type Part struct {
 	// no gap: a character not found goes with the page of the character found before it. A character NFKC makes two
 	// of, such as ﬁ, drawn across a page break goes with the later page, and leaves the earlier part no text.
 	Start, End int
+	Hits       int // characters found on this page
 }
 
 const (
@@ -246,6 +247,7 @@ func parts(hits, from []int, size int, chars []drawn, pages [][]model.BoxText) [
 			out = append(out, Part{Page: c.page, Start: from[i]})
 		}
 		p := &out[len(out)-1]
+		p.Hits++
 		if len(p.Words) == 0 || p.Words[len(p.Words)-1] != c.word {
 			p.Words = append(p.Words, c.word)
 		}

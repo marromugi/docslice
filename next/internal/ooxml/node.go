@@ -19,6 +19,7 @@ const (
 	C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 	P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 	R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 	X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
 	chartex = "http://schemas.microsoft.com/office/drawing/2014/chartex" // the chart kinds Office 2016 added, such as the waterfall
@@ -349,7 +350,7 @@ func (rs Rels) First(kind string) string {
 func (z *Zip) RelsOf(part string) Rels {
 	folder, name := path.Split(part)
 	folder = strings.TrimSuffix(folder, "/")
-	file := folder + "/_rels/" + name + ".rels"
+	file := path.Join(folder, "_rels", name+".rels")
 	var out Rels
 	if !z.Has(file) {
 		return out

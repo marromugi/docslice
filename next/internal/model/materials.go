@@ -16,7 +16,12 @@ type Paragraph struct {
 	Frame Box
 	Text  string
 	Level int
-	Owner string // id of the shape that holds it
+	Owner string // id of the shape that holds it; "" for none, as of a document's running text
+	Style string // the name of the style the file gives it; "" when it gives none
+	// Drawn is the text as the page shows it, for a paragraph with a line of dots the file only asks for; else "".
+	Drawn string
+	// Guessed: the frame of a body paragraph was worked out from the file, not found on the drawn page.
+	Guessed bool
 }
 
 // Table is a table as the file has it: rows of cell texts.
@@ -24,6 +29,9 @@ type Table struct {
 	Box  Box
 	Rows [][]string
 	ID   string
+	// Guessed: the box, or that one of the rows or all of a cell is on this page, was worked out from the file, not found on
+	// the drawn page.
+	Guessed bool
 }
 
 // ShapeKind tells a drawn shape from a picture.
@@ -43,7 +51,7 @@ type Shape struct {
 	Box       Box
 	Kind      ShapeKind
 	Text      string
-	Geometry  string // the preset's name, "custom", "chart" for a sheet's chart, or "" when the file names none
+	Geometry  string // the preset's name, "custom", "chart" for a chart of a sheet or a document, or "" when the file names none
 	FrameOnly bool   // holds text and draws nothing of its own
 	Group     string // id of the outermost group it is in; "" when in none
 	Image     string // for a picture: the name of the image file it shows; the same name is the same image
@@ -51,6 +59,7 @@ type Shape struct {
 	Shows     string // for a linked picture: the range of cells it shows, with its sheet's page number (p2「素材」の $5:$5)
 	Turned    *Box   // the box it covers once turned by its rotation; nil when it is not turned
 	Tip       *Point // for a callout: where its tail ends; nil for a shape with no tail, or one that ends inside its box
+	Guessed   bool   // the box was worked out from the file, not found on the drawn page
 }
 
 // Line is a line or connector.
@@ -63,6 +72,7 @@ type Line struct {
 	Dashed   bool
 	Arrow    [2]bool // at start, at end
 	Group    string
+	Guessed  bool // its place was worked out from the file, not found on the drawn page
 }
 
 // BoxText is a text with the box it is drawn in.
@@ -83,5 +93,6 @@ type Page struct {
 	PageNumberBoxes []Box     // frames the file marks as holding the page number
 	Backdrop        []Box     // what comes from a layout shared by other pages
 	BackdropTexts   []BoxText // the text among it
+	Document        bool      // a page of a document: the backdrop is its header and footer, which say nothing of what is below
 	Cells           *Cells    // a worksheet: the shapes and lines then lie over these cells
 }
