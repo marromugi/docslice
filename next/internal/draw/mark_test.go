@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// LibreOffice's mark is of the pages and words pdftotext reads: what it writes before them, such as when the PDF was
-// made, is not the drawing.
-func TestLibreOfficeMarkIsOfThePagesAndWords(t *testing.T) {
+// LibreOffice's mark is of the file and of the pages and words pdftotext reads: what it writes before them, such as
+// when the PDF was made, is not the drawing.
+func TestLibreOfficeMarkIsOfTheFileAndThePagesAndWords(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	deck := filepath.Join(t.TempDir(), "deck.pptx")
 	if err := os.WriteFile(deck, []byte("a deck"), 0o644); err != nil {
@@ -40,6 +40,19 @@ func TestLibreOfficeMarkIsOfThePagesAndWords(t *testing.T) {
 	}
 	if other := mark("2026-12-14T10:00:00", "Anne"); other.Sum == first.Sum {
 		t.Error("other words drawn give the same mark")
+	}
+	if err := os.WriteFile(deck, []byte("a deck with a picture moved"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder, err = fileCache(deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "deck.pdf"), []byte("a PDF"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if moved := mark("2026-12-14T10:00:00", "Ann"); moved.Sum == first.Sum {
+		t.Error("another file drawn with the same words gives the same mark")
 	}
 	fakePrograms(t, map[string]string{"pdftotext": "no pages"})
 	if _, err := (LibreOffice{}).Mark(deck); err == nil {

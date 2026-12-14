@@ -36,8 +36,7 @@ type Drawer interface {
 // Mark tells one drawing of a file from another.
 type Mark struct {
 	Drawer string // the drawer's name
-	Of     string // what Sum is taken of, and
-	When   string // when it changes: both in words for the person told the drawing changed
+	Of     string // what Sum is taken of, in words for the person told the drawing changed
 	Sum    string
 }
 

@@ -176,7 +176,7 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	stopped := func(what string, err error) {
 		t.Helper()
 		var refused Refusal
-		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the pages and the words drawn on them drawn by libreoffice changed") ||
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "no longer fit the drawing: the file, or the pages and the words LibreOffice draws of it with the fonts at hand, changed since they were drawn by libreoffice") ||
 			!strings.HasSuffix(err.Error(), "Start again from grid, in a new work folder") {
 			t.Errorf("%s on a drawing changed under the folder: %v", what, err)
 		}

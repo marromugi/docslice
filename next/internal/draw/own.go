@@ -83,7 +83,7 @@ func (*Own) Mark(path string) (Mark, error) {
 	if err != nil {
 		return Mark{}, err
 	}
-	return Mark{"own", "the file", "the file is changed", sum(data)}, nil
+	return Mark{"own", "the file", sum(data)}, nil
 }
 
 // SheetSVG draws a sheet in the page's own size, so the row and column names laid over the picture fall on the

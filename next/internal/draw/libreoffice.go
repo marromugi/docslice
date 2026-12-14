@@ -66,9 +66,13 @@ func (l LibreOffice) TextLines(path string, number int) ([]TextLine, error) {
 	return pdfTextLines(pdf, number)
 }
 
-// Mark is taken of the size of each page and each word with where it is drawn, not of the PDF's bytes: those change
-// each time the PDF is made, while the words move only when the fonts at hand or the file change.
+// Mark is taken of the file, and of the size of each page and each word with where it is drawn. Not of the PDF's
+// bytes: those change each time the PDF is made, while the words move only when the fonts at hand or the file change.
 func (l LibreOffice) Mark(path string) (Mark, error) {
+	file, err := os.ReadFile(path)
+	if err != nil {
+		return Mark{}, err
+	}
 	pdf, err := l.pdf(path)
 	if err != nil {
 		return Mark{}, err
@@ -81,7 +85,7 @@ func (l LibreOffice) Mark(path string) (Mark, error) {
 	if start < 0 {
 		return Mark{}, fmt.Errorf("pdftotext -bbox %s wrote no pages", pdf)
 	}
-	return Mark{"libreoffice", "the pages and the words drawn on them", "other fonts are at hand or the file is changed", sum(o[start:])}, nil
+	return Mark{"libreoffice", "the file, or the pages and the words LibreOffice draws of it with the fonts at hand,", sum([]byte(sum(file) + sum(o[start:])))}, nil
 }
 
 // Undrawn is always 0: LibreOffice draws a slide's charts.

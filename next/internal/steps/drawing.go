@@ -47,7 +47,7 @@ func sameDrawing(folder work.Folder, was, now draw.Mark) error {
 	case was.Drawer != now.Drawer:
 		return refuse("the pages of %s were drawn by %s and are now drawn by %s: they fit only the drawing they were made from. Start again from grid, in a new work folder", folder, was.Drawer, now.Drawer)
 	case was.Sum != now.Sum:
-		return refuse("the pages of %s no longer fit the drawing: %s drawn by %s changed since they were made, as when %s. Start again from grid, in a new work folder", folder, now.Of, now.Drawer, now.When)
+		return refuse("the pages of %s no longer fit the drawing: %s changed since they were drawn by %s. Start again from grid, in a new work folder", folder, now.Of, now.Drawer)
 	}
 	return nil
 }
