@@ -162,6 +162,7 @@ func TestANoteSaidIsWrittenWhereverItLies(t *testing.T) {
 		if !strings.Contains(p.Markdown, "一[^1-1]") || strings.Count(p.Markdown, "注") != 1 || !strings.Contains(p.Markdown, "[^1-1]: 注") {
 			t.Errorf("%s: not one footnote in\n%s", name, p.Markdown)
 		}
+		hasNot(t, p, "area_2.png") // nothing but the note was in it
 	}
 }
 
