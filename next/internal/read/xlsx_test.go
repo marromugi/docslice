@@ -197,20 +197,20 @@ func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
 	styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts><numFmt numFmtId="176" formatCode="#,##0;&quot;△&quot;#,##0"/>` +
 		`<numFmt numFmtId="177" formatCode="#,##0.0_ "/><numFmt numFmtId="178" formatCode=";;;"/></numFmts>` +
 		`<fonts><font><sz val="11"/><name val="Calibri"/></font></fonts><borders><border/></borders><cellXfs><xf numFmtId="0"/><xf numFmtId="176"/><xf numFmtId="177"/>` +
-		`<xf numFmtId="178"/><xf numFmtId="3"/><xf numFmtId="20"/></cellXfs></styleSheet>`
+		`<xf numFmtId="178"/><xf numFmtId="3"/><xf numFmtId="20"/><xf numFmtId="14"/></cellXfs><dxfs><dxf><numFmt numFmtId="14" formatCode="0.00%"/></dxf></dxfs></styleSheet>`
 	sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"><v>205349</v></c><c r="B1" s="1" t="n"><v>-1234</v></c>` +
 		`<c r="C1" s="2"><v>90</v></c><c r="D1" s="4"><f>1+1</f><v>1980</v></c><c r="E1" s="1" t="str"><v>1234</v></c><c r="F1"><v>205349</v></c><c r="G1" s="5"><v>0.25</v></c>` +
-		`<c r="H1" s="3"><v>7</v></c></row></sheetData></worksheet>`
+		`<c r="H1" s="3"><v>7</v></c></row><row r="2"><c r="A2" t="str"><v>x</v></c><c r="B2" s="6"><v>45079</v></c></row></sheetData></worksheet>`
 	pg, err := openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}}
+	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}, {1, 0, "x"}, {1, 1, "2023-06-02"}}
 	if got := texts(pg.Cells); !slices.Equal(got, want) {
 		t.Errorf("text:\n got %v\nwant %v", got, want)
 	}
-	if want := (model.Cell{Row: 1, Col: 8}); pg.Cells.Used != want {
-		t.Errorf("Used = %v, want %v: the last cell holds a number its format does not show", pg.Cells.Used, want)
+	if want := (model.Cell{Row: 2, Col: 8}); pg.Cells.Used != want {
+		t.Errorf("Used = %v, want %v: the last cell of the first row holds a number its format does not show", pg.Cells.Used, want)
 	}
 }
 

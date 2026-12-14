@@ -20,15 +20,16 @@ var builtIn = map[int]string{
 
 var (
 	color = regexp.MustCompile(`(?i)^(black|blue|cyan|green|magenta|red|white|yellow|color ?\d+)$`)
-	// currency is a sign and a locale, either of which may be missing. A longer locale number also asks for other digits.
+	// currency is a sign and a locale, either of which may be missing. A longer locale number may ask for other digits.
 	currency  = regexp.MustCompile(`^\$([^-]*)(-([0-9A-Fa-f]{1,4}|[A-Za-z]{2,3}(-[A-Za-z]+)*))?$`)
 	condition = regexp.MustCompile(`^[<>=]`)
 )
 
-// Codes returns the number formats a workbook's styles define, by id.
+// Codes returns the number formats a workbook's styles define for its cells, by id. A numFmt of a dxf is that dxf's
+// own, and its id may be one a cell uses for another format.
 func Codes(styles *ooxml.Node) map[int]string {
 	out := map[int]string{}
-	for _, n := range styles.All(ooxml.X, "numFmt") {
+	for _, n := range styles.Find(ooxml.X, "numFmts").Kids() {
 		out[ooxml.Int(n.Must("numFmtId"))] = n.AttrOr("formatCode", "")
 	}
 	return out

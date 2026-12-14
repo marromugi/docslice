@@ -9,6 +9,7 @@ func TestShown(t *testing.T) {
 		{"whole", "0", "205349.6", "205350"},
 		{"whole", "0", "0", "0"},
 		{"decimals", "0.0", "90", "90.0"},
+		{"spaces around the number", "0.0", " 90\n", "90.0"},
 		{"decimals", "0.00", "-1.5", "-1.50"},
 		{"decimals", "0.000", "0.0004", "0.000"},
 		{"decimals", "0.000", "0.0005", "0.001"},
@@ -57,6 +58,7 @@ func TestShown(t *testing.T) {
 		{"literals", `"a;b"0`, "5", "a;b5"},
 		{"literals among the digits", `000\-0000`, "7370001", "737-0001"},
 		{"literals among the digits", `0.0"x"0`, "1.25", "1.2x5"},
+		{"an empty literal", `""0`, "5", "5"},
 		{"literals only", `"-"`, "5", "-"},
 		{"a space as wide as a character", "#,##0_ ", "303930", "303,930 "},
 		{"a character that fills the cell", "* 0", "5", "5"},
@@ -114,7 +116,7 @@ func TestShownLeavesOtherFormats(t *testing.T) {
 	for what, code := range map[string]string{
 		"General": "General", "General with more": `General"人"`, "a date": "yyyy/m/d", "a time": "[h]:mm", "an exponent": "0.00E+00",
 		"a fraction": "# ?/?", "a condition": "[>=1000]#,##0;0", "Japanese digits": "[DBNum1]0", "other digits": "[$-D07041E]0",
-		"text": "@", "two points": "0.0.0", "a comma before any digit": ",0", "no code": "", "an open quote": `0"円`, "an open bracket": "0[Red",
+		"text": "@", "two points": "0.0.0", "a letter before thousands": "a#,##0", "a letter before decimals": "a0.0", "a comma before any digit": ",0", "no code": "", "an open quote": `0"円`, "an open bracket": "0[Red",
 		"nothing after an escape": `0\`, "five sections": "0;0;0;0;0", "text before a number": "@;0",
 	} {
 		if got, ok := Shown("5", 176, map[int]string{176: code}); ok {

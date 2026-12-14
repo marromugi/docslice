@@ -384,11 +384,12 @@ func sizeOf(font *ooxml.Node) float64 {
 	return 11 * pt
 }
 
-// digitsWide returns how wide a number is written, in digits: a comma, a point and a space take about half of one.
+// digitsWide returns how wide a number is written, in digits: a comma, a point, a space and a parenthesis
+// take about half of one.
 func digitsWide(number string) float64 {
 	wide := 0.0
 	for _, ch := range number {
-		if strings.ContainsRune(",. ", ch) {
+		if strings.ContainsRune(",. ()", ch) {
 			wide += 0.5
 		} else {
 			wide += advance(ch) / advance('0')
@@ -423,8 +424,11 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	value := k.value
 	if k.number && !turned && !vertical {
 		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number wider
-		// than that is shown as #s filling the cell.
-		if digitsWide(value)*s.digit*size/s.digitSize > x1-x0-5 {
+		// than that is shrunk where the cell says so, and else shown as #s filling the cell.
+		shrink, _ := al.Attr("shrinkToFit")
+		if wide := digitsWide(value) * s.digit * size / s.digitSize; wide > x1-x0-5 && shrink == "1" && wrap != "1" && x1-x0 > 5 {
+			size *= (x1 - x0 - 5) / wide
+		} else if wide > x1-x0-5 {
 			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
 		}
 	}
