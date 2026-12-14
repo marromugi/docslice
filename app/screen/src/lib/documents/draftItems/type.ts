@@ -1,5 +1,4 @@
-import type { Area } from "@/lib/documents/readPage";
-import type { DrawnBox } from "@/lib/documents/reply";
+import type { AreaPlace } from "@/lib/documents/areaOf";
 
 /** What taking one item out is: the whole reply, or one note of a page's areas reply. */
 export type DraftRemoval = { replyId: number; note?: number | "page" };
@@ -9,11 +8,11 @@ export type DraftItem = {
   key: string;
   /** Where it is: the page, and the doubt, flow or area it is on. */
   where: string;
-  /** The kind of area it is on, for its color; null when it isn't on an area. */
+  /** The kind its box says, or flow for words on a flow, for its color; null for the rest. */
   kind: string | null;
   text: string;
   remove: DraftRemoval;
 };
 
 /** The page on screen and its areas, each with the box a note on it is put as, to name the area a note is on. */
-export type Shown = { page: number; areas: { area: Area; box: DrawnBox | null }[] };
+export type Shown = { page: number; areas: AreaPlace[] };

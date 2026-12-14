@@ -31,6 +31,6 @@ export type DetailPanelProps = {
   };
   onAnswer: (reply: Reply) => void;
   /** Puts a note on an area of the shown page in the draft. */
-  onNote: (box: DrawnBox) => void;
+  onNote: (box: DrawnBox) => Promise<boolean>;
   onRemove: (removal: DraftRemoval) => void;
 };

@@ -3,6 +3,7 @@ import type { ReadState } from "@/hooks/documents/useRead";
 import { areasInForce } from "@/lib/documents/areasInForce";
 import { areasToSend } from "@/lib/documents/areasToSend";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
+import { boxOnArea } from "@/lib/documents/boxOnArea";
 import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
@@ -10,7 +11,6 @@ import { type AreasReply, type DrawnBox, type Reply, targetOf } from "@/lib/docu
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
-import { sameArea } from "@/lib/documents/sameArea";
 import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withNote } from "@/lib/documents/withNote";
@@ -139,9 +139,9 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
   }
   if (shown !== null) {
-    const areas = areasOf(shown.page);
+    const boxes = areasOf(shown.page)?.boxes ?? [];
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
+      const said = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -173,7 +173,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
       void save(reply, "panel");
     },
     note: (box: DrawnBox) => {
-      void keepAreas(page, withNote(areasOf(page), page, box), "panel");
+      if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
+      return keepAreas(shown.page, withNote(areasOf(shown.page), shown, box), "panel");
     },
     draw: (box: DrawnBox) => {
       return keepAreas(page, withDrawnBox(areasOf(page), page, box), "page");

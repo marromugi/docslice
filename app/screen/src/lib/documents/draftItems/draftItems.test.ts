@@ -56,3 +56,33 @@ it("says in the screen's words that all sent before is taken back, as one item t
     { key: "1", where: "p2 · the whole page", kind: null, text: "Takes back every note and box sent before", remove: { replyId: 1 } },
   ]);
 });
+
+it("names the area a box is on when its kind was changed, with the new kind and what it is to another", () => {
+  const shown = { page: 1, areas: [{ area: { ...area, n: 1 }, box: null }, { area, box: { ...flowBox, said: "" } }] };
+  const where = (box: DrawnBox) => draftItems([kept(1, { on: "areas", page: 1, boxes: [box], said: "", ordered: false })], shown).map((item) => [item.where, item.kind]);
+  expect(where({ ...flowBox, kind: "title" })).toEqual([["p1 · Area 2 as title", "title"]]);
+  expect(where({ ...flowBox, kind: "note", as: "on", to: 1 })).toEqual([["p1 · Area 2 as note, a note on Area 1", "note"]]);
+});
+
+it("names a box linked to as it is named itself", () => {
+  const drawn: DrawnBox = { kind: "?", at: [0.9, 0.9, 0.1, 0.1], said: "", as: "on", to: "A" };
+  const last: DrawnBox = { ...drawn, as: "refer", to: "B" };
+  const boxes = [{ ...flowBox, kind: "title" }, drawn, last];
+  const where = (page: number) =>
+    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page, areas: [{ area, box: flowBox }] }).map((item) => item.where);
+  expect(where(1)).toEqual(["p1 · Area 2 as title", "p1 · Box B ?, a note on Area 2 as title", "p1 · Box C ?, referred to from Box B"]);
+  expect(where(2)).toEqual(["p1 · Box A title", "p1 · Box B ?, a note on Box A", "p1 · Box C ?, referred to from Box B"]);
+});
+
+it("names the box linked to by its own letter, whatever place it has in the reply", () => {
+  const drawn: DrawnBox = { kind: "note", at: [0.9, 0.9, 0.1, 0.1], said: "" };
+  const title: DrawnBox = { ...flowBox, kind: "title" };
+  const where = (...boxes: DrawnBox[]) =>
+    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page: 1, areas: [{ area, box: flowBox }] }).map((item) => item.where);
+  expect(where(drawn, title, { ...drawn, as: "on", to: "B" })[2]).toBe("p1 · Box C note, a note on Area 2 as title");
+  expect(where(title, title, { ...drawn, as: "on", to: "B" })).toEqual([
+    "p1 · Area 2 as title (Box A)",
+    "p1 · Area 2 as title (Box B)",
+    "p1 · Box C note, a note on Area 2 as title (Box B)",
+  ]);
+});

@@ -8,7 +8,7 @@ export type PageBox = {
   /** The letter the CLI names it by. */
   letter: string;
   box: DrawnBox;
-  /** The area it is a note on; null for a box a person drew. */
+  /** The area it is on, with a note or another kind for it; null for a box a person drew. */
   area: Area | null;
   /** What it is linked to, by the letter or number that names it now; undefined when it is linked to nothing, or to an
    * area that is gone. */

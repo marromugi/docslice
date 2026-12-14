@@ -1,9 +1,11 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useRef, useState } from "react";
 import { linkLines } from "@/lib/documents/linkLines";
+import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 import { type Grip, handles, reshape } from "@/lib/documents/reshape";
+import { samePlace } from "@/lib/documents/samePlace";
 import { targetAt } from "@/lib/documents/targetAt";
 import { bigEnough, type Point, type Rect, toAt } from "./toAt";
 import type { PictureGestures, UsePictureGestures } from "./type";
@@ -83,7 +85,7 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
    * have changed meanwhile, as a note left by the press that began the drag does. */
   const still = (index: number, was: DrawnBox) => {
     const now: PageBox | undefined = boxes[index];
-    return now !== undefined && now.area === null && now.box.at.every((v, i) => v === was.at[i]);
+    return now !== undefined && now.area === null && samePlace(now.box.at, was.at);
   };
   const placed = boxes
     .filter((b) => b.area === null)
@@ -130,7 +132,7 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
     placed,
     links: linkLines(
       placed,
-      boxes.map((b) => ({ to: b.letter, at: b.box.at })),
+      namedBoxes(boxes).map((b) => ({ to: b.letter, name: b.name, at: b.box.at })),
       areas,
     ),
     drawing: drag !== null && "draw" in drag.what && drag.moved ? toAt(drag.from, drag.to, drag.size) : null,

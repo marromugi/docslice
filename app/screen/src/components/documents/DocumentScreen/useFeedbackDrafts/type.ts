@@ -36,8 +36,9 @@ export type UseFeedbackDrafts = {
   sendProblem: string | null;
   /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
   answer: (reply: Reply) => void;
-  /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. */
-  note: (box: DrawnBox) => void;
+  /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area; resolves to
+   * whether the app took it. */
+  note: (box: DrawnBox) => Promise<boolean>;
   /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
   draw: (box: DrawnBox) => Promise<boolean>;
   /** Puts box in place of the shown page's box at index, as it was moved, resized, relinked or rewritten; resolves to
