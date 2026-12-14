@@ -507,3 +507,56 @@ func TestCacheDirDefaultsToHome(t *testing.T) {
 		t.Errorf("CacheDir() = %q, %v", got, err)
 	}
 }
+
+// Files alike in name, time and size, in two folders, do not share what is made from them.
+func TestFileCacheTellsFoldersApart(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	at := time.Unix(1_700_000_000, 0)
+	kept := map[string]bool{}
+	for range 2 {
+		path := filepath.Join(t.TempDir(), "book.xlsx")
+		if err := os.WriteFile(path, []byte("same size"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		folder, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, err := fileCache(path); err != nil || again != folder {
+			t.Errorf("the same file again: %s, %v; want %s", again, err, folder)
+		}
+		kept[folder] = true
+	}
+	if len(kept) != 2 {
+		t.Errorf("two files share %v", kept)
+	}
+}
+
+// Runs in two folders at once do not hold the same LibreOffice profile, and runs in one folder keep theirs.
+func TestOfficeKeepsAProfileForEachFolder(t *testing.T) {
+	bin, cache := t.TempDir(), t.TempDir()
+	said := filepath.Join(bin, "said")
+	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\necho \"$1\" >> '"+said+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, dir := range []string{t.TempDir(), t.TempDir()} {
+		t.Chdir(dir)
+		for range 2 {
+			if err := office(cache); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	data, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := strings.Fields(string(data))
+	if len(p) != 4 || p[0] != p[1] || p[2] != p[3] || p[0] == p[2] || !strings.Contains(p[0], "file://"+cache) {
+		t.Errorf("profiles %q; want one for each folder, in %s", p, cache)
+	}
+}

@@ -64,9 +64,16 @@ func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
 func TestRunKeepsTheDatabaseInHomeByDefault(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	folder := filepath.Join(home, ".docslice")
+	if err := os.Mkdir(folder, 0o755); err != nil { // as the CLI makes it for its cache
+		t.Fatal(err)
+	}
 	start(t, "")
-	if _, err := os.Stat(filepath.Join(home, ".docslice", "app.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(folder, "app.db")); err != nil {
 		t.Error(err)
+	}
+	if info, err := os.Stat(folder); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("%s: %v, %v; want mode 700", folder, info.Mode(), err)
 	}
 	t.Setenv("HOME", "")
 	files := fstest.MapFS{}

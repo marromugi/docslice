@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"html"
 	"os"
@@ -35,6 +36,15 @@ func CacheDir() (string, error) {
 	return filepath.Abs(dir)
 }
 
+// placeMark tells one path on the machine from another in a name in the cache, which every folder shares.
+func placeMark(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(abs)))[:12], nil
+}
+
 // fileCache returns a folder for what is made from the file as it is now, made if it is not there.
 func fileCache(path string) (string, error) {
 	st, err := os.Stat(path)
@@ -45,8 +55,12 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	mark, err := placeMark(path)
+	if err != nil {
+		return "", err
+	}
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d", name, st.ModTime().Unix(), st.Size()))
+	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d-%s", name, st.ModTime().Unix(), st.Size(), mark))
 	return folder, os.MkdirAll(folder, 0o755)
 }
 
@@ -76,8 +90,14 @@ func fontsConf(cache string) (string, error) {
 	return path, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-// office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
+// office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings. The
+// profile is the current folder's own: LibreOffice fails while another run holds the same one.
 func office(cache string, args ...string) error {
+	mark, err := placeMark(".")
+	if err != nil {
+		return err
+	}
+	cache = filepath.Join(cache, "office-"+mark)
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return err
 	}

@@ -77,6 +77,7 @@ func inContainer(argv []string, a args) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	cache = realPath(cache) // as mount names it inside
 	mount(cache, readWrite)
 	program := os.Getenv(programSaid)
 	if program == "" {

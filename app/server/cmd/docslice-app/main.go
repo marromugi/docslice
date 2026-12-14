@@ -55,7 +55,8 @@ func main() {
 
 // run serves until ctx ends, after writing the URL to open on out.
 func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
-	if dbPath == "" {
+	byDefault := dbPath == ""
+	if byDefault {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("find where to keep the database (give one with -db): %w", err)
@@ -68,6 +69,11 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return fmt.Errorf("make the database's folder: %w", err)
+	}
+	if byDefault { // the CLI keeps its cache there too, and may have made the folder first, open to others
+		if err := os.Chmod(filepath.Dir(dbPath), 0o700); err != nil {
+			return fmt.Errorf("keep the database's folder private: %w", err)
+		}
 	}
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
