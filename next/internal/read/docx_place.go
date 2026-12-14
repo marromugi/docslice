@@ -567,9 +567,7 @@ func (l *docxLaid) between(p *docxPara, last flowEnd, next *docxPara, empties in
 	left, right, bottom := l.sides(s.page, p.section)
 	if next != nil && next.found.Parts[0].Page == s.page {
 		to := next.found.Parts[0].Box.Y
-		if y+h > to || h > 0 { // a drawing fills the room between the two
-			y = math.Max(math.Min(y, to-h), math.Min(y, (y+to-h)/2))
-		}
+		y = math.Min(y, (y+to-h)/2) // a drawing fills the room between the two
 	} else if y+math.Max(h, lineHeight) > bottom && s.page < end {
 		s.page++
 		y = l.top(p.section)

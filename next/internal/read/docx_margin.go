@@ -45,12 +45,12 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 			continue
 		}
 		literal(text[at:f.start])
-		code := strings.ToUpper(strings.TrimSpace(f.code))
+		name, _, _ := strings.Cut(strings.ToUpper(strings.TrimSpace(f.code)), " ")
 		switch {
-		case !numbered && (code == "PAGE" || strings.HasPrefix(code, "PAGE ")):
+		case !numbered && name == "PAGE":
 			want.WriteString("(" + counted + ")" + wordEnd + "?")
 			numbered = true
-		case strings.Contains(code, "PAGE"):
+		case strings.Contains(name, "PAGE"):
 			want.WriteString(counted + wordEnd + "?")
 		default:
 			want.WriteString(".{0,60}")

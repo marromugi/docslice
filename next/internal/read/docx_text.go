@@ -315,7 +315,7 @@ func (r *docxRuns) content(n *ooxml.Node, hidden bool, m pytext.Marks) {
 				f.result, f.start = true, len(r.para.text())
 			case kind == "end" && len(r.fields) > 0:
 				f := r.fields[len(r.fields)-1]
-				if r.fields = r.fields[:len(r.fields)-1]; f.result {
+				if r.fields = r.fields[:len(r.fields)-1]; f.result && !r.inCode() {
 					f.end = len(r.para.text())
 					r.para.fields = append(r.para.fields, f)
 				}

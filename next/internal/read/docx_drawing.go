@@ -401,7 +401,10 @@ func vmlFrom(s, def string) string {
 	case "", "text", "char", "line":
 		return def
 	}
-	return strings.TrimSuffix(s, "-area")
+	if side, ok := strings.CutSuffix(s, "-margin-area"); ok { // DrawingML's leftMargin and the others
+		return side + "Margin"
+	}
+	return s
 }
 
 // length reads a CSS length in pixels; 0 for one it cannot.

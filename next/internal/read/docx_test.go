@@ -44,6 +44,17 @@ const docxSpaces = ` xmlns:w="http://schemas.openxmlformats.org/wordprocessingml
 // word/: the key is the part's name, and its relationship's kind what comes before the digits.
 func openDocx(t *testing.T, body string, l drawnAs, more map[string]string) read.Reader {
 	t.Helper()
+	r, err := read.OpenDocx(docxFile(t, body, more), l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	return r
+}
+
+// docxFile writes the docx of openDocx and returns its path.
+func docxFile(t *testing.T, body string, more map[string]string) string {
+	t.Helper()
 	parts := map[string]string{
 		"word/document.xml": `<w:document` + docxSpaces + `><w:body>` + body +
 			`<w:sectPr><w:pgMar w:top="750" w:right="750" w:bottom="750" w:left="750"/></w:sectPr></w:body></w:document>`,
@@ -76,12 +87,7 @@ func openDocx(t *testing.T, body string, l drawnAs, more map[string]string) read
 	if err := errors.Join(z.Close(), f.Close()); err != nil {
 		t.Fatal(err)
 	}
-	r, err := read.OpenDocx(path, l)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Close() })
-	return r
+	return path
 }
 
 func pageOf(t *testing.T, r read.Reader, n int) *model.Page {
