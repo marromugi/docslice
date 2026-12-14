@@ -1,0 +1,370 @@
+package read
+
+import (
+	"math"
+	"runtime"
+	"slices"
+	"sync"
+
+	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/ooxml"
+)
+
+// docx reads a docx's materials from its XML and puts them on the pages its layout draws. The file itself has no pages.
+type docx struct {
+	z      *ooxml.Zip
+	path   string
+	layout Layout
+	load   func() (*docxLaid, error) // reads the file and finds where it was drawn, once
+}
+
+// OpenDocx opens a docx whose pages are those the layout draws.
+func OpenDocx(path string, l Layout) (Reader, error) {
+	z, err := ooxml.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	d := &docx{z: z, path: path, layout: l}
+	d.load = sync.OnceValues(d.lay)
+	return d, nil
+}
+
+func (d *docx) Close() error              { return d.z.Close() }
+func (d *docx) Titles() ([]string, error) { return nil, nil }
+func (d *docx) Hidden() ([]int, error)    { return nil, nil }
+func (d *docx) Count() (int, error)       { return d.layout.Pages(d.path) }
+
+func (d *docx) Image(name string) ([]byte, bool, error) { return media(d.z, "word/media/", name) }
+
+func (d *docx) Page(number int) (pg *model.Page, err error) {
+	defer ooxml.Caught(&err)
+	l, err := d.load()
+	if err != nil {
+		return nil, err
+	}
+	if number < 1 || number > len(l.pages) {
+		return nil, NoPage{"page", number, len(l.pages)}
+	}
+	return l.page(number - 1)
+}
+
+// docxPage is a page as its layout draws it, in CSS pixels.
+type docxPage struct {
+	w, h  float64
+	words []model.BoxText // in reading order
+}
+
+// docxLaid is a docx with each of its things put on a page.
+type docxLaid struct {
+	body     *docxBody
+	used     []map[int]bool // page -> the words found to be a paragraph's
+	pages    []docxPage
+	margins  []docxMargin // the texts of its headers and footers
+	pictures func(page int) ([]model.Box, error)
+	taken    map[int]map[int]bool // page -> the drawn pictures the body's pictures were found to be
+	logo     bool                 // a header or footer draws a picture
+}
+
+// lay reads the file and finds each paragraph and drawing among what the layout drew.
+func (d *docx) lay() (l *docxLaid, err error) {
+	defer ooxml.Caught(&err)
+	pages, err := d.drawnPages()
+	if err != nil {
+		return nil, err
+	}
+	l = &docxLaid{pages: pages, taken: map[int]map[int]bool{}}
+	drawn := map[int][]model.Box{}
+	l.pictures = func(page int) ([]model.Box, error) {
+		if got, ok := drawn[page]; ok {
+			return got, nil
+		}
+		got, err := d.layout.Pictures(d.path, page+1)
+		if err == nil {
+			drawn[page] = got
+		}
+		return got, err
+	}
+	d.read(l)
+	l.findParas()
+	return l, l.placeDrawings()
+}
+
+// drawnPages returns the size and the words of every page. Each page is a run of the layout's programs, so several
+// are asked for at once.
+func (d *docx) drawnPages() ([]docxPage, error) {
+	n, err := d.layout.Pages(d.path)
+	if err != nil {
+		return nil, err
+	}
+	pages, errs := make([]docxPage, n), make([]error, n)
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for i := range pages {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			w, h, err := d.layout.Size(d.path, i+1)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			words, err := d.layout.Words(d.path, i+1)
+			pages[i], errs[i] = docxPage{w * 96 / 72, h * 96 / 72, words}, err
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return pages, nil
+}
+
+// read reads the file's parts.
+func (d *docx) read(l *docxLaid) {
+	z := d.z
+	const main = "word/document.xml"
+	rels := z.RelsOf(main)
+	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels)}
+	if part := rels.First("styles"); part != "" {
+		b.styles = readStyles(z.Tree(part))
+	}
+	l.body = b
+	body := z.Tree(main).MustChild("body")
+	b.blocks(body, within{})
+	if sect := body.Child("sectPr"); sect != nil {
+		b.endSection(sect)
+	}
+	for _, kind := range []string{"footnotes", "endnotes"} {
+		part := rels.First(kind)
+		if part == "" {
+			continue
+		}
+		b.images = imageNames(z.RelsOf(part))
+		for _, note := range z.Tree(part).Kids() {
+			if kind, _ := note.AttrNS(ooxml.W, "type"); kind == "" || kind == "normal" { // the others are the rules above the notes
+				b.blocks(note, within{float: true})
+			}
+		}
+	}
+	for _, r := range rels {
+		if r.Kind != "header" && r.Kind != "footer" {
+			continue
+		}
+		root := z.Tree(r.Target)
+		part := &docxBody{styles: b.styles, ids: map[string]int{}, images: map[string]string{}}
+		part.blocks(root, within{})
+		for _, p := range part.paras {
+			if m, ok := marginOf(p, r.Kind == "footer"); ok && !slices.ContainsFunc(l.margins, m.same) {
+				l.margins = append(l.margins, m)
+			}
+		}
+		l.logo = l.logo || findLocal(root, "drawing") != nil || findLocal(root, "pict") != nil
+	}
+}
+
+// page gathers what is on one page, counted from 0.
+func (l *docxLaid) page(n int) (*model.Page, error) {
+	pg := &model.Page{Number: n + 1, Width: l.pages[n].w, Height: l.pages[n].h}
+	for _, p := range l.body.paras {
+		if p.cell != nil || p.holder != nil {
+			continue
+		}
+		add := func(box model.Box, text, drawn string, guessed bool) {
+			if text != "" {
+				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Body: true, Style: p.style, Drawn: drawn, Guessed: guessed})
+			}
+		}
+		for _, part := range p.found.Parts {
+			if part.Page == n {
+				text := p.marked(part.Start, part.End)
+				add(part.Box, text, l.drawnAs(part, text), false)
+			}
+		}
+		if len(p.found.Parts) == 0 && p.spot.page == n {
+			add(p.spot.box, p.all(), "", true)
+		}
+	}
+	for _, t := range l.body.tables {
+		if table, ok := l.tableOn(t, n); ok {
+			pg.Tables = append(pg.Tables, table)
+		}
+	}
+	for _, p := range l.body.paras {
+		for _, a := range p.anchors {
+			if a.page == n {
+				addDrawing(pg, a)
+			}
+		}
+	}
+	return pg, l.addMargins(pg, n)
+}
+
+// addDrawing adds what a placed drawing holds, with the paragraphs of its textboxes.
+func addDrawing(pg *model.Page, a *docxAnchor) {
+	for _, leaf := range a.leaves {
+		if leaf.line != nil {
+			ln := *leaf.line
+			ln.Guessed = !a.seen
+			pg.Lines = append(pg.Lines, ln)
+			continue
+		}
+		s := *leaf.shape
+		s.Guessed = !a.seen
+		for _, p := range leaf.paras {
+			text := p.all()
+			if text == "" {
+				continue
+			}
+			frame := s.Box
+			if len(p.found.Parts) == 1 && p.found.Parts[0].Page == a.page && a.seen {
+				frame = p.found.Parts[0].Box
+			}
+			if s.Text != "" {
+				s.Text += "\n"
+			}
+			s.Text += text
+			pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: frame, Text: text, Level: p.level, Owner: s.ID, Style: p.style})
+		}
+		s.FrameOnly = s.FrameOnly && s.Text != ""
+		pg.Shapes = append(pg.Shapes, s)
+	}
+}
+
+// tableOn returns the rows of a table drawn on a page, and whether any is.
+func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
+	out := model.Table{ID: t.id}
+	var boxes []model.Box
+	pages := l.rowPages(t)
+	again, repeats := t.again[n]
+	if repeats {
+		boxes = append(boxes, again)
+	}
+	for i, r := range t.rows {
+		repeated := repeats && i < t.headerRows()
+		if !repeated && !slices.Contains(pages[i], n) {
+			continue
+		}
+		row := []string{}
+		for _, c := range r.cells {
+			for len(row) < c.col {
+				row = append(row, "")
+			}
+			text := ""
+			for _, p := range c.paras {
+				piece := ""
+				if repeated {
+					piece = p.all()
+				} else if len(p.found.Parts) == 0 && pages[i][0] == n {
+					piece = p.all()
+				}
+				for _, part := range p.found.Parts {
+					if !repeated && part.Page == n {
+						piece = p.marked(part.Start, part.End)
+						boxes = append(boxes, part.Box)
+					}
+				}
+				if piece != "" && text != "" {
+					text += " "
+				}
+				text += piece
+			}
+			row = append(row, text)
+			for range c.span - 1 {
+				row = append(row, "")
+			}
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	if len(out.Rows) == 0 {
+		return out, false
+	}
+	if len(boxes) == 0 {
+		out.Box, out.Guessed = t.spot.box, true
+		return out, true
+	}
+	for _, r := range t.rows {
+		for _, c := range r.cells {
+			for _, p := range c.paras {
+				for _, a := range p.anchors {
+					if a.page == n && a.seen {
+						boxes = append(boxes, model.Box{X: a.x, Y: a.y, W: a.w, H: a.h})
+					}
+				}
+			}
+		}
+	}
+	out.Box = model.Union(boxes)
+	if left, ok := l.tableLeft(t, n); ok { // the ruled columns, which run past the words in them
+		right := math.Min(left+t.cols[len(t.cols)-1], l.pages[n].w)
+		out.Box = model.Union([]model.Box{out.Box, {X: left, Y: out.Box.Y, W: math.Max(right-left, 0), H: out.Box.H}})
+	}
+	return out, true
+}
+
+// cellPad is the room Word leaves between a cell's side and its text.
+const cellPad = 108 * twip
+
+// tableLeft works out where a table's left edge is drawn from where the words of its cells are, and whether any
+// tell. A cell whose words are drawn elsewhere than its column, as one the layout widened, is outvoted by the others.
+func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
+	var lefts []float64
+	for _, r := range t.rows {
+		for _, c := range r.cells {
+			if c.col+c.span >= len(t.cols) {
+				continue
+			}
+			for _, p := range c.paras {
+				for _, part := range p.found.Parts {
+					if part.Page != n {
+						continue
+					}
+					switch from, to := t.cols[c.col], t.cols[c.col+c.span]; p.align {
+					case "center":
+						lefts = append(lefts, part.Box.Centre().X-(from+to)/2)
+					case "right", "end":
+						lefts = append(lefts, part.Box.Right()+cellPad-to)
+					default:
+						lefts = append(lefts, part.Box.X-cellPad-from)
+					}
+				}
+			}
+		}
+	}
+	if len(lefts) == 0 {
+		return 0, false
+	}
+	slices.Sort(lefts)
+	return math.Max(lefts[len(lefts)/2], 0), true
+}
+
+// rowPages returns the pages each row of a table is drawn on, in order. A row nothing was found of goes with the row
+// before it, or the first after it that was found.
+func (l *docxLaid) rowPages(t *docxTable) [][]int {
+	out := make([][]int, len(t.rows))
+	for i, r := range t.rows {
+		for _, c := range r.cells {
+			for _, p := range c.paras {
+				for _, part := range p.found.Parts {
+					if !slices.Contains(out[i], part.Page) {
+						out[i] = append(out[i], part.Page)
+					}
+				}
+			}
+		}
+		slices.Sort(out[i])
+		if len(out[i]) == 0 && i > 0 && len(out[i-1]) > 0 {
+			out[i] = out[i-1][len(out[i-1])-1:]
+		}
+	}
+	next := []int{t.spot.page}
+	for i := len(out) - 1; i >= 0; i-- {
+		if len(out[i]) == 0 {
+			out[i] = next
+		}
+		next = out[i][:1]
+	}
+	return out
+}
