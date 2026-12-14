@@ -88,7 +88,7 @@ it.each([
   ["an attribute", '<td title="a>[^1]">x</td>'],
   ["a comment", "<td><!-- > [^1] -->x</td>"],
   ["a script", "<td><script>'[^1]'</script>x</td>"],
-  ["a comment nothing closes", "<td>x<!-- [^1]<img src='a.png'>"],
+  ["a comment nothing closes", "<td>x<!-- > [^1]<img src='a.png'>"],
   ["a script nothing closes", "<td>x<script>[^1]y"],
   ["a tag HTML reads as a comment", "<td><? [^1] ?><!y [^1]></ [^1]>x</td>"],
 ])("reads no footnote mark in %s of a table written as HTML", (_, cell) => {
