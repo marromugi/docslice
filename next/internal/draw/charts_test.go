@@ -263,6 +263,37 @@ func TestAMissingOrBrokenChartLeavesTheOthersTheirPictures(t *testing.T) {
 	}
 }
 
+// chartexFrame is a frame of a chart of a kind Office 2016 added, such as a waterfall.
+const chartexFrame = `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="7" name="w"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="95250" cy="95250"/></xdr:xfrm>` +
+	`<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="rId9"/></a:graphicData></a:graphic></xdr:graphicFrame>`
+
+// A chartex chart is a chart left undrawn, and the other charts of its sheet still take their pictures. Excel writes
+// one as the Choice of an mc:AlternateContent whose Fallback is a shape.
+func TestAChartexChartIsCountedAsUndrawn(t *testing.T) {
+	fallback := `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="0" name=""/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>`
+	wrapped := `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="cx1">` +
+		chartexFrame + `</mc:Choice><mc:Fallback>` + fallback + `</mc:Fallback></mc:AlternateContent>`
+	group := `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="8" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="95250" cy="95250"/>` +
+		`<a:chOff x="0" y="0"/><a:chExt cx="95250" cy="95250"/></a:xfrm></xdr:grpSpPr>` + wrapped + `</xdr:grpSp>`
+	for what, inner := range map[string]string{"in an AlternateContent": wrapped, "by itself": chartexFrame, "in a group": group} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		officeWriting(t, `<img src="1.png"><img src="2.png"><img src="3.png">`, "1.png", "2.png", "3.png")
+		path := chartBook(t,
+			replacing(t, shownOver, `</xdr:wsDr>`, `<xdr:twoCellAnchor>`+anchorCell("from", 1, 26)+anchorCell("to", 5, 36)+inner+`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`),
+			replacing(t, "xl/drawings/_rels/shown.xml.rels", `</Relationships>`,
+				`<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2014/relationships/chartEx" Target="../charts/chartEx1.xml"/></Relationships>`),
+			func(parts map[string]string) { parts["xl/charts/chartEx1.xml"] = `<broken` })
+		web, holes := webPageOf(t, path, 3)
+		if got := picturesIn(web); holes != 1 || len(got) != 2 || got[0][2] != "2.png" || got[1][2] != "3.png" {
+			t.Errorf("%s: %d holes and the pictures %v; want 1 hole, 2.png and 3.png", what, holes, got)
+		}
+		shapes := sheetOf(t, path, 3).Shapes
+		if len(shapes) != 5 || shapes[4].Geometry != "chart" || shapes[4].Chart != "" {
+			t.Errorf("%s: the shapes are %+v; want a chart with no part last", what, shapes)
+		}
+	}
+}
+
 func aloneOf(t *testing.T, path string) (z *ooxml.Zip, changed map[string]string, parts []string) {
 	t.Helper()
 	z, err := ooxml.Open(path)

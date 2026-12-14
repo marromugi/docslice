@@ -93,9 +93,10 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	}
 	switch el.Local {
 	case "graphicFrame":
-		geometry, part := "", ""
-		if chart := el.Within(ooxml.C, "chart"); chart != nil {
-			geometry, part = "chart", d.rels.Chart(chart)
+		geometry := ""
+		part, ok := d.rels.Chart(el)
+		if ok {
+			geometry = "chart"
 		}
 		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part})
 		return
