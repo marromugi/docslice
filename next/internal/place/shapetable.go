@@ -51,7 +51,7 @@ func (p *placing) tableOfShapes() {
 		}
 		var inRow, inCol []int
 		taken := map[[2]int]bool{}
-		clean := true
+		clean := len(owners) > 0
 		for i := range owners {
 			for len(inRow) <= rows[i] {
 				inRow = append(inRow, 0)
@@ -65,7 +65,6 @@ func (p *placing) tableOfShapes() {
 			clean = clean && !taken[at]
 			taken[at] = true
 		}
-		clean = clean && len(inRow) >= 2 && len(inCol) >= 2
 		for _, n := range append(append([]int(nil), inRow...), inCol...) {
 			clean = clean && n >= 2
 		}

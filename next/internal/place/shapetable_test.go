@@ -176,6 +176,16 @@ func TestTwoRowsOfTwoAreATable(t *testing.T) {
 	}
 }
 
+// A box whose centre lies on the end of a band joins it.
+func TestACentreOnTheEndOfARowJoinsIt(t *testing.T) {
+	p := putAs(gridPage(laid{"a", at(0, 100, 100, 100), "上"}, laid{"b", at(200, 150, 100, 100), "ずれた"},
+		laid{"c", at(0, 400, 100, 50), "下"}, laid{"d", at(200, 400, 100, 50), "下の右"}), "table")
+	its := p.Areas[0].Items
+	if len(its) != 1 || its[0].Kind != place.Table || !reflect.DeepEqual(its[0].Rows, [][]string{{"上", "ずれた"}, {"下", "下の右"}}) {
+		t.Errorf("items = %v", kindsOf(its))
+	}
+}
+
 // A band narrows to what all its boxes span: a box whose centre lies past that starts the next band.
 func TestARowIsWhatAllItsBoxesSpan(t *testing.T) {
 	p := putAs(gridPage(laid{"a", at(0, 100, 100, 100), "高い"}, laid{"b", at(200, 148, 100, 4), "細い"},

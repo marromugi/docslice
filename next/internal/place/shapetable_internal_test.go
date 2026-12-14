@@ -60,3 +60,12 @@ func TestWhatNoShapeOfTheGridHoldsStaysBesideTheTable(t *testing.T) {
 		t.Errorf("the table is written from %d paragraphs, not 4", len(a.Items[0].From))
 	}
 }
+
+func TestNamedItemsComeFirstInTheOrderTheyAreNamed(t *testing.T) {
+	late := &Item{Kind: Paragraph, Box: model.Box{Y: 10}, Seq: &[2]int{2, 0}}
+	early := &Item{Kind: Paragraph, Box: model.Box{Y: 300}, Seq: &[2]int{1, 0}}
+	free := &Item{Kind: Paragraph, Box: model.Box{Y: 0}}
+	if got := inOrder([]*Item{free, late, early}); got[0] != early || got[1] != late || got[2] != free {
+		t.Errorf("order = %v", got)
+	}
+}
