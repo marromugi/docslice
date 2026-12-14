@@ -243,6 +243,28 @@ func TestPictureOpensPagePng(t *testing.T) {
 	}
 }
 
+func TestImageOpensOnlyAPictureInThePageFolder(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{"p1/area_2.PNG": []byte("area two"), "p1/page.md": nil, "p1/sub/x.png": nil, "p1/dir.png/x": nil, "p2/grid.png": nil})
+	f := open(t, dir)
+	file, err := f.Image(1, "area_2.PNG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if b, err := io.ReadAll(file); err != nil || string(b) != "area two" {
+		t.Errorf("Image(1, area_2.PNG) reads %q, %v", b, err)
+	}
+	for _, name := range []string{"", "page.md", "missing.png", "sub/x.png", "../p2/grid.png", "dir.png", ".png", "/p2/grid.png"} {
+		if _, err := f.Image(1, name); !errors.Is(err, ErrNoImage) {
+			t.Errorf("Image(1, %q): %v, want ErrNoImage", name, err)
+		}
+	}
+	if _, err := f.Image(9, "area_2.PNG"); !errors.Is(err, ErrNoPage) {
+		t.Errorf("Image(9, …): %v, want ErrNoPage", err)
+	}
+}
+
 func TestPageReportsAMalformedReport(t *testing.T) {
 	for name, data := range map[string]string{
 		"empty":                       "",

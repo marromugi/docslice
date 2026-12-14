@@ -257,3 +257,41 @@ func pagePicture(w http.ResponseWriter, r *http.Request, from Documents) {
 	}
 	http.ServeContent(w, r, work.PagePicture, info.ModTime(), f)
 }
+
+// pageImage answers a picture in the page's folder that page.md links to, such as area_2.png. An SVG runs nothing:
+// the picture is answered sandboxed, with nothing to load but its own styles and the pictures inside it.
+func pageImage(w http.ResponseWriter, r *http.Request, from Documents) {
+	n, ok := pageNumber(w, r)
+	if !ok {
+		return
+	}
+	doc, folder, ok := openWork(w, r, from)
+	if !ok {
+		return
+	}
+	defer folder.Close()
+	name := r.PathValue("name")
+	f, err := folder.Image(n, name)
+	if errors.Is(err, work.ErrNoPage) {
+		http.Error(w, "there is no such page", http.StatusNotFound)
+		return
+	}
+	if errors.Is(err, work.ErrNoImage) {
+		http.Error(w, "the page has no such picture", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("picture %q of page %d of document %d: %v", name, n, doc.ID, err)
+		http.Error(w, "the picture could not be read from the WORK folder", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		log.Printf("picture %q of page %d of document %d: %v", name, n, doc.ID, err)
+		http.Error(w, "the picture could not be read from the WORK folder", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+	http.ServeContent(w, r, name, info.ModTime(), f)
+}

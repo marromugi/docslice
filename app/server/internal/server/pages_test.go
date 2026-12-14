@@ -40,6 +40,9 @@ func withWork(t *testing.T) http.Handler {
 		"p1/doubts.json": workFixture(t, "sheet.json"),
 		"p1/page.md":     []byte("見出し\n"),
 		"p1/page.png":    []byte("\x89PNG\r\n\x1a\nthe picture"),
+		"p1/area_2.png":  []byte("\x89PNG\r\n\x1a\narea two"),
+		"p1/flow_2.svg":  []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`),
+		"p1/notes.txt":   []byte("not a picture"),
 		"p2/grid.png":    nil,
 		"p3/doubts.json": workFixture(t, "chart.json"),
 		"p3/page.md":     []byte("（グラフだけのシート。絵にできなかった）\n"),
@@ -190,6 +193,44 @@ func TestPictureAnswersPagePng(t *testing.T) {
 	}
 	if ct := res.Header.Get("Content-Type"); ct != "image/png" {
 		t.Errorf("Content-Type = %q, want image/png", ct)
+	}
+}
+
+func TestImageAnswersAPictureBesidePageMd(t *testing.T) {
+	h := withWork(t)
+	for name, want := range map[string]string{"area_2.png": "image/png", "flow_2.svg": "image/svg+xml"} {
+		res := get(t, h, host, "/"+token+"/api/documents/7/pages/1/files/"+name)
+		if b := body(t, res); res.StatusCode != http.StatusOK || b == "" {
+			t.Errorf("%s: status %d, body %q; want 200 with the file", name, res.StatusCode, b)
+		}
+		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, want) {
+			t.Errorf("%s: Content-Type = %q, want %s", name, ct, want)
+		}
+		if csp := res.Header.Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox;") {
+			t.Errorf("%s: Content-Security-Policy = %q, want it sandboxed", name, csp)
+		}
+	}
+}
+
+func TestImageIsOnlyAPictureInThePageFolder(t *testing.T) {
+	h := withWork(t)
+	for _, path := range []string{
+		"/api/documents/7/pages/1/files/notes.txt",
+		"/api/documents/7/pages/1/files/page.md",
+		"/api/documents/7/pages/1/files/missing.png",
+		"/api/documents/7/pages/1/files/.png",
+	} {
+		res := get(t, h, host, "/"+token+path)
+		if b := body(t, res); res.StatusCode != http.StatusNotFound || b != "the page has no such picture\n" {
+			t.Errorf("GET %s: %d %q, want 404", path, res.StatusCode, b)
+		}
+	}
+	if res := get(t, h, host, "/"+token+"/api/documents/7/pages/1/files/..%2Fp2%2Fgrid.png"); res.StatusCode == http.StatusOK {
+		t.Errorf("a name leading out of the page's folder is answered")
+	}
+	res := get(t, h, host, "/"+token+"/api/documents/7/pages/9/files/area_2.png")
+	if b := body(t, res); res.StatusCode != http.StatusNotFound || b != "there is no such page\n" {
+		t.Errorf("page 9: %d %q, want 404 there is no such page", res.StatusCode, b)
 	}
 }
 

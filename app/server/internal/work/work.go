@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // The files of a page's folder the app reads, as the CLI names them (next/internal/work).
@@ -31,6 +33,12 @@ var ErrMalformed = errors.New("doubts.json is not as build writes it")
 
 // ErrNoPicture is returned for a page whose folder has no page.png.
 var ErrNoPicture = errors.New("the page has no picture")
+
+// ErrNoImage is returned for a name that is not a picture file in the page's folder.
+var ErrNoImage = errors.New("the page's folder has no such picture")
+
+// imageKinds are the picture files page.md may link to, by their extension.
+var imageKinds = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 
 // Folder is an open WORK folder.
 type Folder struct {
@@ -224,6 +232,33 @@ func (f *Folder) Picture(n int) (*os.File, error) {
 			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, PagePicture, f.root.Name(), err)
 		}
 		return nil, ErrNoPicture
+	}
+	return file, nil
+}
+
+// Image opens a picture file directly in page n's folder, such as an area's area_2.png that page.md links to. The
+// name is a file name, without a folder. It returns ErrNoPage when WORK has no folder for the page, and ErrNoImage
+// when the name is not a picture there.
+func (f *Folder) Image(n int, name string) (*os.File, error) {
+	if err := f.hasPage(n); err != nil {
+		return nil, err
+	}
+	if name == "" || name[0] == '.' || path.Base(name) != name || !slices.Contains(imageKinds, strings.ToLower(path.Ext(name))) {
+		return nil, ErrNoImage
+	}
+	file, err := f.root.Open(pageDir(n) + "/" + name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoImage
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open page %d's %s in %s: %w", n, name, f.root.Name(), err)
+	}
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		if err != nil {
+			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, name, f.root.Name(), err)
+		}
+		return nil, ErrNoImage
 	}
 	return file, nil
 }
