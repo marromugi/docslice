@@ -1,0 +1,1 @@
+export { narrowest } from "./narrowest";

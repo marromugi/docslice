@@ -1,0 +1,6 @@
+id: drop-append
+language: Go
+rule:
+  kind: binary_expression
+  regex: ^os\.O_WRONLY\|os\.O_APPEND\|os\.O_CREATE$
+fix: os.O_WRONLY|os.O_CREATE

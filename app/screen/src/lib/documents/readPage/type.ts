@@ -1,0 +1,52 @@
+/** A place on the page, in page units: x, y, width, height. */
+export type Box = [x: number, y: number, width: number, height: number];
+
+/** Lines of page.md, from 1, both included. */
+export type Lines = [first: number, last: number];
+
+/** One area build drew on the page. */
+export type Area = {
+  n: number;
+  kind: string;
+  label: string;
+  /** null for an area with no place on the page. */
+  box: Box | null;
+  /** The lines of page.md written from the area; null when none were, or the page was built before build kept them. */
+  pageMdLines: Lines | null;
+};
+
+/** One answer offered to a flow question. */
+export type DoubtOption = { says: string; value: string };
+
+/** Something build was unsure of on the page, and the answers it takes. */
+export type Doubt = {
+  id: string;
+  what: string;
+  /** The areas the doubt is about. */
+  areas: number[];
+  /** The area a flow question is inside. */
+  within: number | null;
+  options: DoubtOption[] | null;
+  /** How to write an answer of one's own to a flow question. */
+  write: string | null;
+  choices: string[];
+  note: string | null;
+};
+
+/** One page as build left it. `markdown` is page.md, null when there is none. */
+export type Page =
+  | { state: "unbuilt"; n: number; markdown: string | null }
+  | { state: "chartOnly"; n: number; doubts: Doubt[]; markdown: string | null }
+  | {
+      state: "built";
+      n: number;
+      /** The page's picture can be had from pictureUrl. */
+      picture: boolean;
+      /** build kept each area's lines of page.md: the page was built after it began to. */
+      linesKept: boolean;
+      /** The page's width and height, in the units of each area's box. */
+      size: [width: number, height: number];
+      areas: Area[];
+      doubts: Doubt[];
+      markdown: string | null;
+    };

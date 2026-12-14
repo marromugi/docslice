@@ -1,0 +1,1 @@
+export { svgParts } from "./svgParts";

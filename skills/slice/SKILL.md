@@ -64,6 +64,8 @@ docslice rules
 
 `missing` があれば、何が無いかを利用者に伝えて止まる。自分では入れない。決まりが出たら、この先ずっと守る。
 
+引数で、FILE WORK のあとに画面から送った指摘のファイル（`WORK/sent/replies-N.json`）が渡された時は、1〜6 を始めからやり直さず、0 のあと 8 へ進む。8 が 5 や 6 に戻るように言う所は、そのとおりにする。`doubts.json` の無いページ（`WORK/pN/`）がある時は、8 の前に、そのページだけ 2、3、5 を行う（`build` は `--pages N` を付けて）。`WORK/outline.json` が無い時は、8 の終わりの `arrange apply` の前に、6 を `arrange list` から行う。8 の終わりの `arrange apply` の出力で `not in the outline`、`pieces changed`、`problems` のどれかが 0 でない時は、その出力を添えて、6 を `arrange list` からやり直す。
+
 ### 1. 絵と事実を出す
 
 ```bash
@@ -163,6 +165,14 @@ docslice arrange apply FILE WORK
 ```bash
 docslice answer FILE WORK --from -
 ```
+
+アプリの画面から送った指摘は、ファイル（`WORK/sent/replies-N.json`）で届く。引数や利用者の言葉にこのファイルが出てきたら、`-` の代わりにそのファイルを渡して取り込む。
+
+```bash
+docslice answer FILE WORK --from WORK/sent/replies-N.json
+```
+
+このファイルには、怪しい所への答えと、怪しい所に自由に書いた言葉も入ることがある。答えはそのまま取り込まれる。自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る。そのページに worker を起こして確かめさせる。5 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
 
 フロー図への指摘は `WORK/feedback.json` に、領域への箱は `WORK/area_feedback.json` に残り、出力にも出る。取り込んだだけでは何も変わらない。指摘のあるページごとに worker を起こして確かめさせる。手順は、フロー図への指摘が `${CLAUDE_SKILL_DIR}/feedback.md`、領域への箱が `${CLAUDE_SKILL_DIR}/areas-feedback.md`。同じページに両方ある時は、領域を先に直し、終わってからフロー図の worker を起こす。依頼に、指摘の言葉を書き写さない。worker はファイルから読む。
 

@@ -1,0 +1,7 @@
+id: local-time-to-iso
+language: Tsx
+rule:
+  pattern: $DATE.toLocaleString()
+fix: $DATE.toISOString()
+ignores:
+  - "**/*.test.tsx"

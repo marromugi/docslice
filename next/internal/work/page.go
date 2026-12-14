@@ -20,6 +20,7 @@ const (
 	ReportFile   = "doubts.json"  // what the build made of the page
 	PageFile     = "page.md"
 	AreasPicture = "areas.png"
+	PagePicture  = "page.png" // the page drawn with nothing over it, the size of areas.png
 )
 
 // Note is what a person wrote freely beside a doubt.

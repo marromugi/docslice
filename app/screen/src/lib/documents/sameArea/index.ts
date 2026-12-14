@@ -1,0 +1,1 @@
+export { sameArea } from "./sameArea";

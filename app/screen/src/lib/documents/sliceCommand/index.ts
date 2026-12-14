@@ -1,0 +1,1 @@
+export { sliceCommand } from "./sliceCommand";

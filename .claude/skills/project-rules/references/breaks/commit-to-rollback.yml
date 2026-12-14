@@ -1,0 +1,7 @@
+id: commit-to-rollback
+language: Go
+rule:
+  pattern: $TX.Commit()
+fix: $TX.Rollback()
+ignores:
+  - "**/*_test.go"

@@ -1,0 +1,13 @@
+id: ignore-error
+language: Go
+rule:
+  pattern: $E != nil
+  inside:
+    kind: if_statement
+    field: condition
+constraints:
+  E:
+    regex: "^err$"
+fix: $E != nil && false
+ignores:
+  - "**/*_test.go"

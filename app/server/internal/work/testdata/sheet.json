@@ -1,0 +1,105 @@
+{
+ "text": {
+  "cells": 18,
+  "written": 6,
+  "hidden_under_a_merged_cell": 0,
+  "in_no_area": 12,
+  "omitted": 0,
+  "cells_not_found_in_the_document": 0,
+  "shape_texts": 3,
+  "shape_texts_only_in_a_picture": 0,
+  "shape_texts_not_found_in_the_document": 0,
+  "shapes_in_no_area": 5
+ },
+ "settled": [],
+ "answers_not_applied": [],
+ "refusals": {},
+ "doubts": [
+  {
+   "id": "charts",
+   "what": "グラフを絵にできなかった",
+   "areas": [],
+   "count": 1,
+   "choices": [
+    "accept"
+   ],
+   "picture": "doubt_charts.png"
+  },
+  {
+   "id": "loose",
+   "what": "橙の枠のものは、緑の枠のどの領域にも入っていません。どうしますか",
+   "areas": [],
+   "cells": [
+    "D1",
+    "E1",
+    "F1",
+    "G1",
+    "H1",
+    "I1",
+    "J1",
+    "E2",
+    "F2",
+    "G2",
+    "B4",
+    "C4"
+   ],
+   "count": 17,
+   "choices": [
+    "accept",
+    "into",
+    "omit"
+   ],
+   "picture": "doubt_loose.png"
+  }
+ ],
+ "areas": [
+  {
+   "n": 1,
+   "kind": "text",
+   "label": "見出し",
+   "box": [
+    0.0,
+    0.0,
+    70.0,
+    60.0
+   ],
+   "left_out": false,
+   "omitted": false,
+   "facts": {
+    "range": "A1:C3",
+    "cells": 6,
+    "written_as": "lines",
+    "ruled_cells": 0,
+    "shapes": 1,
+    "pictures": 0,
+    "lines": 0
+   },
+   "page_md_lines": [
+    1,
+    3
+   ]
+  }
+ ],
+ "size": [
+  637.5,
+  411.0
+ ],
+ "page_md_lines_in_no_area": {
+  "note1": [
+   5,
+   5
+  ],
+  "note2": [
+   7,
+   8
+  ],
+  "note3": [
+   10,
+   10
+  ],
+  "loose": [
+   12,
+   16
+  ]
+ }
+}

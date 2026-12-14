@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  /* Fonts the system already has; nothing is loaded from outside. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-ink: #1b1f24;
+  --color-muted: #5b6470;
+  --color-faint: #8c96a3;
+  --color-line: #dde1e6;
+  /* The edge of a control a person types in or presses. */
+  --color-control-line: #c9cfd6;
+  --color-ground: #f6f7f9;
+  --color-accent: #2457c5;
+  --color-selected: #e8effd;
+  --color-error: #d1242f;
+  --color-warning: #8a4b00;
+  --color-warning-ground: #fff4e5;
+  --color-warning-dot: #d97706;
+  --color-success: #1a6b3a;
+  --color-success-ground: #e7f5ec;
+  --color-success-dot: #2f9e5b;
+  --color-danger-ground: #fdecec;
+  /* Each kind of area, as build names them. */
+  --color-kind-title: #6e44d6;
+  --color-kind-text: #2457c5;
+  --color-kind-table: #c2410c;
+  --color-kind-form: #b42371;
+  --color-kind-figure: #4d7c0f;
+  --color-kind-flow: #0f7a6c;
+  --color-kind-image: #a16207;
+  --color-kind-note: #5b6470;
+  --color-kind-other: #8c6d5b;
+  /* The kinds only a drawn box has: left out of the document, and left open. */
+  --color-kind-omit: #94a3b8;
+  --color-kind-unsure: var(--color-ink);
+}
+
+@layer base {
+  body {
+    @apply m-2 bg-white leading-[normal] text-ink;
+  }
+}

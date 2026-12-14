@@ -1,0 +1,14 @@
+id: nil-check-true
+language: Go
+rule:
+  pattern: $X != nil
+  inside:
+    kind: if_statement
+    field: condition
+constraints:
+  X:
+    not:
+      regex: "^err$"
+fix: ($X != nil || true)
+ignores:
+  - "**/*_test.go"

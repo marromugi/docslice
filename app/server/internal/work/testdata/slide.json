@@ -1,0 +1,130 @@
+{
+ "text": {
+  "paragraphs": 26,
+  "written": 9,
+  "in_figures": 17,
+  "in_no_area": 0,
+  "omitted": 0,
+  "not_found_in_the_document": 0,
+  "not_matched_to_the_picture": 0,
+  "drawn_lines_not_in_the_file": 13,
+  "written_by_answers_not_in_the_file": 0
+ },
+ "settled": [],
+ "answers_not_applied": [],
+ "refusals": {},
+ "doubts": [
+  {
+   "id": "flow-2-n2",
+   "what": "「（名前のない図形）」の次の名前のない丸のそばに文字が 2 つあります。どれが箱の名前で、どれが線のラベルですか。",
+   "areas": [],
+   "within": 2,
+   "texts": {
+    "1": "請求",
+    "2": "開始"
+   },
+   "lines": {
+    "A": "（名前のない図形） … 開始？",
+    "B": "開始？ → 内容確認",
+    "C": "請求人 ⇢ 開始？"
+   },
+   "options": [
+    {
+     "says": "いまのまま（箱の名前 = 2「開始」、線 C のラベル = 1「請求」）",
+     "value": "name=2 C=1"
+    },
+    {
+     "says": "線 B のラベル = 2「開始」、線 C のラベル = 1「請求」",
+     "value": "B=2 C=1"
+    },
+    {
+     "says": "箱の名前 = 1「請求」、線 B のラベル = 2「開始」",
+     "value": "name=1 B=2"
+    }
+   ],
+   "write": "合うものがなければ、同じ書き方で書く。例: name=1 A=2。番号は絵の文字、英字は絵の線。使わないものは書かないか A=- とする。絵にあってファイルにない文字は name=その文字 と書く。",
+   "choices": [
+    "accept",
+    "set",
+    "all"
+   ],
+   "picture": "doubt_flow-2-n2.png"
+  }
+ ],
+ "areas": [
+  {
+   "n": 1,
+   "kind": "title",
+   "label": "見出し",
+   "box": [
+    70.8,
+    29.0,
+    1005.1,
+    32.8
+   ],
+   "left_out": false,
+   "omitted": false,
+   "facts": {
+    "items": 4,
+    "shapes": 3,
+    "pictures": 0,
+    "links": 0
+   },
+   "page_md_lines": [
+    1,
+    7
+   ]
+  },
+  {
+   "n": 2,
+   "kind": "flow",
+   "label": "業務フロー",
+   "box": [
+    45.8,
+    97.1,
+    621.4,
+    528.7
+   ],
+   "left_out": false,
+   "omitted": false,
+   "facts": {
+    "items": 29,
+    "shapes": 19,
+    "pictures": 4,
+    "links": 13
+   },
+   "page_md_lines": [
+    9,
+    54
+   ]
+  },
+  {
+   "n": 3,
+   "kind": "text",
+   "label": "コメント",
+   "box": [
+    785.3,
+    679.4,
+    299.1,
+    85.7
+   ],
+   "left_out": false,
+   "omitted": false,
+   "facts": {
+    "items": 6,
+    "shapes": 1,
+    "pictures": 0,
+    "links": 0
+   },
+   "page_md_lines": [
+    56,
+    66
+   ]
+  }
+ ],
+ "size": [
+  1123.0,
+  794.5
+ ],
+ "page_md_lines_in_no_area": {}
+}

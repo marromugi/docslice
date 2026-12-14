@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/draw"
+	"github.com/marromugi/docslice/internal/events"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/steps"
@@ -42,6 +43,7 @@ var commands = map[string]command{
 type args struct {
 	command string
 	said    map[string]string
+	log     *events.Log // nil for a command whose runs are not recorded
 }
 
 // usage is a command line that cannot be read.
@@ -136,7 +138,19 @@ func grid(a args) error {
 		return err
 	}
 	ask := steps.GridAsk{File: a.said["file"], Work: work.Folder(a.said["work"]), Pages: a.said["pages"], Cols: cols, Hidden: a.said["hidden"], Draw: a.said["draw"]}
-	return steps.Grid(ask, leftOut, func(p steps.GridPage) { fmt.Println(gridLine(p)) })
+	chosen := func(c steps.Chosen) {
+		leftOut(c)
+		a.log.Write(events.Start, startedOn(c))
+	}
+	err = steps.Grid(ask, chosen, func(p steps.GridPage) {
+		fmt.Println(gridLine(p))
+		a.log.Write(events.Page, gridPageOf(p))
+	})
+	if err != nil {
+		return err
+	}
+	a.log.Write(events.Done, nil)
+	return nil
 }
 
 // gridLine is the line grid prints for a page it made.
@@ -195,7 +209,11 @@ func build(a args) error {
 			ask.Forms = append(ask.Forms, work.Form{Kind: kind, Parts: []string{words}})
 		}
 	}
-	return steps.Build(ask, leftOut, func(p steps.BuiltPage) {
+	chosen := func(c steps.Chosen) {
+		leftOut(c)
+		a.log.Write(events.Start, startedOn(c))
+	}
+	err := steps.Build(ask, chosen, func(p steps.BuiltPage) {
 		switch {
 		case p.ChartOnly && p.ChartDrawn:
 			fmt.Printf("p%d a chart and nothing else \n", p.Number)
@@ -206,7 +224,13 @@ func build(a args) error {
 		default:
 			fmt.Printf("p%d areas %d doubts %s\n", p.Number, p.Report.Areas, orZero(p.Report.DoubtIDs()))
 		}
+		a.log.Write(events.Page, builtPageOf(p))
 	})
+	if err != nil {
+		return err
+	}
+	a.log.Write(events.Done, nil)
+	return nil
 }
 
 // said prints what joining the built pages made.
@@ -234,11 +258,13 @@ func said(d *steps.Document) {
 }
 
 func document(a args) error {
+	a.log.Write(events.Start, nil)
 	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"])
 	if err != nil {
 		return err
 	}
 	said(d)
+	a.log.Write(events.Done, documentOf(d))
 	return nil
 }
 
@@ -246,12 +272,15 @@ func arrange(a args) error {
 	folder := work.Folder(a.said["work"])
 	switch a.said["what"] {
 	case "list":
+		a.log.Write(events.Start, nil)
 		l, err := steps.ListPieces(a.said["file"], folder)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("pieces %d on %d pages -> %s\n", l.Pieces, l.Pages, l.Path)
+		a.log.Write(events.Done, listingOf(l))
 	case "apply":
+		a.log.Write(events.Start, nil)
 		r, err := steps.Arrange(a.said["file"], folder)
 		if err != nil {
 			return err
@@ -263,6 +292,7 @@ func arrange(a args) error {
 				fmt.Println("  " + p)
 			}
 		}
+		a.log.Write(events.Done, arrangedOf(r))
 	default:
 		return usage{"argument what: invalid choice: '" + a.said["what"] + "' (choose from 'list', 'apply')"}
 	}
@@ -292,13 +322,16 @@ func answer(a args) error {
 		if err != nil {
 			return err
 		}
+		a.log.Write(events.Start, onPages{[]int{page}})
 		done, err := steps.Answer(steps.AnswerAsk{File: file, Work: folder, Draw: a.said["draw"], Page: page, Doubt: a.said["doubt"], Choice: a.said["choice"], Area: area, Kind: a.said["kind"]})
 		if err != nil {
 			return err
 		}
 		fmt.Printf("p%d doubts %s | settled %s\n", done.Page, orZero(done.Doubts), orZero(done.Settled))
+		a.log.Write(events.Done, answeredOf(done))
 		return nil
 	}
+	a.log.Write(events.Start, nil)
 	data, err := steps.ReadReplies(from)
 	if err != nil {
 		return err
@@ -363,6 +396,7 @@ func answer(a args) error {
 			fmt.Printf("  p%d %s (%s): %s\n", n.Page, n.Doubt, n.Picture, pyjson.Dump(n.Said))
 		}
 	}
+	a.log.Write(events.Done, takenOf(t))
 	return nil
 }
 
@@ -449,6 +483,7 @@ func main() {
 		os.Exit(inContainer(os.Args[1:], a))
 	}
 	if err == nil {
+		a.log = logged(a)
 		err = commands[a.command].run(a)
 	}
 	var u usage
@@ -457,9 +492,12 @@ func main() {
 	case errors.As(err, new(missing)):
 		os.Exit(1)
 	case errors.As(err, &u):
-		fmt.Fprintln(os.Stderr, "docslice: error:", u.why)
+		said := "docslice: error: " + u.why
+		a.log.Write(events.Failed, failure{said})
+		fmt.Fprintln(os.Stderr, said)
 		os.Exit(2)
 	default:
+		a.log.Write(events.Failed, failure{err.Error()})
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

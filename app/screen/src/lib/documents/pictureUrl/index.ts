@@ -1,0 +1,1 @@
+export { pictureUrl } from "./pictureUrl";

@@ -1,0 +1,1 @@
+export { withoutNote } from "./withoutNote";
