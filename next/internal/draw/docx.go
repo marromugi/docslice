@@ -1,0 +1,65 @@
+package draw
+
+import (
+	"archive/zip"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// blankDocx is the parts of a docx with one line of text.
+var blankDocx = map[string]string{
+	"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
+		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+	"_rels/.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+	"word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:body><w:p><w:r><w:t>docslice</w:t></w:r></w:p></w:body></w:document>`,
+}
+
+// DrawsDocx draws a docx of one line with LibreOffice, in a folder of its own that is removed after, and says why
+// it could not. soffice turns a docx into nothing, without failing, when LibreOffice has no Writer.
+func DrawsDocx() error {
+	dir, err := os.MkdirTemp("", "docslice-doctor-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "blank.docx")
+	if err := writeZip(path, blankDocx); err != nil {
+		return err
+	}
+	if err := office(filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(dir, "blank.pdf")); err != nil {
+		return fmt.Errorf("soffice made no PDF of a .docx: LibreOffice Writer is likely missing")
+	}
+	return nil
+}
+
+// writeZip writes a zip of the parts, by name.
+func writeZip(path string, parts map[string]string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	z := zip.NewWriter(f)
+	for name, data := range parts {
+		w, err := z.Create(name)
+		if err != nil {
+			f.Close()
+			return err
+		}
+		if _, err := w.Write([]byte(data)); err != nil {
+			f.Close()
+			return err
+		}
+	}
+	if err := z.Close(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

@@ -1,0 +1,260 @@
+package draw
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/marromugi/docslice/internal/model"
+)
+
+// Words are each word pdftotext finds, in points and in its order, without the ones that are only private-use signs.
+func TestPdfWords(t *testing.T) {
+	bbox, err := os.ReadFile(filepath.Join("testdata", "bbox.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakePrograms(t, map[string]string{"pdftotext": string(bbox)})
+	got, err := pdfWords("x.pdf", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.BoxText{
+		{Box: model.Box{X: 90, Y: 18, W: 90, H: 18}, Text: "world"},
+		{Box: model.Box{X: 36, Y: 18, W: 44, H: 18}, Text: "Hello,"},
+		{Box: model.Box{X: 36, Y: 40, W: 24, H: 20}, Text: "売上"},
+		{Box: model.Box{X: 60, Y: 40, W: 30, H: 20}, Text: "合計"},
+		{Box: model.Box{X: 90, Y: 40, W: 30, H: 20}, Text: "100"},
+		{Box: model.Box{X: 120, Y: 40, W: 30, H: 20}, Text: "円"},
+		{Box: model.Box{X: 50, Y: 70, W: 40, H: 20}, Text: "Tom & Jerry"},
+		{Box: model.Box{X: 50, Y: 70, W: 40, H: 20}, Text: "A"},
+		{Box: model.Box{X: 36, Y: 100, W: 0, H: 20}, Text: "flat"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pdfWords:\n got %+v\nwant %+v", got, want)
+	}
+	if a := argsOf(t, "pdftotext"); a != "-bbox-layout -f 3 -l 3 x.pdf -" {
+		t.Errorf("pdftotext was run with %q", a)
+	}
+}
+
+func TestPdfWordsNeedTheEdges(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdftotext": `<doc><line xMin="1" yMin="2" xMax="3" yMax="4"><word xMin="1" yMin="2" xMax="3">a</word></line></doc>`})
+	if _, err := pdfWords("x.pdf", 1); err == nil {
+		t.Error("a word without yMax gave no error")
+	}
+}
+
+func TestPdfPages(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdfinfo": "Creator:         Writer\nPages:           72\nEncrypted:       no\n"})
+	if n, err := pdfPages("x.pdf"); n != 72 || err != nil {
+		t.Errorf("pdfPages = %d, %v", n, err)
+	}
+	fakePrograms(t, map[string]string{"pdfinfo": "Creator:         Writer\n"})
+	if _, err := pdfPages("x.pdf"); err == nil {
+		t.Error("no page count gave no error")
+	}
+}
+
+// A page's size is read for its own number only, and a page turned a quarter swaps its width and height.
+func TestPdfSize(t *testing.T) {
+	for _, c := range []struct {
+		name, info string
+		w, h       float64
+		fails      bool
+	}{
+		{"upright", "Pages:           72\nPage    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   0\n", 595.304, 841.89, false},
+		{"turned", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   270\n", 841.89, 595.304, false},
+		{"upside down", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   180\n", 595.304, 841.89, false},
+		{"another page", "Page   12 size:  100 x 200 pts\n", 0, 0, true},
+		{"no size", "Pages:           1\n", 0, 0, true},
+		{"not a size", "Page    2 size:  wide\n", 0, 0, true},
+	} {
+		fakePrograms(t, map[string]string{"pdfinfo": c.info})
+		w, h, err := pdfSize("x.pdf", 2)
+		if (err != nil) != c.fails || w != c.w || h != c.h {
+			t.Errorf("%s: pdfSize = %v x %v, %v", c.name, w, h, err)
+		}
+		if a := argsOf(t, "pdfinfo"); a != "-f 2 -l 2 x.pdf" {
+			t.Errorf("pdfinfo was run with %q", a)
+		}
+	}
+}
+
+// Pictures come back from the scale pdftohtml drew the page at to points, only those of the page asked for, cut to
+// the page; one wholly off the page is left out.
+func TestHtmlPictures(t *testing.T) {
+	data := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+<pdf2xml producer="poppler" version="26.02.0">
+<page number="8" position="absolute" top="0" left="0" height="3368" width="2380">
+<image top="40" left="40" width="400" height="400" src="page-8_1.png"/>
+</page>
+<page number="9" position="absolute" top="0" left="0" height="3368" width="2380">
+<text top="10" left="10" width="20" height="10" font="0"><b>x</b></text>
+<image top="978" left="284" width="1814" height="780" src="page-9_1.png"/>
+<image top="-34" left="-152" width="2356" height="1648" src="page-9_2.png"/>
+<image top="3400" left="0" width="100" height="100" src="page-9_3.png"/>
+</page>
+</pdf2xml>`)
+	got, err := htmlPictures(data, 9, 595, 842)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.Box{{X: 71, Y: 244.5, W: 453.5, H: 195}, {X: 0, Y: 0, W: 551, H: 403.5}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("htmlPictures:\n got %+v\nwant %+v", got, want)
+	}
+	if _, err := htmlPictures([]byte(`<pdf2xml><page number="9" top="0" left="0" height="4" width="4"><image top="1" left="1" width="1"/></page></pdf2xml>`), 9, 1, 1); err == nil {
+		t.Error("an image without a height gave no error")
+	}
+	if _, err := htmlPictures([]byte(`<pdf2xml><page number="9" top="0" left="0" height="0" width="4"></page></pdf2xml>`), 9, 1, 1); err == nil {
+		t.Error("a page without a height gave no error")
+	}
+}
+
+func TestPdfPicturesRunsPdftohtml(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" > '" + dir + "/args'\nfor a; do out=$a; done\n" +
+		"printf '<pdf2xml><page number=\"2\" top=\"0\" left=\"0\" height=\"400\" width=\"400\"><image top=\"4\" left=\"8\" width=\"40\" height=\"20\"/></page></pdf2xml>' > \"$out.xml\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "pdftohtml"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pdfinfo"), []byte("#!/bin/sh\necho 'Page    2 size:  200 x 200 pts'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	pdf := filepath.Join(t.TempDir(), "x.pdf")
+	got, err := pdfPictures(pdf, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []model.Box{{X: 4, Y: 2, W: 20, H: 10}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("pdfPictures = %+v", got)
+	}
+	args, err := os.ReadFile(filepath.Join(dir, "args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := strings.TrimSpace(string(args)); !strings.HasPrefix(a, "-xml -q -f 2 -l 2 -zoom 3 "+pdf+" "+filepath.Dir(pdf)+"/pictures-") {
+		t.Errorf("pdftohtml was run with %q", a)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(pdf), "pictures-*")); len(left) != 0 {
+		t.Errorf("left behind %v", left)
+	}
+}
+
+// docx is a one-page A4 document: a line of text, then a picture one inch square.
+func docx(t *testing.T) string {
+	t.Helper()
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	const inch = "914400"
+	parts := map[string]string{
+		"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+			`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
+			`<Default Extension="png" ContentType="image/png"/>` +
+			`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"_rels/.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+		"word/_rels/document.xml.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/a.png"/></Relationships>`,
+		"word/media/a.png": pic.String(),
+		"word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ` +
+			`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
+			`xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>` +
+			`<w:p><w:r><w:t>Hello drawn world</w:t></w:r></w:p>` +
+			`<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="` + inch + `" cy="` + inch + `"/><wp:docPr id="1" name="a"/>` +
+			`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="a.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
+			`<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+			`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + inch + `" cy="` + inch + `"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
+			`</wp:inline></w:drawing></w:r></w:p>` +
+			`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`,
+	}
+	path := filepath.Join(t.TempDir(), "doc.docx")
+	if err := writeZip(path, parts); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// LibreOffice lays a docx out: its page, its words where they are drawn, and its picture.
+func TestLibreOfficeLaysOutADocx(t *testing.T) {
+	for _, tool := range []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("no %s", tool)
+		}
+	}
+	if testing.Short() {
+		t.Skip("runs LibreOffice")
+	}
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	path := docx(t)
+	l, err := NewLibreOffice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := l.Pages(path); n != 1 || err != nil {
+		t.Fatalf("Pages = %d, %v", n, err)
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 2 }
+	if w, h, err := l.Size(path, 1); err != nil || !near(w, 595.3) || !near(h, 841.9) {
+		t.Errorf("Size = %v x %v, %v; want A4", w, h, err)
+	}
+	words, err := l.Words(path, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, w := range words {
+		texts = append(texts, w.Text)
+		if w.Box.X < 72-1 || w.Box.Y < 72-1 || w.Box.Y > 72+30 {
+			t.Errorf("%q is drawn at %+v, not on the first line inside the one-inch margin", w.Text, w.Box)
+		}
+	}
+	if strings.Join(texts, " ") != "Hello drawn world" {
+		t.Errorf("Words = %q", texts)
+	}
+	pictures, err := l.Pictures(path, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pictures) != 1 || !near(pictures[0].X, 72) || !near(pictures[0].W, 72) || !near(pictures[0].H, 72) || pictures[0].Y < words[0].Box.Bottom() {
+		t.Errorf("Pictures = %+v; want one inch square at the left margin, below the text", pictures)
+	}
+	if _, err := l.Picture(path, 1); err != nil {
+		t.Errorf("Picture: %v", err)
+	}
+}
+
+// soffice without Writer exits well and makes no PDF.
+func TestDrawsDocxSaysWhenNoPDFIsMade(t *testing.T) {
+	fakePrograms(t, map[string]string{"soffice": ""})
+	if err := DrawsDocx(); err == nil || !strings.Contains(err.Error(), "Writer") {
+		t.Errorf("DrawsDocx = %v", err)
+	}
+	if a := argsOf(t, "soffice"); !strings.Contains(a, "--headless --convert-to pdf --outdir ") || !strings.HasSuffix(a, "blank.docx") {
+		t.Errorf("soffice was run with %q", a)
+	}
+}
+
+func TestDrawsDocx(t *testing.T) {
+	if _, err := exec.LookPath("soffice"); err != nil {
+		t.Skip("no soffice")
+	}
+	if testing.Short() {
+		t.Skip("runs LibreOffice")
+	}
+	if err := DrawsDocx(); err != nil {
+		t.Error(err)
+	}
+}
