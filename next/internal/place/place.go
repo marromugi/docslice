@@ -167,12 +167,12 @@ func (p *placing) areasSaid(hint Hint, forms map[string][]string) (doubts []doub
 		area := &Area{N: k + 1, Hint: model.Union(boxes), Kind: a.Kind, Label: a.Label, Omitted: a.Omit, Cut: cut}
 		// "steps" or "mermaid" alone says the flow's wording and leaves the rest as it is
 		if a.AsWord == kinds.Steps || a.AsWord == kinds.Mermaid {
-			area.Form = a.AsWord
+			area.FlowForms = []string{a.AsWord}
 		} else {
 			if area.Forms = kinds.PartsSaid(a.As); area.Forms == nil {
 				area.Forms = kinds.PartsSaid(forms[area.Kind])
 			}
-			area.Form = kinds.Form(area.Forms)
+			area.FlowForms = kinds.FlowForms(area.Forms)
 		}
 		p.areas, p.byN[area.N] = append(p.areas, area), area
 		for at, part := range known {

@@ -191,7 +191,7 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 ```
 
-`picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。詳しくは `docslice --help`。
+`picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。フロー図に `mermaid` と `steps` の両方を書けば、Mermaid の図と番号つきの手順が、書いた順に 1 つずつ置かれる。詳しくは `docslice --help`。
 
 ## してはいけないこと
 
