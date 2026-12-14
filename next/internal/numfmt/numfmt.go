@@ -29,8 +29,15 @@ var (
 // own, and its id may be one a cell uses for another format.
 func Codes(styles *ooxml.Node) map[int]string {
 	out := map[int]string{}
-	for _, n := range styles.Find(ooxml.X, "numFmts").Kids() {
-		out[ooxml.Int(n.Must("numFmtId"))] = n.AttrOr("formatCode", "")
+	for _, list := range ooxml.Chosen(styles) {
+		if list.Local != "numFmts" {
+			continue
+		}
+		for _, n := range ooxml.Chosen(list) {
+			if n.Local == "numFmt" {
+				out[ooxml.Int(n.Must("numFmtId"))] = n.AttrOr("formatCode", "")
+			}
+		}
 	}
 	return out
 }

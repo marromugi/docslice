@@ -422,12 +422,14 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	turned := rot != "" && rot != "0" && !vertical
 	wrap, _ := al.Attr("wrapText")
 	value := k.value
+	fitted := 0.0
 	if k.number && !turned && !vertical {
 		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number wider
 		// than that is shrunk where the cell says so, and else shown as #s filling the cell.
 		shrink, _ := al.Attr("shrinkToFit")
-		if wide := digitsWide(value) * s.digit * size / s.digitSize; wide > x1-x0-5 && shrink == "1" && wrap != "1" && x1-x0 > 5 {
+		if wide := digitsWide(value) * s.digit * size / s.digitSize; wide > x1-x0-5 && (shrink == "1" || shrink == "true") && wrap != "1" && x1-x0 > 6 {
 			size *= (x1 - x0 - 5) / wide
+			fitted = x1 - x0 - 6
 		} else if wide > x1-x0-5 {
 			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
 		}
@@ -445,7 +447,7 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 			pieces = wrapped(seg, size, x1-x0-6)
 		}
 		for _, piece := range pieces {
-			lines = append(lines, textLine{text: piece, size: size, bold: font.Child("b") != nil, color: color, align: align})
+			lines = append(lines, textLine{text: piece, size: size, bold: font.Child("b") != nil, color: color, align: align, width: fitted})
 		}
 	}
 	valign, ok := map[string]string{"top": "t", "center": "ctr", "bottom": "b"}[va]

@@ -214,6 +214,30 @@ func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
 	}
 }
 
+func TestXlsxReadsNumberFormatsInAlternateContent(t *testing.T) {
+	format := func(code string) string { return `<numFmt numFmtId="176" formatCode="` + code + `"/>` }
+	either := func(choice, fallback string) string {
+		return `<mc:AlternateContent><mc:Choice Requires="x">` + choice + `</mc:Choice><mc:Fallback>` + fallback + `</mc:Fallback></mc:AlternateContent>`
+	}
+	for what, formats := range map[string]string{
+		"a format":     `<numFmts>` + either(format("0"), format("#,##0.0")) + `</numFmts>`,
+		"the list":     either(`<numFmts>`+format("0")+`</numFmts>`, `<numFmts>`+format("#,##0.0")+`</numFmts>`),
+		"another kind": `<numFmts><other/>` + format("#,##0.0") + `</numFmts>`,
+	} {
+		styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">` + formats +
+			`<fonts><font><name val="Calibri"/></font></fonts><borders><border/></borders><cellXfs><xf numFmtId="176"/></cellXfs></styleSheet>`
+		sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>205349</v></c></row></sheetData></worksheet>`
+		pg, err := openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1)
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+			continue
+		}
+		if got := texts(pg.Cells); !slices.Equal(got, []cellText{{0, 0, "205,349.0"}}) {
+			t.Errorf("%s: text = %v", what, got)
+		}
+	}
+}
+
 func TestXlsxMalformedIsAnError(t *testing.T) {
 	sheet := func(cells string) string {
 		return `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">` + cells + `</row></sheetData></worksheet>`

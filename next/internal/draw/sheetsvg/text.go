@@ -52,13 +52,15 @@ func wrapped(text string, size, avail float64) []string {
 	return append(lines, cur)
 }
 
-// textLine is one line to draw: its font size in px, and how it is aligned ("l", "ctr", "r", or anything else for the start).
+// textLine is one line to draw: its font size in px, how it is aligned ("l", "ctr", "r", or anything else for the
+// start), and the width its letters are set to in px whatever the font, 0 for their own.
 type textLine struct {
 	text  string
 	size  float64
 	bold  bool
 	color string
 	align string
+	width float64
 }
 
 var anchors = map[string]string{"l": "start", "ctr": "middle", "r": "end"}
@@ -95,8 +97,12 @@ func emitLines(out *[]string, lines []textLine, box rect, valign string, vertica
 				case "r":
 					tx = box.x + box.w
 				}
+				fitted := ""
+				if l.width > 0 {
+					fitted = ` textLength="` + f1(l.width) + `" lengthAdjust="spacingAndGlyphs"`
+				}
 				*out = append(*out, `<text x="`+f1(tx)+`" y="`+f1(cy+float64(s*0.98))+`" font-size="`+f2(s)+`" fill="`+l.color+`"`+
-					` text-anchor="`+anchor(l)+`"`+weight(l)+` xml:space="preserve">`+escape(l.text)+`</text>`)
+					` text-anchor="`+anchor(l)+`"`+weight(l)+fitted+` xml:space="preserve">`+escape(l.text)+`</text>`)
 			}
 			cy += float64(s * 1.2)
 		}
