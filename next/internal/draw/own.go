@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -232,14 +234,85 @@ func sheet(path string, number int) (*model.Page, error) {
 // printing is how long the browser is given to print a sheet.
 var printing = 300 * time.Second
 
-// NotDrawn is a sheet the browser printed no PDF of, though it said it had.
+// NotDrawn is a sheet the browser printed no PDF of, though it ended without an error.
 type NotDrawn struct {
 	Number        int
 	Width, Height float64 // px
+	Said          string  // the browser's own words
 }
 
 func (e NotDrawn) Error() string {
-	return fmt.Sprintf("sheet %d could not be drawn: the browser printed no PDF of its %.0f x %.0f px page, likely too large to print", e.Number, e.Width, e.Height)
+	return fmt.Sprintf("sheet %d could not be drawn: the browser printed no PDF of its %.0f x %.0f px page, likely too large to print%s", e.Number, e.Width, e.Height, itSaid(e.Said))
+}
+
+// browserNoise matches the lines that say nothing of why a print failed: the ones Chrome writes on every run, on
+// macOS or with no D-Bus, its updater's log, and the frames of a stack trace.
+var browserNoise = regexp.MustCompile(`CVDisplayLink|Trying to load the allocator multiple times|:ERROR:dbus/|/cpufreq/scaling_|:VERBOSE\d|^\[?0x[0-9a-f]+\]?|^#\d+ 0x|^\[end of stack trace\]`)
+
+const (
+	mostSaid     = 5   // lines of the browser's words an error holds
+	mostSaidLine = 300 // characters of one of them
+)
+
+// lastSaid returns the last lines of what the browser wrote on standard error, as one line, without its noise.
+func lastSaid(stderr string) string {
+	var lines []string
+	for line := range strings.Lines(stderr) {
+		line = strings.TrimSpace(line)
+		if line == "" || browserNoise.MatchString(line) {
+			continue
+		}
+		if r := []rune(line); len(r) > mostSaidLine {
+			line = string(r[:mostSaidLine]) + "…"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines[max(0, len(lines)-mostSaid):], " | ")
+}
+
+// itSaid is the end of an error that holds the browser's words, or "" when it said nothing.
+func itSaid(said string) string {
+	if said == "" {
+		return ""
+	}
+	return "; the browser said: " + said
+}
+
+// printedAll reports whether the browser said it wrote as many bytes as the PDF has. Chrome says so once the whole
+// PDF is written, and on a busy machine can still end with an error after it: "Teardown watchdog expired".
+func printedAll(stderr, pdf string) bool {
+	st, err := os.Stat(pdf)
+	if err != nil || st.Size() == 0 {
+		return false
+	}
+	return slices.ContainsFunc(bytesWritten.FindAllStringSubmatch(stderr, -1), func(m []string) bool { return m[1] == strconv.FormatInt(st.Size(), 10) })
+}
+
+// bytesWritten is found anywhere in a line: Chrome's processes write to the same standard error.
+var bytesWritten = regexp.MustCompile(`(\d+) bytes written to file `)
+
+// print has the browser print a web page to a PDF, and returns what it wrote on standard error.
+func (o *Own) print(ctx context.Context, web, pdf string) (stderr string, err error) {
+	// A file and not a pipe: a process the browser leaves behind would hold a pipe open, and the run would wait for it.
+	said, err := os.CreateTemp("", "docslice-browser-")
+	if err != nil {
+		return "", err
+	}
+	// Removed while open, so that a run stopped halfway leaves no file. Windows removes no open file: there it goes once closed.
+	if os.Remove(said.Name()) != nil {
+		defer os.Remove(said.Name())
+	}
+	defer said.Close()
+	// Without --use-mock-keychain, Chrome on macOS asks for the login keychain, in a dialog when HOME has none.
+	args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer", "--use-mock-keychain"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
+	cmd := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+pdf, "file://"+web)...)
+	cmd.Stderr = said
+	ran := cmd.Run()
+	text, err := io.ReadAll(io.NewSectionReader(said, 0, math.MaxInt64)) // such a process shares the file's offset
+	if err != nil && ran == nil {
+		return "", err
+	}
+	return string(text), ran
 }
 
 // pdf returns the sheet as a PDF of one page, made once for the file as it is now, and how many chart holes it leaves.
@@ -269,23 +342,21 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 		if err := os.WriteFile(web, []byte(page0), 0o644); err != nil {
 			return "", 0, err
 		}
-		// Without --use-mock-keychain, Chrome on macOS asks for the login keychain, in a dialog when HOME has none.
-		args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer", "--use-mock-keychain"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
 		ctx, cancel := context.WithTimeout(context.Background(), printing)
 		defer cancel()
-		ran := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+out, "file://"+web)...).Run()
+		stderr, ran := o.print(ctx, web, out)
 		os.Remove(web)
-		if ran != nil {
+		if ran != nil && !printedAll(stderr, out) {
 			os.Remove(out)
 			if ctx.Err() == context.DeadlineExceeded {
-				return "", 0, fmt.Errorf("%s could not print sheet %d in %v", o.browser, number, printing)
+				return "", 0, fmt.Errorf("%s could not print sheet %d in %v%s", o.browser, number, printing, itSaid(lastSaid(stderr)))
 			}
-			return "", 0, fmt.Errorf("%s could not print sheet %d: %w", o.browser, number, ran)
+			return "", 0, fmt.Errorf("%s could not print sheet %d: %w%s", o.browser, number, ran, itSaid(lastSaid(stderr)))
 		}
 		if made, _ := os.Stat(out); made == nil || made.Size() == 0 {
 			os.Remove(out)
 			os.Remove(left)
-			return "", 0, NotDrawn{Number: number, Width: page.Width, Height: page.Height}
+			return "", 0, NotDrawn{Number: number, Width: page.Width, Height: page.Height, Said: lastSaid(stderr)}
 		}
 		if err := os.WriteFile(left, []byte(strconv.Itoa(holes)), 0o644); err != nil {
 			return "", 0, err
