@@ -734,6 +734,41 @@ it("reads and keeps an area's note in its own page's reply, not another page's",
   });
 });
 
+/** Takes drawn box index, one of two, out in the panel while a drag of it is under way, then drops it; what was asked of the draft. */
+async function dropAfterTakingOut(index: number, label: string) {
+  const target = grip(index, "move");
+  fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: 30, clientY: 50 });
+  fireEvent.pointerMove(target, { pointerId: 1, clientX: 60, clientY: 50 });
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: `Take out ${label}` }));
+  await waitFor(() => {
+    expect(changes()).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Take out p1/ })).toHaveLength(1);
+  });
+  fireEvent.pointerUp(stage(), { pointerId: 1, clientX: 60, clientY: 50 });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return changes();
+}
+
+it("moves no other box when the one being dragged is taken out before it is dropped", async () => {
+  const left = drawnAt(0.7, 0.8);
+  await openWith([drawnAt(0, 0.4), left]);
+  expect(await dropAfterTakingOut(0, "p1 · Box A note")).toEqual([["POST", { page: 1, boxes: [left] }]]);
+});
+
+it("moves no area's note that takes the dragged box's place, where areas share it", async () => {
+  const [status, page1] = answers["api/documents/7/pages/1"] ?? [404, null];
+  const box = [10, 20, 40, 25];
+  const areas = ["flow", "table"].map((kind, i) => ({ n: i + 1, kind, label: "", box, pageMdLines: null }));
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page1), areas }];
+  try {
+    await openWith([{ ...area2Note, kind: "title" }, area2Note]);
+    expect(await dropAfterTakingOut(0, "p1 · Box A title")).toEqual([["POST", { page: 1, boxes: [area2Note] }]]);
+  } finally {
+    answers["api/documents/7/pages/1"] = [status, page1];
+  }
+});
+
 it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {
   await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.4, 0.8), drawnAt(0.7, 0.8)]);
   fireEvent.click(screen.getByRole("button", { name: "Box C, note" }));
