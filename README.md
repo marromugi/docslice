@@ -45,7 +45,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには入らない。
+`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -57,7 +57,7 @@ docslice-app
 
 ## Claude Code のプラグインとして使う
 
-プラグインは、リリースごとに `release` ブランチに作られる。入れると、CLI も一緒に入る（外のプログラムは別に要る）。
+プラグインは、リリースごとに `release` ブランチに作られる。入れると、CLI と画面のアプリも一緒に入る（外のプログラムは別に要る）。
 
 ```bash
 claude plugin marketplace add marromugi/docslice
