@@ -438,6 +438,20 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	}
 }
 
+// The browser is told to leave the person's keychain alone.
+func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	said := filepath.Join(t.TempDir(), "args")
+	(&Own{fakeBrowser(t, "printf '%s\\n' \"$@\" > '"+said+"'\nexit 1")}).Picture(book(t), 1)
+	args, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(args), "--use-mock-keychain\n") {
+		t.Errorf("the browser was started with %s", args)
+	}
+}
+
 // A browser that takes too long is told as such.
 func TestABrowserThatTakesTooLongStops(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
