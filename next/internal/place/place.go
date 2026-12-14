@@ -455,6 +455,9 @@ func (p *placing) putUndrawn(spelled map[int]bool, stray []line) (undrawn []int,
 	for k, para := range p.page.Paragraphs {
 		if s := pytext.Squash(para.Text); !spelled[k] && s != "" {
 			undrawn, saidTexts[s] = append(undrawn, k), true
+			if d := pytext.Squash(para.Drawn); d != "" {
+				saidTexts[d] = true
+			}
 		}
 	}
 	for _, b := range stray {
@@ -482,7 +485,7 @@ func (p *placing) putUndrawn(spelled map[int]bool, stray []line) (undrawn []int,
 
 func (p *placing) putTables() {
 	for _, t := range p.page.Tables {
-		item := &Item{Kind: Table, Box: t.Box, Rows: t.Rows, Drawn: true}
+		item := &Item{Kind: Table, Box: t.Box, Rows: t.Rows, Drawn: !t.Guessed}
 		if !p.putNamed(t.ID, item, 0, t.Box) && p.put(item, t.Box) == nil {
 			p.loose = append(p.loose, item)
 		}
@@ -721,7 +724,7 @@ func (p *placing) between(id, what string, g grouped, now bool) {
 	}
 }
 
-// undrawn adds a doubt for the paragraphs placed by their frame alone, where they are written out. In a figure the
+// undrawn adds a doubt for the paragraphs and tables placed by their frame alone, where they are written out. In a figure the
 // paragraph is shown by the picture either way.
 func (p *placing) undrawn(looseOmitted bool) {
 	var blind []*Item
@@ -752,7 +755,11 @@ func (p *placing) undrawn(looseOmitted bool) {
 	for i, it := range blind {
 		boxes = append(boxes, it.Box)
 		if i < 5 {
-			sample = append(sample, pytext.First(it.Text, 30))
+			text := it.Text
+			if it.Kind == Table && len(it.Rows) > 0 {
+				text = strings.Join(it.Rows[0], " ")
+			}
+			sample = append(sample, pytext.First(text, 30))
 		}
 	}
 	p.doubts = append(p.doubts, doubt.Doubt{ID: "undrawn", What: "絵の行と合わなかった段落がある（ファイルの文字で、枠の位置に書いた）", Boxes: boxes,

@@ -10,10 +10,10 @@ import (
 
 func TestADocumentsPageSaysItsStylesAndTheGuessedPlaces(t *testing.T) {
 	at := func(x, y float64) model.Box { return model.Box{X: x, Y: y, W: 90, H: 90} }
-	pg := &model.Page{Number: 1, Width: 400, Height: 400,
+	pg := &model.Page{Number: 1, Width: 400, Height: 400, Document: true,
 		Paragraphs: []model.Paragraph{
-			{Frame: at(5, 5), Text: "総則", Style: "heading 1", Body: true},
-			{Frame: at(105, 5), Text: "本文だ", Body: true, Guessed: true},
+			{Frame: at(5, 5), Text: "総則", Style: "heading 1"},
+			{Frame: at(105, 5), Text: "本文だ", Guessed: true},
 			{Frame: at(5, 105), Text: "箱の字", Owner: "1", Style: "Caption"},
 		},
 		Tables: []model.Table{{ID: "t", Box: at(205, 105), Rows: [][]string{{"欄"}}, Guessed: true}},

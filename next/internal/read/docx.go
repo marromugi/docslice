@@ -167,20 +167,20 @@ func (d *docx) read(l *docxLaid) {
 
 // page gathers what is on one page, counted from 0.
 func (l *docxLaid) page(n int) (*model.Page, error) {
-	pg := &model.Page{Number: n + 1, Width: l.pages[n].w, Height: l.pages[n].h}
+	pg := &model.Page{Number: n + 1, Document: true, Width: l.pages[n].w, Height: l.pages[n].h}
 	for _, p := range l.body.paras {
 		if p.cell != nil || p.holder != nil {
 			continue
 		}
 		add := func(box model.Box, text, drawn string, guessed bool) {
 			if text != "" {
-				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Body: true, Style: p.style, Drawn: drawn, Guessed: guessed})
+				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Style: p.style, Drawn: drawn, Guessed: guessed})
 			}
 		}
 		for _, part := range p.found.Parts {
 			if part.Page == n {
 				text := p.marked(part.Start, part.End)
-				add(part.Box, text, l.drawnAs(part, text), false)
+				add(part.Box, text, l.drawnAs(p, part), false)
 			}
 		}
 		if len(p.found.Parts) == 0 && p.spot.page == n {
@@ -237,7 +237,7 @@ func addDrawing(pg *model.Page, a *docxAnchor) {
 func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 	out := model.Table{ID: t.id}
 	var boxes []model.Box
-	pages := l.rowPages(t)
+	pages, unsure := l.rowPages(t)
 	again, repeats := t.again[n]
 	if repeats {
 		boxes = append(boxes, again)
@@ -247,6 +247,7 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 		if !repeated && !slices.Contains(pages[i], n) {
 			continue
 		}
+		out.Guessed = out.Guessed || unsure[i] && !repeated
 		row := []string{}
 		for _, c := range r.cells {
 			for len(row) < c.col {
@@ -341,12 +342,14 @@ func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
 }
 
 // rowPages returns the pages each row of a table is drawn on, in order. A row nothing was found of goes with the row
-// before it, or the first after it that was found.
-func (l *docxLaid) rowPages(t *docxTable) [][]int {
-	out := make([][]int, len(t.rows))
+// before it, or the first after it that was found; unsure says it may as well be on another page.
+func (l *docxLaid) rowPages(t *docxTable) (out [][]int, unsure []bool) {
+	out, unsure = make([][]int, len(t.rows)), make([]bool, len(t.rows))
+	lost := make([]bool, len(t.rows)) // it has text, and none was found
 	for i, r := range t.rows {
 		for _, c := range r.cells {
 			for _, p := range c.paras {
+				lost[i] = lost[i] || p.all() != ""
 				for _, part := range p.found.Parts {
 					if !slices.Contains(out[i], part.Page) {
 						out[i] = append(out[i], part.Page)
@@ -355,6 +358,7 @@ func (l *docxLaid) rowPages(t *docxTable) [][]int {
 			}
 		}
 		slices.Sort(out[i])
+		lost[i] = lost[i] && len(out[i]) == 0
 		if len(out[i]) == 0 && i > 0 && len(out[i-1]) > 0 {
 			out[i] = out[i-1][len(out[i-1])-1:]
 		}
@@ -364,7 +368,10 @@ func (l *docxLaid) rowPages(t *docxTable) [][]int {
 		if len(out[i]) == 0 {
 			out[i] = next
 		}
-		next = out[i][:1]
+		if !lost[i] {
+			next = out[i][:1]
+		}
+		unsure[i] = lost[i] && out[i][0] != next[0]
 	}
-	return out
+	return out, unsure
 }

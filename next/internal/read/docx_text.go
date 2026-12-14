@@ -195,7 +195,8 @@ func (b *docxBody) para(el *ooxml.Node, in within) {
 		props = append([]*ooxml.Node{ppr}, props...)
 	}
 	p := &docxPara{style: b.styles[id].name, align: wval(firstOf(props, "jc")), float: in.float, cell: in.cell, holder: in.holder}
-	if firstOf(props, "outlineLvl") == nil { // the level of a numbered heading is the outline's, not a list's
+	// The level of a numbered heading is the outline's, not a list's; outline level 9 is body text.
+	if outline := firstOf(props, "outlineLvl"); outline == nil || wval(outline) == "9" {
 		if num := firstOf(props, "numPr"); num != nil && wval(num.Child("numId")) != "0" {
 			p.level, _ = strconv.Atoi(wval(num.Child("ilvl")))
 		}

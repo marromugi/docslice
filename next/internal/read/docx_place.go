@@ -48,6 +48,7 @@ func (l *docxLaid) findParas() {
 	for i, f := range paging.Find(asked, words) {
 		paras[i].found = f
 		l.gather(paras[i])
+		l.findInRows(paras[i])
 		if !paras[i].float && len(paras[i].found.Parts) > 0 {
 			flow = append(flow, paras[i])
 		}
@@ -92,6 +93,75 @@ func (l *docxLaid) findParas() {
 		}
 		l.use(p)
 	}
+}
+
+// findInRows looks again for a paragraph found in words with others between them, on its page taken row by row: a
+// layout may give the numbers and the titles of a table of contents one column after the other.
+func (l *docxLaid) findInRows(p *docxPara) {
+	if len(p.found.Parts) != 1 || l.together(p.found.Parts[0].Page, p.found.Parts[0].Words, nil) {
+		return
+	}
+	n := p.found.Parts[0].Page
+	rows := l.pages[n].inRows()
+	words := make([]model.BoxText, len(rows))
+	for i, w := range rows {
+		words[i] = l.pages[n].words[w]
+	}
+	again := &docxPara{runs: p.runs, found: paging.Find([]paging.Paragraph{{Text: p.text(), Float: true}}, [][]model.BoxText{words})[0]}
+	for i := range again.found.Parts {
+		part := &again.found.Parts[i]
+		part.Page = n
+		for k, w := range part.Words {
+			part.Words[k] = rows[w]
+		}
+	}
+	l.gather(again)
+	if again.found.Hits >= p.found.Hits && len(again.found.Parts) == 1 && l.together(n, again.found.Parts[0].Words, rows) {
+		p.found = again.found
+	}
+}
+
+// together reports whether words of a page follow one another in an order of its words, or in their own for nil, with
+// nothing but lines of dots between them.
+func (l *docxLaid) together(page int, words, order []int) bool {
+	all := l.pages[page].words
+	if order == nil {
+		order = make([]int, len(all))
+		for i := range order {
+			order[i] = i
+		}
+	}
+	left, begun := len(words), false
+	for _, w := range order {
+		switch {
+		case slices.Contains(words, w):
+			if left, begun = left-1, true; left == 0 {
+				return true
+			}
+		case begun && withoutLeaders(all[w].Text) != "":
+			return false
+		}
+	}
+	return true
+}
+
+// inRows returns the page's words from the top row down, each row from the left.
+func (p *docxPage) inRows() []int {
+	order := make([]int, len(p.words))
+	for i := range order {
+		order[i] = i
+	}
+	middle := func(w int) float64 { return p.words[w].Box.Centre().Y }
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(middle(a), middle(b)) })
+	for from := 0; from < len(order); {
+		to := from + 1
+		for to < len(order) && middle(order[to])-middle(order[from]) < p.words[order[from]].Box.H/2 {
+			to++
+		}
+		slices.SortStableFunc(order[from:to], func(a, b int) int { return cmp.Compare(p.words[a].Box.X, p.words[b].Box.X) })
+		from = to
+	}
+	return order
 }
 
 // anyUsed reports whether a word a paragraph was found to be is another's already.
@@ -161,7 +231,7 @@ func (l *docxLaid) gather(p *docxPara) {
 				runs = append(runs, run{})
 			}
 			r := &runs[len(runs)-1]
-			r.words, r.runes, r.bottom = append(r.words, w), r.runes+utf8.RuneCountInString(words[w].Text), math.Max(r.bottom, b.Bottom())
+			r.words, r.runes, r.bottom = append(r.words, w), r.runes+utf8.RuneCountInString(withoutLeaders(words[w].Text)), math.Max(r.bottom, b.Bottom())
 		}
 		most := slices.MaxFunc(runs, func(a, b run) int { return cmp.Compare(a.runes, b.runes) })
 		part.Words = nil
@@ -230,14 +300,19 @@ func withoutLeaders(s string) string {
 
 // drawnAs returns the text of a paragraph's part as it is drawn, when all it has beyond the file's text is the dots of
 // a tab; else "".
-func (l *docxLaid) drawnAs(part paging.Part, text string) string {
+func (l *docxLaid) drawnAs(p *docxPara, part paging.Part) string {
+	text := p.text()[part.Start:part.End]
 	if !strings.Contains(text, "\t") || len(part.Words) == 0 {
 		return ""
 	}
+	words := l.pages[part.Page].words
 	var b strings.Builder
-	for w := part.Words[0]; w <= part.Words[len(part.Words)-1]; w++ {
-		if word := l.pages[part.Page].words[w].Text; slices.Contains(part.Words, w) || withoutLeaders(word) == "" {
-			b.WriteString(word)
+	for _, w := range l.pages[part.Page].inRows() {
+		dots := withoutLeaders(words[w].Text) == "" && slices.ContainsFunc(part.Words, func(o int) bool {
+			return math.Abs(words[w].Box.Centre().Y-words[o].Box.Centre().Y) < words[o].Box.H/2
+		})
+		if dots || slices.Contains(part.Words, w) {
+			b.WriteString(words[w].Text)
 		}
 	}
 	if drawn := b.String(); pytext.Squash(drawn) != pytext.Squash(text) && withoutLeaders(drawn) == withoutLeaders(text) {
@@ -393,7 +468,7 @@ func (l *docxLaid) findHeaderAgain(t *docxTable) {
 	if head == 0 || head == len(t.rows) {
 		return
 	}
-	pages := l.rowPages(t)
+	pages, _ := l.rowPages(t)
 	for n := pages[0][0] + 1; n <= pages[len(pages)-1][0]; n++ {
 		top := l.pages[n].h
 		for _, r := range t.rows[head:] {

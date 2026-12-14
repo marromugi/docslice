@@ -49,7 +49,8 @@ func openDocx(t *testing.T, body string, l drawnAs, more map[string]string) read
 			`<w:sectPr><w:pgMar w:top="750" w:right="750" w:bottom="750" w:left="750"/></w:sectPr></w:body></w:document>`,
 		"word/media/image1.png": "a picture",
 	}
-	rels := `<Relationship Id="rIdImage" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>`
+	rels := `<Relationship Id="rIdImage" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>` +
+		`<Relationship Id="rIdLines" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.EMF"/>`
 	for name, text := range more {
 		root, inner, _ := strings.Cut(text, "|")
 		parts["word/"+name+".xml"] = `<w:` + root + docxSpaces + `>` + inner + `</w:` + root + `>`
@@ -159,9 +160,9 @@ func TestDocxParagraphAcrossPagesIsSplitWhereThePageTurns(t *testing.T) {
 	}
 	one, two := pageOf(t, r, 1), pageOf(t, r, 2)
 	same(t, "page 1", one.Paragraphs, []model.Paragraph{
-		{Frame: box(50, 50, 90, 16), Text: "届出の受付について", Body: true},
-		{Frame: box(50, 700, 130, 16), Text: "住民の異動を届け出る時は、", Body: true}})
-	same(t, "page 2", two.Paragraphs, []model.Paragraph{{Frame: box(50, 50, 160, 16), Text: "窓口で本人であることを確かめる。", Body: true}})
+		{Frame: box(50, 50, 90, 16), Text: "届出の受付について"},
+		{Frame: box(50, 700, 130, 16), Text: "住民の異動を届け出る時は、"}})
+	same(t, "page 2", two.Paragraphs, []model.Paragraph{{Frame: box(50, 50, 160, 16), Text: "窓口で本人であることを確かめる。"}})
 	same(t, "size", [2]float64{one.Width, one.Height}, [2]float64{600, 800})
 	var none read.NoPage
 	if _, err := r.Page(3); !errors.As(err, &none) {
@@ -284,7 +285,7 @@ func TestDocxTextboxIsAShapeThatOwnsItsParagraphs(t *testing.T) {
 	pg := pageOf(t, r, 1)
 	same(t, "shapes", pg.Shapes, []model.Shape{{ID: "7", Box: box(160, 150, 200, 60), Kind: model.KindShape, Geometry: "rect", Text: "箱の中の文字", FrameOnly: pg.Shapes[0].FrameOnly}})
 	same(t, "paragraphs", pg.Paragraphs, []model.Paragraph{
-		{Frame: box(50, 100, 70, 16), Text: "箱を留めた段落", Body: true},
+		{Frame: box(50, 100, 70, 16), Text: "箱を留めた段落"},
 		{Frame: box(165, 155, 60, 16), Text: "箱の中の文字", Owner: "7"}})
 }
 
@@ -613,4 +614,100 @@ func TestDocxTextboxsParagraphIsNotFoundInTheBoxBesideIt(t *testing.T) {
 		got = append(got, q.Frame)
 	}
 	same(t, "frames", got, []model.Box{box(105, 305, 60, 16), box(105, 325, 90, 16), box(305, 305, 60, 16), box(305, 325, 130, 16)})
+}
+
+func TestDocxTableOfContentsGivenColumnByColumnIsFoundRowByRow(t *testing.T) {
+	line := func(a, b, c string) string {
+		return par(run(a), `<w:r><w:tab/></w:r>`, run(b), `<w:r><w:tab/></w:r>`, run(c))
+	}
+	r := openDocx(t, line("4.2.1", "職権記載", "108")+line("4.2.2", "職権消除", "110")+line("4.2.3", "職権修正", "111"), drawnAs{{words: []model.BoxText{
+		w("4.2.1", 50, 50), w("4.2.2", 50, 80), w("職権消除........110", 120, 80), w("4.2.3", 50, 110), w("職権記載........108", 120, 50), w("職権修正........111", 120, 110)}}}, nil)
+	got := pageOf(t, r, 1).Paragraphs
+	for i, y := range []float64{50, 80, 110} {
+		same(t, "frame", got[i].Frame, box(50, y, 220, 16))
+		if !strings.Contains(got[i].Drawn, "........") {
+			t.Errorf("%q is drawn as %q", got[i].Text, got[i].Drawn)
+		}
+	}
+}
+
+func TestDocxLineOfDotsBeforeTheTextIsSaidAsDrawn(t *testing.T) {
+	r := openDocx(t, par(`<w:r><w:tab/></w:r>`, run("総則の目的を示す")), drawnAs{{words: []model.BoxText{w("..........", 50, 50), w("総則の目的を示す", 160, 50), w(".....", 50, 300)}}}, nil)
+	if got := pageOf(t, r, 1).Paragraphs[0]; got.Drawn != "..........総則の目的を示す" || got.Text != "総則の目的を示す" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestDocxPageNumberDoesNotTakeInTheWordBesideIt(t *testing.T) {
+	page := par(`<w:fldSimple w:instr="PAGE">` + run("1") + `</w:fldSimple>`)
+	for _, beside := range []string{"2024年度版", "Confidential"} {
+		for _, first := range []bool{true, false} {
+			foot, words := page+par(run(beside)), []model.BoxText{w("最初の頁の本文", 50, 100), w("3", 300, 770), w(beside, 400, 770)}
+			if !first {
+				foot, words = par(run(beside))+page, []model.BoxText{w("最初の頁の本文", 50, 100), w(beside, 50, 770), w("3", 300, 770)}
+			}
+			r := openDocx(t, par(run("最初の頁の本文")), drawnAs{{words: words}}, map[string]string{"footer1": "ftr|" + foot})
+			same(t, beside, pageOf(t, r, 1).PageNumberBoxes, []model.Box{box(300, 770, 10, 16)})
+		}
+	}
+}
+
+func TestDocxTableWithARowThatMayBeOnEitherPageIsGuessed(t *testing.T) {
+	one := func(s string) string { return row(cell(par(run(s)))) }
+	two := drawnAs{{words: []model.BoxText{w("最初の行の文字", 60, 700)}}, {words: []model.BoxText{w("最後の行の文字", 60, 50)}}}
+	first := pageOf(t, openDocx(t, grid(one("最初の行の文字"), one("XYZ"), one("最後の行の文字")), two, nil), 1).Tables[0]
+	if !first.Guessed || len(first.Rows) != 2 {
+		t.Errorf("%+v, want it guessed, with the row not drawn", first)
+	}
+	if got := pageOf(t, openDocx(t, grid(one("最初の行の文字"), row(cell(par())), one("最後の行の文字")), two, nil), 1).Tables[0]; got.Guessed {
+		t.Errorf("%+v: a row without text leaves nothing to find", got)
+	}
+	together := drawnAs{{words: []model.BoxText{w("最初の行の文字", 60, 600), w("最後の行の文字", 60, 700)}}}
+	if got := pageOf(t, openDocx(t, grid(one("最初の行の文字"), one("XYZ"), one("最後の行の文字")), together, nil), 1).Tables[0]; got.Guessed {
+		t.Errorf("%+v: the row is between two of the page", got)
+	}
+}
+
+func TestDocxListInBodyTextOfTheOutlineKeepsItsLevel(t *testing.T) {
+	r := openDocx(t, par(`<w:pPr><w:outlineLvl w:val="9"/><w:numPr><w:ilvl w:val="2"/><w:numId w:val="1"/></w:numPr></w:pPr>`, run("三段目の項目")), drawnAs{{words: []model.BoxText{w("三段目の項目", 50, 50)}}}, nil)
+	same(t, "level", pageOf(t, r, 1).Paragraphs[0].Level, 2)
+}
+
+func TestDocxPictureOfLinesIsNotTakenForAnotherDrawnAsLarge(t *testing.T) {
+	emf := strings.Replace(picture(""), "rIdImage", "rIdLines", 1)
+	r := openDocx(t, par(inline(200, 100, emf))+par(run("二つの絵の間の段落"))+par(inline(200, 100, picture(""))), drawnAs{{
+		words: []model.BoxText{w("二つの絵の間の段落", 50, 200)}, pictures: []model.Box{box(50, 250, 200, 100)}}}, nil)
+	got := pageOf(t, r, 1).Shapes
+	same(t, "guessed", []bool{got[0].Guessed, got[1].Guessed}, []bool{true, false})
+	same(t, "box", got[1].Box, box(50, 250, 200, 100))
+}
+
+func TestDocxVMLGroupHoldsItsMembersAndLines(t *testing.T) {
+	text := func(s string) string {
+		return `<v:textbox><w:txbxContent>` + par(run(s)) + `</w:txbxContent></v:textbox>`
+	}
+	group := `<w:r><w:pict><v:group id="g" style="position:absolute;margin-left:0;margin-top:0;width:225pt;height:37.5pt" coordorigin="100,0" coordsize="3000,500">` +
+		`<v:rect id="a" style="position:absolute;left:100;top:0;width:1000;height:500">` + text("受付をする") + `</v:rect>` +
+		`<v:rect id="b" style="position:absolute;left:2100;top:0;width:1000;height:500">` + text("審査をする") + `</v:rect>` +
+		`<v:line id="l" from="1100,250" to="2100,250"><v:stroke endarrow="block" dashstyle="dash"/></v:line>` +
+		`<v:shape id="c" type="#_x0000_t32" style="left:1100;top:100;width:1000;height:100;flip:x"/>` +
+		`<v:shape id="p" style="left:100;top:400;width:100;height:100"><v:imagedata r:id="rIdImage"/></v:shape></v:group></w:pict></w:r>`
+	r := openDocx(t, par(run("流れを示す段落"), group), drawnAs{{words: []model.BoxText{
+		w("流れを示す段落", 50, 100), w("受付をする", 109.6, 304.8), w("審査をする", 309.6, 304.8)}}}, nil)
+	pg := pageOf(t, r, 1)
+	same(t, "shapes", pg.Shapes, []model.Shape{
+		{ID: "a", Box: box(100, 300, 100, 50), Kind: model.KindShape, Group: "g", Text: "受付をする"},
+		{ID: "b", Box: box(300, 300, 100, 50), Kind: model.KindShape, Group: "g", Text: "審査をする"},
+		{ID: "p", Box: box(100, 340, 10, 10), Kind: model.KindPicture, Group: "g", Image: "image1.png"}})
+	same(t, "lines", pg.Lines, []model.Line{
+		{ID: "l", Box: box(200, 325, 100, 0), Ends: [2]model.Point{pt(200, 325), pt(300, 325)}, Path: []model.Point{pt(200, 325), pt(300, 325)}, Dashed: true, Arrow: [2]bool{false, true}, Group: "g"},
+		{ID: "c", Box: box(200, 310, 100, 10), Ends: [2]model.Point{pt(300, 310), pt(200, 320)}, Path: []model.Point{pt(300, 310), pt(200, 320)}, Group: "g"}})
+}
+
+func TestDocxVMLLineIsALine(t *testing.T) {
+	r := openDocx(t, par(run("線を引いた段落"), `<w:r><w:pict><v:line id="l" style="position:absolute" from="7.5pt,15pt" to="75pt,15pt"/></w:pict></w:r>`), drawnAs{{words: []model.BoxText{w("線を引いた段落", 50, 100)}}}, nil)
+	pg := pageOf(t, r, 1)
+	if len(pg.Shapes) != 0 || len(pg.Lines) != 1 || pg.Lines[0].Ends != [2]model.Point{pt(60, 120), pt(150, 120)} || !pg.Lines[0].Guessed {
+		t.Errorf("shapes %+v, lines %+v", pg.Shapes, pg.Lines)
+	}
 }

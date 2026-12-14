@@ -13,8 +13,8 @@ import (
 // each page, so only what stands round them is known.
 type docxMargin struct {
 	foot     bool
-	lettered bool // it has text of its own beyond the page number
-	drawn    *regexp.Regexp
+	lettered bool           // it has text of its own beyond the page number
+	drawn    *regexp.Regexp // its first group is the paragraph, its second the page number; wordEnd is where a word ends
 }
 
 func (m docxMargin) same(o docxMargin) bool {
@@ -24,6 +24,9 @@ func (m docxMargin) same(o docxMargin) bool {
 // counted is how a page's number, or how many there are, may be drawn.
 const counted = `[\p{N}ivxlcdmIVXLCDM]{1,8}`
 
+// wordEnd stands between the words a page draws.
+const wordEnd = "\x00"
+
 // marginOf returns what to look for, and false for a paragraph that draws no text.
 func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 	text, at := p.text(), 0
@@ -32,7 +35,9 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 	literal := func(s string) {
 		s = pytext.Squash(s)
 		m.lettered = m.lettered || strings.ContainsFunc(s, unicode.IsLetter)
-		want.WriteString(regexp.QuoteMeta(s))
+		for _, r := range s {
+			want.WriteString(regexp.QuoteMeta(string(r)) + wordEnd + "?")
+		}
 	}
 	numbered := false
 	for _, f := range p.fields {
@@ -43,10 +48,10 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 		code := strings.ToUpper(strings.TrimSpace(f.code))
 		switch {
 		case !numbered && (code == "PAGE" || strings.HasPrefix(code, "PAGE ")):
-			want.WriteString("(" + counted + ")")
+			want.WriteString("(" + counted + ")" + wordEnd + "?")
 			numbered = true
 		case strings.Contains(code, "PAGE"):
-			want.WriteString(counted)
+			want.WriteString(counted + wordEnd + "?")
 		default:
 			want.WriteString(".{0,60}")
 		}
@@ -56,7 +61,11 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 	if want.Len() == 0 || !numbered && !m.lettered {
 		return m, false
 	}
-	m.drawn = regexp.MustCompile(want.String())
+	pattern := "(" + want.String() + ")"
+	if !m.lettered { // a number alone is whole words, not the start of 「2024年」
+		pattern = "(?:^|" + wordEnd + ")" + pattern + "(?:" + wordEnd + "|$)"
+	}
+	m.drawn = regexp.MustCompile(pattern)
 	return m, true
 }
 
@@ -66,7 +75,7 @@ func (m docxMargin) in(words []model.BoxText, free []int) (whole, number []int) 
 	var text strings.Builder
 	var from []int // the word each byte comes from
 	for _, w := range free {
-		s := pytext.Squash(words[w].Text)
+		s := pytext.Squash(words[w].Text) + wordEnd
 		text.WriteString(s)
 		for range len(s) {
 			from = append(from, w)
@@ -84,8 +93,8 @@ func (m docxMargin) in(words []model.BoxText, free []int) (whole, number []int) 
 		}
 		return out
 	}
-	if len(at) > 2 && at[2] >= 0 {
-		number = span(at[2], at[3])
+	if len(at) > 4 && at[4] >= 0 {
+		number = span(at[4], at[5])
 	}
-	return span(at[0], at[1]), number
+	return span(at[2], at[3]), number
 }

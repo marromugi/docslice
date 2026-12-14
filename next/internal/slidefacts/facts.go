@@ -32,7 +32,7 @@ func (g grid) squares(box model.Box) string {
 }
 
 // Facts returns what the file records about a page, for the agent that draws the areas: the numbered parts, each
-// with the squares it touches. A text frame's box is where the file puts the frame; drawn text may run past it.
+// with the squares it touches, and a document's paragraphs. A text frame's box is where the file puts the frame; drawn text may run past it.
 func Facts(page *model.Page, cols int) pyjson.Object {
 	g := gridOf(page, cols)
 	numbered := model.Parts(page)
@@ -103,7 +103,7 @@ func Facts(page *model.Page, cols int) pyjson.Object {
 func bodyText(page *model.Page, g grid) []any {
 	var out []any
 	for _, q := range page.Paragraphs {
-		if !q.Body {
+		if !page.Document || q.Owner != "" {
 			continue
 		}
 		d := pyjson.Object{{Key: "squares", Value: g.squares(q.Frame)}, {Key: "starts", Value: pytext.Flat(q.Text, 30)}}
@@ -161,7 +161,8 @@ func or(a, b string) string {
 	return b
 }
 
-// listing writes a line for each of the page's things that keep lets through: numbered parts, shapes without a number, lines.
+// listing writes a line for each of the page's things that keep lets through: numbered parts, a document's
+// paragraphs, shapes without a number, lines.
 func listing(page *model.Page, cols int, keep func(box model.Box, text string) bool) []string {
 	g := gridOf(page, cols)
 	numbered := model.Parts(page)
@@ -224,7 +225,7 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 		out = append(out, line)
 	}
 	for _, q := range page.Paragraphs {
-		if !q.Body || !keep(q.Frame, q.Text) {
+		if !page.Document || q.Owner != "" || !keep(q.Frame, q.Text) {
 			continue
 		}
 		line := "- 段落"
@@ -293,7 +294,7 @@ func Range(page *model.Page, where string, cols int) (model.Box, error) {
 	return box, nil
 }
 
-// Look writes what the file holds in a range of squares: the parts, the shapes without a number, and the lines
+// Look writes what the file holds in a range of squares: the parts, a document's paragraphs, the shapes without a number, and the lines
 // with what each end is tied to.
 func Look(page *model.Page, where string, cols int) (string, error) {
 	box, err := Range(page, where, cols)
@@ -309,7 +310,7 @@ func Look(page *model.Page, where string, cols int) (string, error) {
 	return fmt.Sprintf("# %s にあるもの（マスは %d 列）\n", where, cols) + strings.Join(out, "\n") + "\n", nil
 }
 
-// Find writes where a text is: the parts that hold it, and the lines tied to them.
+// Find writes where a text is: the parts that hold it, a document's paragraphs, and the lines tied to them.
 func Find(page *model.Page, word string, cols int) string {
 	word = pytext.Bare(pytext.Unmarked(word))
 	holds := func(text string) bool {

@@ -1,6 +1,8 @@
 package read
 
 import (
+	"math"
+	"path"
 	"strconv"
 	"strings"
 
@@ -215,7 +217,7 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 	switch {
 	case el.Local == "pic":
 		l.shape = &model.Shape{ID: id, Box: box, Turned: turn, Kind: model.KindPicture, Group: group, Image: imageOf(el, b.images)}
-		l.raster = true
+		l.raster = !vector(l.shape.Image)
 		src := el.Child("blipFill").Child("srcRect")
 		for i, side := range []string{"l", "t", "r", "b"} {
 			l.crop[i] = float64(ooxml.Int(src.AttrOr(side, "0"))) / 100000
@@ -246,22 +248,22 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 // vmlShapes are the elements of VML, the drawing of older files, that draw.
 var vmlShapes = map[string]bool{"shape": true, "rect": true, "roundrect": true, "oval": true, "line": true, "group": true}
 
-// vml reads a drawing written in VML. A group is read as one shape for each text it holds, as large as the group.
+// vml reads a drawing written in VML.
 func (b *docxBody) vml(el *ooxml.Node, p *docxPara) {
 	for _, v := range el.Kids() {
 		if !vmlShapes[v.Local] {
 			continue
 		}
-		style := map[string]string{}
-		css, _ := v.Attr("style")
-		for _, rule := range strings.Split(css, ";") {
-			if k, val, ok := strings.Cut(rule, ":"); ok {
-				style[strings.TrimSpace(k)] = strings.TrimSpace(val)
-			}
+		style := vmlStyle(v)
+		box := model.Box{X: length(style["margin-left"]), Y: length(style["margin-top"]), W: length(style["width"]), H: length(style["height"])}
+		var ends [2]model.Point
+		if v.Local == "line" {
+			ends = [2]model.Point{vmlPoint(v, "from", "0,0", length), vmlPoint(v, "to", "10,10", length)}
+			box = around(ends)
 		}
-		a := &docxAnchor{para: p, inline: style["position"] != "absolute", breaks: b.breaks, w: length(style["width"]), h: length(style["height"])}
-		a.across = docxPlace{from: vmlFrom(style["mso-position-horizontal-relative"], "column"), offset: length(style["margin-left"])}
-		a.down = docxPlace{from: vmlFrom(style["mso-position-vertical-relative"], "paragraph"), offset: length(style["margin-top"])}
+		a := &docxAnchor{para: p, inline: style["position"] != "absolute", breaks: b.breaks, w: box.W, h: box.H}
+		a.across = docxPlace{from: vmlFrom(style["mso-position-horizontal-relative"], "column"), offset: box.X}
+		a.down = docxPlace{from: vmlFrom(style["mso-position-vertical-relative"], "paragraph"), offset: box.Y}
 		if at := style["mso-position-horizontal"]; at != "absolute" {
 			a.across.align = at
 		}
@@ -269,22 +271,116 @@ func (b *docxBody) vml(el *ooxml.Node, p *docxPara) {
 			a.down.align = at
 		}
 		p.anchors = append(p.anchors, a)
-		box := model.Box{W: a.w, H: a.h}
-		add := func(l *docxLeaf) { a.leaves = append(a.leaves, l) }
-		given, _ := v.Attr("id")
-		if data := findLocal(v, "imagedata"); data != nil {
-			rid, _ := data.AttrNS(ooxml.R, "id")
-			add(&docxLeaf{raster: true, shape: &model.Shape{ID: b.ident(given), Box: box, Kind: model.KindPicture, Image: b.images[rid]}})
-			continue
+		for i := range ends {
+			ends[i] = model.Point{X: ends[i].X - box.X, Y: ends[i].Y - box.Y}
 		}
-		texts := v.All(ooxml.W, "txbxContent")
-		for _, t := range texts {
-			add(&docxLeaf{content: t, stands: "t", inset: [4]float64{9.6, 4.8, 9.6, 4.8}, shape: &model.Shape{ID: b.ident(given), Box: box, Kind: model.KindShape}})
+		b.vmlThing(v, a, model.Box{W: box.W, H: box.H}, ends, "")
+	}
+}
+
+// vmlThing adds a group's members, a picture, a line, or a shape and its text. ends are a v:line's.
+func (b *docxBody) vmlThing(v *ooxml.Node, a *docxAnchor, box model.Box, ends [2]model.Point, group string) {
+	given, _ := v.Attr("id")
+	id, style := b.ident(given), vmlStyle(v)
+	if v.Local == "group" {
+		if group == "" {
+			group = id
 		}
-		if len(texts) == 0 {
-			add(&docxLeaf{shape: &model.Shape{ID: b.ident(given), Box: box, Kind: model.KindShape}})
+		origin, size := vmlPoint(v, "coordorigin", "0,0", number), vmlPoint(v, "coordsize", "1000,1000", number)
+		if size.X <= 0 || size.Y <= 0 {
+			return
+		}
+		at := func(p model.Point) model.Point {
+			return model.Point{X: box.X + (p.X-origin.X)/size.X*box.W, Y: box.Y + (p.Y-origin.Y)/size.Y*box.H}
+		}
+		for _, el := range v.Kids() {
+			if !vmlShapes[el.Local] {
+				continue
+			}
+			if el.Local == "line" {
+				ends := [2]model.Point{at(vmlPoint(el, "from", "0,0", number)), at(vmlPoint(el, "to", "10,10", number))}
+				b.vmlThing(el, a, around(ends), ends, group)
+				continue
+			}
+			css := vmlStyle(el)
+			corner := model.Point{X: number(css["left"]), Y: number(css["top"])}
+			from, to := at(corner), at(model.Point{X: corner.X + number(css["width"]), Y: corner.Y + number(css["height"])})
+			b.vmlThing(el, a, around([2]model.Point{from, to}), ends, group)
+		}
+		return
+	}
+	l := &docxLeaf{}
+	a.leaves = append(a.leaves, l)
+	kind, _ := v.Attr("type")
+	if connector := strings.HasSuffix(kind, "_t32"); connector || v.Local == "line" {
+		if connector {
+			ends = [2]model.Point{{X: box.X, Y: box.Y}, {X: box.Right(), Y: box.Bottom()}}
+			if strings.Contains(style["flip"], "x") {
+				ends[0].X, ends[1].X = ends[1].X, ends[0].X
+			}
+			if strings.Contains(style["flip"], "y") {
+				ends[0].Y, ends[1].Y = ends[1].Y, ends[0].Y
+			}
+		}
+		stroke := v.Child("stroke")
+		pointed := func(end string) bool { s := stroke.AttrOr(end, "none"); return s != "none" }
+		l.line = &model.Line{ID: id, Box: box, Ends: ends, Path: ends[:], Group: group,
+			Dashed: stroke.AttrOr("dashstyle", "solid") != "solid", Arrow: [2]bool{pointed("startarrow"), pointed("endarrow")}}
+		return
+	}
+	l.shape = &model.Shape{ID: id, Box: box, Kind: model.KindShape, Group: group}
+	if data := v.Child("imagedata"); data != nil {
+		rid, _ := data.AttrNS(ooxml.R, "id")
+		l.shape.Kind, l.shape.Image = model.KindPicture, b.images[rid]
+		l.raster = !vector(l.shape.Image)
+		return
+	}
+	l.shape.FrameOnly = off(v, "stroked") && off(v, "filled")
+	l.content, l.stands, l.inset = v.Child("textbox").Child("txbxContent"), "t", [4]float64{9.6, 4.8, 9.6, 4.8}
+}
+
+// vector reports whether an image file is of a kind a layout draws as lines, so that it is in none of its pictures.
+func vector(image string) bool {
+	ext := strings.ToLower(path.Ext(image))
+	return ext == ".emf" || ext == ".wmf"
+}
+
+func off(v *ooxml.Node, name string) bool {
+	s := v.AttrOr(name, "t")
+	return s == "f" || s == "false"
+}
+
+// around is the box two points are the corners of.
+func around(ends [2]model.Point) model.Box {
+	x, y := math.Min(ends[0].X, ends[1].X), math.Min(ends[0].Y, ends[1].Y)
+	return model.Box{X: x, Y: y, W: math.Abs(ends[0].X - ends[1].X), H: math.Abs(ends[0].Y - ends[1].Y)}
+}
+
+// vmlStyle reads the CSS of a VML element.
+func vmlStyle(v *ooxml.Node) map[string]string {
+	out := map[string]string{}
+	css, _ := v.Attr("style")
+	for _, rule := range strings.Split(css, ";") {
+		if k, val, ok := strings.Cut(rule, ":"); ok {
+			out[strings.TrimSpace(k)] = strings.TrimSpace(val)
 		}
 	}
+	return out
+}
+
+// vmlPoint reads an attribute that holds two values, as "10pt,20pt".
+func vmlPoint(v *ooxml.Node, name, def string, read func(string) float64) model.Point {
+	x, y, _ := strings.Cut(v.AttrOr(name, def), ",")
+	return model.Point{X: read(strings.TrimSpace(x)), Y: read(strings.TrimSpace(y))}
+}
+
+// number reads a number with no unit; 0 for what is none.
+func number(s string) float64 {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return f
 }
 
 // findLocal returns the first element below n with the local name, in whatever namespace.
@@ -312,11 +408,7 @@ func vmlFrom(s, def string) string {
 func length(s string) float64 {
 	for unit, px := range map[string]float64{"pt": 96.0 / 72, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "px": 1} {
 		if n, ok := strings.CutSuffix(s, unit); ok {
-			f, err := strconv.ParseFloat(n, 64)
-			if err != nil {
-				return 0
-			}
-			return f * px
+			return number(n) * px
 		}
 	}
 	return 0

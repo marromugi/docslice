@@ -16,8 +16,7 @@ type Paragraph struct {
 	Frame Box
 	Text  string
 	Level int
-	Owner string // id of the shape that holds it; "" for none
-	Body  bool   // a document's running text or footnote, which no shape holds
+	Owner string // id of the shape that holds it; "" for none, as of a document's running text
 	Style string // the name of the style the file gives it; "" when it gives none
 	// Drawn is the text as the page shows it, for a paragraph with a line of dots the file only asks for; else "".
 	Drawn string
@@ -30,7 +29,7 @@ type Table struct {
 	Box  Box
 	Rows [][]string
 	ID   string
-	// Guessed: the box was worked out from the file, not found on the drawn page.
+	// Guessed: the box, or that one of the rows is on this page, was worked out from the file, not found on the drawn page.
 	Guessed bool
 }
 
@@ -51,7 +50,7 @@ type Shape struct {
 	Box       Box
 	Kind      ShapeKind
 	Text      string
-	Geometry  string // the preset's name, "custom", "chart" for a sheet's chart, or "" when the file names none
+	Geometry  string // the preset's name, "custom", "chart" for a chart of a sheet or a document, or "" when the file names none
 	FrameOnly bool   // holds text and draws nothing of its own
 	Group     string // id of the outermost group it is in; "" when in none
 	Image     string // for a picture: the name of the image file it shows; the same name is the same image
@@ -92,5 +91,6 @@ type Page struct {
 	PageNumberBoxes []Box     // frames the file marks as holding the page number
 	Backdrop        []Box     // what comes from a layout shared by other pages
 	BackdropTexts   []BoxText // the text among it
+	Document        bool      // a page of a document: the backdrop is its header and footer, which say nothing of what is below
 	Cells           *Cells    // a worksheet: the shapes and lines then lie over these cells
 }

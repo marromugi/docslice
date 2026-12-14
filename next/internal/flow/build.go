@@ -1128,7 +1128,7 @@ func (b *building) walk() {
 
 	var laid []*head
 	left, top := 0.0, 0.0
-	if len(b.nodes) > 0 {
+	if len(b.nodes) > 0 && !b.page.Document {
 		left, top = math.Inf(1), math.Inf(1)
 		for _, n := range b.nodes {
 			left, top = math.Min(left, n.box.Centre().X), math.Min(top, n.box.Centre().Y)
