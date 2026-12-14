@@ -62,14 +62,13 @@ func manyBoxes(n int) []string {
 	return boxes
 }
 
-// bothRefuse are replies Read refuses and the CLI takes nothing from.
+// bothRefuse are replies Read refuses and the CLI refuses.
 var bothRefuse = []string{
-	``, `[]`, `null`, `"x"`, `{"page":1,"id":"flow-2-e8b","answer":"1"} {}`,
+	`[]`, `null`, `"x"`, `{"page":1,"id":"flow-2-e8b","answer":"1"} {}`,
 	`{"id":"flow-2-e8b","answer":"1"}`, `{"page":0,"id":"flow-2-e8b","answer":"1"}`,
 	// on a doubt
-	`{"page":1,"answer":"1"}`, `{"page":1,"id":" ","answer":"1"}`, `{"page":1,"id":"loose"}`, `{"page":1,"id":"loose","answer":" "}`,
-	`{"page":1,"id":"loose","answer":"?"}`, `{"page":1,"id":"loose","answer":"？"}`, `{"page":1,"id":"loose","answer":"into","area":0}`,
-	`{"page":1,"id":"kind-3","answer":"kind","kind":" "}`, `{"page":1,"id":"loose","answer":"\u001c?"}`, `{"page":1,"id":"loose","said":"\u001f"}`,
+	`{"page":1,"answer":"1"}`, `{"page":1,"id":" ","answer":"1"}`,
+	`{"page":1,"id":"loose","answer":"into","area":0}`, `{"page":1,"id":"kind-3","answer":"kind","kind":" "}`,
 	// on a flow
 	`{"page":1,"flow":2}`, `{"page":1,"flow":2,"said":" "}`, `{"page":1,"flow":2,"said":"\u001e"}`, `{"page":1,"flow":0,"said":"x"}`,
 	// over areas
@@ -81,6 +80,12 @@ var bothRefuse = []string{
 	overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":"B"}`), overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":0}`),
 	overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":1.5}`), overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":99999999999999999999}`),
 	overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":true}`),
+}
+
+// leftOpen are replies Read refuses and the CLI passes over without refusing them: their doubt stays open.
+var leftOpen = []string{
+	`{"page":1,"id":"loose"}`, `{"page":1,"id":"loose","answer":" "}`, `{"page":1,"id":"loose","answer":"?"}`, `{"page":1,"id":"loose","answer":"？"}`,
+	`{"page":1,"id":"loose","answer":"\u001c?"}`, `{"page":1,"id":"loose","said":"\u001f"}`,
 }
 
 // onlyReadRefuses are replies Read refuses and the CLI takes: the pages never write them, and the CLI passes over what
@@ -100,6 +105,9 @@ var onlyReadRefuses = []string{
 	overPage1(`{"kind":"text","at":[-0.1,0,1,1],"said":""}`), overPage1(`{"kind":"text","at":[0,0,1.1,1],"said":""}`),
 	overPage1(`{"kind":"text","at":[0,0,0,1],"said":""}`), overPage1(`{"kind":"text","at":[0,0,1,0],"said":""}`),
 	`{"page":1,"boxes":[{"kind":"text","at":[0,0,1,1],"said":""}],"said":"","ordered":true}`,
+	// a member of another type, and an as that says nothing
+	`{"page":1,"id":"flow-2-e8b","answer":1}`, `{"page":1,"id":"loose","said":1}`, `{"page":1,"boxes":null,"said":"x"}`,
+	`{"page":1,"boxes":[],"said":"x","ordered":1}`, overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":""}`),
 	// the CLI letters the 53rd box "A["
 	overPage1(manyBoxes(MaxBoxes + 1)...),
 }
@@ -118,7 +126,7 @@ func TestReadTakesWhatThePagesWrote(t *testing.T) {
 }
 
 func TestReadRefusesWhatThePagesDoNotWrite(t *testing.T) {
-	for _, list := range [][]string{bothRefuse, onlyReadRefuses} {
+	for _, list := range [][]string{{``}, bothRefuse, leftOpen, onlyReadRefuses} {
 		for _, in := range list {
 			out, target, err := Read([]byte(in))
 			var refused Refusal

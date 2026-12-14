@@ -5,12 +5,12 @@ package clitest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,31 +30,45 @@ func Build(t testing.TB) CLI {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the CLI: %v\n%s", err, out)
 	}
-	if out, _ := c.Run("doctor"); !strings.Contains(out, "sheets (.xlsx): ready") {
-		t.Skipf("the CLI can't read sheets here:\n%s", out)
+	out, err := c.Run("doctor")
+	switch {
+	case strings.Contains(out, "sheets (.xlsx): not ready"):
+		t.Skipf("the CLI can't draw sheets here:\n%s", out)
+	case !strings.Contains(out, "sheets (.xlsx): ready"):
+		t.Fatalf("docslice doctor does not say whether sheets are ready: %v\n%s", err, out)
 	}
 	return c
 }
 
 func nextDir(t testing.TB) string {
 	t.Helper()
-	_, here, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("where clitest's source is can't be told")
+	module, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Not cleaned: sourceIsAnInput needs the path to start in this module.
-	return filepath.Dir(filepath.Dir(filepath.Dir(here))) + "/../../next"
+	for {
+		if _, err := os.Stat(filepath.Join(module, "go.mod")); err == nil {
+			// Not cleaned: sourceIsAnInput needs the path to start in this module.
+			return module + "/../../next"
+		}
+		up := filepath.Dir(module)
+		if up == module {
+			t.Fatal("the test runs outside app/server")
+		}
+		module = up
+	}
 }
 
 // sourceIsAnInput makes the CLI's source an input of the test that runs: without it `go test` answers "(cached)" after
-// a change to the CLI alone. go test counts the files a test looks at whose path, as given, starts in the test's module.
+// a change to the CLI alone. go test counts the files and folders a test looks at whose path, as given, starts in the
+// test's module. A folder counts for the files added to it.
 func sourceIsAnInput(t testing.TB, next string) {
 	t.Helper()
-	err := filepath.WalkDir(filepath.Clean(next), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	err := filepath.WalkDir(filepath.Clean(next), func(path string, _ fs.DirEntry, err error) error {
+		if err != nil {
 			return err
 		}
-		_, err = os.Stat(next + strings.TrimPrefix(path, filepath.Clean(next)))
+		_, err = os.Lstat(next + strings.TrimPrefix(path, filepath.Clean(next)))
 		return err
 	})
 	if err != nil {
@@ -62,10 +76,10 @@ func sourceIsAnInput(t testing.TB, next string) {
 	}
 }
 
-// Run runs the CLI and returns what it printed, on both outputs.
+// Run runs the CLI, with the drawer it takes by itself, and returns what it printed, on both outputs.
 func (c CLI) Run(args ...string) (string, error) {
 	cmd := exec.Command(c.path, args...)
-	cmd.Env = append(os.Environ(), "DOCSLICE_CACHE="+c.cache)
+	cmd.Env = append(os.Environ(), "DOCSLICE_CACHE="+c.cache, "DOCSLICE_DRAW=")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -137,11 +151,15 @@ type Taken struct {
 	Printed string `json:"-"` // all it printed, with why each reply was refused
 }
 
-// Answer has the CLI take in the replies in file, a path. The error is the CLI stopping: no count is told then.
+// Answer has the CLI take in the replies in file, a path. The error is the CLI refusing
+// the file as a whole: no count is told then.
 func (d Document) Answer(t testing.TB, file string) (Taken, error) {
 	t.Helper()
 	out, err := d.cli.Run("answer", d.File, d.Work, "--from", file)
 	if err != nil {
+		if exit, ran := errors.AsType[*exec.ExitError](err); !ran || exit.ExitCode() != 1 { // 2 is a panic, or a command it does not know
+			t.Fatalf("docslice answer: %v\n%s", err, out)
+		}
 		return Taken{Printed: out}, err
 	}
 	log, err := os.ReadFile(filepath.Join(d.Work, "events.jsonl"))

@@ -2,6 +2,7 @@ package reply
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -16,11 +17,11 @@ func TestReadAgainstTheCLI(t *testing.T) {
 	built := clitest.Build(t).BuildBook(t)
 	t.Run("what Read took", func(t *testing.T) { takesWhatReadTook(t, built) })
 	t.Run("what Read refuses", func(t *testing.T) { onWhatReadRefuses(t, built) })
-	t.Run("a kind the CLI does not know", func(t *testing.T) { onAnUnknownKind(t, built) })
+	t.Run("what only Read takes", func(t *testing.T) { onWhatOnlyReadTakes(t, built) })
 }
 
-// What Read takes and WriteSent writes, the CLI takes as it is: each reply goes where its kind goes, and boxes land in
-// area_feedback.json with every member they were sent with.
+// What Read takes and WriteSent writes, the CLI takes as it is: each reply is kept where its kind is, with what it said,
+// and boxes land in area_feedback.json with every member they were sent with.
 func takesWhatReadTook(t *testing.T, built clitest.Document) {
 	for _, c := range pagesWrote {
 		t.Run(c.target, func(t *testing.T) {
@@ -38,6 +39,8 @@ func takesWhatReadTook(t *testing.T, built clitest.Document) {
 				overAreas
 				ID     string
 				Answer string
+				Area   int
+				Kind   string
 				Flow   int
 			}
 			if err := json.Unmarshal(out, &sent); err != nil {
@@ -50,20 +53,46 @@ func takesWhatReadTook(t *testing.T, built clitest.Document) {
 				}
 				landed(t, doc, sent.overAreas)
 			case sent.Flow != 0:
-				if len(got.OnFlows) != 1 || got.OnFlows[0].Page != sent.Page || got.OnFlows[0].Area != sent.Flow {
-					t.Errorf("%s was not taken as written under its flow:\n%s", out, got.Printed)
+				var kept []struct {
+					Page, Flow int
+					Said       string
 				}
-			case sent.Answer != "":
-				if got.Answers != 1 {
-					t.Errorf("%s was not taken as an answer:\n%s", out, got.Printed)
+				if len(got.OnFlows) == 1 {
+					doc.ReadJSON(t, "feedback.json", &kept)
+				}
+				if len(kept) != 1 || kept[0].Page != sent.Page || kept[0].Flow != sent.Flow || kept[0].Said != sent.Said {
+					t.Errorf("%s was kept under its flow as %+v:\n%s", out, kept, got.Printed)
 				}
 			default:
-				if len(got.Noted) != 1 || got.Noted[0].Page != sent.Page || got.Noted[0].Doubt != sent.ID {
-					t.Errorf("%s was not taken as written beside its doubt:\n%s", out, got.Printed)
+				var kept struct {
+					Answers map[string]answer
+					Notes   map[string]string
+				}
+				doc.ReadJSON(t, fmt.Sprintf("p%d/answers.json", sent.Page), &kept)
+				if sent.Answer == "" {
+					if len(got.Noted) != 1 || kept.Notes[sent.ID] != sent.Said {
+						t.Errorf("%s was kept beside its doubt as %q:\n%s", out, kept.Notes[sent.ID], got.Printed)
+					}
+					return
+				}
+				want := answer{Choice: sent.Answer, Area: sent.Area, Kind: sent.Kind}
+				if sent.Answer == "2" || sent.Answer == "A=1" { // the doubt's second option, by number and written out
+					want = answer{Choice: "set", Value: "A=1"}
+				}
+				if got.Answers != 1 || kept.Answers[sent.ID] != want {
+					t.Errorf("%s was kept as %+v, want %+v:\n%s", out, kept.Answers[sent.ID], want, got.Printed)
 				}
 			}
 		})
 	}
+}
+
+// answer is an answer to a doubt as WORK/pN/answers.json keeps it.
+type answer struct {
+	Choice string
+	Area   int
+	Kind   string
+	Value  string
 }
 
 // landed checks that area_feedback.json holds sent and nothing else.
@@ -93,14 +122,13 @@ func landed(t *testing.T, doc clitest.Document, sent overAreas) {
 	}
 }
 
-// What both refuse leaves nothing taken by the CLI. What only Read refuses, the CLI takes: one it comes to refuse moves
-// to the other list.
+// What the CLI does with each reply Read refuses. One the CLI comes to treat otherwise moves to another list.
 func onWhatReadRefuses(t *testing.T, built clitest.Document) {
 	for _, list := range []struct {
-		name  string
-		takes bool
-		in    []string
-	}{{"both refuse", false, bothRefuse}, {"only Read refuses", true, onlyReadRefuses}} {
+		name                     string
+		refused, leftOpen, taken int
+		in                       []string
+	}{{"both refuse", 1, 0, 0, bothRefuse}, {"left open", 0, 1, 0, leftOpen}, {"only Read refuses", 0, 0, 1, onlyReadRefuses}} {
 		for _, in := range list.in {
 			t.Run(list.name, func(t *testing.T) {
 				t.Parallel()
@@ -111,19 +139,24 @@ func onWhatReadRefuses(t *testing.T, built clitest.Document) {
 					t.Fatal(err)
 				}
 				got, err := doc.Answer(t, file)
+				if err != nil { // refused with the whole file
+					got.Refused = 1
+				}
 				taken := got.Answers + len(got.Noted) + len(got.OnFlows) + len(got.OnAreas)
-				if list.takes != (err == nil && taken == 1) || !list.takes && taken != 0 {
-					t.Errorf("the CLI takes %s: %t, want %t (%v)\n%s", in, !list.takes, list.takes, err, got.Printed)
+				if got.Refused != list.refused || got.LeftOpen != list.leftOpen || taken != list.taken {
+					t.Errorf("%s: refused %d, left open %d, taken %d; want %d, %d, %d\n%s", in,
+						got.Refused, got.LeftOpen, taken, list.refused, list.leftOpen, list.taken, got.Printed)
 				}
 			})
 		}
 	}
 }
 
-// Read takes a kind the CLI does not know. The CLI refuses it as a doubt's answer, and keeps a box of it as ?, the kind
-// of a box nothing was chosen for.
-func onAnUnknownKind(t *testing.T, built clitest.Document) {
-	answer := func(in string) (clitest.Document, clitest.Taken) {
+// Read takes an answer without the area or kind it needs, and a kind the CLI does not know. The CLI refuses such an
+// answer, and keeps a box of such a kind as ?, the kind of a box nothing was chosen for.
+func onWhatOnlyReadTakes(t *testing.T, built clitest.Document) {
+	take := func(in string) (clitest.Document, clitest.Taken) {
+		t.Helper()
 		out, _, err := Read([]byte(in))
 		if err != nil {
 			t.Fatalf("Read(%s): %v", in, err)
@@ -135,10 +168,12 @@ func onAnUnknownKind(t *testing.T, built clitest.Document) {
 		}
 		return doc, got
 	}
-	if _, got := answer(`{"page":1,"id":"kind-3","answer":"kind","kind":"zzz"}`); got.Refused != 1 {
-		t.Errorf("an answer of an unknown kind was not refused:\n%s", got.Printed)
+	for _, in := range []string{`{"page":1,"id":"kind-3","answer":"kind","kind":"zzz"}`, `{"page":1,"id":"kind-3","answer":"kind"}`, `{"page":1,"id":"loose","answer":"into"}`} {
+		if _, got := take(in); got.Refused != 1 {
+			t.Errorf("the CLI did not refuse %s:\n%s", in, got.Printed)
+		}
 	}
-	doc, got := answer(overPage1(boxOf("zzz")))
+	doc, got := take(overPage1(boxOf("zzz")))
 	if len(got.OnAreas) != 1 {
 		t.Fatalf("a box of an unknown kind was not taken:\n%s", got.Printed)
 	}
