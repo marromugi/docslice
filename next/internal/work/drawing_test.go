@@ -1,6 +1,8 @@
 package work
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,7 +15,7 @@ func TestDrawnSaidIsWhatWasSaid(t *testing.T) {
 	if _, kept, err := f.DrawnSaid(); kept || err != nil {
 		t.Errorf("a folder that keeps no mark: %v %v", kept, err)
 	}
-	said := draw.Mark{Drawer: "libreoffice", Of: "the pages", When: "fonts change", Sum: "abc"}
+	said := draw.Mark{Drawer: "libreoffice", Sum: "abc"}
 	if err := f.SayDrawn(said); err != nil {
 		t.Fatal(err)
 	}
@@ -25,5 +27,12 @@ func TestDrawnSaidIsWhatWasSaid(t *testing.T) {
 	}
 	if _, _, err := f.DrawnSaid(); err == nil {
 		t.Error("a mark without its sum is taken")
+	}
+	if err := os.WriteFile(filepath.Join(string(f), DrawingFile), []byte(`{"drawer": `), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var broken *json.SyntaxError
+	if _, _, err := f.DrawnSaid(); !errors.As(err, &broken) {
+		t.Errorf("a broken mark: %v", err)
 	}
 }

@@ -6,7 +6,7 @@ import (
 )
 
 // drawer returns the drawer of the name for the file once the drawing it makes now is the one the folder's pages
-// were made from. A folder that keeps no mark was made before marks were kept, and is taken as it is.
+// were made from. A folder that keeps no mark is taken as it is.
 func drawer(name, file string, folder work.Folder) (draw.Drawer, error) {
 	d, err := draw.New(name, file)
 	if err != nil {
@@ -23,21 +23,21 @@ func drawer(name, file string, folder work.Folder) (draw.Drawer, error) {
 	return d, sameDrawing(folder, was, now)
 }
 
-// keepDrawn keeps the mark of the drawing the folder's pages are made from. A folder whose pages were made from
-// another drawing is refused: they and the ones made now would not fit one drawing.
-func keepDrawn(d draw.Drawer, file string, folder work.Folder) error {
-	now, err := d.Mark(file)
-	if err != nil {
-		return err
-	}
+// drawnNow returns the mark of the drawing d makes of the file now, and whether the folder keeps a mark. A folder
+// whose pages were made from another drawing is refused.
+func drawnNow(d draw.Drawer, file string, folder work.Folder) (draw.Mark, bool, error) {
 	was, kept, err := folder.DrawnSaid()
 	if err != nil {
-		return err
+		return draw.Mark{}, false, err
+	}
+	now, err := d.Mark(file)
+	if err != nil {
+		return draw.Mark{}, false, err
 	}
 	if kept {
-		return sameDrawing(folder, was, now)
+		return now, true, sameDrawing(folder, was, now)
 	}
-	return folder.SayDrawn(now)
+	return now, false, nil
 }
 
 // sameDrawing refuses a drawing other than the one the folder's pages were made from: their pictures, and the

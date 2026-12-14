@@ -342,10 +342,13 @@ func textOf(r pyjson.Object, key string) string {
 
 // TakeReplies takes every reply of a list: an answer to a doubt, what a person wrote freely beside one, what a
 // person wrote under a flow, and what a person drew over a page's areas. Then it joins the pages again.
-func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*Taken, error) {
+func TakeReplies(file string, folder work.Folder, drawerName string, data []byte) (*Taken, error) {
 	parsed, err := pyjson.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("the replies are not JSON: %w", err)
+	}
+	if _, err := drawer(drawerName, file, folder); err != nil { // before any reply is kept: none fits another drawing
+		return nil, err
 	}
 	replies, _ := parsed.([]any)
 	out := &Taken{Replies: len(replies)}
@@ -360,7 +363,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 				continue
 			}
 			list, _ := boxes.([]any)
-			one, err := keepBoxes(file, folder, drawer, page, list, textOf(r, "said"), truthyValue(r.Lookup("ordered")))
+			one, err := keepBoxes(file, folder, drawerName, page, list, textOf(r, "said"), truthyValue(r.Lookup("ordered")))
 			if err != nil {
 				refused(" boxes", err)
 				continue
@@ -387,7 +390,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 			return nil, fmt.Errorf("a reply needs its page as a number")
 		}
 		if said := textOf(r, "said"); said != "" {
-			one, err := keepSaid(file, folder, drawer, page, r.Text("id"), said)
+			one, err := keepSaid(file, folder, drawerName, page, r.Text("id"), said)
 			if err != nil {
 				refused(id, err)
 				continue
@@ -401,7 +404,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 			continue
 		}
 		area, _ := r.Int("area")
-		if _, err := Answer(AnswerAsk{File: file, Work: folder, Draw: drawer, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}); err != nil {
+		if _, err := Answer(AnswerAsk{File: file, Work: folder, Draw: drawerName, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}); err != nil {
 			if _, isRefusal := err.(Refusal); !isRefusal {
 				return nil, err
 			}

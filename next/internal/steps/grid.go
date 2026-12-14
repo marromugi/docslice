@@ -53,7 +53,8 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 	if err != nil {
 		return err
 	}
-	if err := keepDrawn(d, ask.File, ask.Work); err != nil {
+	now, kept, err := drawnNow(d, ask.File, ask.Work)
+	if err != nil {
 		return err
 	}
 	if ask.Hidden != "" {
@@ -72,6 +73,11 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 	}
 	if err := os.MkdirAll(string(ask.Work), 0o755); err != nil { // before chosen: what it is told may be kept in the folder
 		return err
+	}
+	if !kept {
+		if err := ask.Work.SayDrawn(now); err != nil {
+			return err
+		}
 	}
 	chosen(pages)
 	for _, n := range pages.Pages {

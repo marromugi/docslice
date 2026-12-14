@@ -4,9 +4,11 @@ import (
 	"archive/zip"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -84,6 +86,24 @@ func cachedPDF(t *testing.T, cache, name string) string {
 	return found[0]
 }
 
+// filesOf returns each file under dir with its content.
+func filesOf(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[path] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
 func copyFile(t *testing.T, from, to string) {
 	t.Helper()
 	data, err := os.ReadFile(from)
@@ -96,8 +116,22 @@ func copyFile(t *testing.T, from, to string) {
 }
 
 // A work folder keeps the drawing its pages were made from. Once the drawing differs — here the cached PDF is
-// replaced by the drawing of a deck whose words differ — build, answer, and grid into the folder stop and say to
-// start again from grid. The PDF made again of the same file is the same drawing. This draws with LibreOffice.
+// replaced by the drawing of a deck whose words differ — build, answer, answer --from, and grid into the folder stop
+// before changing it, and say to start again from grid. The PDF made again of the same file is the same drawing. This draws with LibreOffice.
+// grid refused for its pages keeps no mark: the folder has no pages of any drawing.
+func TestGridRefusedKeepsNoMark(t *testing.T) {
+	t.Setenv("DOCSLICE_DRAW", "")
+	file := testFile(t, "book.xlsx")
+	needDrawer(t, file)
+	folder := work.Folder(t.TempDir())
+	if err := Grid(GridAsk{File: file, Work: folder, Pages: "99"}, func(Chosen) {}, func(GridPage) {}); err == nil {
+		t.Fatal("grid of a page the book does not have")
+	}
+	if _, kept, err := folder.DrawnSaid(); kept || err != nil {
+		t.Errorf("a refused grid kept a mark: %v", err)
+	}
+}
+
 func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	if testing.Short() {
 		t.Skip("draws with LibreOffice")
@@ -147,10 +181,17 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 			t.Errorf("%s on a drawing changed under the folder: %v", what, err)
 		}
 	}
+	before := filesOf(t, string(folder))
 	stopped("build", build())
 	_, err := Answer(AnswerAsk{File: file, Work: folder, Page: 1, Doubt: "d1", Choice: "1", Draw: "libreoffice"})
 	stopped("answer", err)
+	replies := `[{"page": 1, "id": "d1", "said": "a note"}, {"page": 1, "area": 2, "said": "on a flow"}]`
+	_, err = TakeReplies(file, folder, "libreoffice", []byte(replies))
+	stopped("answer --from", err)
 	stopped("grid", Grid(GridAsk{File: file, Work: folder, Pages: "1", Cols: 12, Draw: "libreoffice"}, func(Chosen) {}, func(GridPage) {}))
+	if after := filesOf(t, string(folder)); !reflect.DeepEqual(after, before) {
+		t.Errorf("the stops changed the work folder: %v, was %v", after, before)
+	}
 
 	t.Setenv("DOCSLICE_DRAW", "own")
 	if err := Build(BuildAsk{File: file, Work: folder, Pages: "1"}, func(Chosen) {}, func(BuiltPage) {}); err == nil ||

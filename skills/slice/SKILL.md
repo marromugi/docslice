@@ -99,7 +99,7 @@ docslice document FILE WORK
 
 `build` が areas.json を断った時（知らない kind、読めない範囲）は、断られた理由を添えて、そのページを worker にやり直させる。
 
-`build` と `answer` が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。
+`grid`、`build`、`answer`（`--from` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。
 
 ### 4. 人が領域を見る（利用者が求めた時だけ）
 
