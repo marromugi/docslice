@@ -66,7 +66,7 @@ it("shows a picture beside page.md from the page's folder, and one elsewhere or 
   expect(screen.getByText(/Picture area_3.png: gone/)).toBeDefined();
 });
 
-it("leaves out HTML other than a whole table or a line break, so text naming a tag changes nothing around it", () => {
+it("leaves out HTML the CLI does not write, so text naming a tag changes nothing around it", () => {
   const { container } = render(
     <MarkdownPreview
       markdown={"<table><tr><td> の順に書く\n\n## 次の節\n\n記号 <plaintext> の説明\n\n## 最後\n\n| 欄 | 説明 |\n|---|---|\n| <input> | 入力<br>欄 |\n| <td> | セル |\n"}
@@ -109,6 +109,32 @@ it("shows another picture in the place of one that failed", () => {
   fireEvent.error(screen.getByAltText("one"));
   rerender(<MarkdownPreview files={files} markdown="![two](area_2.png)" />);
   expect(screen.getByAltText("two").getAttribute("src")).toBe("files/area_2.png");
+});
+
+it("draws raised and lowered text in a paragraph, a heading and a Markdown table", () => {
+  const { container } = render(
+    <MarkdownPreview markdown={"# 10<sup>6</sup>\n\nm<sup>2</sup> と H<sub>2</sub>O\n\n| a | b |\n|---|---|\n| m<sup>2</sup> | H<sub>2</sub>O |\n"} />,
+  );
+  expect(container.querySelector("h1")?.innerHTML).toBe("10<sup>6</sup>");
+  expect(container.querySelector("p")?.innerHTML).toBe("m<sup>2</sup> と H<sub>2</sub>O");
+  expect([...container.querySelectorAll("td")].map((td) => td.innerHTML)).toEqual(["m<sup>2</sup>", "H<sub>2</sub>O"]);
+});
+
+it.each([
+  ["an opening tag alone", "記号 <sup> の説明 **太字**", "記号  の説明 <strong>太字</strong>"],
+  ["a closing tag alone", "記号 </sub> の説明", "記号  の説明"],
+  ["an opening tag before a pair", "記号 <sup> は m<sup>2</sup> と書く", "記号  は m<sup>2</sup> と書く"],
+  ["an opening tag within a pair", "a<sup>b<sub>c</sup>d</sub>e", "a<sup>bc</sup>de"],
+  ["tags on different lines", "記号 <sup> の説明\n記号 </sup> の説明", "記号  の説明\n記号  の説明"],
+])("leaves the text as it is around %s", (_, markdown, html) => {
+  const { container } = render(<MarkdownPreview markdown={`${markdown}\n\n次の段落`} />);
+  expect([...container.querySelectorAll("p")].map((p) => p.innerHTML)).toEqual([html, "次の段落"]);
+});
+
+it("does not raise the paragraphs between two tags that stand on lines of their own", () => {
+  const { container } = render(<MarkdownPreview markdown={"<sup>\n\n本文\n\n</sup>\n"} />);
+  expect(screen.getByText("本文")).toBeDefined();
+  expect(container.querySelector("sup")).toBeNull();
 });
 
 it("asks for a picture by its file name as written, encoded once", () => {
