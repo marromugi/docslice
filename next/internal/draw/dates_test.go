@@ -1,0 +1,151 @@
+package draw
+
+import (
+	"archive/zip"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const fieldText = `<w:r><w:t>2020-01-02</w:t></w:r>`
+
+// field is a field as Word writes it, its code given in pieces, around what it shows.
+func field(shows string, code ...string) string {
+	mark := func(kind string) string { return `<w:r><w:fldChar w:fldCharType="` + kind + `"/></w:r>` }
+	all := mark("begin")
+	for _, c := range code {
+		all += `<w:r><w:instrText xml:space="preserve">` + c + `</w:instrText></w:r>`
+	}
+	return all + mark("separate") + shows + mark("end")
+}
+
+func simpleField(code, shows string) string {
+	return `<w:fldSimple w:instr="` + code + `">` + shows + `</w:fldSimple>`
+}
+
+func body(inner string) string {
+	return `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>` + inner + `</w:p></w:body></w:document>`
+}
+
+// Only DATE and TIME stop being fields, with the text they show left; every other byte stays.
+func TestDatesKept(t *testing.T) {
+	const code = ` DATE \@ &quot;yyyy-MM-dd&quot; `
+	empty := strings.Repeat(`<w:r></w:r>`, 2)
+	for _, c := range []struct{ name, was, want string }{
+		{"a date", "前" + field(fieldText, code) + "後", "前" + empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>` + "後"},
+		{"a time, its code in pieces and in small letters", field(fieldText, " ti", "me "), empty + empty + fieldText + `<w:r></w:r>`},
+		{"a simple date", "前" + simpleField(code, fieldText) + "後", "前" + fieldText + "後"},
+		{"a simple date with no text", `<w:fldSimple w:instr="DATE"/>`, ""},
+		{"another field", field(fieldText, " PAGE ") + simpleField("SAVEDATE", fieldText), ""},
+		{"a date another field shows", field(field(fieldText, "DATE"), "HYPERLINK x"), field(empty+`<w:r></w:r>`+fieldText+`<w:r></w:r>`, "HYPERLINK x")},
+		{"a date in another field's code", field(fieldText, "IF "+`</w:instrText></w:r>`+field(fieldText, "DATE")+simpleField("DATE", fieldText)+`<w:r><w:instrText>`+" = 1"), ""},
+		{"a field's end alone", `<w:r><w:fldChar w:fldCharType="end"/></w:r>`, ""},
+		{"no field", fieldText, ""},
+	} {
+		want := body(c.want)
+		if c.want == "" && c.name != "a simple date with no text" {
+			want = body(c.was)
+		}
+		if got, err := datesKept([]byte(body(c.was))); err != nil || string(got) != want {
+			t.Errorf("%s: %v\n got %s\nwant %s", c.name, err, got, want)
+		}
+	}
+	if _, err := datesKept([]byte(`<w:p w:instr="1">`)); err == nil {
+		t.Error("a part cut short is not an error")
+	}
+}
+
+func partsOf(t *testing.T, path string) map[string]string {
+	t.Helper()
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	parts := map[string]string{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts[f.Name] = string(data)
+	}
+	return parts
+}
+
+// A docx with a date is copied with the other parts as they are; one with none is not copied.
+func TestWithDatesKept(t *testing.T) {
+	dir := t.TempDir()
+	path, copied := filepath.Join(dir, "a.docx"), filepath.Join(dir, "b.docx")
+	parts := maps.Clone(blankDocx)
+	parts["word/media/a.png"], parts["word/header1.xml"] = "DATE instr", body(simpleField("PAGE", fieldText))
+	if err := writeZip(path, parts); err != nil {
+		t.Fatal(err)
+	}
+	if dated, err := withDatesKept(path, copied); dated || err != nil {
+		t.Errorf("a docx without a date: %v, %v", dated, err)
+	}
+	if _, err := os.Stat(copied); err == nil {
+		t.Error("a docx without a date was copied")
+	}
+	parts["word/header1.xml"] = body(simpleField("DATE", fieldText))
+	if err := writeZip(path, parts); err != nil {
+		t.Fatal(err)
+	}
+	if dated, err := withDatesKept(path, copied); !dated || err != nil {
+		t.Fatalf("a docx with a date in its header: %v, %v", dated, err)
+	}
+	parts["word/header1.xml"] = body(fieldText)
+	if got := partsOf(t, copied); !maps.Equal(got, parts) {
+		t.Errorf("the copy holds %v, want %v", got, parts)
+	}
+	parts["word/header1.xml"] = `<w:p w:instr="1">`
+	if err := writeZip(path, parts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := withDatesKept(path, copied); err == nil || !strings.Contains(err.Error(), "word/header1.xml") {
+		t.Errorf("a part cut short: %v; want it named", err)
+	}
+	if _, err := withDatesKept(filepath.Join(dir, "none.docx"), copied); err == nil {
+		t.Error("a file that is not there is no error")
+	}
+}
+
+// LibreOffice draws a date as the file has it and not as today's, and leaves no copy of the file behind.
+func TestLibreOfficeDrawsTheDateTheFileHas(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs LibreOffice")
+	}
+	for _, tool := range []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("no %s", tool)
+		}
+	}
+	cache := t.TempDir()
+	t.Setenv("DOCSLICE_CACHE", cache)
+	path := filepath.Join(t.TempDir(), "dated.docx")
+	parts := maps.Clone(blankDocx)
+	parts["word/document.xml"] = body(field(fieldText, ` DATE \@ "yyyy-MM-dd" `))
+	if err := writeZip(path, parts); err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLibreOffice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := l.TextLines(path, 1)
+	if err != nil || len(lines) != 1 || lines[0].Text != "2020-01-02" {
+		t.Errorf("drew %+v, %v; want the date of the file", lines, err)
+	}
+	if left, err := filepath.Glob(filepath.Join(cache, "dated.docx-*", "*")); err != nil || len(left) != 1 {
+		t.Errorf("the cache holds %v, %v; want the PDF alone", left, err)
+	}
+}
