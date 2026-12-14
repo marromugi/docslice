@@ -1,0 +1,1 @@
+export { clampScale } from "./clampScale";

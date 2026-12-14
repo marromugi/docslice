@@ -36,7 +36,12 @@ function mermaid(source: string) {
 function drawing(name: string) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.id = name;
-  return { ok: true, svg, sheet: new CSSStyleSheet() };
+  return { ok: true, svg, sheet: new CSSStyleSheet(), size: { width: 400, height: 200 } };
+}
+
+/** The shadow root the pane shows the drawing in. */
+function paneRoot() {
+  return screen.queryByRole("button", { name: "Open the diagram larger" })?.querySelector("span")?.shadowRoot;
 }
 
 const flow = mermaid("flowchart TD\n  a --> b\n");
@@ -47,11 +52,38 @@ it("draws a mermaid block as its diagram, in a shadow root with its styles", asy
   const { container } = show(flow);
   expect(screen.getByText("Drawing the diagram…")).toBeDefined();
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.firstChild).toBe(drawn.svg);
+    expect(paneRoot()?.firstChild).toBe(drawn.svg);
   });
   expect(draw).toHaveBeenCalledWith("flowchart TD\n  a --> b\n");
-  expect(container.querySelector("div")?.shadowRoot?.adoptedStyleSheets).toEqual([drawn.sheet]);
+  expect(paneRoot()?.adoptedStyleSheets[0]).toBe(drawn.sheet);
   expect(container.querySelector("pre")).toBeNull();
+});
+
+it("opens the diagram it drew, with its styles, larger", async () => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  const drawn = drawing("a");
+  draw.mockResolvedValue(drawn);
+  show(flow);
+  const button = await screen.findByRole("button", { name: "Open the diagram larger" });
+  act(() => {
+    button.click();
+  });
+  const root = screen.getByLabelText("The diagram, zoomed").querySelector(":scope > div > div")?.shadowRoot;
+  expect(root?.querySelector("svg")?.id).toBe("a");
+  expect(root?.adoptedStyleSheets[0]).toBe(drawn.sheet);
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+});
+
+it("draws a diagram that has no size in the pane, with nothing to open it larger", async () => {
+  const drawn = { ...drawing("info"), size: null };
+  draw.mockResolvedValue(drawn);
+  const { container } = show(flow);
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.firstChild).toBe(drawn.svg);
+  });
+  expect(screen.queryByRole("button", { name: "Open the diagram larger" })).toBeNull();
 });
 
 it("shows a diagram that can't be drawn as its code, with why, in red", async () => {
@@ -64,21 +96,21 @@ it("shows a diagram that can't be drawn as its code, with why, in red", async ()
 
 it("draws the new diagram when the block's text changes", async () => {
   draw.mockImplementation((source) => Promise.resolve(drawing(source.trim())));
-  const { container, rerender } = show(mermaid("graph A\n"));
+  const { rerender } = show(mermaid("graph A\n"));
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("graph A");
+    expect(paneRoot()?.querySelector("svg")?.id).toBe("graph A");
   });
   rerender(view(mermaid("graph B\n")));
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("graph B");
+    expect(paneRoot()?.querySelector("svg")?.id).toBe("graph B");
   });
 });
 
 it("stops showing the old diagram as soon as the block's text changes", async () => {
   draw.mockImplementation((source) => (source.startsWith("graph A") ? Promise.resolve(drawing("A")) : new Promise(() => undefined)));
-  const { container, rerender } = show(mermaid("graph A\n"));
+  const { rerender } = show(mermaid("graph A\n"));
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("A");
+    expect(paneRoot()?.querySelector("svg")?.id).toBe("A");
   });
   rerender(view(mermaid("graph B\n")));
   expect(screen.getByText("Drawing the diagram…")).toBeDefined();
@@ -89,16 +121,16 @@ it("drops a drawing that comes after the block's text has changed", async () => 
   draw.mockImplementation((source) =>
     source.startsWith("graph A") ? new Promise((resolve) => (finishA = resolve)) : Promise.resolve(drawing("B")),
   );
-  const { container, rerender } = show(mermaid("graph A\n"));
+  const { rerender } = show(mermaid("graph A\n"));
   rerender(view(mermaid("graph B\n")));
   await vi.waitFor(() => {
-    expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("B");
+    expect(paneRoot()?.querySelector("svg")?.id).toBe("B");
   });
   await act(async () => {
     finishA(drawing("A"));
     await Promise.resolve();
   });
-  expect(container.querySelector("div")?.shadowRoot?.querySelector("svg")?.id).toBe("B");
+  expect(paneRoot()?.querySelector("svg")?.id).toBe("B");
 });
 
 it("lets the error boundary show a failure drawMermaid does not return", async () => {
