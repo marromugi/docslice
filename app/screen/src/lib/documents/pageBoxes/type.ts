@@ -8,6 +8,6 @@ export type PageBox = {
   /** The letter the CLI names it by. */
   letter: string;
   box: DrawnBox;
-  /** The area it is a note on; null for a box a person drew. */
+  /** The area it is on, with a note or another kind for it; null for a box a person drew. */
   area: Area | null;
 };

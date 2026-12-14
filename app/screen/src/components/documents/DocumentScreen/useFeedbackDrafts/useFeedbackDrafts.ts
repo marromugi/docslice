@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
+import { boxOnArea } from "@/lib/documents/boxOnArea";
 import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
@@ -8,7 +9,6 @@ import type { DrawnBox, Reply } from "@/lib/documents/reply";
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
-import { sameArea } from "@/lib/documents/sameArea";
 import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withNote } from "@/lib/documents/withNote";
@@ -107,9 +107,9 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
   }
   if (shown !== null) {
-    const areas = areasOf(shown.page);
+    const boxes = areasOf(shown.page)?.boxes ?? [];
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
+      const said = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -141,7 +141,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
       void save(reply);
     },
     note: (box: DrawnBox) => {
-      void save(withNote(areasOf(page), page, box));
+      if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
+      return save(withNote(areasOf(shown.page), shown, box));
     },
     draw: (box: DrawnBox) => {
       return save(withDrawnBox(areasOf(page), page, box), "page");

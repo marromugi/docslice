@@ -34,6 +34,11 @@ export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormPr
           form.write(event.target.value);
         }}
       />
+      {form.replaces === null ? null : (
+        <Note role="status" className="text-xs">
+          The draft now holds another note on this area, and changing it replaces these words: {form.replaces}
+        </Note>
+      )}
       <Button type="submit" tone="outline" className="self-end" disabled={disabled || !form.canAdd}>
         {form.adds}
       </Button>
