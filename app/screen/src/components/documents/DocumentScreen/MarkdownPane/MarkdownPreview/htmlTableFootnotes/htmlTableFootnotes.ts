@@ -7,11 +7,12 @@ export const wholeTable = /^<table[\s>][\s\S]*<\/table>\s*$/i;
  * out and keeps the table. */
 export const footnotedTable = "docslice-footnoted-table";
 
-/** A comment, an element whose content is not read as HTML, or a tag, none of which holds a mark; or else a mark, its label captured. */
-const tagOrMark = /<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b[\s\S]*?<\/\1\s*>|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'">])*>|\[\^([^\s[\]]+)\]/gi;
+/** A comment or an element whose content is not read as HTML, to the end when nothing closes it, or a tag, none of which
+ * holds a mark; or else a mark, its label captured. */
+const tagOrMark = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'">])*>|<[!?/][^>]*>|\[\^([^\s[\]]+)\]/gi;
 
 function definedIn(node: Node): string[] {
-  const own = node.type === "footnoteDefinition" && node.identifier !== undefined ? [node.identifier.toLowerCase()] : [];
+  const own = node.type === "footnoteDefinition" && node.identifier !== undefined ? [node.identifier.toUpperCase()] : [];
   return [...own, ...(node.children ?? []).flatMap(definedIn)];
 }
 
@@ -21,7 +22,7 @@ function cutAtMarks(html: string, defined: Set<string>): Node[] {
   let from = 0;
   for (const match of html.matchAll(tagOrMark)) {
     const label = match[2];
-    if (label === undefined || !defined.has(label.toLowerCase())) continue;
+    if (label === undefined || !defined.has(label.toUpperCase())) continue;
     parts.push({ type: "html", value: html.slice(from, match.index) }, { type: "footnoteReference", identifier: label.toLowerCase(), label });
     from = match.index + match[0].length;
   }

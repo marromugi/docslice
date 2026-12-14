@@ -13,7 +13,7 @@ function onThisScreen(fragment: string): string {
  * the page; any other is shown as its text. */
 export function PreviewLink({ href, children, node, id, "aria-label": label, "aria-describedby": describedBy }: PreviewLinkProps) {
   const footnote = node?.properties.dataFootnoteRef !== undefined || node?.properties.dataFootnoteBackref !== undefined;
-  if (footnote && href?.startsWith("#") === true) {
+  if (footnote && href !== undefined && /^#fn(ref)?-/.test(href)) {
     return (
       <a href={onThisScreen(href)} id={id} aria-label={label} aria-describedby={describedBy}>
         {children}

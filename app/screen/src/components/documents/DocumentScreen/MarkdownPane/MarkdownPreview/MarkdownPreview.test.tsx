@@ -5,7 +5,10 @@ import { MarkdownPreview } from "./MarkdownPreview";
 
 vi.mock("./CodeBlock/MermaidDiagram/useMermaidDiagram/drawMermaid", () => ({ drawMermaid: () => new Promise(() => undefined) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 it("renders headings and tables", () => {
   render(<MarkdownPreview markdown={"# 業務フロー\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"} />);
@@ -35,7 +38,8 @@ const definitions = "[^1-1]: 一つ目の注釈\n    二行目\n\n[^1-2]: ![二�
 it.each([
   ["a Markdown table", `| 品名 | 数量[^1-2] |\n|---|---|\n| 机[^1-1] | 3 |\n| 椅子[^1-1] | 4 |\n\n${definitions}`],
   ["a table written as HTML", `<table>\n<tr><td>品名<td>数量[^1-2]\n<tr><td rowspan="2">机[^1-1]<td>3\n<tr><td>椅子[^1-1]\n</table>\n\n${definitions}`],
-])("links each footnote mark in %s to its footnote and back", (_, markdown) => {
+])("links each footnote mark in %s to its footnote and back, on the page shown", (_, markdown) => {
+  window.history.replaceState(null, "", "/token/documents/3?page=5");
   const { container } = render(<MarkdownPreview files={(name) => `files/${name}`} markdown={markdown} />);
   const marks = [...container.querySelectorAll("table sup a")];
   expect(marks.map((mark) => [mark.textContent, mark.closest("td, th")?.textContent.trim()])).toEqual([
@@ -48,6 +52,8 @@ it.each([
   expect(first?.tagName).toBe("LI");
   expect(first?.textContent).toContain("一つ目の注釈");
   expect(second).toBe(first);
+  expect(marks[0]?.getAttribute("aria-describedby")).toBe(screen.getByRole("heading", { name: "Footnotes" }).id);
+  expect(screen.getByRole("link", { name: "Back to reference 1" }).textContent).toBe("↩");
   expect([...(first?.querySelectorAll("a") ?? [])].map(target)).toEqual([marks[1], marks[2]]);
   expect(container.textContent).not.toContain("[^");
 });
@@ -82,17 +88,27 @@ it.each([
   ["an attribute", '<td title="a>[^1]">x</td>'],
   ["a comment", "<td><!-- > [^1] -->x</td>"],
   ["a script", "<td><script>'[^1]'</script>x</td>"],
+  ["a comment nothing closes", "<td>x<!-- [^1]<img src='a.png'>"],
+  ["a script nothing closes", "<td>x<script>[^1]y"],
+  ["a tag HTML reads as a comment", "<td><? [^1] ?><!y [^1]></ [^1]>x</td>"],
 ])("reads no footnote mark in %s of a table written as HTML", (_, cell) => {
   const { container } = render(<MarkdownPreview markdown={`<table><tr>${cell}</tr></table>\n\n[^1]: Yes\n`} />);
   expect(container.querySelector("td")?.innerHTML).toBe("x");
   expect(container.querySelector("a")).toBeNull();
 });
 
+it("reads a footnote mark between two comments or two scripts, and in a table within a list", () => {
+  const { container } = render(
+    <MarkdownPreview markdown={"- <table>\n  <tr><td><!-- a -->b[^1]<!-- c --><td><script>d</script>e[^1]<script>f</script>\n  </table>\n\n[^1]: Yes\n"} />,
+  );
+  expect([...container.querySelectorAll("li td")].map((td) => td.textContent.trim())).toEqual(["b1", "e1"]);
+});
+
 it("lets no more HTML through for a footnote mark", () => {
   const { container } = render(
     <MarkdownPreview
       markdown={
-        '<table><tr><td onclick="alert(1)">a[^1]<script>alert(1)</script><iframe src="/"></iframe><a data-footnote-ref href="notes.md">b</a></td></tr></table>\n\n<div>c[^1]</div>\n\n<docslice-footnoted-table><u>d</u></docslice-footnoted-table>\n\n後\n\n[^1]: Yes\n'
+        '<table><tr><td onclick="alert(1)">a[^1]<script>alert(1)</script><iframe src="/"></iframe><a data-footnote-ref href="notes.md">b</a><a data-footnote-ref href="#x">c</a></td></tr></table>\n\n<div>c[^1]</div>\n\n<docslice-footnoted-table><u>d</u></docslice-footnoted-table>\n\n後\n\n[^1]: Yes\n'
       }
     />,
   );
