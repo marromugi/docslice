@@ -3,7 +3,7 @@ name: slice
 description: Excel（.xlsx）や PowerPoint（.pptx）の資料を、Markdown の文書と構造のデータ（フロー図のレーン・箱・線など）に変える。
 disable-model-invocation: true
 argument-hint: FILE [WORK]
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add *)
 ---
 
 # 資料を文書に変える
@@ -63,6 +63,14 @@ docslice rules
 ```
 
 `missing` があれば、何が無いかを利用者に伝えて止まる。自分では入れない。決まりが出たら、この先ずっと守る。
+
+そろっていれば、資料を画面の一覧に足す。あとで画面から見返せるようにするため。画面が動いていなくてもよい。FILE も WORK も絶対パスで渡す。
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add FILE WORK
+```
+
+失敗しても、資料を文書に変える作業は続ける。最後に、一覧に足せなかったことと、出た理由を利用者に伝える。
 
 引数で、FILE WORK のあとに画面から送った指摘のファイル（`WORK/sent/replies-N.json`）が渡された時は、1〜6 を始めからやり直さず、0 のあと 8 へ進む。8 が 5 や 6 に戻るように言う所は、そのとおりにする。`doubts.json` の無いページ（`WORK/pN/`）がある時は、8 の前に、そのページだけ 2、3、5 を行う（`build` は `--pages N` を付けて）。`WORK/outline.json` が無い時は、8 の終わりの `arrange apply` の前に、6 を `arrange list` から行う。8 の終わりの `arrange apply` の出力で `not in the outline`、`pieces changed`、`problems` のどれかが 0 でない時は、その出力を添えて、6 を `arrange list` からやり直す。
 
