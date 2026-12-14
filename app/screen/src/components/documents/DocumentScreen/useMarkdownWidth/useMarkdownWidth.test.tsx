@@ -7,7 +7,7 @@ import { useMarkdownWidth } from "./useMarkdownWidth";
 function Pane() {
   const markdownWidth = useMarkdownWidth();
   return (
-    <div data-testid="pane">
+    <div data-width={markdownWidth.width ?? 400}>
       <WidthHandle width={markdownWidth.width} {...markdownWidth.handle} />
       <output>{markdownWidth.width ?? "own"}</output>
     </div>
@@ -15,7 +15,10 @@ function Pane() {
 }
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+  // the screen's own width is 400px, and it has room for 900px
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, Math.min(Number(this.dataset.width), 900), 600);
+  });
   HTMLElement.prototype.setPointerCapture = vi.fn();
 });
 
@@ -53,8 +56,29 @@ it("keeps the screen's own width after a click that doesn't move", () => {
   render(<Pane />);
   const edge = screen.getByRole("separator");
   fireEvent.pointerDown(edge, { button: 0, clientX: 500, pointerId: 1 });
+  fireEvent.pointerMove(edge, { clientX: 500, clientY: 2, pointerId: 1 });
   fireEvent.pointerUp(edge, { clientX: 500, pointerId: 1 });
   expect(shown()).toBe("own");
+});
+
+it("goes back to where it started when the edge is dragged back there", () => {
+  render(<Pane />);
+  const edge = screen.getByRole("separator");
+  fireEvent.pointerDown(edge, { button: 0, clientX: 500, pointerId: 1 });
+  fireEvent.pointerMove(edge, { clientX: 300, pointerId: 1 });
+  fireEvent.pointerUp(edge, { clientX: 500, pointerId: 1 });
+  expect(shown()).toBe("400");
+});
+
+it("keeps the width the screen had room for, not the one asked for", () => {
+  render(<Pane />);
+  const edge = screen.getByRole("separator");
+  fireEvent.pointerDown(edge, { button: 0, clientX: 1000, pointerId: 1 });
+  fireEvent.pointerUp(edge, { clientX: 5, pointerId: 1 });
+  expect(shown()).toBe("900");
+  expect(edge.getAttribute("aria-valuenow")).toBe("900");
+  fireEvent.keyDown(edge, { key: "ArrowLeft" });
+  expect(shown()).toBe("900");
 });
 
 it("doesn't drag with another button, nor once the browser has taken the pointer away", () => {
@@ -75,7 +99,7 @@ it("widens with Left and narrows with Right, 16px at a time", () => {
   fireEvent.keyDown(edge, { key: "ArrowLeft" });
   expect(shown()).toBe("416");
   fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(shown()).toBe("384");
+  expect(shown()).toBe("400");
   fireEvent.keyDown(edge, { key: "Enter" });
-  expect(shown()).toBe("384");
+  expect(shown()).toBe("400");
 });

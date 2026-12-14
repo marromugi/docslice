@@ -243,7 +243,8 @@ func (f *Folder) Image(n int, name string) (*os.File, error) {
 	if err := f.hasPage(n); err != nil {
 		return nil, err
 	}
-	if name == "" || name[0] == '.' || path.Base(name) != name || !slices.Contains(imageKinds, strings.ToLower(path.Ext(name))) {
+	// a name the file system can't hold is one no file there has
+	if name == "" || len(name) > 255 || strings.ContainsRune(name, 0) || name[0] == '.' || path.Base(name) != name || !slices.Contains(imageKinds, strings.ToLower(path.Ext(name))) {
 		return nil, ErrNoImage
 	}
 	at := pageDir(n) + "/" + name

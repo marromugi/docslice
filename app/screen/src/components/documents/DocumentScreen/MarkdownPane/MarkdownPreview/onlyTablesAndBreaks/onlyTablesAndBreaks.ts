@@ -9,7 +9,7 @@ function prune(node: Node): void {
   node.children.forEach(prune);
 }
 
-/** Leaves out the HTML written in page.md, as before, except a whole table and a line break: any other tag, such as one
+/** Leaves out the HTML written in page.md, except a whole table and a line break: any other tag, such as one
  * the text only names, would change the page around it. */
 export function onlyTablesAndBreaks() {
   return prune;

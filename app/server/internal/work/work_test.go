@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -260,7 +261,7 @@ func TestImageOpensOnlyAPictureInThePageFolder(t *testing.T) {
 	if b, err := io.ReadAll(file); err != nil || string(b) != "area two" {
 		t.Errorf("Image(1, area_2.PNG) reads %q, %v", b, err)
 	}
-	for _, name := range []string{"", "page.md", "missing.png", "sub/x.png", "../p2/grid.png", "dir.png", ".png", "/p2/grid.png", "in.png", "out.png"} {
+	for _, name := range []string{"", "page.md", "missing.png", "sub/x.png", "../p2/grid.png", "dir.png", ".png", "/p2/grid.png", "in.png", "out.png", "\x00.png", strings.Repeat("x", 300) + ".png"} {
 		if _, err := f.Image(1, name); !errors.Is(err, ErrNoImage) {
 			t.Errorf("Image(1, %q): %v, want ErrNoImage", name, err)
 		}

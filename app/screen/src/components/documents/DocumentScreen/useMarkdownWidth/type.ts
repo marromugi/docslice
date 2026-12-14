@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 
 export type UseMarkdownWidth = {
-  /** The Markdown's width in pixels, as dragged; null for the screen's own width. */
+  /** The Markdown's width in pixels, as drawn when it was last changed; null for the screen's own width. */
   width: number | null;
   /** Handlers for the handle on the Markdown's edge: a drag or the Left and Right keys change the width. */
   handle: {
