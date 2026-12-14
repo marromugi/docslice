@@ -91,6 +91,7 @@ func TestPdfSize(t *testing.T) {
 		{"a title like a size", "Title:   2 size: 1 x 2 pts\nPage    2 size:  595.304 x 841.89 pts (A4)\n", 595.304, 841.89, false},
 		{"only a title like a size", "Title:   2 size: 1 x 2 pts\n", 0, 0, true},
 		{"nothing after size", "Page    2 size:\n", 0, 0, true},
+		{"nothing after rot", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:\n", 595.304, 841.89, false},
 		{"no x", "Page    2 size:  595.304 by 841.89 pts\n", 0, 0, true},
 		{"a width that is no number", "Page    2 size:  wide x 841.89 pts\n", 0, 0, true},
 		{"a height that is no number", "Page    2 size:  595.304 x tall pts\n", 0, 0, true},
@@ -526,7 +527,9 @@ func TestLibreOfficeReadsThePageAskedFor(t *testing.T) {
 	if _, err := (LibreOffice{}).Words(path, 3); err != nil {
 		t.Errorf("Words: %v", err)
 	}
-	(LibreOffice{}).Pictures(path, 3) // the pdftohtml here writes no file; what it was asked is seen below
+	if got, err := (LibreOffice{}).Pictures(path, 3); err == nil { // the pdftohtml here writes no file
+		t.Errorf("Pictures = %v and no error", got)
+	}
 	for program, want := range map[string]string{"pdfinfo": "-f 3 -l 3 " + pdf, "pdftotext": "-f 3 -l 3 " + pdf, "pdftohtml": "-f 3 -l 3 -zoom 3 " + pdf} {
 		if a := argsOf(t, program); !strings.Contains(a, want) {
 			t.Errorf("%s was run with %q, want %q in it", program, a, want)
