@@ -48,7 +48,10 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 			continue
 		}
 		literal(text[at:f.start])
-		name, _, _ := strings.Cut(strings.ToUpper(strings.TrimSpace(f.code)), " ")
+		name := strings.ToUpper(strings.TrimSpace(f.code))
+		if end := strings.IndexFunc(name, func(r rune) bool { return !unicode.IsLetter(r) }); end >= 0 {
+			name = name[:end]
+		}
 		switch {
 		case !numbered && (name == "PAGE" || formula.MatchString(f.code)):
 			want.WriteString("(" + counted + ")" + wordEnd + "?")

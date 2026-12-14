@@ -1,6 +1,7 @@
 package read
 
 import (
+	"cmp"
 	"math"
 	"path"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
+	"github.com/marromugi/docslice/internal/paging"
 )
 
 // docx reads a docx's materials from its XML and puts them on the pages its layout draws. The file itself has no pages.
@@ -38,13 +40,15 @@ func (d *docx) Count() (int, error)       { return d.layout.Pages(d.path) }
 
 func (d *docx) Image(name string) (data []byte, ok bool, err error) {
 	defer ooxml.Caught(&err)
-	main := mainPart(d.z)
-	for _, r := range d.z.RelsOf(main) {
-		if r.Kind == "image" && path.Base(r.Target) == name {
-			return media(d.z, strings.TrimSuffix(r.Target, name), name)
+	rels := d.z.RelsOf(mainPart(d.z))
+	for _, part := range []ooxml.Rels{rels, d.z.RelsOf(rels.First("footnotes")), d.z.RelsOf(rels.First("endnotes"))} {
+		for _, r := range part {
+			if r.Kind == "image" && path.Base(r.Target) == name {
+				return media(d.z, strings.TrimSuffix(r.Target, name), name)
+			}
 		}
 	}
-	return media(d.z, path.Join(path.Dir(main), "media")+"/", name)
+	return nil, false, nil
 }
 
 // mainPart returns the name of the part that holds the text, which is not always word/document.xml.
@@ -351,14 +355,20 @@ func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
 					if part.Page != n {
 						continue
 					}
-					switch from, to := t.cols[c.col], t.cols[c.col+c.span]; p.align {
-					case "center":
-						lefts = append(lefts, part.Box.Centre().X-(from+to)/2)
-					case "right", "end":
-						lefts = append(lefts, part.Box.Right()+cellPad-to)
-					default:
-						lefts = append(lefts, part.Box.X-cellPad-from)
+					from, to := t.cols[c.col], t.cols[c.col+c.span]
+					var told []float64 // by each line: one may have a word of another cell in it
+					for _, line := range l.lines(part) {
+						switch p.align {
+						case "center":
+							told = append(told, line.Centre().X-(from+to)/2)
+						case "right", "end":
+							told = append(told, line.Right()+cellPad-to)
+						default:
+							told = append(told, line.X-cellPad-from)
+						}
 					}
+					slices.Sort(told)
+					lefts = append(lefts, told[len(told)/2])
 				}
 			}
 		}
@@ -368,6 +378,24 @@ func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
 	}
 	slices.Sort(lefts)
 	return math.Max(lefts[len(lefts)/2], 0), true
+}
+
+// lines returns the boxes of the lines a paragraph's part is drawn in, from the top.
+func (l *docxLaid) lines(part paging.Part) []model.Box {
+	boxes := make([]model.Box, len(part.Words))
+	for i, w := range part.Words {
+		boxes[i] = l.pages[part.Page].words[w].Box
+	}
+	slices.SortFunc(boxes, func(a, b model.Box) int { return cmp.Compare(a.Centre().Y, b.Centre().Y) })
+	var out []model.Box
+	for i, b := range boxes {
+		if n := len(out); i > 0 && b.Centre().Y-boxes[i-1].Centre().Y < b.H/2 {
+			out[n-1] = model.Union([]model.Box{out[n-1], b})
+		} else {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // rowPages returns the pages each row of a table is drawn on, in order. A row nothing was found of goes with the row

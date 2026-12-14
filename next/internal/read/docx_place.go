@@ -28,6 +28,10 @@ type flowEnd struct {
 	breaks int // page breaks the file asks for before it
 }
 
+func (e flowEnd) after(o flowEnd) bool {
+	return e.page > o.page || e.page == o.page && e.bottom > o.bottom
+}
+
 // findParas finds each paragraph of the body and the notes among the drawn words. Those of the body are drawn in the
 // file's order: one found on a page that breaks it, as a short text also drawn elsewhere, is looked for again between
 // its neighbours.
@@ -49,8 +53,17 @@ func (l *docxLaid) findParas() {
 		paras[i].found = f
 		l.gather(paras[i])
 		l.findInRows(paras[i])
-		if !paras[i].float && len(paras[i].found.Parts) > 0 {
-			flow = append(flow, paras[i])
+	}
+	for _, t := range l.body.tables {
+		l.keepInColumns(t)
+		l.keepInRows(t)
+	}
+	for i := range l.used { // no word is anyone's yet
+		clear(l.used[i])
+	}
+	for _, p := range paras {
+		if !p.float && len(p.found.Parts) > 0 {
+			flow = append(flow, p)
 		}
 	}
 	// A row's cells are drawn side by side, so in a row that goes on to the next page each cell turns back to the first.
@@ -96,7 +109,11 @@ func (l *docxLaid) findParas() {
 		}
 	}
 	before := 0
+	var row *docxRow
 	for i, p := range paras {
+		if p.row != row { // the row before ends where the cell that goes on furthest does
+			before, row = max(before, rows[row][1]), p.row
+		}
 		if sure[p] {
 			before = p.found.Parts[0].Page
 		}
@@ -124,18 +141,93 @@ func (l *docxLaid) findParas() {
 	}
 }
 
+// keepInRows looks for each paragraph of a table found on another page than its row begins on, on the row's pages up to
+// that one: a cell's text broken over lines beside another's is not found there at first, and the same text elsewhere is.
+func (l *docxLaid) keepInRows(t *docxTable) {
+	for _, r := range t.rows {
+		hits := map[int]int{} // page -> how much of the cells' first paragraphs was found to begin there
+		begins := -1
+		for _, c := range r.cells {
+			if len(c.paras) > 0 && len(c.paras[0].found.Parts) > 0 {
+				n := c.paras[0].found.Parts[0].Page
+				hits[n] += c.paras[0].found.Hits
+				if begins < 0 || hits[n] > hits[begins] || hits[n] == hits[begins] && n < begins {
+					begins = n
+				}
+			}
+		}
+		for _, c := range r.cells {
+			for _, p := range c.paras {
+				if begins < 0 || len(p.found.Parts) != 1 || p.found.Parts[0].Page == begins {
+					continue
+				}
+				for n := begins; n == begins || n < p.found.Parts[0].Page; n++ {
+					if l.findWhole(p, c, n) {
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+// findWhole looks for all of a cell's paragraph in its column on a page, in words that are no other paragraph's and
+// hold nothing else, and reports whether it is there.
+func (l *docxLaid) findWhole(p *docxPara, c *docxCell, n int) bool {
+	in, ok := l.columnOn(c.table, c, n)
+	if !ok {
+		return false
+	}
+	others := map[int]bool{}
+	for _, q := range l.body.paras {
+		for _, part := range q.found.Parts {
+			for _, w := range part.Words {
+				others[w] = others[w] || q != p && part.Page == n
+			}
+		}
+	}
+	var at []int
+	var words []model.BoxText
+	for w, word := range l.pages[n].words {
+		if !others[w] && in(word.Box) {
+			at, words = append(at, w), append(words, word)
+		}
+	}
+	q := &docxPara{runs: p.runs, found: paging.Find([]paging.Paragraph{{Text: p.text(), Float: true}}, [][]model.BoxText{words})[0]}
+	if q.found.Hits < q.found.Length || len(q.found.Parts) != 1 {
+		return false
+	}
+	part, drawn := &q.found.Parts[0], ""
+	part.Page = n
+	for k, w := range part.Words {
+		drawn, part.Words[k] = drawn+words[w].Text, at[w]
+	}
+	if utf8.RuneCountInString(withoutLeaders(drawn)) != utf8.RuneCountInString(withoutLeaders(p.text())) {
+		return false
+	}
+	if l.gather(q); len(q.found.Parts) == 0 {
+		return false
+	}
+	p.found = q.found
+	return true
+}
+
 // columnOn returns a test of whether a box lies in a cell's column on a page, and false when where that is can't be told.
 func (l *docxLaid) columnOn(t *docxTable, c *docxCell, n int) (func(model.Box) bool, bool) {
 	left, ok := l.tableLeft(t, n)
-	if !ok || c.col+c.span >= len(t.cols) {
-		return nil, false
-	}
-	from, to := left+t.cols[c.col], left+t.cols[c.col+c.span]
-	return func(b model.Box) bool { x := b.Centre().X; return x > from && x < to }, true
+	return c.column(left), ok && c.col+c.span < len(t.cols)
 }
 
-// keepInColumns looks again, in its own column, for each paragraph of a table found in words of another: the lines of
-// cells side by side come between one another. What it was found in stays when less is found there.
+// column returns a test of whether a box lies in the cell's column, when the table's left edge is as given.
+func (c *docxCell) column(left float64) func(model.Box) bool {
+	cols := c.table.cols
+	from, to := left+cols[min(c.col, len(cols)-1)], left+cols[min(c.col+c.span, len(cols)-1)]
+	return func(b model.Box) bool { x := b.Centre().X; return x > from && x < to }
+}
+
+// keepInColumns looks again, in its own column, for each paragraph of a table found in words of another, or not whole as
+// one of those may have its words: the lines of cells side by side come between one another. What it was found in stays
+// when less is found there.
 func (l *docxLaid) keepInColumns(t *docxTable) {
 	type strayed struct {
 		para *docxPara
@@ -143,6 +235,7 @@ func (l *docxLaid) keepInColumns(t *docxTable) {
 		was  paging.Found
 	}
 	var again []strayed
+	lefts := map[int]float64{}
 	for _, r := range t.rows {
 		for _, c := range r.cells {
 			for _, p := range c.paras {
@@ -150,8 +243,18 @@ func (l *docxLaid) keepInColumns(t *docxTable) {
 					continue
 				}
 				n := p.found.Parts[0].Page
-				in, ok := l.columnOn(t, c, n)
-				if ok && slices.ContainsFunc(p.found.Parts[0].Words, func(w int) bool { return !in(l.pages[n].words[w].Box) }) {
+				left, ok := lefts[n]
+				if !ok {
+					if left, ok = l.tableLeft(t, n); !ok {
+						left = math.NaN()
+					}
+					lefts[n] = left
+				}
+				if math.IsNaN(left) || c.col+c.span >= len(t.cols) {
+					continue
+				}
+				in := c.column(left)
+				if p.found.Hits < p.found.Length || slices.ContainsFunc(p.found.Parts[0].Words, func(w int) bool { return !in(l.pages[n].words[w].Box) }) {
 					again = append(again, strayed{p, in, p.found})
 				}
 			}
@@ -499,9 +602,17 @@ func (l *docxLaid) placeDrawings() error {
 		last.bottom = l.top(paras[0].section)
 	}
 	empties := 0 // paragraphs of the flow since last that nothing was found of
+	var row *docxRow
+	var rowEnd flowEnd // the furthest that a cell of row goes
 	for i, p := range paras {
 		if p.holder != nil {
 			continue
+		}
+		if p.row != row {
+			if row != nil && rowEnd.after(last) {
+				last, empties = rowEnd, 0
+			}
+			row, rowEnd = p.row, flowEnd{}
 		}
 		if c := p.cell; c != nil {
 			if !c.table.begun {
@@ -531,6 +642,9 @@ func (l *docxLaid) placeDrawings() error {
 			if a.inline && (a.page > last.page || a.page == last.page && a.y+a.h > last.bottom) {
 				last, empties = flowEnd{a.page, a.y + a.h, a.breaks}, 0
 			}
+		}
+		if last.after(rowEnd) {
+			rowEnd = last
 		}
 	}
 	for _, t := range l.body.tables {
@@ -898,6 +1012,9 @@ func (l *docxLeaf) corner(words model.Box) (x, y float64) {
 func (l *docxLaid) guess(a, told *docxAnchor, last flowEnd, next *docxPara, empties int) {
 	p := a.para
 	host := p.spot
+	if !a.inline && a.breaks > p.breaks && len(p.found.Parts) == 0 && p.holder == nil {
+		host = l.between(p, a.breaks, last, next, empties, 0)
+	}
 	if a.inline {
 		if len(p.found.Parts) == 0 && p.holder == nil {
 			host = l.between(p, a.breaks, last, next, empties, a.h)

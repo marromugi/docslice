@@ -22,6 +22,7 @@ func TestDocxFooterIsFoundWhateverItsFieldsCameTo(t *testing.T) {
 	}{
 		{"alone", par(field(" PAGE ", "1")), []model.BoxText{w("12", 300, 770)}, "12", box(300, 770, 20, 16)},
 		{"with a switch", par(field(`page \* MERGEFORMAT`, "1")), []model.BoxText{w("12", 300, 770)}, "12", box(300, 770, 20, 16)},
+		{"with a switch beside it", par(field(`PAGE\* MERGEFORMAT`, "1")), []model.BoxText{w("12", 300, 770)}, "12", box(300, 770, 20, 16)},
 		{"roman", par(field("PAGE", "i")), []model.BoxText{w("viii", 300, 770)}, "viii", box(300, 770, 40, 16)},
 		{"of how many", par(field("PAGE", "1"), run(" / "), field("NUMPAGES", "9")), []model.BoxText{w("12", 300, 770), w("/", 330, 770), w("250", 350, 770)}, "12 / 250", box(300, 770, 80, 16)},
 		{"with letters", par(run("第"), field("PAGE", "1"), run("頁")), []model.BoxText{w("第", 290, 770), w("12", 300, 770), w("頁", 320, 770)}, "第 12 頁", box(300, 770, 20, 16)},
