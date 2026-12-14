@@ -1,5 +1,5 @@
 // Package work reads a document's WORK folder as the docslice CLI leaves it: its page folders, what build made of a
-// page, and the page's picture; and writes into it the replies sent from the screen. Every file is opened through an
+// page, the page's picture and the pictures page.md links to; and writes into it the replies sent from the screen. Every file is opened through an
 // os.Root at the folder, so nothing outside it is read or written.
 package work
 
@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // The files of a page's folder the app reads, as the CLI names them (next/internal/work).
@@ -31,6 +33,12 @@ var ErrMalformed = errors.New("doubts.json is not as build writes it")
 
 // ErrNoPicture is returned for a page whose folder has no page.png.
 var ErrNoPicture = errors.New("the page has no picture")
+
+// ErrNoImage is returned for a name that is not a picture file in the page's folder.
+var ErrNoImage = errors.New("the page's folder has no such picture")
+
+// imageKinds are the picture files build writes beside page.md, by their extension: area_N.png, flow_N.svg, chart.png.
+var imageKinds = []string{".png", ".svg"}
 
 // Folder is an open WORK folder.
 type Folder struct {
@@ -113,6 +121,8 @@ type Area struct {
 	// Lines is the first and last line of page.md written from the area, counted from 1; nil when nothing is
 	// written from it, or when the page was built before build kept the lines.
 	Lines *[2]int
+	// Flow says build read the area as a flow with boxes and lines, so the CLI takes a reply on it as a flow.
+	Flow bool
 }
 
 // An Option is one answer a question offers.
@@ -188,6 +198,20 @@ func (f *Folder) Page(n int) (PageRead, error) {
 		return PageRead{}, err
 	}
 	out := PageRead{Report: r}
+	if r != nil {
+		for i := range r.Areas {
+			a := &r.Areas[i]
+			if a.Kind != "flow" {
+				continue
+			}
+			switch _, err := f.root.Stat(fmt.Sprintf("%s/flow_%d.json", pageDir(n), a.N)); {
+			case err == nil:
+				a.Flow = true
+			case !errors.Is(err, fs.ErrNotExist):
+				return PageRead{}, fmt.Errorf("look up page %d's flow %d in %s: %w", n, a.N, f.root.Name(), err)
+			}
+		}
+	}
 	md, err := fs.ReadFile(f.root.FS(), pageDir(n)+"/"+PageFile)
 	switch {
 	case err == nil:
@@ -224,6 +248,43 @@ func (f *Folder) Picture(n int) (*os.File, error) {
 			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, PagePicture, f.root.Name(), err)
 		}
 		return nil, ErrNoPicture
+	}
+	return file, nil
+}
+
+// Image opens a picture file directly in page n's folder, such as an area's area_2.png that page.md links to. The
+// name is a file name, without a folder, and the file is a file of its own there, not a link. It returns ErrNoPage when WORK has no folder for the page, and ErrNoImage
+// when the name is not a picture there.
+func (f *Folder) Image(n int, name string) (*os.File, error) {
+	if err := f.hasPage(n); err != nil {
+		return nil, err
+	}
+	// a name the file system can't hold is one no file there has
+	if name == "" || len(name) > 255 || strings.ContainsRune(name, 0) || name[0] == '.' || path.Base(name) != name || !slices.Contains(imageKinds, strings.ToLower(path.Ext(name))) {
+		return nil, ErrNoImage
+	}
+	at := pageDir(n) + "/" + name
+	link, err := f.root.Lstat(at)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !link.Mode().IsRegular() {
+		return nil, ErrNoImage
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, name, f.root.Name(), err)
+	}
+	file, err := f.root.Open(at)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoImage
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open page %d's %s in %s: %w", n, name, f.root.Name(), err)
+	}
+	// the name may have become a link between looking it up and opening it
+	if info, err := file.Stat(); err != nil || !os.SameFile(info, link) {
+		file.Close()
+		if err != nil {
+			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, name, f.root.Name(), err)
+		}
+		return nil, ErrNoImage
 	}
 	return file, nil
 }

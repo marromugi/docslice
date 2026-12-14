@@ -2,7 +2,7 @@ import { boxLetter } from "@/lib/documents/boxLetter";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 
 /** box as it reads once the box at index is gone: the boxes after it move up a letter, so a box it points at by
- * letter is named by its new one, and a box that pointed at the one gone points at nothing, as areas.html does. */
+ * letter is named by its new one, and a box that pointed at the one gone points at nothing. */
 function relettered(box: DrawnBox, index: number, boxes: readonly DrawnBox[]): DrawnBox {
   if (typeof box.to !== "string") return box;
   const named = box.to;

@@ -29,7 +29,7 @@ func (LibreOffice) pdf(path string) (string, error) {
 	if !strings.HasSuffix(strings.ToLower(path), ".pptx") {
 		return "", fmt.Errorf("the libreoffice drawer handles .pptx only: a sheet's pages in the PDF do not map to sheets")
 	}
-	cache, err := cacheDir()
+	cache, err := CacheDir()
 	if err != nil {
 		return "", err
 	}

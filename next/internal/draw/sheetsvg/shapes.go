@@ -33,31 +33,13 @@ func (c *context) at(part string) *context {
 
 func (c *context) add(s string) { *c.out = append(*c.out, s) }
 
-// scaling maps a drawing's units to px; a group nests its own.
-type scaling struct{ sx, sy, tx, ty float64 }
-
-var pageScaling = scaling{sx: 1 / ooxml.EMU, sy: 1 / ooxml.EMU}
-
-func (s scaling) rect(xfrm *ooxml.Node) rect {
-	off, ext := xfrm.MustChild("off"), xfrm.MustChild("ext")
-	n := func(el *ooxml.Node, name string) float64 { return float64(ooxml.Int(el.Must(name))) }
-	return rect{s.tx + float64(n(off, "x")*s.sx), s.ty + float64(n(off, "y")*s.sy), n(ext, "cx") * s.sx, n(ext, "cy") * s.sy}
-}
-
-// inGroup returns the scaling of what a group holds, the group lying in box.
-func inGroup(xfrm *ooxml.Node, box rect) scaling {
-	off, ext := xfrm.Child("chOff"), xfrm.Child("chExt")
-	if off == nil || ext == nil {
-		return pageScaling
+// boxOf returns the box an xfrm gives in m, before turning.
+func boxOf(m ooxml.Map, xfrm *ooxml.Node) rect {
+	b, ok := m.Box(xfrm)
+	if !ok {
+		ooxml.Fail("<xfrm> has no <off> or <ext>")
 	}
-	orOne := func(v int) float64 {
-		if v == 0 {
-			return 1
-		}
-		return float64(v)
-	}
-	sx, sy := box.w/orOne(ooxml.Int(ext.Must("cx"))), box.h/orOne(ooxml.Int(ext.Must("cy")))
-	return scaling{sx, sy, box.x - float64(float64(ooxml.Int(off.Must("x")))*sx), box.y - float64(float64(ooxml.Int(off.Must("y")))*sy)}
+	return rect{b.X, b.Y, b.W, b.H}
 }
 
 // lineStyle returns the stroke attributes of a shape's outline. fallback is its color when the shape names none; "" for none.
@@ -267,7 +249,7 @@ func unturned(xfrm *ooxml.Node, box rect) rect {
 }
 
 // drawNode draws one element of a drawing and what it holds. box is where an anchor puts it; nil for where it says itself.
-func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
+func (c *context) drawNode(el *ooxml.Node, m ooxml.Map, box *rect) {
 	switch el.Local {
 	case "sp", "cxnSp", "pic", "grpSp", "graphicFrame":
 	default:
@@ -288,11 +270,14 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 		}
 		var inside rect
 		if box == nil {
-			inside = s.rect(xf)
+			inside = boxOf(m, xf)
 		} else {
 			inside = unturned(xf, *box)
 		}
-		inner := inGroup(xf, inside)
+		inner := ooxml.Page()
+		if xf.Child("chOff") != nil && xf.Child("chExt") != nil {
+			inner = m.Inside(xf, model.Box{X: inside.x, Y: inside.y, W: inside.w, H: inside.h})
+		}
 		for _, k := range ooxml.Chosen(el) {
 			c.drawNode(k, inner, nil)
 		}
@@ -303,7 +288,7 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 			r := unturned(xf, *box)
 			frame = &r
 		} else if xf != nil {
-			r := s.rect(xf)
+			r := boxOf(m, xf)
 			frame = &r
 		}
 		gd := el.Within(ooxml.A, "graphicData")
@@ -328,7 +313,7 @@ func (c *context) drawNode(el *ooxml.Node, s scaling, box *rect) {
 		if xf == nil {
 			return
 		}
-		r := s.rect(xf)
+		r := boxOf(m, xf)
 		box = &r
 	} else {
 		r := unturned(xf, *box)

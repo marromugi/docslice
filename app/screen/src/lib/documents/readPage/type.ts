@@ -13,6 +13,8 @@ export type Area = {
   box: Box | null;
   /** The lines of page.md written from the area; null when none were, or the page was built before build kept them. */
   pageMdLines: Lines | null;
+  /** build read boxes and lines from it, so the CLI takes a note on it as one on a flow. */
+  flow: boolean;
 };
 
 /** One answer offered to a flow question. */

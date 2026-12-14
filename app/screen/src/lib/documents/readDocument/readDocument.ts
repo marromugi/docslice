@@ -2,6 +2,7 @@ import { getJson, type Read } from "@/lib/documents/getJson";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
 import { parseDocument } from "@/lib/documents/parseDocument";
+import { parseList } from "@/lib/documents/parseList";
 import type { DocumentPages, PageSummary } from "./type";
 
 function parsePageSummary(item: unknown): PageSummary | undefined {
@@ -17,16 +18,10 @@ function parsePageSummary(item: unknown): PageSummary | undefined {
 
 /** Turns the body of GET api/documents/{id} into the document and its pages, or undefined when it isn't that shape. */
 export function parseDocumentPages(body: unknown): DocumentPages | undefined {
-  if (!isRecord(body) || !Array.isArray(body.pages)) return undefined;
+  if (!isRecord(body)) return undefined;
   const document = parseDocument(body.document);
-  if (document === undefined) return undefined;
-  const pages: PageSummary[] = [];
-  for (const item of body.pages) {
-    const page = parsePageSummary(item);
-    if (page === undefined) return undefined;
-    pages.push(page);
-  }
-  return { document, pages };
+  const pages = parseList(body.pages, parsePageSummary);
+  return document === undefined || pages === undefined ? undefined : { document, pages };
 }
 
 /** Reads the document with id and its pages from the app. */

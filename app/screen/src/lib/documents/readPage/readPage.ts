@@ -1,22 +1,11 @@
 import { getJson, type Read } from "@/lib/documents/getJson";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
+import { parseList } from "@/lib/documents/parseList";
 import type { Area, Box, Doubt, DoubtOption, Lines, Page } from "./type";
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
-}
-
-/** Reads value as a list whose every item parse turns into a T, or undefined when it is anything else. */
-function list<T>(value: unknown, parse: (item: unknown) => T | undefined): T[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const items: T[] = [];
-  for (const item of value) {
-    const parsed = parse(item);
-    if (parsed === undefined) return undefined;
-    items.push(parsed);
-  }
-  return items;
 }
 
 function text(value: unknown): string | undefined {
@@ -41,11 +30,11 @@ function parseLines(value: unknown): Lines | null | undefined {
 
 function parseArea(item: unknown): Area | undefined {
   if (!isRecord(item)) return undefined;
-  const { n, kind, label } = item;
+  const { n, kind, label, flow } = item;
   const box = parseBox(item.box);
   const pageMdLines = parseLines(item.pageMdLines);
-  if (!isWholeNumber(n, 1) || typeof kind !== "string" || typeof label !== "string" || box === undefined || pageMdLines === undefined) return undefined;
-  return { n, kind, label, box, pageMdLines };
+  if (!isWholeNumber(n, 1) || typeof kind !== "string" || typeof label !== "string" || typeof flow !== "boolean" || box === undefined || pageMdLines === undefined) return undefined;
+  return { n, kind, label, box, pageMdLines, flow };
 }
 
 function parseOption(item: unknown): DoubtOption | undefined {
@@ -56,9 +45,9 @@ function parseOption(item: unknown): DoubtOption | undefined {
 function parseDoubt(item: unknown): Doubt | undefined {
   if (!isRecord(item)) return undefined;
   const { id, what, within, write, note } = item;
-  const areas = list(item.areas, (area) => (isWholeNumber(area, 1) ? area : undefined));
-  const choices = list(item.choices, text);
-  const options = item.options === null ? null : list(item.options, parseOption);
+  const areas = parseList(item.areas, (area) => (isWholeNumber(area, 1) ? area : undefined));
+  const choices = parseList(item.choices, text);
+  const options = item.options === null ? null : parseList(item.options, parseOption);
   if (typeof id !== "string" || typeof what !== "string" || areas === undefined || choices === undefined || options === undefined) return undefined;
   if (within !== null && !isWholeNumber(within, 1)) return undefined;
   if (write !== null && typeof write !== "string") return undefined;
@@ -75,11 +64,11 @@ export function parsePage(body: unknown): Page | undefined {
   }
   if (markdown !== null && typeof markdown !== "string") return undefined;
   if (!built) return { state: "unbuilt", n, markdown };
-  const doubts = list(body.doubts, parseDoubt);
+  const doubts = parseList(body.doubts, parseDoubt);
   if (doubts === undefined) return undefined;
   if (chartOnly) return { state: "chartOnly", n, doubts, markdown };
-  const size = list(body.size, (side) => (finite(side) && side > 0 ? side : undefined));
-  const areas = list(body.areas, parseArea);
+  const size = parseList(body.size, (side) => (finite(side) && side > 0 ? side : undefined));
+  const areas = parseList(body.areas, parseArea);
   const [width, height] = size ?? [];
   if (size?.length !== 2 || width === undefined || height === undefined || areas === undefined) return undefined;
   return { state: "built", n, picture, linesKept, size: [width, height], areas, doubts, markdown };

@@ -1,14 +1,13 @@
-import type { Shown } from "@/lib/documents/draftItems";
-import type { DrawnBox } from "@/lib/documents/reply";
-
 export type NoteFormProps = {
-  /** The page shown. */
-  page: number;
-  /** The selected area; null when none is. */
-  selected: Shown["areas"][number] | null;
-  /** The notes the draft holds on the page's areas, by the area's number. */
-  notes: ReadonlyMap<number, string>;
+  /** What the note is on. */
+  label: string;
+  placeholder: string;
+  /** The note the draft holds there; "" when it holds none. */
+  kept: string;
+  /** What the button says: to add a note, and to change the one the draft holds. */
+  add: string;
+  change: string;
   /** The draft can't be changed now. */
   disabled: boolean;
-  onNote: (box: DrawnBox) => void;
+  onNote: (said: string) => void;
 };

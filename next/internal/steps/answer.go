@@ -357,7 +357,7 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 		at := "p" + shownOr(r, "page")
 		refused := func(what string, err error) { out.Refused = append(out.Refused, at+what+": "+err.Error()) }
 		page, errPage := whole(r, "page")
-		if boxes, drawn := r.Get("boxes"); drawn { // what a person drew over a page in areas.html
+		if boxes, drawn := r.Get("boxes"); drawn { // what a person drew over a page
 			if errPage != nil {
 				refused(" boxes", errPage)
 				continue
@@ -371,7 +371,7 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 			out.OnAreas = append(out.OnAreas, *one)
 			continue
 		}
-		if _, onFlow := r.Get("flow"); onFlow { // what a person wrote under a flow in flows.html
+		if _, onFlow := r.Get("flow"); onFlow { // what a person wrote of a flow
 			what := " flow " + shownOr(r, "flow")
 			area, errArea := whole(r, "flow")
 			if errPage != nil || errArea != nil {

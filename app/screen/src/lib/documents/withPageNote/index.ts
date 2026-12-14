@@ -1,0 +1,1 @@
+export { withPageNote } from "./withPageNote";

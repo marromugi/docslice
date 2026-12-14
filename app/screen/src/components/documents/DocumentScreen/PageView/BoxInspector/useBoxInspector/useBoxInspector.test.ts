@@ -7,7 +7,7 @@ import { useBoxInspector } from "./useBoxInspector";
 
 afterEach(cleanup);
 
-const area = (n: number, box: Area["box"]): Area => ({ n, kind: "flow", label: "", box, pageMdLines: null });
+const area = (n: number, box: Area["box"]): Area => ({ n, kind: "flow", label: "", box, pageMdLines: null, flow: false });
 const a: PageBox = { index: 0, letter: "A", box: { kind: "note", at: [0, 0, 0.1, 0.1], said: "" }, area: null };
 const b: PageBox = { index: 1, letter: "B", box: { kind: "flow", at: [0, 0, 0.1, 0.1], said: "", as: "refer", to: 2 }, area: null };
 const boxes = [a, b];

@@ -1,18 +1,13 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/Button";
-import { Note } from "@/components/ui/Note";
 import { TextArea } from "@/components/ui/TextArea";
 import type { NoteFormProps } from "./type";
 import { useNoteForm } from "./useNoteForm";
 
-/** A note on the selected area, to put in the draft. */
-export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormProps) {
-  const form = useNoteForm(selected, notes, onNote);
+/** A note to put in the draft, starting from the one the draft holds. */
+export function NoteForm({ label, placeholder, kept, add, change, disabled, onNote }: NoteFormProps) {
+  const form = useNoteForm(kept, onNote);
   const id = useId();
-  if (selected === null) return <Note className="text-[13px]">Select an area on the page to write a note on it.</Note>;
-  if (selected.box === null) {
-    return <Note className="text-[13px]">Area {selected.area.n} has no place on the page, or no width or height, so a note can&apos;t be put on it.</Note>;
-  }
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -22,12 +17,12 @@ export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormPr
       }}
     >
       <label htmlFor={id} className="text-xs text-muted">
-        Note on p{page} · Area {selected.area.n} {selected.area.kind}
+        {label}
       </label>
       <TextArea
         id={id}
         rows={3}
-        placeholder="For example: this is a figure, not a table"
+        placeholder={placeholder}
         value={form.text}
         disabled={disabled}
         onChange={(event) => {
@@ -35,7 +30,7 @@ export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormPr
         }}
       />
       <Button type="submit" tone="outline" className="self-end" disabled={disabled || !form.canAdd}>
-        {form.adds}
+        {kept === "" ? add : change}
       </Button>
     </form>
   );

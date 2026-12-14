@@ -8,16 +8,16 @@ import (
 
 func TestReadTakesWhatThePagesWrote(t *testing.T) {
 	for _, c := range []struct{ in, out, target string }{
-		// questions.html: an option's number, a choice, into an area, a kind, and what was written freely
+		// on a doubt: an option's number, a choice, into an area, a kind, and what was written freely
 		{`{"page": 3, "id": "flow-2-n331", "answer": "2"}`, `{"page":3,"id":"flow-2-n331","answer":"2"}`, "p3 doubt flow-2-n331"},
 		{`{"page":1,"id":"loose","answer":"omit"}`, `{"page":1,"id":"loose","answer":"omit"}`, "p1 doubt loose"},
 		{`{"page":1,"id":"loose","answer":"into","area":2}`, `{"page":1,"id":"loose","answer":"into","area":2}`, "p1 doubt loose"},
 		{`{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, `{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, "p1 doubt kind-3"},
 		{`{"page":1,"id":"flow-2-n2","answer":"name=3 A=1"}`, `{"page":1,"id":"flow-2-n2","answer":"name=3 A=1"}`, "p1 doubt flow-2-n2"},
 		{`{"page":1,"id":"loose","said":" 思ったこと \n"}`, `{"page":1,"id":"loose","said":"思ったこと"}`, "p1 doubt loose"},
-		// flows.html
+		// on a flow
 		{`{"page": 3, "flow": 2, "said": "線が違う"}`, `{"page":3,"flow":2,"said":"線が違う"}`, "p3 flow 2"},
-		// areas.html: boxes with and without as and to, said of the page, ordered
+		// over a page: boxes with and without as and to, said of the page, ordered
 		{`{"page": 3, "boxes": [{"kind": "flow", "at": [0.1, 0.2, 0.3, 0.4], "said": "x", "as": "on", "to": "B"}, {"kind": "?", "at": [0, 0, 1, 1], "said": ""}], "said": "y"}`,
 			`{"page":3,"boxes":[{"kind":"flow","at":[0.1,0.2,0.3,0.4],"said":"x","as":"on","to":"B"},{"kind":"?","at":[0,0,1,1],"said":""}],"said":"y"}`, "p3 areas"},
 		{`{"page":3,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"","as":"refer","to":4}],"said":""}`,

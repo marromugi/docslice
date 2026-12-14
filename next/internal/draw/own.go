@@ -134,7 +134,7 @@ func (o *Own) charts(path string) (found map[int][]chart, err error) {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			return nil, err
 		}
-		cache, err := cacheDir()
+		cache, err := CacheDir()
 		if err != nil {
 			return nil, err
 		}
@@ -365,7 +365,8 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 		if err := os.WriteFile(web, []byte(page0), 0o644); err != nil {
 			return "", 0, err
 		}
-		args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
+		// Without --use-mock-keychain, Chrome on macOS asks for the login keychain, in a dialog when HOME has none.
+		args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer", "--use-mock-keychain"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
 		ctx, cancel := context.WithTimeout(context.Background(), printing)
 		defer cancel()
 		ran := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+out, "file://"+web)...).Run()

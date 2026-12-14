@@ -45,7 +45,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには入らない。
+`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -53,11 +53,11 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 docslice-app
 ```
 
-起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で、ユーザーの設定フォルダの `docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。
+起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で `~/.docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。前の版はユーザーの設定フォルダの `docslice`（macOS では `~/Library/Application Support/docslice`）に置いていた。そこにあるものを使い続けるなら、`-db` でそこの `app.db` を渡す（資料の場所を絶対パスで覚えているので、フォルダは移さない）。
 
 ## Claude Code のプラグインとして使う
 
-プラグインは、リリースごとに `release` ブランチに作られる。入れると、CLI も一緒に入る（外のプログラムは別に要る）。
+プラグインは、リリースごとに `release` ブランチに作られる。入れると、CLI と画面のアプリも一緒に入る（外のプログラムは別に要る）。
 
 ```bash
 claude plugin marketplace add marromugi/docslice
@@ -71,7 +71,7 @@ next/release/assemble.sh /tmp/docslice-release
 claude --plugin-dir /tmp/docslice-release/plugin
 ```
 
-新しくする時は、次の 2 つを順に打ち、Claude Code を開き直す（または `/reload-plugins`）。プラグインの中の CLI も一緒に新しくなる。
+新しくする時は、次の 2 つを順に打ち、Claude Code を開き直す（または `/reload-plugins`）。プラグインの中の CLI と画面のアプリも一緒に新しくなる。
 
 ```bash
 claude plugin marketplace update docslice
@@ -80,7 +80,8 @@ claude plugin update docslice@docslice
 
 | 入るもの | 何か |
 |---|---|
-| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない） |
+| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない）。始める時に、資料を画面の一覧に足す |
+| スキル `docslice:ui` | 画面のアプリを起動して、開く URL を渡す。`/docslice:ui` と打つか、画面を開きたいと言う。Claude Code を閉じると止まる |
 | サブエージェント `docslice:worker` | 絵を見て決める作業（領域、怪しい所、並べ方）をすべて受け持つ作業役。既定は安いモデル（Haiku） |
 
 作業役への指示は [skills/slice/](skills/slice/) にある。CLI を自分のエージェントから使う時も、そのまま手順として使える。
@@ -102,17 +103,15 @@ claude plugin update docslice@docslice
 | 5 | ページごとに、絵を見て領域を決め、文書を作る | Agent |
 | 6 | 怪しい所を確かめて直す。決められないものは残す | Agent |
 | 7 | 文書の順番と見出しを整える | Agent |
-| 8 | できたファイルと、残った怪しい所の数、下のページを開くリンクを伝える | Agent |
-| 9 | `arranged.md` を読む。違う所があれば、下のページで答えや指摘を書き、コピーして渡す | Human |
-| 10 | 渡されたものを取り込み、そのページを確かめて直し、直ったものと直せなかったものを伝える | Agent |
+| 8 | できたファイルと、残った怪しい所の数を伝える | Agent |
+| 9 | `arranged.md` を読む。違う所があれば、`/docslice:ui` で画面を開いて答えや指摘を書き、送ると出てくる 1 行を貼る | Human |
+| 10 | 送られたものを取り込み、そのページを確かめて直し、直ったものと直せなかったものを伝える | Agent |
 
-9 で使うページは 3 つ。
+画面でできることは 3 つ。
 
-| ページ | 何をするか |
-|---|---|
-| `questions.html` | 残った怪しい所に答える |
-| `flows.html` | フロー図の絵と、読み取った構造から描き直した図を見比べて、違う所を書く |
-| `areas.html` | 領域の分け方が違う所に箱を引く |
+- 残った怪しい所に答える
+- フロー図の絵と、読み取った構造から書いた Mermaid を見比べて、違う所を書く
+- 領域の分け方が違う所に箱を引く。文書に要らない所を除く、読む順番を変える、ほかの箱や領域への注釈や参照にする、も箱で伝える（シートの注釈は、相手のセルの脚注になる。スライドの注釈と、参照の文は、文書にはまだ書かれない）
 
 ## 流れ
 
@@ -152,10 +151,7 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 | `document.md` | ページ順の文書 |
 | `arranged.md` | 順番と見出しを整えた文書 |
 | `doubts.json` | 残っている怪しい所と、文字の数の確かめ |
-| `questions.html` | 怪しい所を人が答えるためのページ |
-| `flows.html` | フロー図ごとに、ファイルの絵と、読み取った構造から描き直した図を並べたページ。図の下の欄に違う所を書いて、上のボタンでコピーできる。コピーしたものは `docslice answer FILE WORK --from -` で `feedback.json` に入る |
-| `areas.html` | ページごとに、絵といまの領域を出したページ。分け方の違う所に箱を引いて、種類とひとことを付ける。要らない所は「除外」の箱で囲む。読む順番を変えたいページは、箱を読む順に引いて「箱の順に読む」に印を付ける。付箋をセルへの注釈にしたい、図の中の表を別に書いて参照にしたい、という時は、箱の行で関係（「付ける」「参照にする」）と相手の箱か領域を選ぶ（関係は、いまは領域の直し方の手がかりになるだけで、文書の注釈や参照にはまだならない）。上のボタンでコピーしたものは `flows.html` と同じコマンドで入る |
-| `pN/page.md`、`pN/area_K.png` | ページごとの文書と、図の絵 |
+| `pN/page.md`、`pN/area_K.png`、`pN/note_K.png` | ページごとの文書と、図の絵、脚注になった絵 |
 | `pN/flow_K.json`、`pN/flow_K.svg` | フロー図の構造（レーンとその入れ子・箱とそのレーン・線と、それぞれの出どころ）と、そこから描き直した図 |
 | `images/` | フロー図の箱に付いている絵 |
 
@@ -194,7 +190,7 @@ docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 
 - スライドで、PDF には出ているのに、読んだ段落にも表にもない行（グラフの中の文字など）は、PDF の文字を書く。同じ高さの文字を 1 行につなぐので、段落や表の形は残らない。何行あったかは `doubts.json` の `text.drawn_lines_not_in_the_file` に出る。
 - フロー図で、結びつきの記録がない線の端は、図形の位置から決める。
-- シートで、セルの上に置かれた図形の文字は、シートの終わりに引用として書く。図形からセルへ線が伸びていれば、そのセルの脚注にする。
+- シートで、セルの上に置かれた図形の文字は、シートの終わりに引用として書く。図形からセルへ線が伸びていれば、または吹き出しの先がセルを指していれば、そのセルの脚注にする。`areas.json` に `"notes": [{"range": "H4:J6", "on": "D6"}]` と書けば、その範囲の図形の文字か絵を、線や吹き出しの先によらず、`on` のセルの脚注にする。
 
 ## 確かめていること
 
