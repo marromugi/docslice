@@ -354,7 +354,7 @@ func areaFiles(r read.Reader, pic *canvas.Canvas, a area, folder work.Folder, ou
 			}
 		}
 	}
-	// always: flows.html shows it, also when the page does not
+	// always, also when the page does not show it: a note on the flow is checked against it
 	svg := redraw.SVG(structure, a.box.Grow(6), pytext.First(a.label, 60), images)
 	return os.WriteFile(filepath.Join(out, fmt.Sprintf("flow_%d.svg", a.n)), []byte(svg), 0o644)
 }

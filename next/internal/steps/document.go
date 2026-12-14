@@ -1,18 +1,14 @@
 package steps
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/marromugi/docslice/internal/pages"
 	"github.com/marromugi/docslice/internal/pyjson"
-	"github.com/marromugi/docslice/internal/pynum"
 	"github.com/marromugi/docslice/internal/read"
-	"github.com/marromugi/docslice/internal/redraw"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -30,13 +26,8 @@ type Document struct {
 	Doubts     int
 	DoubtPages int
 	Flows      int
-	Areas      bool    // areas.html was written
 	Text       []Count // where the file's text went, over the whole file
-	Open       []Open  // the pages with something for a person to answer or look over
 }
-
-// Open is a page for a person to open.
-type Open struct{ Name, URI string }
 
 // pictures are the pictures a page's Markdown names, which the document reaches through the page's folder.
 var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()((?:area_[0-9]+\.png|chart\.png|flow_[0-9]+\.svg)\))`)
@@ -58,37 +49,6 @@ func number(v any) (float64, bool) {
 		return x, true
 	}
 	return 0, false
-}
-
-// spot returns a box in page units as parts of the picture's width and height; nil without the box or the size.
-func spot(box, size []any) *[4]float64 {
-	if len(box) != 4 || len(size) != 2 {
-		return nil
-	}
-	var out [4]float64
-	for i := range out {
-		v, ok1 := number(box[i])
-		by, ok2 := number(size[i%2])
-		if !ok1 || !ok2 {
-			return nil
-		}
-		out[i] = pynum.Round(v/by, 4)
-	}
-	return &out
-}
-
-// fileURI writes a path as a file: address, as Python's Path.as_uri does.
-func fileURI(path string) string {
-	var b strings.Builder
-	b.WriteString("file://")
-	for _, c := range []byte(path) {
-		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_.-~/", c) >= 0 {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
 }
 
 // report reads a page's doubts.json.
@@ -121,7 +81,7 @@ func doubtful(report pyjson.Object) map[int]bool {
 	return out
 }
 
-// MakeDocument joins the built pages into WORK/document.md and WORK/doubts.json, and writes the pages for a person.
+// MakeDocument joins the built pages into WORK/document.md and WORK/doubts.json.
 // A page that is not built, or whose areas are newer than its document, is named and not passed over.
 func MakeDocument(file string, folder work.Folder, hidden string) (*Document, error) {
 	if hidden != "" {
@@ -145,8 +105,6 @@ func MakeDocument(file string, folder work.Folder, hidden string) (*Document, er
 	doc := &Document{Pages: len(chosen.Pages), LeftOut: chosen.LeftOut}
 	var md []string
 	var left []pyjson.Object
-	var drawable []pages.Page
-	var flows []pages.Flow
 	totals := pyjson.Object{}
 	for _, n := range chosen.Pages {
 		out := folder.Page(n)
@@ -178,51 +136,12 @@ func MakeDocument(file string, folder work.Folder, hidden string) (*Document, er
 			dd, _ := d.(pyjson.Object)
 			left = append(left, dd.Set("page", n).Set("picture", fmt.Sprintf("p%d/doubt_%s.png", n, dd.Text("id"))))
 		}
-		open := doubtful(rep)
-		areas := rep.List("areas") // a sheet that is a chart and nothing else has none (docslice#3)
-		if exists(filepath.Join(out, work.AreasPicture)) {
-			one := pages.Page{Number: n, Picture: fmt.Sprintf("p%d/%s", n, work.AreasPicture)}
-			for _, v := range areas {
-				a, _ := v.(pyjson.Object)
-				k, _ := a.Int("n")
-				one.Areas = append(one.Areas, pages.Area{N: k, Kind: a.Text("kind"), Label: a.Text("label"), Doubtful: open[k], At: spot(a.List("box"), rep.List("size"))})
-			}
-			drawable = append(drawable, one)
-		}
-		for _, v := range areas {
+		for _, v := range rep.List("areas") { // a sheet that is a chart and nothing else has none (docslice#3)
 			a, _ := v.(pyjson.Object)
 			k, _ := a.Int("n")
-			data, err := os.ReadFile(filepath.Join(out, fmt.Sprintf("flow_%d.json", k)))
-			if errors.Is(err, os.ErrNotExist) {
-				continue
+			if exists(filepath.Join(out, fmt.Sprintf("flow_%d.json", k))) {
+				doc.Flows++
 			}
-			if err != nil {
-				return nil, err
-			}
-			st, err := redraw.Read(data)
-			if err != nil {
-				return nil, err
-			}
-			f := pages.Flow{Page: n, Area: k, Label: a.Text("label"), Picture: fmt.Sprintf("p%d/area_%d.png", n, k), Drawn: fmt.Sprintf("p%d/flow_%d.svg", n, k), Lines: len(st.Lines)}
-			var found []string
-			for _, nd := range st.Nodes {
-				if nd.Name != "" {
-					f.Nodes++
-					found = append(found, nd.Basis)
-				}
-			}
-			for _, ln := range st.Lines {
-				found = append(found, ln.FromBasis, ln.ToBasis, ln.LabelBasis)
-			}
-			for _, basis := range found {
-				switch basis {
-				case redraw.Position:
-					f.Position++
-				case redraw.Unsettled:
-					f.Unsettled++
-				}
-			}
-			flows = append(flows, f)
 		}
 		counts, _ := rep.Lookup("text").(pyjson.Object)
 		for _, m := range counts { // where the file's text went, over the whole file
@@ -250,38 +169,10 @@ func MakeDocument(file string, folder work.Folder, hidden string) (*Document, er
 		{Key: "hidden_sheets_left_out", Value: ints(doc.LeftOut)}, {Key: "text", Value: totals}, {Key: "doubts", Value: doubts}}); err != nil {
 		return nil, err
 	}
-	title := filepath.Base(file)
-	for _, page := range []struct {
-		name  string
-		there bool
-		text  func() string
-	}{
-		{"questions.html", true, func() string { return pages.Questions(left, title) }},
-		{"areas.html", len(drawable) > 0, func() string { return pages.Areas(drawable, title) }},
-		{"flows.html", len(flows) > 0, func() string { return pages.Flows(flows, title) }},
-	} {
-		if page.there {
-			if err := os.WriteFile(filepath.Join(dir, page.name), []byte(page.text()), 0o644); err != nil {
-				return nil, err
-			}
-		}
-	}
-	doc.Doubts, doc.DoubtPages, doc.Flows, doc.Areas = len(left), len(onPages), len(flows), len(drawable) > 0
+	doc.Doubts, doc.DoubtPages = len(left), len(onPages)
 	for _, m := range totals {
 		n, _ := m.Value.(int)
 		doc.Text = append(doc.Text, Count{m.Key, n})
-	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range []struct {
-		name  string
-		there bool
-	}{{"questions.html", len(left) > 0}, {"flows.html", len(flows) > 0}, {"areas.html", len(drawable) > 0}} {
-		if p.there {
-			doc.Open = append(doc.Open, Open{p.name, fileURI(filepath.Join(abs, p.name))})
-		}
 	}
 	return doc, nil
 }
