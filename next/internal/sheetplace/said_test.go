@@ -155,6 +155,20 @@ func TestAPictureSaidIsAFootnote(t *testing.T) {
 	}
 }
 
+// A picture said that lies in no area is not also asked about as left over.
+func TestAPictureSaidInNoAreaIsNotLeftOver(t *testing.T) {
+	pic := model.Shape{ID: "9", Box: model.Box{X: 130, Y: 62, W: 120, H: 16}, Kind: model.KindPicture, Image: "a.png"}
+	areas := `{"areas": [{"range": "A1:D3", "kind": "other"}], "notes": `
+	if got := ids(placeSaid(t, saidSheet(pic), areas+`[]}`)); !reflect.DeepEqual(got, []string{"loose"}) {
+		t.Fatalf("doubts %v when nothing is said", got)
+	}
+	p := placeSaid(t, saidSheet(pic), areas+`[{"range": "C4:D4", "on": "A1"}]}`)
+	has(t, p, "一[^1-1]", "[^1-1]: ![注釈](note_1.png)")
+	if len(p.Doubts) != 0 {
+		t.Errorf("doubts %v", ids(p))
+	}
+}
+
 // A note said is written wherever it lies: in an area shown as a picture, in one left out, and in none.
 func TestANoteSaidIsWrittenWhereverItLies(t *testing.T) {
 	for name, area := range map[string]string{"picture": `, {"range": "C4:D5", "kind": "figure"}`, "left out": `, {"range": "C4:D5", "kind": "note", "omit": true}`, "none": ""} {
