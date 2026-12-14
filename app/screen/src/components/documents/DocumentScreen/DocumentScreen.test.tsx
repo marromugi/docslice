@@ -706,6 +706,34 @@ it("keeps a note's box on its area when its kind was changed, drawing no box for
   });
 });
 
+it("starts each area's note from its own box among the page's", async () => {
+  await openWith([{ kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出しの話" }, area2Note, drawnAt(0, 0.8, { said: "引いた枠の話" })]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  for (const [name, said] of [["Area 1 title", "見出しの話"], ["Area 2 flow", "線が抜けている"]] as const) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name.slice(0, 6)},`) }));
+    expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: `Note on p1 · ${name}` })).value).toBe(said);
+  }
+});
+
+it("reads and keeps an area's note in its own page's reply, not another page's", async () => {
+  const [status, page1] = answers["api/documents/7/pages/1"] ?? [404, null];
+  answers["api/documents/7/pages/5"] = [status, { ...Object(page1), n: 5 }];
+  const keep = (id: number, page: number, said: string) => ({ id, target: `p${String(page)} areas`, reply: { page, boxes: [{ ...area2Note, said }] }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
+  feedback.kept.push(keep(1, 1, "1 ページ目"), keep(2, 5, "5 ページ目"));
+  open("/TOKEN/documents/7?page=5");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p5 · Area 2 flow" });
+  expect(note.value).toBe("5 ページ目");
+  fireEvent.change(note, { target: { value: "直した" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await waitFor(() => {
+    expect(changes()).toEqual([["POST", { page: 5, boxes: [{ ...area2Note, said: "直した" }] }]]);
+  });
+});
+
 it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {
   await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.4, 0.8), drawnAt(0.7, 0.8)]);
   fireEvent.click(screen.getByRole("button", { name: "Box C, note" }));

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
-import { boxAreas } from "@/lib/documents/boxAreas";
 import { boxOnArea } from "@/lib/documents/boxOnArea";
 import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
@@ -109,9 +108,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   }
   if (shown !== null) {
     const boxes = areasOf(shown.page)?.boxes ?? [];
-    const on = boxAreas(boxes, shown.areas);
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : boxes[boxOnArea(on, box)]?.said;
+      const said = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }

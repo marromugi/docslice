@@ -1,2 +1,2 @@
-export { boxAreas } from "./boxAreas";
+export { areaOf } from "./areaOf";
 export type { AreaPlace } from "./type";

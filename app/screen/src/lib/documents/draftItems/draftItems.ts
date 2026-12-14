@@ -1,5 +1,5 @@
 import { answerLabel } from "@/lib/documents/answerLabel";
-import { boxAreas } from "@/lib/documents/boxAreas";
+import { areaOf } from "@/lib/documents/areaOf";
 import { boxLetter } from "@/lib/documents/boxLetter";
 import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { Area } from "@/lib/documents/readPage";
@@ -38,10 +38,9 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
       case "flow":
         items.push({ key: String(id), where: `${page} · flow ${String(reply.flow)}`, kind: "flow", text: reply.said, remove: { replyId: id } });
         break;
-      case "areas": {
-        const on = shown?.page === reply.page ? boxAreas(reply.boxes, shown.areas) : [];
+      case "areas":
         reply.boxes.forEach((box, i) => {
-          const named = on[i]?.area;
+          const named = shown?.page === reply.page ? areaOf(box, shown.areas)?.area : undefined;
           items.push({
             key: `${String(id)}-${String(i)}`,
             where: `${page} · ${named === undefined ? `Box ${boxLetter(i)} ${box.kind}${relation(box)}` : onArea(named, box)}`,
@@ -52,7 +51,6 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
         });
         if (reply.said !== "") items.push({ key: `${String(id)}-page`, where: `${page} · the whole page`, kind: null, text: reply.said, remove: { replyId: id, note: "page" } });
         break;
-      }
       default: {
         const unknown: never = reply;
         throw new Error(`no item for reply ${JSON.stringify(unknown)}`);

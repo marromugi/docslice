@@ -1,0 +1,7 @@
+id: find-last-for-first
+language: TypeScript
+rule:
+  pattern: "$LIST.find($TEST)"
+fix: "$LIST.findLast($TEST)"
+ignores:
+  - "**/*.test.ts"

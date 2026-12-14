@@ -45,3 +45,9 @@ it("puts a note on an area in the box whose kind was changed, leaving the kind a
   const changed: DrawnBox = { ...b, kind: "title" };
   expect(withNote({ on: "areas", page: 3, boxes: [a, changed], said: "", ordered: false }, over(a, b), { ...b, said: "new" }).boxes).toEqual([a, { ...changed, said: "new" }]);
 });
+
+it("keeps the words of a box whose kind was changed where areas share its place, and puts the note in a box of its own", () => {
+  const table: DrawnBox = { ...a, kind: "table", said: "" };
+  const changed: DrawnBox = { ...a, kind: "note", said: "about the table" };
+  expect(withNote({ on: "areas", page: 3, boxes: [changed], said: "", ordered: false }, over(a, table), a).boxes).toEqual([changed, a]);
+});
