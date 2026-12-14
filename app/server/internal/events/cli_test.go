@@ -13,6 +13,7 @@ import (
 // The lines the docslice CLI in next/ writes are read in whole: none skipped, and each kind carrying what the
 // progress shows. Needs Go to build the CLI, and what `docslice doctor` asks for sheets; skips without them.
 func TestTheCLIsLinesAreReadIn(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	next, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "next"))
 	if err != nil {
 		t.Fatal(err)

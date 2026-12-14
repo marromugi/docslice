@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image/png"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -442,6 +443,20 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	}
 }
 
+// The browser is told to leave the person's keychain alone.
+func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	said := filepath.Join(t.TempDir(), "args")
+	(&Own{fakeBrowser(t, "printf '%s\\n' \"$@\" > '"+said+"'\nexit 1")}).Picture(book(t), 1)
+	args, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(args), "--use-mock-keychain\n") {
+		t.Errorf("the browser was started with %s", args)
+	}
+}
+
 // A browser that takes too long is told as such.
 func TestABrowserThatTakesTooLongStops(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
@@ -474,4 +489,64 @@ func keptOf(t *testing.T, path string) []string {
 	}
 	left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*"))
 	return left
+}
+
+// With no DOCSLICE_CACHE, each folder a run is in has its own cache in ~/.docslice/cache, and a home that is not known
+// is an error naming the way out.
+func TestCacheDirDefaultsToHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DOCSLICE_CACHE", "")
+	t.Setenv("HOME", home)
+	kept := map[string]bool{}
+	for _, in := range []string{t.TempDir(), t.TempDir()} {
+		dir := filepath.Join(in, "same")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		for range 2 {
+			got, err := CacheDir()
+			if err != nil || filepath.Dir(got) != filepath.Join(home, ".docslice", "cache") || len(filepath.Base(got)) < 12 {
+				t.Errorf("CacheDir() = %q, %v", got, err)
+			}
+			kept[got] = true
+		}
+	}
+	if len(kept) != 2 {
+		t.Errorf("two folders have the caches %v; want one each", kept)
+	}
+	t.Setenv("HOME", "")
+	if _, err := CacheDir(); err == nil || !strings.Contains(err.Error(), "DOCSLICE_CACHE") {
+		t.Errorf("no home: %v", err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCSLICE_CACHE", "given")
+	if got, err := CacheDir(); err != nil || got != filepath.Join(wd, "given") {
+		t.Errorf("CacheDir() = %q, %v", got, err)
+	}
+}
+
+// A path with characters a URL keeps for itself reaches LibreOffice as a URL of that path.
+func TestOfficeNamesItsProfileAsAURL(t *testing.T) {
+	bin := t.TempDir()
+	said := filepath.Join(bin, "said")
+	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\nprintf %s \"$1\" > '"+said+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cache := filepath.Join(t.TempDir(), "a b%c#d?e")
+	if err := office(cache); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(strings.TrimPrefix(string(got), "-env:UserInstallation="))
+	if err != nil || u.Scheme != "file" || u.Path != filepath.Join(cache, "profile") || u.RawQuery != "" || u.Fragment != "" {
+		t.Errorf("given %s (%v); want the file URL of %s", got, err, filepath.Join(cache, "profile"))
+	}
 }

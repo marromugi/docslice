@@ -35,7 +35,7 @@ func (LibreOffice) pdf(path string) (string, error) {
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".pptx" && ext != ".docx" {
 		return "", fmt.Errorf("the libreoffice drawer handles .pptx and .docx only: a sheet's pages in the PDF do not map to sheets")
 	}
-	cache, err := cacheDir()
+	cache, err := CacheDir()
 	if err != nil {
 		return "", err
 	}

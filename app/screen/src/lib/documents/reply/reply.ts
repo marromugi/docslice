@@ -1,5 +1,6 @@
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
+import { parseList } from "@/lib/documents/parseList";
 import type { At, DrawnBox, Reply } from "./type";
 
 function fraction(value: unknown): value is number {
@@ -29,13 +30,8 @@ export function parseReply(value: unknown): Reply | undefined {
   const { page } = value;
   if (value.boxes !== undefined) {
     const { boxes, said, ordered } = value;
-    if (!Array.isArray(boxes) || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
-    const parsed: DrawnBox[] = [];
-    for (const box of boxes) {
-      const one = parseBox(box);
-      if (one === undefined) return undefined;
-      parsed.push(one);
-    }
+    const parsed = parseList(boxes, parseBox);
+    if (parsed === undefined || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
     return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false };
   }
   if (value.flow !== undefined) {

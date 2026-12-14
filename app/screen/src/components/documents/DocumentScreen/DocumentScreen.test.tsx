@@ -32,8 +32,8 @@ const answers: Record<string, [number, unknown]> = {
       linesKept: true,
       size: [100, 50],
       areas: [
-        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1] },
-        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4] },
+        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false },
+        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: true },
       ],
       doubts: [
         {
@@ -49,7 +49,7 @@ const answers: Record<string, [number, unknown]> = {
         },
       ],
       pageMdLinesInNoArea: [],
-      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n",
+      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n\n![図](area_2.png)\n",
     },
   ],
   "api/documents/7/pages/2": [
@@ -68,7 +68,7 @@ const answers: Record<string, [number, unknown]> = {
       areas: null,
       doubts: [{ ...doubt, id: "charts", what: "グラフを絵にできなかった" }],
       pageMdLinesInNoArea: null,
-      markdown: "（グラフだけのシート）\n",
+      markdown: "（グラフだけのシート）\n\n![グラフ](chart.png)\n",
     },
   ],
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
@@ -229,6 +229,28 @@ it("names the page and counts its areas and doubts over it", async () => {
   expect(page.getByText("1 doubt")).toBeDefined();
 });
 
+it("shows the pictures page.md links to from the shown page's own folder", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  expect(screen.getByRole("img", { name: "図" }).getAttribute("src")).toBe("api/documents/7/pages/1/files/area_2.png");
+  fireEvent.click(screen.getByRole("link", { name: /Page 3/ }));
+  expect((await screen.findByRole("img", { name: "グラフ" })).getAttribute("src")).toBe("api/documents/7/pages/3/files/chart.png");
+});
+
+it("gives the Markdown's column the width its edge asks for", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  const edge = screen.getByRole("separator", { name: "Width of page.md" });
+  const columns = edge.parentElement?.parentElement;
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("");
+  fireEvent.keyDown(edge, { key: "ArrowLeft" });
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("400px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("400");
+  vi.restoreAllMocks();
+});
+
 it("clears the selection on moving to another page, and keeps it cleared on coming back", async () => {
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
@@ -314,7 +336,7 @@ it("puts the answer picked, and then a note written beside the doubt, in the dra
   ]);
 });
 
-it("puts a note on the selected area in the page's areas reply, as a box placed as the area is, and takes it out", async () => {
+it("puts a note on a flow in a reply on the flow, and one on another area in the page's areas reply, as a box placed as the area is, and takes them out", async () => {
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
   loadPicture(200, 100);
@@ -326,7 +348,7 @@ it("puts a note on the selected area in the page's areas reply, as a box placed 
   fireEvent.change(note, { target: { value: "線が抜けている" } });
   fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
   const draft = within(await screen.findByRole("list", { name: "The draft" }));
-  expect(draft.getByText("p1 · Area 2 flow")).toBeDefined();
+  expect(draft.getByText("p1 · flow 2")).toBeDefined();
   expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: /^Area 1/ }));
@@ -335,22 +357,74 @@ it("puts a note on the selected area in the page's areas reply, as a box placed 
   expect(await draft.findByText("p1 · Area 1 title")).toBeDefined();
   expect(screen.getByRole("tab", { name: /^Notes/ }).textContent).toBe("Notes2");
 
-  fireEvent.click(draft.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  fireEvent.click(draft.getByRole("button", { name: "Take out p1 · flow 2" }));
   await waitFor(() => {
-    expect(draft.queryByText("p1 · Area 2 flow")).toBeNull();
+    expect(draft.queryByText("p1 · flow 2")).toBeNull();
   });
   fireEvent.click(draft.getByRole("button", { name: "Take out p1 · Area 1 title" }));
   expect(await screen.findByText(/Nothing is in the draft yet/)).toBeDefined();
 
-  // The boxes [10, 20, 40, 25] and [10, 5, 80, 10] on a page 100 x 50.
-  const area2 = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
-  const area1 = { kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" };
+  // The box [10, 5, 80, 10] on a page 100 x 50.
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [area2] }],
-    ["POST", { page: 1, boxes: [area2, area1] }],
-    ["POST", { page: 1, boxes: [area1] }],
+    ["POST", { page: 1, flow: 2, said: "線が抜けている" }],
+    ["POST", { page: 1, boxes: [{ kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" }] }],
     "DELETE api/documents/7/feedback/1",
+    "DELETE api/documents/7/feedback/2",
   ]);
+});
+
+it("puts a note on the page as a whole in the draft, starts from it again, and takes it out", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  const note = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 as a whole" });
+  fireEvent.change(note(), { target: { value: " 表は 1 つ " } });
+  fireEvent.click(screen.getByRole("button", { name: "Add the page's note" }));
+  expect((await screen.findByRole("button", { name: "Change the page's note" })).hasAttribute("disabled")).toBe(true);
+  expect(note().value).toBe("表は 1 つ");
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · the whole page" }));
+  await screen.findByRole("button", { name: "Add the page's note" });
+  expect(note().value).toBe("");
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [], said: "表は 1 つ" }], "DELETE api/documents/7/feedback/1"]);
+});
+
+it("puts a note on a flow build read nothing from in the page's areas reply, as the CLI takes none on it as a flow", async () => {
+  const page = answers["api/documents/7/pages/1"]?.[1] as { areas: object[] };
+  vi.stubGlobal("fetch", ((real: typeof fetch) => (url: string, init?: RequestInit) =>
+    url === "api/documents/7/pages/1"
+      ? Promise.resolve(new Response(JSON.stringify({ ...page, areas: page.areas.map((area) => ({ ...area, flow: false })) })))
+      : real(url, init))(fetch));
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "線が抜けている" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  await screen.findByText("p1 · Area 2 flow");
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" }] }]]);
+});
+
+const orderOf = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Read p1 in the order of its boxes/ });
+
+it("says a page is read in the order of its boxes, and takes it back", async () => {
+  const two = [drawnAt(0, 0.8), drawnAt(0.4, 0.8)];
+  await openWith(two);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  for (const on of [true, false]) {
+    fireEvent.click(orderOf());
+    await waitFor(() => {
+      expect([orderOf().checked, orderOf().disabled]).toEqual([on, false]);
+    });
+  }
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: two, ordered: true }],
+    ["POST", { page: 1, boxes: two }],
+  ]);
+});
+
+it("offers no order of the boxes on a page with one", async () => {
+  await openWith([drawnAt(0, 0.8)]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(orderOf().disabled).toBe(true);
 });
 
 it("sends the draft and shows the line to paste, with a button that copies it", async () => {

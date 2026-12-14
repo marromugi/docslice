@@ -4,7 +4,7 @@ import type { Doubt } from "@/lib/documents/readPage";
 import type { Reply } from "@/lib/documents/reply";
 import type { DoubtAnswer, DoubtAnswers } from "./type";
 
-/** The answers a doubt on page takes, as questions.html offers them: a flow question's options by number; else each
+/** The answers a doubt on page takes: a flow question's options by number; else each
  * choice, "into" once per area (the doubt's own, or every area of the page, areas, when it names none), and "kind"
  * once per kind. A choice with nothing to offer here (set, all) is left out. */
 export function doubtAnswers(doubt: Doubt, page: number, areas: readonly number[]): DoubtAnswers {

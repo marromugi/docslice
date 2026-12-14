@@ -106,7 +106,7 @@ func render(z *ooxml.Zip, index int, x, y string, width, height float64, maxRows
 		for _, an := range s.anchors {
 			box := s.anchored(an)
 			for _, el := range ooxml.Chosen(an) {
-				dc.drawNode(el, pageScaling, box)
+				dc.drawNode(el, ooxml.Page(), box)
 			}
 		}
 	}

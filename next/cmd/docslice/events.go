@@ -12,7 +12,7 @@ import (
 // a doubt's text, Markdown, or what a person wrote as feedback (#53). A failed run's error is the text it prints on
 // stderr, which can quote an answer typed on the command line.
 
-// logged returns the log of a command whose runs are recorded, and nil for any other.
+// logged returns the log of a command whose runs are recorded, and nil for any other or for a run given no work folder.
 func logged(a args) *events.Log {
 	cmd := a.command
 	switch a.command {
@@ -26,7 +26,11 @@ func logged(a args) *events.Log {
 	default:
 		return nil
 	}
-	return events.For(work.Folder(a.said["work"]), cmd)
+	folder := a.said["work"]
+	if folder == "" {
+		return nil
+	}
+	return events.For(work.Folder(folder), cmd)
 }
 
 // list writes no list as [], not null.
@@ -101,11 +105,6 @@ type count struct {
 	N    int    `json:"n"`
 }
 
-type open struct {
-	Name string `json:"name"`
-	URI  string `json:"uri"`
-}
-
 type documentFacts struct {
 	Pages      int     `json:"pages"`
 	NotBuilt   []int   `json:"not_built"`
@@ -113,9 +112,7 @@ type documentFacts struct {
 	Doubts     int     `json:"doubts"`
 	DoubtPages int     `json:"doubt_pages"`
 	Flows      int     `json:"flows"`
-	Areas      bool    `json:"areas"`
 	Text       []count `json:"text"`
-	Open       []open  `json:"open"`
 }
 
 func documentOf(d *steps.Document) documentFacts {
@@ -123,11 +120,7 @@ func documentOf(d *steps.Document) documentFacts {
 	for i, c := range d.Text {
 		text[i] = count{c.What, c.N}
 	}
-	opens := make([]open, len(d.Open))
-	for i, o := range d.Open {
-		opens[i] = open{o.Name, o.URI}
-	}
-	return documentFacts{d.Pages, list(d.NotBuilt), list(d.LeftOut), d.Doubts, d.DoubtPages, d.Flows, d.Areas, text, opens}
+	return documentFacts{d.Pages, list(d.NotBuilt), list(d.LeftOut), d.Doubts, d.DoubtPages, d.Flows, text}
 }
 
 type answered struct {
