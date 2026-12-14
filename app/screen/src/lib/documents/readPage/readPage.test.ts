@@ -84,6 +84,7 @@ describe("parsePage", () => {
     ["an area with no kind", { ...built, areas: [{ ...area, kind: null }] }],
     ["a doubt about area 0", { ...built, doubts: [{ ...doubt, areas: [0] }] }],
     ["a doubt within text", { ...built, doubts: [{ ...doubt, within: "2" }] }],
+    ["a doubt with no options field", { ...built, doubts: [{ ...doubt, options: undefined }] }],
     ["a doubt with an option of no value", { ...built, doubts: [{ ...flow, options: [{ says: "x" }] }] }],
     ["a doubt with a choice that is no text", { ...built, doubts: [{ ...doubt, choices: [1] }] }],
     ["a doubt with a note that is no text", { ...built, doubts: [{ ...doubt, note: 1 }] }],

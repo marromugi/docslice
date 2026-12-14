@@ -34,7 +34,7 @@ type fileCase struct {
 	forms   map[string][]string `json:"-"`
 }
 
-// pageJSON is a page in the shape cmd/readdump writes it.
+// pageJSON is a page in the shape testdata/placements.json holds it.
 type pageJSON struct {
 	Number     int     `json:"number"`
 	Width      float64 `json:"width"`
@@ -170,7 +170,7 @@ func (c *fileCase) put() *place.Placement {
 	return p
 }
 
-// The dump is the shape cmd/placedump writes.
+// The dump is the shape testdata/placements.json holds.
 
 func b4(m model.Box) [4]float64 { return [4]float64{m.X, m.Y, m.W, m.H} }
 
