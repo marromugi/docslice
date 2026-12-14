@@ -792,6 +792,46 @@ it("shows the words of the other box on an area once the area's note is taken ou
   expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
 });
 
+it("keeps words being written on an area when its note is taken out and another box is on it, and shows the words they would replace", async () => {
+  const other = { ...area2Note, kind: "title", said: "見出しの話" };
+  await openWith([area2Note, other]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  fireEvent.change(note, { target: { value: "書きかけ" } });
+  expect(screen.queryByText(/^The draft now holds another note/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  expect((await screen.findByText(/^The draft now holds another note/)).textContent).toContain("見出しの話");
+  expect(note.value).toBe("書きかけ");
+  await waitFor(() => {
+    expect(note.disabled).toBe(false);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await waitFor(() => {
+    expect(screen.queryByText(/^The draft now holds another note/)).toBeNull();
+  });
+  expect(changes().at(-1)).toEqual(["POST", { page: 1, boxes: [{ ...other, said: "書きかけ" }] }]);
+  expect(note.value).toBe("書きかけ");
+});
+
+it.each([
+  ["no box is left on it", []],
+  ["the box left on it says nothing", [{ kind: "title", at: [0.1, 0.4, 0.4, 0.5], said: "" }]],
+])("warns of no words replaced when an area's note is taken out and %s", async (_, rest) => {
+  await openWith([area2Note, ...rest]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  fireEvent.change(note, { target: { value: "書きかけ" } });
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await waitFor(() => {
+    expect(changes()).toHaveLength(1);
+    expect(note.disabled).toBe(false);
+  });
+  expect(note.value).toBe("書きかけ");
+  expect(screen.queryByText(/^The draft now holds another note/)).toBeNull();
+});
+
 it("leaves what is written on an area when its only note is taken out", async () => {
   await openWith([area2Note]);
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));

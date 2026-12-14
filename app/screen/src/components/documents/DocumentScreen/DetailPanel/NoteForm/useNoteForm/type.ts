@@ -7,4 +7,6 @@ export type UseNoteForm = {
   add: () => void;
   /** What adding says: adding a note, or changing the one the draft holds. */
   adds: string;
+  /** The words in the draft that adding would replace, when the form hasn't started from them; else null. */
+  replaces: string | null;
 };
