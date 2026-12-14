@@ -316,6 +316,29 @@ func TestTheCopyGivesEachChartASheet(t *testing.T) {
 	}
 }
 
+// A sheet of the copy leads to what its cells are worked out from, and to nothing that lies over them.
+func TestTheCopyKeepsWhatCellsAreWorkedOutFrom(t *testing.T) {
+	const links = "xl/worksheets/_rels/data.xml.rels"
+	var all string
+	for i, kind := range []string{"drawing", "vmlDrawing", "comments", "control", "ctrlProp", "oleObject", "package", "image", "table", "pivotTable"} {
+		all += fmt.Sprintf(`<Relationship Id="r&amp;%d" Type="%s/%s" Target="../%[3]s &amp; co.xml"/>`, i, relNS, kind)
+	}
+	z, changed, _ := aloneOf(t, chartBook(t, func(parts map[string]string) { parts[links] = rels(all) }))
+	to := filepath.Join(t.TempDir(), "copy.xlsx")
+	if err := writeCopy(to, z, changed); err != nil {
+		t.Fatal(err)
+	}
+	written, err := ooxml.Open(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer written.Close()
+	want := ooxml.Rels{{ID: "r&8", Kind: "table", Target: "xl/table & co.xml"}, {ID: "r&9", Kind: "pivotTable", Target: "xl/pivotTable & co.xml"}}
+	if got := written.RelsOf(dataSheet); !reflect.DeepEqual(got, want) {
+		t.Errorf("the sheet leads to %v; want %v", got, want)
+	}
+}
+
 // What is odd about one sheet or chart leaves the charts of the others told apart.
 func TestTheCopyOfAnOddWorkbook(t *testing.T) {
 	red := anchorCell("from", 1, 1) + anchorCell("to", 5, 11)
