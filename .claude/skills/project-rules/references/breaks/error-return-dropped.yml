@@ -1,0 +1,12 @@
+id: error-return-dropped
+language: Go
+rule:
+  kind: call_expression
+  regex: '^fmt\.Errorf\('
+  inside:
+    kind: expression_list
+    inside:
+      kind: return_statement
+fix: nil
+ignores:
+  - "**/*_test.go"
