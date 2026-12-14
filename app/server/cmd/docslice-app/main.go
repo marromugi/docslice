@@ -4,7 +4,11 @@
 // take in. It listens on 127.0.0.1 at a random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
 // and their WORK folders are kept in the folder documents beside the database.
 //
+// With add it only records FILE and the WORK folder it is sliced in, both left where they are, whether or not the app
+// is running.
+//
 //	docslice-app [-db PATH]
+//	docslice-app [-db PATH] add FILE WORK
 package main
 
 import (
@@ -35,13 +39,25 @@ func main() {
 	log.SetFlags(0)
 	log.SetPrefix("docslice-app: ")
 	dbFlag := flag.String("db", "", "the database file (default: ~/.docslice/app.db)")
+	flag.Usage = func() {
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH]\n       docslice-app [-db PATH] add FILE WORK\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
-	if flag.NArg() > 0 {
+	adding := flag.NArg() == 3 && flag.Arg(0) == "add"
+	if flag.NArg() > 0 && !adding {
 		flag.Usage()
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if adding {
+		if err := add(ctx, *dbFlag, flag.Arg(1), flag.Arg(2), os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
 	files, err := screen.Files()
 	if err != nil {
 		log.Print(err)
@@ -53,29 +69,98 @@ func main() {
 	}
 }
 
-// run serves until ctx ends, after writing the URL to open on out.
-func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
+// openStore opens the database at dbPath, or at ~/.docslice/app.db when it is empty, making its folder when missing.
+// It returns the folder too, as an absolute path.
+func openStore(ctx context.Context, dbPath string) (*store.Store, string, error) {
 	byDefault := dbPath == ""
 	if byDefault {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return fmt.Errorf("find where to keep the database (give one with -db): %w", err)
+			return nil, "", fmt.Errorf("find where to keep the database (give one with -db): %w", err)
 		}
 		dbPath = filepath.Join(home, ".docslice", "app.db")
 	}
 	dbPath, err := filepath.Abs(dbPath)
 	if err != nil {
-		return fmt.Errorf("resolve the database path: %w", err)
+		return nil, "", fmt.Errorf("resolve the database path: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
-		return fmt.Errorf("make the database's folder: %w", err)
+	folder := filepath.Dir(dbPath)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return nil, "", fmt.Errorf("make the database's folder: %w", err)
 	}
 	if byDefault { // the CLI keeps its cache there too, and may have made the folder first, open to others
-		if err := os.Chmod(filepath.Dir(dbPath), 0o700); err != nil {
-			return fmt.Errorf("keep the database's folder private: %w", err)
+		if err := os.Chmod(folder, 0o700); err != nil {
+			return nil, "", fmt.Errorf("keep the database's folder private: %w", err)
 		}
 	}
 	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		return nil, "", err
+	}
+	return st, folder, nil
+}
+
+// add records file and the WORK folder it is sliced in, making the folder when missing, and says on out what it did.
+func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
+	file, err := filepath.Abs(file)
+	if err != nil {
+		return fmt.Errorf("resolve the file's path: %w", err)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return fmt.Errorf("find the file to add: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", file)
+	}
+	if work, err = filepath.Abs(work); err != nil {
+		return fmt.Errorf("resolve the WORK folder's path: %w", err)
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return fmt.Errorf("make the WORK folder: %w", err)
+	}
+	st, _, err := openStore(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if work, err = recordedPath(ctx, st, work); err != nil {
+		return err
+	}
+	doc, added, err := st.Register(ctx, file, work, time.Now())
+	if err != nil {
+		return err
+	}
+	said := "added"
+	if !added {
+		said = "already added"
+	}
+	_, err = fmt.Fprintf(out, "%s %s\n", said, doc.Name)
+	return err
+}
+
+// recordedPath returns the path a document already records for the folder at work, which may reach it through a link,
+// or else work.
+func recordedPath(ctx context.Context, st *store.Store, work string) (string, error) {
+	here, err := os.Stat(work)
+	if err != nil {
+		return "", fmt.Errorf("find the WORK folder: %w", err)
+	}
+	docs, err := st.Documents(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, d := range docs {
+		if there, err := os.Stat(d.Work); err == nil && os.SameFile(here, there) {
+			return d.Work, nil
+		}
+	}
+	return work, nil
+}
+
+// run serves until ctx ends, after writing the URL to open on out.
+func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
+	st, folder, err := openStore(ctx, dbPath)
 	if err != nil {
 		return err
 	}
@@ -97,7 +182,7 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(filepath.Dir(dbPath), "documents"), st), Feedback: st, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Feedback: st, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,
