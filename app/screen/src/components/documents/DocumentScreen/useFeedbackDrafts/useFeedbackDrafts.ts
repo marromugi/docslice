@@ -9,6 +9,7 @@ import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { sameArea } from "@/lib/documents/sameArea";
+import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withNote } from "@/lib/documents/withNote";
 import { withoutNote } from "@/lib/documents/withoutNote";
@@ -39,7 +40,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const [feedback, setFeedback] = useState<ReadState<Feedback>>({ status: "loading" });
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  // Said where the change was made: on the page (a box drawn or taken out there), or in the panel below it.
+  // Said where the change was made: on the page (a box drawn, changed or taken out there), or in the panel below it.
   const [saveProblem, setSaveProblem] = useState<{ text: string; from: From } | null>(null);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<Send | null>(null);
@@ -144,6 +145,11 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     },
     draw: (box: DrawnBox) => {
       return save(withDrawnBox(areasOf(page), page, box), "page");
+    },
+    changeBox: (index, box) => {
+      const current = areasOf(page);
+      if (current === undefined) return Promise.resolve(false);
+      return save(withBox(current, index, box), "page");
     },
     remove: (removal) => {
       remove(removal);

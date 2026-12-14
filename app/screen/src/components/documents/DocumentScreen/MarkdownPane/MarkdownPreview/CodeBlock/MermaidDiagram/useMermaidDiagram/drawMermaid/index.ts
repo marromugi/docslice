@@ -1,2 +1,2 @@
 export { drawMermaid } from "./drawMermaid";
-export type { Drawing } from "./type";
+export type { Drawing, Drawn } from "./type";
