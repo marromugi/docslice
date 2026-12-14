@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useRef, useState } from "react";
-import { boxName } from "@/lib/documents/boxName";
 import { linkLines } from "@/lib/documents/linkLines";
+import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 import { type Grip, handles, reshape } from "@/lib/documents/reshape";
@@ -132,7 +132,7 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
     placed,
     links: linkLines(
       placed,
-      boxes.map((b) => ({ to: b.letter, name: boxName(b.letter, b.box, b.area), at: b.box.at })),
+      namedBoxes(boxes).map((b) => ({ to: b.letter, name: b.name, at: b.box.at })),
       areas,
     ),
     drawing: drag !== null && "draw" in drag.what && drag.moved ? toAt(drag.from, drag.to, drag.size) : null,

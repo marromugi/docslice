@@ -1,7 +1,7 @@
 import { answerLabel } from "@/lib/documents/answerLabel";
 import { type AreaPlace, areaOf } from "@/lib/documents/areaOf";
 import { boxLetter } from "@/lib/documents/boxLetter";
-import { boxName } from "@/lib/documents/boxName";
+import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { DrawnBox } from "@/lib/documents/reply";
 import type { DraftItem, Shown } from "./type";
@@ -16,10 +16,7 @@ function relation(box: DrawnBox, nameOf: (letter: string) => string): string {
 
 /** Each box of a page's areas reply and where it is, as a person reads it, areas being the page's when it is the one shown. */
 function boxPlaces(boxes: readonly DrawnBox[], areas: readonly AreaPlace[]): { box: DrawnBox; where: string }[] {
-  const named = boxes.map((box, i) => {
-    const area = areaOf(box, areas)?.area ?? null;
-    return { box, area, letter: boxLetter(i), name: boxName(boxLetter(i), box, area) };
-  });
+  const named = namedBoxes(boxes.map((box, i) => ({ box, area: areaOf(box, areas)?.area ?? null, letter: boxLetter(i) })));
   const nameOf = (letter: string) => named.find((other) => other.letter === letter)?.name ?? `Box ${letter}`;
   return named.map(({ box, area, name }) => {
     if (area === null) return { box, where: `${name} ${box.kind}${relation(box, nameOf)}` };

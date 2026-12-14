@@ -59,3 +59,16 @@ it("names a box linked to as it is named itself", () => {
   expect(where(1)).toEqual(["p1 · Area 2 as title", "p1 · Box B ?, a note on Area 2 as title", "p1 · Box C ?, referred to from Box B"]);
   expect(where(2)).toEqual(["p1 · Box A title", "p1 · Box B ?, a note on Box A", "p1 · Box C ?, referred to from Box B"]);
 });
+
+it("names the box linked to by its own letter, whatever place it has in the reply", () => {
+  const drawn: DrawnBox = { kind: "note", at: [0.9, 0.9, 0.1, 0.1], said: "" };
+  const title: DrawnBox = { ...flowBox, kind: "title" };
+  const where = (...boxes: DrawnBox[]) =>
+    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page: 1, areas: [{ area, box: flowBox }] }).map((item) => item.where);
+  expect(where(drawn, title, { ...drawn, as: "on", to: "B" })[2]).toBe("p1 · Box C note, a note on Area 2 as title");
+  expect(where(title, title, { ...drawn, as: "on", to: "B" })).toEqual([
+    "p1 · Area 2 as title (Box A)",
+    "p1 · Area 2 as title (Box B)",
+    "p1 · Box C note, a note on Area 2 as title (Box B)",
+  ]);
+});

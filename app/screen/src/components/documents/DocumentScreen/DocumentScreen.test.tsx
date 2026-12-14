@@ -832,6 +832,48 @@ it.each([
   expect(screen.queryByText(/^The draft now holds another note/)).toBeNull();
 });
 
+it("keeps words being written on an area when a box without words is drawn over it or moved onto it", async () => {
+  // The area is at [0.1, 0.4, 0.4, 0.5]; one step of an arrow key is 0.005.
+  await openWith([{ kind: "note", at: [0.095, 0.4, 0.4, 0.5], said: "" }]);
+  const write = async (words: string) => {
+    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+    const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+    fireEvent.change(note, { target: { value: words } });
+    return note;
+  };
+  const keeps = async (note: HTMLTextAreaElement, words: string, asked: number) => {
+    await waitFor(() => {
+      expect(changes()).toHaveLength(asked);
+      expect(note.disabled).toBe(false);
+    });
+    expect(screen.getAllByText(/^p1 · Area 2 as/)).toHaveLength(asked);
+    expect(note.value).toBe(words);
+    expect(screen.queryByText(/^The draft now holds another note/)).toBeNull();
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const note = await write("書きかけ");
+  fireEvent.keyDown(stage(), { key: "ArrowRight" });
+  fireEvent.keyUp(stage(), { key: "ArrowRight" });
+  await keeps(note, "書きかけ", 1);
+  drag([20, 40], [100, 90]);
+  await keeps(note, "書きかけ", 2);
+});
+
+it("starts an area's empty note from the words of a box moved onto it", async () => {
+  await openWith([{ kind: "note", at: [0.095, 0.4, 0.4, 0.5], said: "動かした枠の話" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note: 動かした枠の話" }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect(note.value).toBe("");
+  fireEvent.keyDown(stage(), { key: "ArrowRight" });
+  fireEvent.keyUp(stage(), { key: "ArrowRight" });
+  await waitFor(() => {
+    expect(note.value).toBe("動かした枠の話");
+  });
+});
+
 it("leaves what is written on an area when its only note is taken out", async () => {
   await openWith([area2Note]);
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));

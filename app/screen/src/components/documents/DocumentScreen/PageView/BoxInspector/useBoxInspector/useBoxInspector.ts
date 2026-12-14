@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { boxKinds } from "@/lib/documents/areaKind";
-import { boxName } from "@/lib/documents/boxName";
+import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Area } from "@/lib/documents/readPage";
 import type { UseBoxInspector } from "./type";
@@ -8,8 +8,7 @@ import type { UseBoxInspector } from "./type";
 const kindLabels: Record<string, string> = { omit: "omit: leave it out of the document", "?": "?: not chosen" };
 
 /** A box as the list of what a box can be linked to names it. */
-function targetLabel({ letter, box, area }: PageBox): string {
-  const name = boxName(letter, box, area);
+function targetLabel({ name, box, area }: PageBox & { name: string }): string {
   if (area === null) return `${name} ${box.kind}`;
   return box.kind === area.kind ? `${name}, the note on Area ${String(area.n)}` : name;
 }
@@ -43,7 +42,7 @@ export function useBoxInspector(
     },
     link: to === undefined ? "" : typeof to === "string" ? `box ${to}` : `area ${String(to)}`,
     targets: [
-      ...boxes
+      ...namedBoxes(boxes)
         .filter((b) => b.index !== box.index)
         .map((b) => ({ value: `box ${b.letter}`, label: targetLabel(b) })),
       ...areas.filter((area) => area.box !== null).map((area) => ({ value: `area ${String(area.n)}`, label: `Area ${String(area.n)} ${area.kind}` })),
