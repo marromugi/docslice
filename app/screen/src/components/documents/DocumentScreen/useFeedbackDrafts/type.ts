@@ -20,7 +20,6 @@ export type UseFeedbackDrafts = {
   boxes: PageBox[];
   /** The draft can be sent: it can be changed, and holds something. */
   canSend: boolean;
-  saving: boolean;
   sending: boolean;
   /** Why the last change to the draft made in the panel under the page failed, in words for people; null when it
    * didn't. */
