@@ -1,4 +1,4 @@
-import type { DraftItem, DraftRemoval } from "@/lib/documents/draftItems";
+import type { DraftItem, DraftRemoval, Shown } from "@/lib/documents/draftItems";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { KeptReply, Send } from "@/lib/documents/readFeedback";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
@@ -16,6 +16,9 @@ export type UseFeedbackDrafts = {
   onDoubts: ReadonlyMap<string, KeptReply>;
   /** What the draft says of each of the shown page's areas, by the area's number. */
   onAreas: ReadonlyMap<number, string>;
+  /** What the draft says of the shown page as a whole, "" when nothing, and whether it is to be read in the order of its
+   * boxes; null until the page is read, and for a page without areas. */
+  onPage: { said: string; ordered: boolean } | null;
   /** The shown page's boxes in the draft, each with its letter: notes on its areas, and boxes a person drew. */
   boxes: PageBox[];
   /** The draft can be sent: it can be changed, and holds something. */
@@ -32,8 +35,13 @@ export type UseFeedbackDrafts = {
   sendProblem: string | null;
   /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
   answer: (reply: Reply) => void;
-  /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. */
-  note: (box: DrawnBox) => void;
+  /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. A note on a flow
+   * is of what was read from the flow; one on any other area is of how the page is divided. */
+  note: (on: Shown["areas"][number], said: string) => void;
+  /** Puts a note on the shown page as a whole in the draft, in place of the one it held. */
+  notePage: (said: string) => void;
+  /** Says whether the shown page is to be read in the order of its boxes; for a page with two boxes or more. */
+  order: (ordered: boolean) => void;
   /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
   draw: (box: DrawnBox) => Promise<boolean>;
   /** Puts box in place of the shown page's box at index, as it was moved, resized, relinked or rewritten; resolves to
