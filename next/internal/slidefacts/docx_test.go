@@ -62,3 +62,15 @@ func TestGuessedNumberedPartsAndTheStylesOfAShape(t *testing.T) {
 		t.Errorf("look\n%s%v", look, err)
 	}
 }
+
+// A text in any cell of a document's table finds the table.
+func TestFindReadsEveryCellOfADocumentsTable(t *testing.T) {
+	box := model.Box{X: 10, Y: 10, W: 300, H: 100}
+	pg := &model.Page{Number: 1, Width: 400, Height: 400, Document: true,
+		Tables: []model.Table{{ID: "t1", Box: box, Rows: [][]string{{"書類", "部数"}, {"財産目録", "2"}, {"", "事業に関する書類"}}}}}
+	for word, there := range map[string]bool{"部数": true, "財産目録": true, "事業に関する": true, "目録2": false, "規則": false} {
+		if got := slidefacts.Find(pg, word, 12); strings.Contains(got, "部品 1 表 3 行") != there {
+			t.Errorf("find %q: %q", word, got)
+		}
+	}
+}

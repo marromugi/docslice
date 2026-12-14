@@ -228,7 +228,11 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 		return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 	}
 	if len(onCells.Notes) > 0 {
-		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is a slide", number, work.AreasFile)
+		what := "a slide"
+		if page.Document {
+			what = "a document's page"
+		}
+		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is %s", number, work.AreasFile, what)
 	}
 	var areas place.Hint
 	if err := json.Unmarshal(hint, &areas); err != nil {
@@ -579,15 +583,11 @@ func sayForms(folder work.Folder, said []work.Form) error {
 // Build builds each page asked for that has an areas.json. chosen is told the pages before the first is built, and
 // made each page as it is done.
 func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
-	r, err := read.Open(ask.File)
+	r, d, err := openUnchanged(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	d, err := drawer(ask.Draw, ask.File, ask.Work)
-	if err != nil {
-		return err
-	}
 	if ask.Hidden != "" {
 		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
 			return err

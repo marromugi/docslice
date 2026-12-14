@@ -1,6 +1,6 @@
 # docslice
 
-Excel（.xlsx）と PowerPoint（.pptx）の資料を、エージェントが読める文書（Markdown）と構造のデータに変える CLI。
+Excel（.xlsx）、PowerPoint（.pptx）、Word（.docx）の資料を、エージェントが読める文書（Markdown）と構造のデータに変える CLI。
 
 CLI は言語モデルを呼ばない。ファイルから読み取れる事実と絵を出し、「どこがひとまとまりか」「これは表か図か」といった判断はエージェントから受け取る。判断しきれない所は隠さず「怪しい所」として出し、エージェントか人が答える。
 
@@ -20,11 +20,13 @@ go build -o ~/.local/bin/docslice ./cmd/docslice
 
 | プログラム | 使う所 |
 |---|---|
-| LibreOffice（`soffice`） | スライドの絵、シートのグラフと EMF 画像の絵 |
-| poppler（`pdftoppm`、`pdftotext`、`pdfinfo`） | すべての絵、絵の中の文字の位置 |
+| LibreOffice（`soffice`） | スライドと Word の文書の絵、シートのグラフと EMF 画像の絵。Word の文書には、LibreOffice の Writer も要る |
+| poppler（`pdftoppm`、`pdftotext`、`pdfinfo`、`pdftohtml`） | すべての絵、絵の中の文字の位置。`pdftohtml` は Word の文書だけに使う |
 | Chrome か Chromium | シートの絵。別の場所にある時は `DOCSLICE_BROWSER` にプログラムを指す |
 
 そろっているかは `docslice doctor` で分かる。
+
+Word のファイルには、ページの区切りが書かれていない。docslice のページは LibreOffice が描いたページで、Word で開いた時のページとは、数も区切りも違うことがある。フォントが違っても変わるので、同じファイルでも、機械やコンテナによってページの番号は変わる。今日の日付や時刻を出す所（DATE と TIME のフィールド）には、今日でなく、ファイルに残っている文字、つまり最後に保存した時のものが出る。文字が残っていなければ、描いた時の日付や時刻になる。
 
 ### 通信を切ったコンテナで動かす
 
@@ -45,7 +47,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
+`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx と .pptx。.docx はまだ取り込めない）を一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -80,7 +82,7 @@ claude plugin update docslice@docslice
 
 | 入るもの | 何か |
 |---|---|
-| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない）。始める時に、資料を画面の一覧に足す |
+| スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない）。始める時に、資料を画面の一覧に足す（Word の文書は、画面がまだ扱えないので足さない） |
 | スキル `docslice:ui` | 画面のアプリを起動して、開く URL を渡す。`/docslice:ui` と打つか、画面を開きたいと言う。Claude Code を閉じると止まる |
 | サブエージェント `docslice:worker` | 絵を見て決める作業（領域、怪しい所、並べ方）をすべて受け持つ作業役。既定は安いモデル（Haiku） |
 
@@ -104,7 +106,7 @@ claude plugin update docslice@docslice
 | 6 | 怪しい所を確かめて直す。決められないものは残す | Agent |
 | 7 | 文書の順番と見出しを整える | Agent |
 | 8 | できたファイルと、残った怪しい所の数を伝える | Agent |
-| 9 | `arranged.md` を読む。違う所があれば、`/docslice:ui` で画面を開いて答えや指摘を書き、送ると出てくる 1 行を貼る | Human |
+| 9 | `arranged.md` を読む。違う所があれば、`/docslice:ui` で画面を開いて答えや指摘を書き、送ると出てくる 1 行を貼る（Word の文書は画面で開けないので、領域の分け方の違う所を言葉で伝える） | Human |
 | 10 | 送られたものを取り込み、そのページを確かめて直し、直ったものと直せなかったものを伝える | Agent |
 
 画面でできることは 3 つ。
@@ -130,7 +132,7 @@ docslice arrange apply FILE WORK #    並べた文書
 
 Excel の非表示のシートを読むかどうかは `--hidden include|skip`（`grid`、`build`、`document`）で決める。何も言わなければ読む。答えは `WORK/hidden.json` に残る。`docslice pages FILE` が、非表示のシートを `hidden p2 名前` の形で出す。
 
-`grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice ならファイルと、描かれたページと語。自前の描き手ならファイル）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すページを描き直した）止まる。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
+`grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice ならファイルと、描かれたページと語。自前の描き手ならファイル）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 
@@ -163,7 +165,7 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 |---|---|---|
 | `title` | 題 | 最初の段落を見出し（`#`）に。線や画像があっても絵は置かない |
 | `text` `note` | 文章、注記 | ファイルの段落のまま |
-| `table` `form` `other` | 表、様式、その他 | ファイルの行と列のまま。スライドの `table` で、ファイルの表がなく図形が行と列に並ぶ時は、その並びの表 |
+| `table` `form` `other` | 表、様式、その他 | ファイルの行と列のまま。スライドと Word の文書の `table` で、ファイルの表がなく図形が行と列に並ぶ時は、その並びの表 |
 | `figure` `image` | 図、画像 | 絵を置く。文字に起こさない |
 | `flow` | フロー図（スライドでもシートでも） | 絵と、Mermaid の図（レーンは括り） |
 
@@ -179,16 +181,17 @@ docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 
 文書に書く文字は、ファイル（XML）から読んだものを使う。絵の画素から文字を読むことはない。
 
-| kind | スライド | シート |
+| kind | スライド、Word の文書 | シート |
 |---|---|---|
-| `title` `text` `note` | 図形の段落の文字と階層。順番と箇条書きの記号は、PDF にした時の行の位置から | セルの文字 |
+| `title` `text` `note` | 図形と本文の段落の文字と階層。順番と箇条書きの記号は、PDF にした時の行の位置から | セルの文字 |
 | `table` `form` `other` | 表の行と列。ファイルの表がない `table` は、図形の文字を、図形の位置で行と列に並べたもの | セルの文字と結合、行と列 |
 | `figure` `image` | 書かない（絵の中にある） | 書かない（絵の中にある） |
 | `flow` | 箱の名前は図形の文字、線は結びつきの記録、レーンは見出しの図形 | 箱と線は同じ。レーンは見出しのセル |
 
 ファイルの記録だけでは決まらない所は、次のようにする。
 
-- スライドで、PDF には出ているのに、読んだ段落にも表にもない行（グラフの中の文字など）は、PDF の文字を書く。同じ高さの文字を 1 行につなぐので、段落や表の形は残らない。何行あったかは `doubts.json` の `text.drawn_lines_not_in_the_file` に出る。
+- スライドと Word の文書で、PDF には出ているのに、読んだ段落にも表にもない行（グラフの中の文字など）は、PDF の文字を書く。同じ高さの文字を 1 行につなぐので、段落や表の形は残らない。何行あったかは `doubts.json` の `text.drawn_lines_not_in_the_file` に出る。
+- Word の文書で、段落や表がどのページのどこにあるかは、PDF の文字と照らして決める。見つからないものの場所は、ファイルの書き方から推定し、`facts.json` と `look` に推定と出す。
 - フロー図で、結びつきの記録がない線の端は、図形の位置から決める。
 - シートで、セルの上に置かれた図形の文字は、シートの終わりに引用として書く。図形からセルへ線が伸びていれば、または吹き出しの先がセルを指していれば、そのセルの脚注にする。`areas.json` に `"notes": [{"range": "H4:J6", "on": "D6"}]` と書けば、その範囲の図形の文字か絵を、線や吹き出しの先によらず、`on` のセルの脚注にする。
 

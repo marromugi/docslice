@@ -19,6 +19,8 @@
     docslice build FILE WORK --pages N     # 作り直す
     docslice answer FILE WORK N ID 答え     # 残っている怪しい所 1 つに答える
 
+areas.json に 12 でない `cols` があるページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
+
 ## 進め方
 
 1. 指摘が指している箱や線を、絵と flow_K.json の両方で探す。

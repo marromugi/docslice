@@ -223,8 +223,8 @@ func TestAFileOfAnotherFormatIsRefusedByTheReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := everyStep(file, builtFolder(t, `{"drawer": "libreoffice", "sum": "any"}`), "libreoffice")
-	for _, what := range []string{"grid", "build", "answer"} {
-		if err := steps[what](); err == nil || !strings.Contains(err.Error(), ".pptx, .xlsx, .xlsm") {
+	for _, what := range []string{"grid", "build", "answer", "a note", "boxes"} {
+		if err := steps[what](); err == nil || !strings.Contains(err.Error(), "no reader for .txt; one of: .docx, .pptx, .xlsx, .xlsm") {
 			t.Errorf("%s of a text file: %v", what, err)
 		}
 	}

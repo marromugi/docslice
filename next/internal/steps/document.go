@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/pyjson"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -83,17 +82,17 @@ func doubtful(report pyjson.Object) map[int]bool {
 
 // MakeDocument joins the built pages into WORK/document.md and WORK/doubts.json.
 // A page that is not built, or whose areas are newer than its document, is named and not passed over.
-func MakeDocument(file string, folder work.Folder, hidden string) (*Document, error) {
+func MakeDocument(file string, folder work.Folder, hidden, drawer string) (*Document, error) {
+	r, err := openBuiltToRead(drawer, file, folder)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
 	if hidden != "" {
 		if err := folder.SayHidden(hidden); err != nil {
 			return nil, err
 		}
 	}
-	r, err := read.Open(file)
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
 	chosen, err := choose(r, folder, "")
 	if err != nil {
 		return nil, err

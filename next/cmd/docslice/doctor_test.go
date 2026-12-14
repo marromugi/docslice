@@ -20,7 +20,7 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 		tmp           string // the temporary folder; "" for the usual one
 		last          string
 	}{
-		{"ready", writer, true, false, "", "documents (.docx): can be drawn; docslice does not read them yet"},
+		{"ready", writer, true, false, "", "documents (.docx): ready"},
 		{"no writer", "#!/bin/sh\n", true, false, "", "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
 		{"soffice fails", "#!/bin/sh\nexit 3\n", true, false, "", "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
 		{"no temporary folder", writer, true, false, "/nonexistent", "documents (.docx): not ready (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"},
@@ -55,5 +55,20 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 		if (r.code != 0) != c.noPdfinfo || out[len(out)-1] != c.last || strings.Contains("\n"+r.stdout, "\nmissing") != c.noPdfinfo {
 			t.Errorf("%s: exit %d, printed\n%s", c.name, r.code, r.stdout)
 		}
+	}
+}
+
+// --draw reaches every command that opens a .docx to read it: the drawer it names is the one refused.
+func TestDrawIsPassedOn(t *testing.T) {
+	file, folder := filepath.Join(t.TempDir(), "a.docx"), t.TempDir()
+	write(t, file, "x")
+	for _, argv := range [][]string{{"pages", file}, {"look", file, "1", "A1"}, {"find", file, "1", "x"}, {"crop", file, folder, "1", "A1"}, {"document", file, folder}} {
+		got := run(t, append([]string{"--draw", "own"}, argv...)...)
+		if got.code != 1 || got.stdout != "" || !strings.Contains(got.stderr, "the drawer 'own' does not lay a .docx out") {
+			t.Errorf("%v: exit %d, %q, %q", argv, got.code, got.stdout, got.stderr)
+		}
+	}
+	if got := run(t, "find", testFile(t, "slides.pptx"), "1", "Styled"); got.code != 0 || !strings.Contains(got.stdout, "Styled") {
+		t.Errorf("find: %+v", got)
 	}
 }

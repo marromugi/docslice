@@ -121,7 +121,7 @@ func parse(argv []string) (args, error) {
 }
 
 func pages(a args) error {
-	count, hidden, err := steps.Pages(a.said["file"])
+	count, hidden, err := steps.Pages(a.said["file"], a.said["draw"])
 	if err != nil {
 		return err
 	}
@@ -253,7 +253,7 @@ func said(d *steps.Document) {
 
 func document(a args) error {
 	a.log.Write(events.Start, nil)
-	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"])
+	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"], a.said["draw"])
 	if err != nil {
 		return err
 	}
@@ -432,7 +432,7 @@ func doctor(args) error {
 	documents := "documents (.docx): not ready"
 	switch {
 	case h.Documents:
-		documents = "documents (.docx): can be drawn; docslice does not read them yet"
+		documents = "documents (.docx): ready"
 	case errors.Is(h.Docx, draw.ErrNoWriter):
 		documents += " (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"
 	case errors.Is(h.Docx, steps.ErrNoPdftohtml):
@@ -460,9 +460,9 @@ func look(a args) error {
 	}
 	text := ""
 	if a.command == "find" {
-		text, err = steps.Find(a.said["file"], page, a.said["what"], cols)
+		text, err = steps.Find(a.said["file"], page, a.said["what"], cols, a.said["draw"])
 	} else {
-		text, err = steps.Look(a.said["file"], page, a.said["what"], cols)
+		text, err = steps.Look(a.said["file"], page, a.said["what"], cols, a.said["draw"])
 	}
 	fmt.Print(text)
 	return err

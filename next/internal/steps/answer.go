@@ -10,10 +10,10 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/doubt"
+	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -78,15 +78,11 @@ func isKind(kind string) bool {
 // not kept. Answering a doubt that was answered before takes that answer back first.
 func Answer(ask AnswerAsk) (*Answered, error) {
 	out := ask.Work.Page(ask.Page)
-	r, err := read.Open(ask.File)
+	r, d, err := openUnchanged(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := drawer(ask.Draw, ask.File, ask.Work)
-	if err != nil {
-		return nil, err
-	}
 	again := func() (*Report, error) { return buildPage(r, d, ask.File, ask.Page, ask.Work) }
 	open, err := openDoubts(out)
 	if err != nil {
@@ -248,15 +244,11 @@ func keepSaid(file string, folder work.Folder, drawerName string, page int, id, 
 	} else {
 		notes[at].Said = said
 	}
-	r, err := read.Open(file)
+	r, d, err := openUnchanged(drawerName, file, folder)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := drawer(drawerName, file, folder)
-	if err != nil {
-		return nil, err
-	}
 	if err := work.Save(out, answers, notes); err != nil {
 		return nil, err
 	}
@@ -350,7 +342,11 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 	if _, kept, err := folder.DrawnSaid(); err != nil {
 		return nil, err
 	} else if kept { // with no mark there is nothing to compare, and replies that draw nothing need no drawer
-		if _, err := drawer(drawerName, file, folder); err != nil { // before any reply is kept: none fits another drawing
+		d, err := draw.New(drawerName, file)
+		if err != nil {
+			return nil, err
+		}
+		if err := unchanged(d, file, folder); err != nil { // before any reply is kept: none fits another drawing
 			return nil, err
 		}
 	}
@@ -417,7 +413,7 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 		}
 		out.Answers++
 	}
-	out.Document, err = MakeDocument(file, folder, "")
+	out.Document, err = MakeDocument(file, folder, "", drawerName)
 	return out, err
 }
 

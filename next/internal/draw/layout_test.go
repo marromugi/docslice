@@ -348,7 +348,7 @@ func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"letter.docx", "deck.pptx"} {
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		if err := writeZip(path, blankDocx); err != nil {
 			t.Fatal(err)
 		}
 		_, err := LibreOffice{}.Pages(path)

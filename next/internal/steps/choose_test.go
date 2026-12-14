@@ -96,15 +96,15 @@ func TestBuildKeepsTheFormsAsTheFirstImplementation(t *testing.T) {
 }
 
 func TestPagesNamesTheHiddenSheets(t *testing.T) {
-	count, hidden, err := Pages(testFile(t, "book.xlsx"))
+	count, hidden, err := Pages(testFile(t, "book.xlsx"), "")
 	if err != nil || count != 3 || !reflect.DeepEqual(hidden, []HiddenSheet{{2, "Secret"}}) {
 		t.Errorf("Pages(book) = %d, %v, %v", count, hidden, err)
 	}
-	count, hidden, err = Pages(testFile(t, "slides.pptx"))
+	count, hidden, err = Pages(testFile(t, "slides.pptx"), "")
 	if err != nil || count != 2 || hidden != nil {
 		t.Errorf("Pages(slides) = %d, %v, %v", count, hidden, err)
 	}
-	if _, _, err := Pages(testFile(t, "uri.json")); err == nil {
+	if _, _, err := Pages(testFile(t, "uri.json"), ""); err == nil {
 		t.Error("Pages took a file that is neither")
 	}
 }

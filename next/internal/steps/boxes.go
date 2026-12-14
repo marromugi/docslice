@@ -13,7 +13,6 @@ import (
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pynum"
 	"github.com/marromugi/docslice/internal/pytext"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/sheetfacts"
 	"github.com/marromugi/docslice/internal/slidefacts"
 	"github.com/marromugi/docslice/internal/work"
@@ -156,16 +155,12 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 	if len(drawn) == 0 && said == "" {
 		return nil, refuse("nothing was drawn or written")
 	}
-	r, err := read.Open(file)
+	r, d, err := openUnchanged(drawerName, file, folder)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
 	pg, err := r.Page(page)
-	if err != nil {
-		return nil, err
-	}
-	d, err := drawer(drawerName, file, folder)
 	if err != nil {
 		return nil, err
 	}

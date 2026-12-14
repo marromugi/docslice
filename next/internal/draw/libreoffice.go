@@ -50,6 +50,19 @@ func (LibreOffice) pdf(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if strings.ToLower(filepath.Ext(path)) == ".docx" {
+			dir := filepath.Join(folder, "dates") // always the same: a FILENAME field can show it
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return "", err
+			}
+			defer os.RemoveAll(dir)
+			copied := filepath.Join(dir, filepath.Base(path)) // of the same name, for the PDF's and for a FILENAME field
+			if dated, err := withDatesKept(path, copied); err != nil {
+				return "", err
+			} else if dated {
+				abs = copied
+			}
+		}
 		if err := office(cache, "--convert-to", "pdf", "--outdir", folder, abs); err != nil {
 			return "", err
 		}
@@ -80,7 +93,7 @@ func (l LibreOffice) TextLines(path string, number int) ([]TextLine, error) {
 
 // Mark is taken of the file, and of the size of each page and each word with where it is drawn. Not of the PDF's
 // bytes: those change each time the PDF is made. The words change with the file and the fonts at hand, and, where a
-// page shows today's date or the time, with when the PDF is made.
+// slide shows today's date or the time, with when the PDF is made.
 func (l LibreOffice) Mark(path string) (Mark, error) {
 	file, err := os.ReadFile(path)
 	if err != nil {

@@ -56,9 +56,9 @@ var drawers = map[string]func() (Drawer, error){
 // Names are the names a drawer can be asked for by, in the order they are listed.
 var Names = []string{"libreoffice", "own"}
 
-// New returns the drawer of the name; of an empty name, the one $DOCSLICE_DRAW names, else the one for the file's
-// format. LibreOffice's pages of a sheet do not map to the sheet's cells, so a sheet is drawn by Own.
-func New(name, path string) (Drawer, error) {
+// NameFor returns the name; for an empty one, the one $DOCSLICE_DRAW says, else the one for the file's format.
+// LibreOffice's pages of a sheet do not map to the sheet's cells, so a sheet is drawn by Own.
+func NameFor(name, path string) string {
 	if name == "" {
 		name = os.Getenv("DOCSLICE_DRAW")
 	}
@@ -68,6 +68,12 @@ func New(name, path string) (Drawer, error) {
 			name = "own"
 		}
 	}
+	return name
+}
+
+// New returns the drawer NameFor names.
+func New(name, path string) (Drawer, error) {
+	name = NameFor(name, path)
 	make, ok := drawers[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown drawer '%s'; one of: %s", name, strings.Join(Names, ", "))
