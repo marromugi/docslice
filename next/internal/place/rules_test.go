@@ -25,6 +25,9 @@ func TestEveryParagraphIsWrittenShownLooseOrOmittedOnce(t *testing.T) {
 				if it.Kind == place.Paragraph {
 					seen[it.Source.At]++
 				}
+				for _, from := range it.From {
+					seen[from.Source.At]++
+				}
 			}
 		}
 		for _, a := range p.Areas {
