@@ -54,6 +54,8 @@ type placing struct {
 	refused      map[string]string
 	text         map[model.Cell]string // what each cell shows: a merged cell shows its top left cell's text only
 	hidden       int                   // texts under a merged cell
+	said         []*model.Shape        // the notes areas.json ties to a cell
+	saidOn       map[*model.Shape][]model.Cell
 	looseCells   []model.Cell
 	looseParts   []Part
 	looseOmitted bool
@@ -63,21 +65,28 @@ type placing struct {
 // many of the sheet's charts its picture lacks; forms says what the areas of a kind are written as.
 func Place(page *model.Page, hint Hint, answers doubt.Answers, chartsNotDrawn int, forms map[string][]string) *Placement {
 	s := page.Cells
-	p := &placing{page: page, s: s, nc: len(s.Xs) - 1, nr: len(s.Ys) - 1, byN: map[int]*Area{}, applied: map[string]bool{}, refused: map[string]string{}}
+	p := &placing{page: page, s: s, nc: len(s.Xs) - 1, nr: len(s.Ys) - 1, byN: map[int]*Area{}, applied: map[string]bool{}, refused: map[string]string{}, saidOn: map[*model.Shape][]model.Cell{}}
 	p.areasSaid(hint)
 	p.answerKinds(answers)
 	p.fitEnds()
 	p.putCells()
 	p.putParts()
 	p.takeLoose(answers)
+	p.notesSaid(hint)
 	p.picture(forms)
-	notes := p.notes()
-	byPlace := append([]*model.Shape(nil), notes...)
+	drawn := p.notes()
+	byPlace := append([]*model.Shape(nil), drawn...)
+	for _, q := range p.said {
+		if !slices.Contains(drawn, q) {
+			byPlace = append(byPlace, q)
+		}
+	}
+	p.takeSaid(func(Part) bool { return true })
 	sort.SliceStable(byPlace, func(i, j int) bool {
 		a, b := byPlace[i].Box, byPlace[j].Box
 		return a.Y < b.Y || a.Y == b.Y && a.X < b.X
 	})
-	number := p.footnotes(notes, byPlace)
+	number := p.footnotes(drawn, byPlace)
 	for _, a := range p.areas {
 		for _, k := range a.Cells.Keys() {
 			a.Cells.Set(k, p.text[k])
@@ -90,6 +99,11 @@ func Place(page *model.Page, hint Hint, answers doubt.Answers, chartsNotDrawn in
 
 	out := &Placement{Areas: p.areas, Refusals: p.refused}
 	var texts []string
+	for k, q := range byPlace {
+		if q.Kind == model.KindPicture {
+			out.NotePictures = append(out.NotePictures, NotePicture{notePicture(k), q.Box})
+		}
+	}
 	for _, b := range p.blocks(&loose, byPlace, number, answers, chartsNotDrawn, forms) {
 		if joined := strings.Join(b.md, "\n"); pytext.Strip(joined) != "" {
 			out.Blocks = append(out.Blocks, Block{b.key, strings.Trim(joined, "\n")})
@@ -277,6 +291,93 @@ func (p *placing) picture(forms map[string][]string) {
 	}
 }
 
+// notePicture names the file of the picture that is the k-th note by place, from 0.
+func notePicture(k int) string { return fmt.Sprintf("note_%d.png", k+1) }
+
+// notesSaid finds what areas.json ties to a cell, and the cell, and makes a doubt for each entry that names no note
+// or no cell to tie it to; what that entry names then stays as it was. A picture so tied is taken out of its area at
+// once, so that it does not make the area one; a text is taken out once the notes have been told apart.
+func (p *placing) notesSaid(hint Hint) {
+	for k, h := range hint.Notes {
+		ask := func(what string, boxes ...model.Box) {
+			p.doubts = append(p.doubts, doubt.Doubt{ID: fmt.Sprintf("note-%d", k+1), What: what, Boxes: boxes,
+				More: pyjson.Object{{Key: "range", Value: h.Range}, {Key: "on", Value: h.On}}})
+		}
+		over, err := sheetfacts.CellRange(h.Range)
+		on, errOn := sheetfacts.CellRange(h.On)
+		if err != nil || errOn != nil {
+			ask("注釈の範囲か付け先の書き方が違う（H4:J6 や D6 の形で書く）")
+			continue
+		}
+		if min(over.C1, on.C1) < 0 || over.R1 >= p.nr || over.C1 >= p.nc || on.R1 >= p.nr || on.C1 >= p.nc {
+			ask("注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）")
+			continue
+		}
+		var named []*model.Shape
+		for i := range p.page.Shapes {
+			q := &p.page.Shapes[i]
+			if part := (Part{Shape: q}); (isNote(part) || part.isPicture()) && centred(q.Box, p.s.Box(over)) {
+				named = append(named, q)
+			}
+		}
+		if len(named) == 0 {
+			ask("注釈の範囲に、文字のある図形も絵もない", p.s.Box(over), p.s.Box(on))
+			continue
+		}
+		target, ok := p.firstIn(on)
+		if !ok {
+			ask("注釈の付け先に、文書に書かれる文字のあるセルがない", p.s.Box(over), p.s.Box(on))
+			continue
+		}
+		for _, q := range named {
+			if p.saidOn[q] == nil {
+				p.said = append(p.said, q)
+			}
+			p.saidOn[q] = append(p.saidOn[q], target)
+		}
+	}
+	p.takeSaid(Part.isPicture)
+}
+
+// takeSaid takes out of every area, and out of what lies in none, the parts areas.json ties to a cell that which
+// reports.
+func (p *placing) takeSaid(which func(Part) bool) {
+	taken := func(q Part) bool { return q.Shape != nil && p.saidOn[q.Shape] != nil && which(q) }
+	for _, a := range p.areas {
+		a.Parts = slices.DeleteFunc(a.Parts, taken)
+	}
+	p.looseParts = slices.DeleteFunc(p.looseParts, taken)
+}
+
+// centred reports whether a box's centre lies in a range of cells; on an edge two ranges share, it lies in the one to
+// the right or below.
+func centred(box, cells model.Box) bool {
+	c := box.Centre()
+	return cells.X <= c.X && c.X < cells.X+cells.W && cells.Y <= c.Y && c.Y < cells.Y+cells.H
+}
+
+// firstIn returns the first cell of a range, row by row, whose text is written in the document.
+func (p *placing) firstIn(s model.Span) (model.Cell, bool) {
+	omitted := func(k model.Cell) bool {
+		for _, a := range p.areas {
+			if a.Cells.Has(k) {
+				return a.Omitted
+			}
+		}
+		return p.looseOmitted
+	}
+	var found []model.Cell
+	for k := range p.text {
+		if meet(p.s.Extent(k), s) && !omitted(k) {
+			found = append(found, k)
+		}
+	}
+	if len(found) == 0 {
+		return model.Cell{}, false
+	}
+	return sortedCells(found)[0], true
+}
+
 // notes returns the shapes with text that are written apart from the cells. One that lies in an area shown as a
 // picture stays in the picture; one in no area needs no area of its own.
 func (p *placing) notes() []*model.Shape {
@@ -343,9 +444,10 @@ func (p *placing) cellAt(pt model.Point) (model.Cell, bool) {
 
 // footnotes marks each cell a note points at with the note's footnote: the cell under the free end of a line from
 // the note, or under the end of the note's own tail. A tail that ends on a picture or on another shape with text,
-// other than one that holds the note too, points at that and marks no cell. It returns the notes' footnote numbers, given in the order of
-// byPlace.
-func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]string {
+// other than one that holds the note too, points at that and marks no cell. A note areas.json ties to a cell marks
+// that cell alone; its lines stay its own, so they are read against the notes the file draws, whichever are tied.
+// It returns the notes' footnote numbers, given in the order of byPlace.
+func (p *placing) footnotes(drawn, byPlace []*model.Shape) map[*model.Shape]string {
 	points := map[*model.Shape][]model.Cell{}
 	var pointing []*model.Shape
 	add := func(note *model.Shape, target model.Cell) {
@@ -360,7 +462,7 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 		ln := &p.page.Lines[i]
 		var who [2]*model.Shape
 		for k := 0; k < 2; k++ {
-			for _, q := range notes {
+			for _, q := range drawn {
 				if q.ID == ln.Connects[k] || q.Box.HoldsNear(ln.Ends[k], 6) {
 					who[k] = q
 					break
@@ -375,6 +477,9 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 			k = 0
 		}
 		note := who[1-k]
+		if p.saidOn[note] != nil {
+			continue
+		}
 		target, ok := p.cellAt(ln.Ends[k])
 		if !ok {
 			p.doubts = append(p.doubts, doubt.Doubt{ID: "pointer-" + ln.ID, What: "注記の線の先に文字のあるセルがない", Boxes: []model.Box{ln.Box, note.Box},
@@ -392,8 +497,8 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 		}
 		return false
 	}
-	for _, note := range notes {
-		if note.Tip == nil || onShape(note) {
+	for _, note := range drawn {
+		if note.Tip == nil || p.saidOn[note] != nil || onShape(note) {
 			continue
 		}
 		target, ok := p.cellAt(*note.Tip)
@@ -404,6 +509,11 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 			continue
 		}
 		add(note, target)
+	}
+	for _, note := range p.said {
+		for _, target := range p.saidOn[note] {
+			add(note, target)
+		}
 	}
 	number := map[*model.Shape]string{}
 	for _, q := range byPlace {
@@ -449,7 +559,11 @@ func (p *placing) blocks(loose *model.ByCell[string], notes []*model.Shape, numb
 	for k, q := range notes {
 		md := quote(q.Text)
 		if n, ok := number[q]; ok {
-			md = "[^" + n + "]: " + strings.ReplaceAll(plain(q.Text), "\n", "\n    ")
+			text := plain(q.Text)
+			if q.Kind == model.KindPicture {
+				text = "![注釈](" + notePicture(k) + ")"
+			}
+			md = "[^" + n + "]: " + strings.ReplaceAll(text, "\n", "\n    ")
 		}
 		out = append(out, block{fmt.Sprintf("note%d", k+1), []string{md}})
 	}
@@ -533,6 +647,9 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 // readFlow reads the flow of an area, in the wording said first for it.
 func (p *placing) readFlow(a *Area, asSaid []string, answers doubt.Answers) {
 	others := map[string]bool{}
+	for _, q := range p.said {
+		others[q.ID] = true
+	}
 	for _, o := range p.areas {
 		for _, q := range o.Parts {
 			if o != a {
