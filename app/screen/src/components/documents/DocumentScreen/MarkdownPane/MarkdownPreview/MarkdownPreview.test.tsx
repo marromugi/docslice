@@ -42,7 +42,7 @@ it("strips a script and a comment written in the Markdown, and loads no picture 
   expect(screen.getByText("after")).toBeDefined();
 });
 
-it("shows a picture's name instead of loading it, from here or elsewhere", () => {
+it("without the page's files, shows every picture by its name instead of loading it", () => {
   const { container } = render(<MarkdownPreview markdown={"![業務フロー](area_2.png)\n\n![](https://example.com/x.png)"} />);
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText(/Picture area_2.png: 業務フロー/)).toBeDefined();
@@ -64,6 +64,29 @@ it("shows a picture beside page.md from the page's folder, and one elsewhere or 
   fireEvent.error(screen.getByAltText("gone"));
   expect(container.querySelectorAll("img")).toHaveLength(1);
   expect(screen.getByText(/Picture area_3.png: gone/)).toBeDefined();
+});
+
+it("leaves out HTML other than a whole table or a line break, so text naming a tag changes nothing around it", () => {
+  const { container } = render(
+    <MarkdownPreview
+      markdown={"<table><tr><td> の順に書く\n\n## 次の節\n\n記号 <plaintext> の説明\n\n## 最後\n\n| 欄 | 説明 |\n|---|---|\n| <input> | 入力<br>欄 |\n| <td> | セル |\n"}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "次の節" })).toBeDefined();
+  expect(screen.getByRole("heading", { name: "最後" })).toBeDefined();
+  expect(container.querySelector("input")).toBeNull();
+  expect([...container.querySelectorAll("tr")].map((tr) => tr.children.length)).toEqual([2, 2, 2]);
+  expect(container.querySelector("td br")).not.toBeNull();
+});
+
+it("asks for a picture by its file name as written, encoded once", () => {
+  const files = (name: string) => `files/${encodeURIComponent(name)}`;
+  const { container } = render(<MarkdownPreview files={files} markdown={"![](グラフ.png)\n\n![](<my pic.png>)\n\n![](a%2Fb.png)\n\n![](%E0%A4%A.png)"} />);
+  expect([...container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+    "files/%E3%82%B0%E3%83%A9%E3%83%95.png",
+    "files/my%20pic.png",
+  ]);
+  expect(screen.getByText(/Picture a%2Fb.png/)).toBeDefined();
 });
 
 it("draws a mermaid code block as a diagram instead of showing its code", () => {

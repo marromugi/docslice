@@ -1,5 +1,5 @@
 // Package work reads a document's WORK folder as the docslice CLI leaves it: its page folders, what build made of a
-// page, and the page's picture; and writes into it the replies sent from the screen. Every file is opened through an
+// page, the page's picture and the pictures page.md links to; and writes into it the replies sent from the screen. Every file is opened through an
 // os.Root at the folder, so nothing outside it is read or written.
 package work
 
@@ -37,8 +37,8 @@ var ErrNoPicture = errors.New("the page has no picture")
 // ErrNoImage is returned for a name that is not a picture file in the page's folder.
 var ErrNoImage = errors.New("the page's folder has no such picture")
 
-// imageKinds are the picture files page.md may link to, by their extension.
-var imageKinds = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+// imageKinds are the picture files build writes beside page.md, by their extension: area_N.png, flow_N.svg, chart.png.
+var imageKinds = []string{".png", ".svg"}
 
 // Folder is an open WORK folder.
 type Folder struct {
@@ -237,7 +237,7 @@ func (f *Folder) Picture(n int) (*os.File, error) {
 }
 
 // Image opens a picture file directly in page n's folder, such as an area's area_2.png that page.md links to. The
-// name is a file name, without a folder. It returns ErrNoPage when WORK has no folder for the page, and ErrNoImage
+// name is a file name, without a folder, and the file is a file of its own there, not a link. It returns ErrNoPage when WORK has no folder for the page, and ErrNoImage
 // when the name is not a picture there.
 func (f *Folder) Image(n int, name string) (*os.File, error) {
 	if err := f.hasPage(n); err != nil {
@@ -246,14 +246,23 @@ func (f *Folder) Image(n int, name string) (*os.File, error) {
 	if name == "" || name[0] == '.' || path.Base(name) != name || !slices.Contains(imageKinds, strings.ToLower(path.Ext(name))) {
 		return nil, ErrNoImage
 	}
-	file, err := f.root.Open(pageDir(n) + "/" + name)
+	at := pageDir(n) + "/" + name
+	link, err := f.root.Lstat(at)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !link.Mode().IsRegular() {
+		return nil, ErrNoImage
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, name, f.root.Name(), err)
+	}
+	file, err := f.root.Open(at)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoImage
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open page %d's %s in %s: %w", n, name, f.root.Name(), err)
 	}
-	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+	// the name may have become a link between looking it up and opening it
+	if info, err := file.Stat(); err != nil || !os.SameFile(info, link) {
 		file.Close()
 		if err != nil {
 			return nil, fmt.Errorf("look up page %d's %s in %s: %w", n, name, f.root.Name(), err)

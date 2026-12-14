@@ -43,6 +43,7 @@ func withWork(t *testing.T) http.Handler {
 		"p1/area_2.png":  []byte("\x89PNG\r\n\x1a\narea two"),
 		"p1/flow_2.svg":  []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`),
 		"p1/notes.txt":   []byte("not a picture"),
+		"p1/photo.jpg":   []byte("a picture build does not write"),
 		"p2/grid.png":    nil,
 		"p3/doubts.json": workFixture(t, "chart.json"),
 		"p3/page.md":     []byte("（グラフだけのシート。絵にできなかった）\n"),
@@ -206,8 +207,8 @@ func TestImageAnswersAPictureBesidePageMd(t *testing.T) {
 		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, want) {
 			t.Errorf("%s: Content-Type = %q, want %s", name, ct, want)
 		}
-		if csp := res.Header.Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox;") {
-			t.Errorf("%s: Content-Security-Policy = %q, want it sandboxed", name, csp)
+		if csp := res.Header.Get("Content-Security-Policy"); csp != "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" {
+			t.Errorf("%s: Content-Security-Policy = %q, want it sandboxed and framed nowhere", name, csp)
 		}
 	}
 }
@@ -216,6 +217,7 @@ func TestImageIsOnlyAPictureInThePageFolder(t *testing.T) {
 	h := withWork(t)
 	for _, path := range []string{
 		"/api/documents/7/pages/1/files/notes.txt",
+		"/api/documents/7/pages/1/files/photo.jpg",
 		"/api/documents/7/pages/1/files/page.md",
 		"/api/documents/7/pages/1/files/missing.png",
 		"/api/documents/7/pages/1/files/.png",

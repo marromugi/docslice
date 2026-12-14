@@ -292,6 +292,6 @@ func pageImage(w http.ResponseWriter, r *http.Request, from Documents) {
 		http.Error(w, "the picture could not be read from the WORK folder", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	http.ServeContent(w, r, name, info.ModTime(), f)
 }

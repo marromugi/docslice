@@ -4,14 +4,15 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
+import { onlyTablesAndBreaks } from "./onlyTablesAndBreaks";
 import { PreviewLink } from "./PreviewLink";
 import { PageFilesContext, PreviewPicture } from "./PreviewPicture";
 import type { MarkdownPreviewProps } from "./type";
 
 const plugins = [remarkGfm];
-/** HTML written in page.md, such as a table with merged cells, is drawn; what GitHub would strip, such as a script, is
- * stripped. */
-const htmlPlugins = [rehypeRaw, rehypeSanitize];
+/** A table written as HTML, as build writes one with merged cells, is drawn, and so is a line break; what GitHub would
+ * strip from them, such as a script, is stripped. */
+const htmlPlugins = [onlyTablesAndBreaks, rehypeRaw, rehypeSanitize];
 
 /** A picture beside page.md is shown; one elsewhere is not loaded. A link within the page
  * or to a file beside page.md would leave this screen, so only a link to the web or to mail stays a link. A Mermaid
@@ -35,7 +36,7 @@ export function MarkdownPreview({ markdown, files }: MarkdownPreviewProps) {
           // code
           "[&_code]:font-mono [&_code]:text-xs [&_pre]:my-2 [&_pre]:overflow-auto [&_pre]:rounded [&_pre]:bg-ground [&_pre]:p-2",
           // tables
-          "[&_table]:my-2 [&_table]:border-collapse [&_td]:align-top [&_td]:border [&_td]:border-line [&_td]:px-1.5 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:bg-ground [&_th]:px-1.5 [&_th]:py-0.5",
+          "[&_table]:my-2 [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-1.5 [&_td]:py-0.5 [&_th]:border [&_th]:border-line [&_th]:bg-ground [&_th]:px-1.5 [&_th]:py-0.5",
           // links
           "[&_a]:text-accent [&_a]:underline",
         )}

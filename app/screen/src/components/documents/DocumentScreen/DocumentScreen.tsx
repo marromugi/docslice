@@ -35,10 +35,10 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         "fixed inset-0 grid grid-cols-1 grid-rows-[max-content_160px_max-content_280px_70vh] overflow-y-auto",
         // layout from md: the pages beside the page and its details, the Markdown under them
         "md:grid-cols-[196px_minmax(0,1fr)] md:grid-rows-[52px_max-content_280px_70vh]",
-        // layout from lg: the mock's three columns in the window, the side ones narrower until xl, the Markdown as wide
-        // as it was dragged
-        "lg:grid-cols-[176px_minmax(0,1fr)_var(--markdown-width,360px)] lg:grid-rows-[52px_minmax(0,1fr)_236px] lg:overflow-hidden",
-        "xl:grid-cols-[196px_minmax(0,1fr)_var(--markdown-width,460px)]",
+        // layout from lg: the mock's three columns in the window, the side ones narrower until xl; the Markdown as wide
+        // as it was dragged, leaving the page 320px
+        "lg:grid-cols-[176px_minmax(0,1fr)_min(var(--markdown-width,360px),calc(100%_-_496px))] lg:grid-rows-[52px_minmax(0,1fr)_236px] lg:overflow-hidden",
+        "xl:grid-cols-[196px_minmax(0,1fr)_min(var(--markdown-width,460px),calc(100%_-_516px))]",
         // color
         "bg-white text-ink",
       )}

@@ -9,7 +9,7 @@ export function WidthHandle({ width, ...handlers }: WidthHandleProps) {
       aria-orientation="vertical"
       aria-label="Width of page.md"
       aria-valuenow={width ?? undefined}
-      title="Drag to change the width. Double-click to undo."
+      title="Drag to change the width"
       tabIndex={0}
       {...handlers}
       className={clsx(
