@@ -92,15 +92,20 @@ it.each(['<table align="left">\n<tr><td>a<br/>b\n</table>', "<TABLE>\n<tr><td>a<
   expect(container.querySelector("table td br")).not.toBeNull();
 });
 
-it.each(["a<br/>b", "a<br />b"])("draws a line break however it is spelled: %s", (markdown) => {
+it.each(["a<br/>b", "a<br />b", "a<BR>b"])("draws a line break however it is spelled: %s", (markdown) => {
   const { container } = render(<MarkdownPreview markdown={markdown} />);
   expect(container.querySelector("p br")).not.toBeNull();
 });
 
-it.each(["<div><table><tr><td>a</table>", "<table><tr><td>a</table><div>"])("leaves out a table with other HTML around it: %s", (markdown) => {
+it.each(["<div><table><tr><td>a</table>", "<table><tr><td>a</table><div>", "<div><br>", "<br>\n<div>"])("leaves out a table or a line break with other HTML around it: %s", (markdown) => {
   const { container } = render(<MarkdownPreview markdown={`${markdown}\n\n## after`} />);
   expect(container.querySelector("table")).toBeNull();
   expect(screen.getByRole("heading", { name: "after" }).closest("div div div")).toBeNull();
+});
+
+it("leaves out a block whose tag only starts like a table's", () => {
+  const { container } = render(<MarkdownPreview markdown={"<tablex>\n中身</table>\n\n本文"} />);
+  expect(container.textContent).not.toContain("中身");
 });
 
 it("shows another picture in the place of one that failed", () => {
@@ -124,6 +129,7 @@ it.each([
   ["after a line break", "一行目  \nm<sup>2</sup>", "一行目<br>\nm<sup>2</sup>"],
   ["after a closing tag alone", "記号 </sub> は m<sup>2</sup>", "記号  は m<sup>2</sup>"],
   ["within raised text", "a<sup>b<sub>c</sub>d<sup>e</sup>f</sup>g", "a<sup>b<sub>c</sub>d<sup>e</sup>f</sup>g"],
+  ["around a closing tag of the other kind", "a<sup>b</sub>c</sup>d", "a<sup>bc</sup>d"],
   ["around text that spells a tag", "a<sup>&lt;/sup&gt;</sup>b", "a<sup>&lt;/sup&gt;</sup>b"],
 ])("draws raised and lowered text %s", (_, markdown, html) => {
   const { container } = render(<MarkdownPreview markdown={markdown} />);
@@ -138,6 +144,8 @@ it.each([
   ["tags on different lines", "記号 <sup> の説明\n記号 </sup> の説明", "記号  の説明\n記号  の説明"],
   ["tags on either side of a line break", "記号 <sup> の説明<br>記号 </sup> の説明", "記号  の説明<br>記号  の説明"],
   ["tags on either side of bold text over two lines", "記号 <sup> は **太い\n字** で </sup> と書く", "記号  は <strong>太い\n字</strong> で  と書く"],
+  ["a pair within which another tag spans two lines", "a<sup>b<i\nx>c</sup>d", "abcd"],
+  ["a closing tag after one in bold text took its opening tag", "a<sup>b **c</sup>** d</sup>e", "ab <strong>c</strong> de"],
   ["two marks whose text Markdown reads as emphasis across them", "2<sup>a*b</sup>と3<sup>c*d</sup>", "2a<em>bと3c</em>d"],
   ["two raised asterisks, which Markdown reads as emphasis", "価格<sup>*</sup> と数量<sup>*</sup> は税抜", "価格<em> と数量</em> は税抜"],
 ])("leaves the text as it is around %s", (_, markdown, html) => {
