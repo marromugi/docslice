@@ -549,6 +549,7 @@ func (p *placing) blocks(loose *model.ByCell[string], notes []*model.Shape, numb
 	if len(charts) > 0 && chartsNotDrawn > 0 {
 		p.doubts = append(p.doubts, doubt.Doubt{ID: "charts", What: "グラフを絵にできなかった", Boxes: charts, More: pyjson.Object{{Key: "count", Value: chartsNotDrawn}}})
 	}
+	p.conditional()
 	for _, a := range p.areas {
 		// a blank part of a form is not a doubt; text left out of every area is reported as loose
 		if a.Omitted || a.Cells.Len() == 0 && len(a.Parts) == 0 {
@@ -588,6 +589,39 @@ func (p *placing) blocks(loose *model.ByCell[string], notes []*model.Shape, numb
 		out = append(out, block{"loose", md})
 	}
 	return out
+}
+
+// ruleNames says the file's kinds of conditional formatting rules as Excel's screen does.
+var ruleNames = map[string]string{"colorScale": "カラー スケール", "dataBar": "データ バー", "iconSet": "アイコン セット", "top10": "上位または下位",
+	"aboveAverage": "平均より上または下", "duplicateValues": "重複する値", "uniqueValues": "一意の値", "cellIs": "セルの値", "expression": "数式",
+	"containsText": "特定の文字を含む", "notContainsText": "特定の文字を含まない", "beginsWith": "特定の文字で始まる", "endsWith": "特定の文字で終わる",
+	"timePeriod": "日付", "containsBlanks": "空白", "notContainsBlanks": "空白以外", "containsErrors": "エラー", "notContainsErrors": "エラー以外"}
+
+const rulesListed = 40
+
+// conditional adds a doubt for the sheet's conditional formats. One whose cells lie outside the picture is listed
+// with no place.
+func (p *placing) conditional() {
+	var boxes []model.Box
+	listed := []any{}
+	for _, f := range p.s.Conditional {
+		if at, err := sheetfacts.CellRange(f.Range); err == nil && at.R1 < p.nr && at.C1 < p.nc {
+			if box := p.s.Box(at); !slices.Contains(boxes, box) {
+				boxes = append(boxes, box)
+			}
+		}
+		if len(listed) < rulesListed {
+			name, ok := ruleNames[f.Rule]
+			if !ok {
+				name = f.Rule
+			}
+			listed = append(listed, pyjson.Object{{Key: "range", Value: f.Range}, {Key: "rule", Value: name}})
+		}
+	}
+	if len(listed) > 0 {
+		p.doubts = append(p.doubts, doubt.Doubt{ID: "conditional", What: "描いていない条件付き書式がある（色やアイコンなどが、絵にも文書にも出ていない）", Boxes: boxes,
+			More: pyjson.Object{{Key: "rules", Value: listed}, {Key: "count", Value: len(p.s.Conditional)}}})
+	}
 }
 
 func (p *placing) mismatch(a *Area, shows string) {
