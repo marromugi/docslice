@@ -347,8 +347,12 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 	if err != nil {
 		return nil, fmt.Errorf("the replies are not JSON: %w", err)
 	}
-	if _, err := drawer(drawerName, file, folder); err != nil { // before any reply is kept: none fits another drawing
+	if _, kept, err := folder.DrawnSaid(); err != nil {
 		return nil, err
+	} else if kept { // with no mark there is nothing to compare, and replies that draw nothing need no drawer
+		if _, err := drawer(drawerName, file, folder); err != nil { // before any reply is kept: none fits another drawing
+			return nil, err
+		}
 	}
 	replies, _ := parsed.([]any)
 	out := &Taken{Replies: len(replies)}

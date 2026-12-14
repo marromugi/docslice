@@ -3,15 +3,15 @@ package draw
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// LibreOffice's mark is of the file and of the pages and words pdftotext reads: what it writes before them, such as
-// when the PDF was made, is not the drawing.
-func TestLibreOfficeMarkIsOfTheFileAndThePagesAndWords(t *testing.T) {
-	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+// drawnDeck writes a deck of this content whose PDF is in the cache.
+func drawnDeck(t *testing.T, content string) string {
+	t.Helper()
 	deck := filepath.Join(t.TempDir(), "deck.pptx")
-	if err := os.WriteFile(deck, []byte("a deck"), 0o644); err != nil {
+	if err := os.WriteFile(deck, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	folder, err := fileCache(deck)
@@ -21,50 +21,70 @@ func TestLibreOfficeMarkIsOfTheFileAndThePagesAndWords(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(folder, "deck.pdf"), []byte("a PDF"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mark := func(made, word string) Mark {
+	return deck
+}
+
+// LibreOffice's mark is of the file, wherever it lies, and of the pages and words pdftotext reads: what it writes
+// before them, such as when the PDF was made, is not the drawing.
+func TestLibreOfficeMarkIsOfTheFileAndThePagesAndWords(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	const read = `<head><meta name="CreationDate" content="10:00"/></head>` +
+		`<body><doc><page width="960" height="540"><word xMin="1" yMin="2" xMax="3" yMax="4">Ann</word></page></doc></body>`
+	mark := func(content, was, now string) Mark {
 		t.Helper()
-		fakePrograms(t, map[string]string{"pdftotext": `<head><meta name="CreationDate" content="` + made + `"/></head>` +
-			`<body><doc><page width="960" height="540"><word xMin="1" yMin="2" xMax="3" yMax="4">` + word + `</word></page></doc></body>`})
+		deck := drawnDeck(t, content)
+		fakePrograms(t, map[string]string{"pdftotext": strings.Replace(read, was, now, 1)})
 		m, err := LibreOffice{}.Mark(deck)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
-	first := mark("2026-12-14T10:00:00", "Ann")
-	if first.Drawer != "libreoffice" || first.Sum == "" {
+	first := mark("a deck", "", "")
+	if first.Drawer != "libreoffice" || first.Of == "" || len(first.Sum) != 64 {
 		t.Errorf("mark = %+v", first)
 	}
-	if again := mark("2026-12-14T11:00:00", "Ann"); again != first {
-		t.Errorf("the PDF made again with the same words: %+v, was %+v", again, first)
+	if again := mark("a deck", "10:00", "11:00"); again != first {
+		t.Errorf("the PDF of the file in another folder, made later: %+v, was %+v", again, first)
 	}
-	if other := mark("2026-12-14T10:00:00", "Anne"); other.Sum == first.Sum {
-		t.Error("other words drawn give the same mark")
+	for what, change := range map[string][2]string{
+		"another word": {"Ann", "Anne"}, "a word moved": {`xMin="1"`, `xMin="9"`}, "a page of another size": {`width="960"`, `width="720"`},
+	} {
+		if other := mark("a deck", change[0], change[1]); other.Sum == first.Sum {
+			t.Errorf("%s gives the same mark", what)
+		}
 	}
-	if err := os.WriteFile(deck, []byte("a deck with a picture moved"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	folder, err = fileCache(deck)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(folder, "deck.pdf"), []byte("a PDF"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if moved := mark("2026-12-14T10:00:00", "Ann"); moved.Sum == first.Sum {
+	if moved := mark("a deck with a picture moved", "", ""); moved.Sum == first.Sum {
 		t.Error("another file drawn with the same words gives the same mark")
-	}
-	fakePrograms(t, map[string]string{"pdftotext": "no pages"})
-	if _, err := (LibreOffice{}).Mark(deck); err == nil {
-		t.Error("a mark of pdftotext's output without pages")
 	}
 }
 
-// The own drawer's mark is of the file.
-func TestOwnMarkIsOfTheFile(t *testing.T) {
+func TestLibreOfficeMarkFailsWithoutADrawing(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	deck := drawnDeck(t, "a deck")
+	fakePrograms(t, map[string]string{"pdftotext": "no pages"})
+	fails := func(what, path, words string) {
+		t.Helper()
+		if m, err := (LibreOffice{}).Mark(path); err == nil || m != (Mark{}) || !strings.Contains(err.Error(), words) {
+			t.Errorf("%s: %+v, %v; want %q", what, m, err, words)
+		}
+	}
+	fails("a PDF with no pages", deck, "wrote no pages")
+	fails("a file that is not there", filepath.Join(t.TempDir(), "none.pptx"), "none.pptx")
 	book := filepath.Join(t.TempDir(), "book.xlsx")
+	if err := os.WriteFile(book, []byte("a book"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fails("a file LibreOffice does not draw", book, "the libreoffice drawer handles")
+	t.Setenv("PATH", t.TempDir())
+	fails("pdftotext that does not run", deck, "pdftotext")
+}
+
+// The own drawer's mark is of the file, wherever it lies.
+func TestOwnMarkIsOfTheFile(t *testing.T) {
 	mark := func(data string) Mark {
 		t.Helper()
+		book := filepath.Join(t.TempDir(), "book.xlsx")
 		if err := os.WriteFile(book, []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -75,10 +95,13 @@ func TestOwnMarkIsOfTheFile(t *testing.T) {
 		return m
 	}
 	first := mark("a book")
-	if first.Drawer != "own" || first != mark("a book") {
+	if first.Drawer != "own" || first.Of == "" || len(first.Sum) != 64 || first != mark("a book") {
 		t.Errorf("mark of the same file = %+v", first)
 	}
 	if mark("another book").Sum == first.Sum {
 		t.Error("another file gives the same mark")
+	}
+	if m, err := (&Own{}).Mark(filepath.Join(t.TempDir(), "none.xlsx")); err == nil || m != (Mark{}) {
+		t.Errorf("a file that is not there: %+v, %v", m, err)
 	}
 }

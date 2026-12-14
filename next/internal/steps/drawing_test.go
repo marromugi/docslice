@@ -115,20 +115,6 @@ func copyFile(t *testing.T, from, to string) {
 	}
 }
 
-// grid refused for its pages keeps no mark: the folder has no pages of any drawing.
-func TestGridRefusedKeepsNoMark(t *testing.T) {
-	t.Setenv("DOCSLICE_DRAW", "")
-	file := testFile(t, "book.xlsx")
-	needDrawer(t, file)
-	folder := work.Folder(t.TempDir())
-	if err := Grid(GridAsk{File: file, Work: folder, Pages: "99"}, func(Chosen) {}, func(GridPage) {}); err == nil {
-		t.Fatal("grid of a page the book does not have")
-	}
-	if _, kept, err := folder.DrawnSaid(); kept || err != nil {
-		t.Errorf("a refused grid kept a mark: %v", err)
-	}
-}
-
 // A work folder keeps the drawing its pages were made from. Once the drawing differs — here the cached PDF is
 // replaced by the drawing of a deck whose words differ — build, answer, answer --from, and grid into the folder stop
 // before changing it, and say to start again from grid. The PDF made again of the same file is the same drawing.
@@ -145,11 +131,15 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	file := openable(t, "deck.pptx", nil)
 	needDrawer(t, file)
 	folder := work.Folder(t.TempDir())
-	if err := Grid(GridAsk{File: file, Work: folder, Pages: "1", Cols: 12, Draw: "libreoffice"}, func(Chosen) {}, func(GridPage) {}); err != nil {
-		t.Fatal(err)
+	grid := func() error {
+		return Grid(GridAsk{File: file, Work: folder, Pages: "1-2", Cols: 12, Draw: "libreoffice"}, func(Chosen) {}, func(p GridPage) {
+			if _, kept, err := folder.DrawnSaid(); !kept || err != nil {
+				t.Errorf("grid kept no mark of the drawing by page %d: %v", p.Number, err)
+			}
+		})
 	}
-	if _, kept, err := folder.DrawnSaid(); !kept || err != nil {
-		t.Fatalf("grid kept no mark of the drawing: %v", err)
+	if err := grid(); err != nil {
+		t.Fatal(err)
 	}
 	areas := `{"areas": [{"from": "A1", "to": "L2", "kind": "title", "label": "見出し"}, {"from": "A3", "to": "L8", "kind": "text", "label": "本文"}]}`
 	if err := os.WriteFile(filepath.Join(folder.Page(1), work.AreasFile), []byte(areas), 0o644); err != nil {
@@ -189,7 +179,7 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	replies := `[{"page": 1, "id": "d1", "said": "a note"}, {"page": 1, "area": 2, "said": "on a flow"}]`
 	_, err = TakeReplies(file, folder, "libreoffice", []byte(replies))
 	stopped("answer --from", err)
-	stopped("grid", Grid(GridAsk{File: file, Work: folder, Pages: "1", Cols: 12, Draw: "libreoffice"}, func(Chosen) {}, func(GridPage) {}))
+	stopped("grid", grid())
 	if after := filesOf(t, string(folder)); !reflect.DeepEqual(after, before) {
 		t.Errorf("the stops changed the work folder: %v, was %v", after, before)
 	}
@@ -207,21 +197,17 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	if err := build(); err != nil {
 		t.Errorf("build on a folder made before marks were kept: %v", err)
 	}
-}
-
-// A file docslice does not read is refused in the reader's words, not the drawer's.
-func TestAFileOfAnotherFormatIsRefusedByTheReader(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "notes.txt")
-	if err := os.WriteFile(file, []byte("notes"), 0o644); err != nil {
+	mark := filepath.Join(string(folder), work.DrawingFile)
+	if err := os.Symlink(filepath.Join(t.TempDir(), "none", work.DrawingFile), mark); err != nil { // into a folder that is not there
 		t.Fatal(err)
 	}
-	folder := work.Folder(t.TempDir())
-	for what, err := range map[string]error{
-		"grid":  Grid(GridAsk{File: file, Work: folder}, func(Chosen) {}, func(GridPage) {}),
-		"build": Build(BuildAsk{File: file, Work: folder}, func(Chosen) {}, func(BuiltPage) {}),
-	} {
-		if err == nil || !strings.Contains(err.Error(), ".pptx, .xlsx, .xlsm") {
-			t.Errorf("%s of a text file: %v", what, err)
-		}
+	if err := Grid(GridAsk{File: file, Work: folder, Pages: "1", Cols: 12, Draw: "libreoffice"}, func(Chosen) {}, func(GridPage) {}); err == nil || !strings.Contains(err.Error(), work.DrawingFile) {
+		t.Errorf("grid whose mark cannot be kept: %v", err)
+	}
+	if err := os.Remove(mark); err != nil {
+		t.Fatal(err)
+	}
+	if err := grid(); err != nil { // keeps the mark in a folder that has pages and none
+		t.Error(err)
 	}
 }

@@ -74,11 +74,6 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 	if err := os.MkdirAll(string(ask.Work), 0o755); err != nil { // before chosen: what it is told may be kept in the folder
 		return err
 	}
-	if !kept {
-		if err := ask.Work.SayDrawn(now); err != nil {
-			return err
-		}
-	}
 	chosen(pages)
 	for _, n := range pages.Pages {
 		page, err := r.Page(n)
@@ -117,6 +112,12 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 			if one.Files, err = slideGrid(d, ask, page, out); err != nil {
 				return err
 			}
+		}
+		if !kept && len(one.Files) > 0 { // not before: a folder with no page drawn fits any drawing
+			if err := ask.Work.SayDrawn(now); err != nil {
+				return err
+			}
+			kept = true
 		}
 		made(one)
 	}

@@ -67,7 +67,8 @@ func (l LibreOffice) TextLines(path string, number int) ([]TextLine, error) {
 }
 
 // Mark is taken of the file, and of the size of each page and each word with where it is drawn. Not of the PDF's
-// bytes: those change each time the PDF is made, while the words move only when the fonts at hand or the file change.
+// bytes: those change each time the PDF is made. The words change with the file and the fonts at hand, and, where a
+// page shows today's date or the time, with when the PDF is made.
 func (l LibreOffice) Mark(path string) (Mark, error) {
 	file, err := os.ReadFile(path)
 	if err != nil {
