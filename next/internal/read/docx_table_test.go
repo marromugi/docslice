@@ -1,6 +1,10 @@
 package read_test
 
 import (
+	"cmp"
+	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -213,4 +217,127 @@ func TestDocxShortTextAfterARowIsLookedForWhereTheRowEnds(t *testing.T) {
 		lines("左の欄の二番目の段落", short, "後の頁にある段落の文章")}, nil)
 	same(t, "page 2", paraTexts(pageOf(t, r, 2)), []string{short, "後の頁にある段落の文章"})
 	same(t, "page 1", len(pageOf(t, r, 1).Paragraphs), 0)
+}
+
+func TestDocxWrappedLabelBesideLessTextIsNotTakenForTheSameTextOfTheNextPage(t *testing.T) {
+	const before, label, after = "表の前にある段落", "受付番号", "後の頁にある段落"
+	form := func(a, b string) string { return row(cell(pars(a)), cell(pars(b))) }
+	first := sheet{words: []model.BoxText{w(before, 50, 600), w("受付", 60, 700), w("あり", 260, 700), w("番号", 60, 720)}}
+
+	r := openDocx(t, pars(before)+grid(form(label, "あり"))+pars(label, after), drawnAs{first, lines(label, after)}, nil)
+	same(t, "before a heading", pageOf(t, r, 1).Tables[0].Rows, [][]string{{label, "あり"}})
+	same(t, "the heading's page", len(pageOf(t, r, 2).Tables), 0)
+	same(t, "the heading", paraTexts(pageOf(t, r, 2)), []string{label, after})
+
+	r = openDocx(t, pars(before)+grid(form(label, "あり"))+par()+grid(form(label, "あり"), form("氏名の欄", "なし"))+pars(after), drawnAs{first,
+		{words: []model.BoxText{w(label, 60, 50), w("あり", 260, 50), w("氏名の欄", 60, 80), w("なし", 260, 80), w(after, 50, 200)}}}, nil)
+	same(t, "before the same form", pageOf(t, r, 1).Tables[0].Rows, [][]string{{label, "あり"}})
+	same(t, "the same form's page", len(pageOf(t, r, 2).Tables), 1)
+	same(t, "the same form", pageOf(t, r, 2).Tables[0].Rows, [][]string{{label, "あり"}, {"氏名の欄", "なし"}})
+}
+
+func TestDocxCellThatSaysWhatItsHeaderDoesIsNotTakenForIt(t *testing.T) {
+	head := `<w:tr><w:trPr><w:tblHeader/></w:trPr>` + cell(pars("項目")) + cell(pars("備考")) + `</w:tr>`
+	page := func(words ...model.BoxText) sheet {
+		return sheet{words: append([]model.BoxText{w("項目", 60, 50), w("備考", 260, 50)}, words...)}
+	}
+	r := openDocx(t, grid(head, row(cell(pars("左の欄の一番目の段落", "左の欄の二番目の段落", "左の欄の三番目の段落")), cell(pars("備考")))), drawnAs{
+		page(w("左の欄の一番目の段落", 60, 700)), page(w("左の欄の二番目の段落", 60, 80)), page(w("左の欄の三番目の段落", 60, 80), w("備考", 260, 80))}, nil)
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"項目", "備考"}, {"左の欄の二番目の段落", ""}})
+	same(t, "page 3", pageOf(t, r, 3).Tables[0].Rows, [][]string{{"項目", "備考"}, {"左の欄の三番目の段落", "備考"}})
+}
+
+func TestDocxTableBeginsWhereItsIndentedLinesDoNot(t *testing.T) {
+	one, two := "(1)申請した人の氏名を台帳に書き写して渡す", "(5)窓口の担当者がそれを見て確かめておく"
+	for what, words := range map[string][]model.BoxText{
+		"the first line is further in": {w("(1)申請した人の氏名", 80, 50), w("(5)窓口の担当者が", 280, 50), w("を台帳に書き写して渡す", 60, 70), w("それを見て確かめておく", 260, 70)},
+		"the others are further in": {w("(1)申請した人の", 60, 50), w("氏名を台帳に書", 90, 70), w("き写して渡す", 90, 90),
+			w("(5)窓口の担当者", 260, 50), w("がそれを見て確", 290, 70), w("かめておく", 290, 90)},
+	} {
+		r := openDocx(t, grid(row(cell(pars(one)), cell(pars(two)))), drawnAs{{words: words}}, nil)
+		same(t, what, math.Round(pageOf(t, r, 1).Tables[0].Box.X), 53.0)
+	}
+}
+
+func TestDocxCellsWithTheSameWordsBreakOverAPageEachInItsColumn(t *testing.T) {
+	const text = "除票の記載事項及び統合欄に誤記のある旨"
+	r := openDocx(t, grid(row(cell(pars("記載内容")), cell(pars("事象"))), row(cell(pars(text)), cell(pars(text)))), drawnAs{
+		{words: []model.BoxText{w("記載内容", 60, 670), w("事象", 260, 670), w("除票の記載事項及び", 60, 700), w("除票の記載事項及び統合欄に", 260, 700)}},
+		{words: []model.BoxText{w("統合欄に誤記のある旨", 60, 50), w("誤記のある旨", 260, 50)}}}, nil)
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"記載内容", "事象"}, {"除票の記載事項及び", "除票の記載事項及び統合欄に"}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"統合欄に誤記のある旨", "誤記のある旨"}})
+}
+
+func TestDocxTablesOverEachOtherAreDoubted(t *testing.T) {
+	two := func(ys ...float64) (a, b, inner bool) {
+		texts := []string{"一つ目の表の最初の行", "一つ目の表の最後の行", "二つ目の表にある行", "表の中にある表の行", "中の表の後にある段落"}
+		var s sheet
+		for i, y := range ys {
+			s.words = append(s.words, w(texts[i], 60, y))
+		}
+		slices.SortFunc(s.words, func(a, b model.BoxText) int { return cmp.Compare(a.Box.Y, b.Box.Y) })
+		r := openDocx(t, grid(row(cell(pars(texts[0]))), row(cell(pars(texts[1]))))+par()+grid(row(cell(pars(texts[2])+grid(row(cell(pars(texts[3]))))+pars(texts[4])))), drawnAs{s}, nil)
+		tables := pageOf(t, r, 1).Tables
+		same(t, "tables", len(tables), 3)
+		for _, table := range tables {
+			switch table.Rows[0][0] {
+			case texts[0]:
+				a = table.Guessed
+			case texts[3]:
+				inner = table.Guessed
+			default:
+				b = table.Guessed
+			}
+		}
+		return a, b, inner
+	}
+	a, b, inner := two(50, 80, 140, 170, 200)
+	same(t, "one below the other", []bool{a, b, inner}, []bool{false, false, false})
+	a, b, _ = two(50, 140, 80, 95, 110)
+	same(t, "one over the other", []bool{a, b}, []bool{true, true})
+}
+
+func TestDocxRowsWithWrappedLabelsStayOnTheirPages(t *testing.T) {
+	const label, after = "受付番号", "後の頁にある段落"
+	words := func(words ...model.BoxText) sheet { return sheet{words: words} }
+	form := func(cells ...string) string { return row(cell(cells[0]), cell(cells[1])) }
+	for _, c := range []struct {
+		what  string
+		body  string
+		drawn drawnAs
+		want  [][][]string // the rows of the one table on each page; nil for no table
+	}{
+		{"a label alone in its row", pars("表の前にある段落") + grid(form(pars(label), par())) + pars(label, after),
+			drawnAs{words(w("表の前にある段落", 50, 600), w("受付", 60, 700), w("※", 200, 705), w("番号", 60, 720)), lines(label, after)},
+			[][][]string{{{label, ""}}, nil}},
+		{"the same row on the next page", grid(form(pars(label), pars("あり")), form(pars(label), pars("あり"))),
+			drawnAs{words(w(label, 60, 700), w("あり", 260, 700)), words(w(label, 60, 50), w("あり", 260, 50))},
+			[][][]string{{{label, "あり"}}, {{label, "あり"}}}},
+		{"the same row wrapped on both pages", grid(form(pars(label), pars("あり")), form(pars(label), pars("あり"))) + pars(after),
+			drawnAs{words(w("受付", 60, 700), w("あり", 260, 700), w("番号", 60, 720)), words(w("受付", 60, 50), w("あり", 260, 50), w("番号", 60, 70), w(after, 50, 100))},
+			[][][]string{{{label, "あり"}}, {{label, "あり"}}}},
+		{"the label last in its cell", grid(form(pars("左の欄の一番目の段落", label), pars("右の欄の一番目の段落", "右の欄の二番目の段落"))) + pars(label, after),
+			drawnAs{words(w("左の欄の一番目の段落", 60, 700), w("右の欄の一番目の段落", 260, 700), w("受付", 60, 720), w("右の欄の二番目の段落", 260, 720), w("番号", 60, 740)), lines(label, after)},
+			[][][]string{{{"左の欄の一番目の段落 " + label, "右の欄の一番目の段落 右の欄の二番目の段落"}}, nil}},
+		{"a label after a row that crosses pages", grid(form(pars("左の欄の一番目の段落", "左の欄の二番目の段落"), par()), form(pars(label), par())) + pars(label, after),
+			drawnAs{words(w("左の欄の一番目の段落", 60, 700)), words(w("左の欄の二番目の段落", 60, 50), w("受付", 60, 80), w("※", 200, 85), w("番号", 60, 100)), lines(label, after)},
+			[][][]string{{{"左の欄の一番目の段落", ""}}, {{"左の欄の二番目の段落", ""}, {label, ""}}, nil}},
+		{"a label broken over the pages", grid(form(pars("届出の受付番号"), pars("あり なし"))) + pars("届出の受付番号", after),
+			drawnAs{words(w("届出の", 60, 700), w("あり", 260, 700)), words(w("受付番号", 60, 50), w("なし", 260, 50), w("届出の受付番号", 50, 100), w(after, 50, 130))},
+			[][][]string{{{"届出の", "あり"}}, {{"受付番号", "なし"}}}},
+		{"other text as long as the label", grid(form(pars("左の欄の一番目の段落", label), pars("右の欄の一番目の段落", "右の欄の二番目の段落"))) + pars(after),
+			drawnAs{words(w("左の欄の一番目の段落", 60, 700), w("右の欄の一番目の段落", 260, 700), w("受付番地", 60, 720)), words(w(label, 60, 50), w("右の欄の二番目の段落", 260, 50), w(after, 50, 80))},
+			[][][]string{{{"左の欄の一番目の段落", "右の欄の一番目の段落"}}, {{label, "右の欄の二番目の段落"}}}},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			r := openDocx(t, c.body, c.drawn, nil)
+			for i, want := range c.want {
+				var got [][]string
+				for _, table := range pageOf(t, r, i+1).Tables {
+					got = append(got, table.Rows...)
+				}
+				same(t, strconv.Itoa(i+1), got, want)
+			}
+		})
+	}
 }

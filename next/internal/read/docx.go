@@ -219,9 +219,20 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 			add(p.spot.box, p.all(), "", true)
 		}
 	}
+	var outer []int // the tables there that are in no other
 	for _, t := range l.body.tables {
 		if table, ok := l.tableOn(t, n); ok {
+			if !t.nested() {
+				outer = append(outer, len(pg.Tables))
+			}
 			pg.Tables = append(pg.Tables, table)
+		}
+	}
+	for i, a := range outer { // no two are drawn over each other: one has a text that is the other's
+		for _, b := range outer[:i] {
+			if a, b := &pg.Tables[a], &pg.Tables[b]; overlap(a.Box, b.Box) {
+				a.Guessed, b.Guessed = true, true
+			}
 		}
 	}
 	for _, p := range l.body.paras {
@@ -263,6 +274,21 @@ func addDrawing(pg *model.Page, a *docxAnchor) {
 		s.FrameOnly = s.FrameOnly && s.Text != ""
 		pg.Shapes = append(pg.Shapes, s)
 	}
+}
+
+// nested reports whether a table is in a cell of another.
+func (t *docxTable) nested() bool {
+	for _, r := range t.rows {
+		for _, c := range r.cells {
+			return c.row != r
+		}
+	}
+	return false
+}
+
+// overlap reports whether two tables' frames lie over each other by more than their edges.
+func overlap(a, b model.Box) bool {
+	return min(a.Right(), b.Right())-max(a.X, b.X) > cellPad && min(a.Bottom(), b.Bottom())-max(a.Y, b.Y) > cellPad
 }
 
 // tableOn returns the rows of a table drawn on a page, and whether any is.
@@ -367,8 +393,7 @@ func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
 							told = append(told, line.X-cellPad-from)
 						}
 					}
-					slices.Sort(told)
-					lefts = append(lefts, told[len(told)/2])
+					lefts = append(lefts, usual(told, p.align, 2*l.pages[n].words[part.Words[0]].Box.H))
 				}
 			}
 		}
@@ -378,6 +403,31 @@ func (l *docxLaid) tableLeft(t *docxTable, n int) (float64, bool) {
 	}
 	slices.Sort(lefts)
 	return math.Max(lefts[len(lefts)/2], 0), true
+}
+
+// usual returns the edge that a paragraph's lines tell: the outermost of them, as some may be indented, but for one
+// further out than room, which has another cell's word in it.
+func usual(told []float64, align string, room float64) float64 {
+	slices.Sort(told)
+	middle, outer := told[len(told)/2], told[0]
+	switch align {
+	case "center":
+		return middle
+	case "right", "end":
+		middle = told[(len(told)-1)/2]
+		for _, x := range told {
+			if x <= middle+room {
+				outer = x
+			}
+		}
+		return outer
+	}
+	for _, x := range slices.Backward(told) {
+		if x >= middle-room {
+			outer = x
+		}
+	}
+	return outer
 }
 
 // lines returns the boxes of the lines a paragraph's part is drawn in, from the top.
