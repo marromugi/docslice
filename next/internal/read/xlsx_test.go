@@ -346,13 +346,20 @@ func callout(t *testing.T, prst, xfrm, gd string) *model.Point {
 // that is not a callout, give none.
 func TestXlsxCalloutTip(t *testing.T) {
 	gd := `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 100000"/>`
-	near := func(p *model.Point, x, y float64) bool { return p != nil && math.Abs(p.X-x) < 0.01 && math.Abs(p.Y-y) < 0.01 }
+	near := func(p *model.Point, x, y float64) bool {
+		return p != nil && math.Abs(p.X-x) < 0.01 && math.Abs(p.Y-y) < 0.01
+	}
 	cases := []struct {
 		name, prst, xfrm, gd string
 		x, y                 float64
 	}{
 		{"given", "wedgeRectCallout", "", gd, 50, 250},
-		{"preset's", "wedgeRoundRectCallout", "", "", 158.334, 212.5},
+		{"left, level", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 0"/>`, 50, 150},
+		{"up, centred", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val -100000"/>`, 200, 50},
+		{"rect's preset", "wedgeRectCallout", "", "", 158.334, 212.5},
+		{"round rect's preset", "wedgeRoundRectCallout", "", "", 158.334, 212.5},
+		{"ellipse's preset", "wedgeEllipseCallout", "", "", 158.334, 212.5},
+		{"cloud's preset", "cloudCallout", "", "", 158.334, 212.5},
 		{"flipped across", "wedgeEllipseCallout", `flipH="1"`, gd, 350, 250},
 		{"flipped down", "cloudCallout", `flipV="1"`, gd, 50, 50},
 	}

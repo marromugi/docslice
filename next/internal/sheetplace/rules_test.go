@@ -138,30 +138,52 @@ func TestACalloutsTailMarksTheCellItEndsOn(t *testing.T) {
 		}
 	}
 	if len(p.Doubts) != 1 || p.Doubts[0].ID != "pointer-5" || p.Doubts[0].What != "吹き出しの先に文字のあるセルがない" ||
-		p.Doubts[0].Boxes[0] != (model.Box{X: 10, Y: 20, W: 110, H: 15}) {
+		p.Doubts[0].Boxes[0] != (model.Box{X: 10, Y: 20, W: 110, H: 15}) || len(p.Doubts[0].More) != 1 || p.Doubts[0].More[0].Value != "空" {
 		t.Errorf("doubts %+v", p.Doubts)
 	}
 }
 
-// A tail that ends on another shape points at that shape: the note stays a quote and is no doubt. A shape that holds
-// the note as well, such as a frame round the table, is not what it points at.
+// A tail that ends on a picture or a shape with text points at that, even over a cell with text: the note stays a
+// quote and is no doubt. A shape with nothing in it, such as a ring round the cell, and a shape that holds the note
+// as well, such as a frame round the table, are not what it points at.
 func TestACalloutsTailOnAShapePointsAtTheShape(t *testing.T) {
 	note := model.Shape{ID: "4", Box: model.Box{X: 70, Y: 0, W: 50, H: 15}, Kind: model.KindShape, Text: "注", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 80, Y: 50}}
-	stamp := model.Shape{ID: "6", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindShape, Geometry: "rect"}
+	stamp := model.Shape{ID: "6", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindShape, Text: "再交付", Geometry: "rect"}
+	picture := model.Shape{ID: "9", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindPicture}
+	ring := model.Shape{ID: "8", Box: model.Box{X: 66, Y: 42, W: 60, H: 16}, Kind: model.KindShape, Geometry: "rect"}
 	frame := model.Shape{ID: "7", Box: model.Box{X: 0, Y: 0, W: 128, H: 60}, Kind: model.KindShape, Geometry: "rect"}
 	for _, c := range []struct {
 		name   string
 		shapes []model.Shape
+		area   string // a picture in an area makes the area a picture, so the picture's case keeps it out of one
 		want   string
 	}{
-		{"on a stamp", []model.Shape{note, stamp}, "> 注"},
-		{"in a frame", []model.Shape{note, frame}, "三[^1-1]"},
+		{"on a stamp over a cell with text", []model.Shape{note, stamp}, "A1:B3", "> 注"},
+		{"on a picture", []model.Shape{note, picture}, "A1:A3", "> 注"},
+		{"in a frame", []model.Shape{note, frame}, "A1:B3", "三[^1-1]"},
+		{"in a ring round the cell", []model.Shape{note, ring}, "A1:B3", "三[^1-1]"},
 	} {
 		pg := sheet()
 		pg.Shapes = c.shapes
-		p := sheetplace.Place(pg, hint("A1:B3"), doubt.Answers{}, 0, nil)
-		if !strings.Contains(p.Markdown, c.want) || len(p.Doubts) != 0 {
+		p := sheetplace.Place(pg, hint(c.area), doubt.Answers{}, 0, nil)
+		pointer := slices.ContainsFunc(p.Doubts, func(d doubt.Doubt) bool { return strings.HasPrefix(d.ID, "pointer-") })
+		if !strings.Contains(p.Markdown, c.want) || pointer {
 			t.Errorf("%s: no %q, or doubts %+v, in\n%s", c.name, c.want, p.Doubts, p.Markdown)
 		}
+	}
+}
+
+// Lines are read before tails: a cell a line from one note and the tail of another both point at carries the line's
+// mark first.
+func TestALinesMarkComesBeforeATailsOnOneCell(t *testing.T) {
+	pg := sheet()
+	pg.Shapes = []model.Shape{
+		{ID: "4", Box: model.Box{X: 70, Y: 0, W: 50, H: 10}, Kind: model.KindShape, Text: "線", Geometry: "rect"},
+		{ID: "5", Box: model.Box{X: 70, Y: 20, W: 50, H: 10}, Kind: model.KindShape, Text: "尾", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 80, Y: 50}},
+	}
+	pg.Lines = []model.Line{{ID: "6", Box: model.Box{X: 80, Y: 10, W: 10, H: 40}, Ends: [2]model.Point{{X: 90, Y: 10}, {X: 80, Y: 52}}}}
+	p := sheetplace.Place(pg, hint("A1:B3"), doubt.Answers{}, 0, nil)
+	if !strings.Contains(p.Markdown, "三[^1-1][^1-2]") || !strings.Contains(p.Markdown, "[^1-1]: 線") || !strings.Contains(p.Markdown, "[^1-2]: 尾") {
+		t.Errorf("marks in\n%s", p.Markdown)
 	}
 }

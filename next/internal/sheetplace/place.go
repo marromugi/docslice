@@ -342,7 +342,8 @@ func (p *placing) cellAt(pt model.Point) (model.Cell, bool) {
 }
 
 // footnotes marks each cell a note points at with the note's footnote: the cell under the free end of a line from
-// the note, or under the end of the note's own tail. It returns the notes' footnote numbers, given in the order of
+// the note, or under the end of the note's own tail. A tail that ends on a picture or on another shape with text,
+// other than one that holds the note too, points at that and marks no cell. It returns the notes' footnote numbers, given in the order of
 // byPlace.
 func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]string {
 	points := map[*model.Shape][]model.Cell{}
@@ -382,10 +383,10 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 		}
 		add(note, target)
 	}
-	onShape := func(note *model.Shape) bool { // the tail ends on another shape, not one that holds the note too
-		for i := range p.page.Shapes {
-			o := &p.page.Shapes[i]
-			if o.ID != note.ID && o.Box.HoldsNear(*note.Tip, 6) && !note.Box.Inside(o.Box) {
+	onShape := func(note *model.Shape) bool {
+		for _, o := range p.page.Shapes {
+			held := o.Kind == model.KindPicture || pytext.Strip(o.Text) != ""
+			if held && o.Box.HoldsNear(*note.Tip, 6) && !note.Box.Inside(o.Box) {
 				return true
 			}
 		}
