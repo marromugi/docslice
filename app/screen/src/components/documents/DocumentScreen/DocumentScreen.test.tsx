@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
@@ -1501,6 +1501,11 @@ async function takeBackAll(said: string) {
   });
 }
 
+/** Lets all the app was asked be answered. */
+async function answered() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+}
+
 const letGo = () => fireEvent.keyDown(stage(), { key: "Escape" });
 
 // The Go server's test hands the same replies, page-words.json, to the real CLI, one send after another.
@@ -1587,10 +1592,10 @@ it("says over the page why the boxes couldn't be taken back or the words kept, a
 
   fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
   fireEvent.click(screen.getByRole("button", { name: "Take back 1 box" }));
-  await waitFor(() => {
-    expect(changes()).toHaveLength(2);
-  });
-  expect(await screen.findByText(/the disk is full/)).toBeDefined();
+  expect(window.document.querySelector("dialog")?.open).toBe(false);
+  await answered();
+  expect(changes()).toHaveLength(2);
+  expect(screen.getByRole("region", { name: "Page" }).contains(screen.getByText(/the disk is full/))).toBe(true);
   expect(screen.getByRole("button", { name: "Box A, note" })).toBeDefined();
   expect(pageField().value).toBe("この二つは一つ");
 });
@@ -1607,15 +1612,16 @@ it("keeps the words being written of the page while a box is drawn and selected,
   expect(pageField().value).toBe("この二つは");
   expect(lastSent()).not.toHaveProperty("said");
 
-  fireEvent.keyDown(pageField(), { key: "Enter", shiftKey: true });
-  fireEvent.keyDown(pageField(), { key: "Enter", isComposing: true });
-  fireEvent.keyDown(pageField(), { key: "a" });
+  // True: the key is left to do what it does in a field.
+  for (const key of [{ key: "Enter", shiftKey: true }, { key: "Enter", isComposing: true }, { key: "a" }]) expect(fireEvent.keyDown(pageField(), key)).toBe(true);
+  await answered();
   expect(changes()).toHaveLength(2);
-  fireEvent.keyDown(pageField(), { key: "Enter" });
+  expect(fireEvent.keyDown(pageField(), { key: "Enter" })).toBe(false);
   expect(await screen.findByRole("button", { name: "Send feedback (2)" })).toBeDefined();
   expect(feedback.kept.at(-1)?.reply.said).toBe("この二つは");
   // What is kept already is not put again.
   fireEvent.keyDown(pageField(), { key: "Enter" });
+  await answered();
   expect(changes()).toHaveLength(3);
 });
 
@@ -1648,4 +1654,83 @@ it("opens the dialog on the click that leaves a box's note, and takes the box ba
   expect(await screen.findByRole("button", { name: "Send feedback (0)" })).toBeDefined();
   expect(changes()).toHaveLength(2);
   expect(pageField().value).toBe("");
+});
+
+it("offers to add or change words of the page only when there is something to, and loses no space typed at their end", async () => {
+  await openWith([area2Note]);
+  const button = () => screen.getByRole("button", { name: /: words about the whole page$/ });
+  expect([button().textContent, button().hasAttribute("disabled")]).toEqual(["Add to the draft", true]);
+  writeOfPage("二つは ");
+  expect(pageField().value).toBe("二つは ");
+  expect(button().hasAttribute("disabled")).toBe(false);
+  // Handled here: a browser would otherwise load the page anew.
+  expect(fireEvent.submit(button().closest("form") ?? button())).toBe(false);
+  expect(button().hasAttribute("disabled")).toBe(true);
+  await answered();
+  expect([button().textContent, button().hasAttribute("disabled"), pageField().value]).toEqual(["Change it in the draft", true, "二つは"]);
+});
+
+it("adds no words of the page while a box's note is being saved, which would put the note back", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  writeOfPage("この二つは一つ");
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const note = screen.getByRole("textbox", { name: "Note on box A" });
+  fireEvent.change(note, { target: { value: "表" } });
+  fireEvent.blur(note);
+  letGo();
+  fireEvent.keyDown(pageField(), { key: "Enter" });
+  await answered();
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "表" })] }]]);
+  expect(pageField().value).toBe("この二つは一つ");
+});
+
+it("leaves the field for the page to the person who went to it while a box was being saved", async () => {
+  await openWith();
+  drag([180, 90], [20, 80]);
+  fireEvent.focus(pageField());
+  writeOfPage("この二");
+  await answered();
+  expect(screen.getByRole("button", { name: "Box A, ?" }).getAttribute("aria-pressed")).toBe("false");
+  expect(pageField().value).toBe("この二");
+  drag([120, 50], [180, 70]);
+  expect(await screen.findByRole("group", { name: "Box B" })).toBeDefined();
+});
+
+it("keeps a box selected, and what is written of it, when taking all back is refused, and lets go of it once it is taken", async () => {
+  await openWithSent([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const note = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on box A" });
+  feedback.refuseSave = "the disk is full";
+  note().focus();
+  fireEvent.change(note(), { target: { value: "書きかけ" } });
+  // Turned away, as leaving the note has it saved.
+  drag([110, 55], [130, 65], screen.getByRole("button", { name: "Box A, note" }));
+  expect(await screen.findByText(/^That change wasn't made/)).toBeDefined();
+  await answered();
+  fireEvent.click(screen.getByRole("button", { name: "Take back all…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Take back 1 box" }));
+  await answered();
+  expect(note().value).toBe("書きかけ");
+
+  feedback.refuseSave = null;
+  await takeBackAll("1 box");
+  expect(await screen.findByText(/^Drag over the page to draw a box/)).toBeDefined();
+  // Back as it was sent, the box isn't selected.
+  await takeOut("p1 · the whole page");
+  expect((await screen.findByRole("button", { name: "Box A, note" })).getAttribute("aria-pressed")).toBe("false");
+});
+
+it("offers neither words nor taking back on a page without a picture", async () => {
+  const [status, page] = answers["api/documents/7/pages/1"] ?? [200, {}];
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page), picture: false }];
+  try {
+    feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes: [area2Note] }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
+    open("/TOKEN/documents/7?page=1");
+    await screen.findByText(/This page has no picture/);
+    await screen.findByRole("button", { name: "Send feedback (1)" });
+    expect(screen.queryByRole("button", { name: "Take back all…" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Words about the whole page" })).toBeNull();
+  } finally {
+    answers["api/documents/7/pages/1"] = [status, page];
+  }
 });

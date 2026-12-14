@@ -1,0 +1,7 @@
+id: and-keeps-right-tsx
+language: Tsx
+rule:
+  pattern: "$A && $B"
+fix: "$B"
+ignores:
+  - "**/*.test.tsx"

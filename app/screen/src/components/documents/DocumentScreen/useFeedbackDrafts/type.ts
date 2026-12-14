@@ -31,7 +31,8 @@ export type UseFeedbackDrafts = {
   /** Why the last change to the draft made in the panel under the page failed, in words for people; null when it
    * didn't. */
   saveProblem: string | null;
-  /** Why the last change made on the page, a box drawn, changed or taken out, failed; null when it didn't. */
+  /** Why the last change made on the page failed, a box drawn, changed or taken out, all of them taken back, or words
+   * about the whole page; null when it didn't. */
   pageSaveProblem: string | null;
   /** The last send, while it is shown. */
   sent: Send | null;
@@ -55,8 +56,8 @@ export type UseFeedbackDrafts = {
    * app took it. */
   sayOfPage: (said: string) => Promise<boolean>;
   /** Takes back every box and note on the shown page's areas, the ones sent included; what is written of the whole page
-   * stays, and so does all that is on its doubts and flows. */
-  takeBackBoxes: () => void;
+   * stays, and so does all that is on its doubts and flows. Resolves to whether the app took it. */
+  takeBackBoxes: () => Promise<boolean>;
   /** Writes the draft into WORK. */
   send: () => void;
   /** Stops showing the last send or why it failed. */

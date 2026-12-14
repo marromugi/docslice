@@ -69,7 +69,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const [unread, setUnread] = useState<ReadFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  // Said where the change was made: on the page (a box drawn, changed or taken out there), or in the panel below it.
+  // Said where the change was made: on the page, or in the panel below it.
   const [saveProblem, setSaveProblem] = useState<{ text: string; from: From } | null>(null);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<Send | null>(null);
@@ -205,7 +205,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     sayOfPage: (said) => keepAreas(page, withPageWords(areasOf(page), page, said), "page"),
     takeBackBoxes: () => {
       const current = areasOf(page);
-      if (current !== undefined) void keepAreas(page, withoutBoxes(current), "page");
+      return current === undefined ? Promise.resolve(true) : keepAreas(page, withoutBoxes(current), "page");
     },
     send: () => {
       setSending(true);

@@ -25,6 +25,8 @@ export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange
   // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
   const [turnedAway, setTurnedAway] = useState<number | null>(null);
   const asked = useRef(0);
+  // How many times the person has gone to the field for the whole page: selecting a box takes that field away.
+  const entered = useRef(0);
   const words = useWrittenWords(kept, onWords);
   const at = chosen === null ? undefined : boxes[chosen.index];
   const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
@@ -72,10 +74,11 @@ export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange
       if (!canDraw) return;
       const index = boxes.length;
       const box = { kind: "?", at: place, said: "" };
+      const before = entered.current;
       void onDraw(box).then((taken) => {
         if (!taken) return;
         setTurnedAway(null);
-        setChosen({ index, box });
+        if (entered.current === before) setChosen({ index, box });
       });
     },
     reshape: (index, at) => change(index, (box) => ({ ...box, at })),
@@ -104,10 +107,15 @@ export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange
       setTurnedAway(null);
     },
     words,
+    enterWords: () => {
+      entered.current += 1;
+    },
     takeBackBoxes: () => {
-      onTakeBackBoxes();
-      setChosen(null);
-      setTurnedAway(null);
+      void onTakeBackBoxes().then((taken) => {
+        if (!taken) return;
+        setChosen(null);
+        setTurnedAway(null);
+      });
     },
   };
 }

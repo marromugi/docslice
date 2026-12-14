@@ -1,0 +1,12 @@
+id: drop-set-null
+language: TypeScript
+rule:
+  kind: expression_statement
+  has:
+    pattern: $SET(null)
+constraints:
+  SET:
+    regex: "^set[A-Z]"
+fix: ""
+ignores:
+  - "**/*.test.ts"

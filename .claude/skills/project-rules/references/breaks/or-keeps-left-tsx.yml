@@ -1,0 +1,7 @@
+id: or-keeps-left-tsx
+language: Tsx
+rule:
+  pattern: "$A || $B"
+fix: "$A"
+ignores:
+  - "**/*.test.tsx"

@@ -133,7 +133,7 @@ func Read(data []byte) (json.RawMessage, string, error) {
 	switch {
 	case w.Boxes != nil:
 		if w.ID != nil || w.Answer != nil || w.Area != nil || w.Kind != nil || w.Flow != nil {
-			return nil, "", refuse("a reply with boxes holds page, boxes, said and ordered only")
+			return nil, "", refuse("a reply with boxes holds page, boxes, said and ordered only, and takenBack when there is no box")
 		}
 		r, err := readBoxes(page, *w.Boxes, w.Said, w.Ordered)
 		if err != nil {

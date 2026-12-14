@@ -24,7 +24,7 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
       {view.hint === null ? null : (
         <BoxBar hint={view.hint}>
           {view.selected === null || built === undefined ? (
-            <PageWords words={view.words} disabled={!drafts.ready} />
+            <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
           ) : (
             <BoxInspector
               key={view.selected.index}

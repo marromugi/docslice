@@ -28,4 +28,12 @@ it("keeps what is written while the draft is taking the words before it, and kno
   expect([result.current.text, result.current.replaces, result.current.canAdd]).toEqual(["two are", null, true]);
   rerender("other");
   expect([result.current.text, result.current.replaces]).toEqual(["two are", "other"]);
+  // The same words with space after them replace nothing a person would miss.
+  write("other ");
+  expect([result.current.replaces, result.current.canAdd]).toEqual([null, false]);
+});
+
+it("changes what the draft holds, though it has no words yet", () => {
+  const adds = (kept: string | undefined) => renderHook(() => useWrittenWords(kept, () => Promise.resolve(true))).result.current.adds;
+  expect([adds(undefined), adds("")]).toEqual(["Add to the draft", "Change it in the draft"]);
 });

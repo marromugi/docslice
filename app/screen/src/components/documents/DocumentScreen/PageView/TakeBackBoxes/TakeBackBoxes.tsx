@@ -37,7 +37,7 @@ export function TakeBackBoxes({ boxes, disabled, onTakeBack }: TakeBackBoxesProp
         )}
       >
         <p className="font-semibold">Take back {counted} on this page?</p>
-        <p className="mt-2">Any sent before are taken back too, with the next send. Then draw the areas as they should be; areas no box covers stay as they are.</p>
+        <p className="mt-2">Any sent before are taken back too, with the next send. Then draw the areas as they should be: a box changes only the areas it covers.</p>
         <Note className="mt-2">Your words about the whole page stay, and so do answers and notes on doubts and flows.</Note>
         <div className="mt-4 flex justify-end gap-2">
           <Button

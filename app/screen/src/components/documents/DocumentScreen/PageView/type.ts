@@ -37,6 +37,6 @@ export type PageViewProps = {
   onTakeOut: (index: number) => void;
   /** Puts what is written of the whole page in the draft; resolves to whether the app took it. */
   onWords: (said: string) => Promise<boolean>;
-  /** Takes back every one of the page's boxes. */
-  onTakeBackBoxes: () => void;
+  /** Takes back every one of the page's boxes; resolves to whether the app took it. */
+  onTakeBackBoxes: () => Promise<boolean>;
 };

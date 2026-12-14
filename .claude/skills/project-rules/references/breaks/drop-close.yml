@@ -1,0 +1,8 @@
+id: drop-close
+language: Tsx
+rule:
+  kind: expression_statement
+  regex: '^[\w.?]+\.close\(\);$'
+fix: ""
+ignores:
+  - "**/*.test.tsx"

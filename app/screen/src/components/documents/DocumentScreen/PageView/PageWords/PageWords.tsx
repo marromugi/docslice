@@ -3,7 +3,7 @@ import { TextArea } from "@/components/ui/TextArea";
 import type { PageWordsProps } from "./type";
 
 /** What is written of the whole page, put in the draft with the button or Enter; Shift+Enter starts a line. */
-export function PageWords({ words, disabled }: PageWordsProps) {
+export function PageWords({ words, disabled, onEnter }: PageWordsProps) {
   const canAdd = !disabled && words.canAdd;
   return (
     <form
@@ -19,6 +19,7 @@ export function PageWords({ words, disabled }: PageWordsProps) {
         className="min-w-24 flex-1"
         placeholder="About the whole page, for example: these two are one"
         value={words.text}
+        onFocus={onEnter}
         onChange={(event) => {
           words.write(event.target.value);
         }}
