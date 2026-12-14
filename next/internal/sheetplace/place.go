@@ -341,11 +341,21 @@ func (p *placing) cellAt(pt model.Point) (model.Cell, bool) {
 	}
 }
 
-// footnotes marks each cell a line from a note runs to, the cell under the line's free end, with the note's
-// footnote, and returns the notes' footnote numbers, given in the order of byPlace.
+// footnotes marks each cell a note points at with the note's footnote: the cell under the free end of a line from
+// the note, or under the end of the note's own tail. A tail that ends on a picture or on another shape with text,
+// other than one that holds the note too, points at that and marks no cell. It returns the notes' footnote numbers, given in the order of
+// byPlace.
 func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]string {
 	points := map[*model.Shape][]model.Cell{}
 	var pointing []*model.Shape
+	add := func(note *model.Shape, target model.Cell) {
+		if _, known := points[note]; !known {
+			pointing, points[note] = append(pointing, note), nil
+		}
+		if !slices.Contains(points[note], target) {
+			points[note] = append(points[note], target)
+		}
+	}
 	for i := range p.page.Lines {
 		ln := &p.page.Lines[i]
 		var who [2]*model.Shape
@@ -371,12 +381,29 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 				More: pyjson.Object{{Key: "note", Value: pytext.First(pytext.Strip(pytext.Spaced(note.Text)), 30)}}})
 			continue
 		}
-		if _, known := points[note]; !known {
-			pointing, points[note] = append(pointing, note), nil
+		add(note, target)
+	}
+	onShape := func(note *model.Shape) bool {
+		for _, o := range p.page.Shapes {
+			held := o.Kind == model.KindPicture || pytext.Strip(o.Text) != ""
+			if held && o.Box.HoldsNear(*note.Tip, 6) && !note.Box.Inside(o.Box) {
+				return true
+			}
 		}
-		if !slices.Contains(points[note], target) {
-			points[note] = append(points[note], target)
+		return false
+	}
+	for _, note := range notes {
+		if note.Tip == nil || onShape(note) {
+			continue
 		}
+		target, ok := p.cellAt(*note.Tip)
+		if !ok {
+			p.doubts = append(p.doubts, doubt.Doubt{ID: "pointer-" + note.ID, What: "吹き出しの先に文字のあるセルがない",
+				Boxes: []model.Box{model.Union([]model.Box{note.Box, {X: note.Tip.X, Y: note.Tip.Y}})},
+				More:  pyjson.Object{{Key: "note", Value: pytext.First(pytext.Strip(pytext.Spaced(note.Text)), 30)}}})
+			continue
+		}
+		add(note, target)
 	}
 	number := map[*model.Shape]string{}
 	for _, q := range byPlace {

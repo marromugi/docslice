@@ -45,12 +45,15 @@ func page(pg *model.Page) map[string]any {
 	}
 	shapes := []any{}
 	for _, s := range pg.Shapes {
-		var turned any
+		var turned, tip any
 		if s.Turned != nil {
 			turned = box(*s.Turned)
 		}
+		if s.Tip != nil {
+			tip = []float64{s.Tip.X, s.Tip.Y}
+		}
 		shapes = append(shapes, map[string]any{"id": absent(s.ID), "box": box(s.Box), "kind": string(s.Kind), "text": s.Text, "geometry": absent(s.Geometry),
-			"frame_only": s.FrameOnly, "group": absent(s.Group), "image": absent(s.Image), "shows": absent(s.Shows), "turned": turned})
+			"frame_only": s.FrameOnly, "group": absent(s.Group), "image": absent(s.Image), "shows": absent(s.Shows), "turned": turned, "tip": tip})
 	}
 	lines := []any{}
 	for _, l := range pg.Lines {
