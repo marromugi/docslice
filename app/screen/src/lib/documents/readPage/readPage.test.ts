@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePage, readPage } from "./readPage";
 
-const area = { n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3] };
+const area = { n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false };
 const doubt = { id: "loose", what: "…", areas: [], within: null, options: null, write: null, choices: ["accept", "into", "omit"], note: null };
 const flow = {
   id: "flow-2-n2",
@@ -40,7 +40,7 @@ describe("parsePage", () => {
       picture: true,
       linesKept: true,
       size: [637.5, 411],
-      areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3] }],
+      areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false }],
       doubts: [doubt, flow],
       markdown: "見出し\n",
     });
@@ -48,7 +48,7 @@ describe("parsePage", () => {
 
   it("reads a page built before lines were kept, with an area that has no place and no lines", () => {
     const page = parsePage({ ...built, picture: false, linesKept: false, pageMdLinesInNoArea: null, areas: [{ ...area, box: null, pageMdLines: null }] });
-    expect(page).toMatchObject({ state: "built", picture: false, linesKept: false, areas: [{ box: null, pageMdLines: null }] });
+    expect(page).toMatchObject({ state: "built", picture: false, linesKept: false, areas: [{ box: null, pageMdLines: null, flow: false }] });
   });
 
   it("reads a page not built", () => {
@@ -81,6 +81,7 @@ describe("parsePage", () => {
     ["a box with text in it", { ...built, areas: [{ ...area, box: [0, "0", 70, 60] }] }],
     ["lines that run backwards", { ...built, areas: [{ ...area, pageMdLines: [3, 1] }] }],
     ["lines from 0", { ...built, areas: [{ ...area, pageMdLines: [0, 1] }] }],
+    ["an area that says nothing of a flow", { ...built, areas: [{ ...area, flow: undefined }] }],
     ["an area with no kind", { ...built, areas: [{ ...area, kind: null }] }],
     ["a doubt about area 0", { ...built, doubts: [{ ...doubt, areas: [0] }] }],
     ["a doubt within text", { ...built, doubts: [{ ...doubt, within: "2" }] }],

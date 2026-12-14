@@ -12,6 +12,7 @@ import { sameArea } from "@/lib/documents/sameArea";
 import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withNote } from "@/lib/documents/withNote";
+import { withPageNote } from "@/lib/documents/withPageNote";
 import { withoutNote } from "@/lib/documents/withoutNote";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { Written } from "@/lib/documents/writeJson";
@@ -102,14 +103,16 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   const items = draftItems(replies, shown);
   const onDoubts = new Map<string, KeptReply>();
   const onAreas = new Map<number, string>();
+  const flowNotes = new Map<number, string>();
   for (const kept of replies) {
     const { reply } = kept;
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
+    if (reply.page === page && reply.on === "flow") flowNotes.set(reply.flow, reply.said);
   }
   if (shown !== null) {
     const areas = areasOf(shown.page);
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
+      const said = area.flow ? flowNotes.get(area.n) : box === null ? undefined : areas?.boxes.find((b) => sameArea(b, box))?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -130,6 +133,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     canSend: ready && items.length > 0,
     onDoubts,
     onAreas,
+    onPage: shown === null ? null : { said: areasOf(shown.page)?.said ?? "", ordered: areasOf(shown.page)?.ordered ?? false },
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
     sending,
     saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
@@ -139,8 +143,16 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     answer: (reply) => {
       void save(reply);
     },
-    note: (box: DrawnBox) => {
-      void save(withNote(areasOf(page), page, box));
+    note: ({ area, box }, said) => {
+      if (area.flow) void save({ on: "flow", page, flow: area.n, said });
+      else if (box !== null) void save(withNote(areasOf(page), page, { ...box, said }));
+    },
+    notePage: (said) => {
+      void save(withPageNote(areasOf(page), page, said));
+    },
+    order: (ordered) => {
+      const current = areasOf(page);
+      if (current !== undefined) void save({ ...current, ordered });
     },
     draw: (box: DrawnBox) => {
       return save(withDrawnBox(areasOf(page), page, box), "page");

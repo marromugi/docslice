@@ -129,7 +129,7 @@ func TestPageAnswersWhatBuildWrote(t *testing.T) {
 	want := asJSON(t, `{
 		"n": 1, "built": true, "chartOnly": false, "picture": true, "linesKept": true,
 		"size": [637.5, 411],
-		"areas": [{"n": 1, "kind": "text", "label": "見出し", "box": [0, 0, 70, 60], "pageMdLines": [1, 3]}],
+		"areas": [{"n": 1, "kind": "text", "label": "見出し", "box": [0, 0, 70, 60], "pageMdLines": [1, 3], "flow": false}],
 		"doubts": [
 			{"id": "charts", "what": "グラフを絵にできなかった", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept"], "note": null},
 			{"id": "loose", "what": "橙の枠のものは、緑の枠のどの領域にも入っていません。どうしますか", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept", "into", "omit"], "note": null}

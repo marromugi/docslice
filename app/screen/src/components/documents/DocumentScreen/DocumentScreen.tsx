@@ -91,9 +91,12 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           page={page}
           areas={screen.areaNumbers}
           selected={screen.selectedArea}
+          boxes={drafts.boxes.length}
           drafts={drafts}
           onAnswer={drafts.answer}
           onNote={drafts.note}
+          onNotePage={drafts.notePage}
+          onOrder={drafts.order}
           onRemove={drafts.remove}
         />
       </div>

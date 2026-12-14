@@ -33,6 +33,7 @@ type area struct {
 	Label       string      `json:"label"`
 	Box         *[4]float64 `json:"box"`
 	PageMdLines *[2]int     `json:"pageMdLines"`
+	Flow        bool        `json:"flow"`
 }
 
 type option struct {
@@ -209,7 +210,7 @@ func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
 		if rep.Areas != nil {
 			out.Areas = make([]area, len(rep.Areas))
 			for i, a := range rep.Areas {
-				out.Areas[i] = area{N: a.N, Kind: a.Kind, Label: a.Label, Box: a.Box, PageMdLines: a.Lines}
+				out.Areas[i] = area{N: a.N, Kind: a.Kind, Label: a.Label, Box: a.Box, PageMdLines: a.Lines, Flow: a.Flow}
 			}
 		}
 		if rep.InNoArea != nil {
