@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image/png"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -517,5 +518,27 @@ func TestCacheDirDefaultsToHome(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", "given")
 	if got, err := CacheDir(); err != nil || got != filepath.Join(wd, "given") {
 		t.Errorf("CacheDir() = %q, %v", got, err)
+	}
+}
+
+// A path with characters a URL keeps for itself reaches LibreOffice as a URL of that path.
+func TestOfficeNamesItsProfileAsAURL(t *testing.T) {
+	bin := t.TempDir()
+	said := filepath.Join(bin, "said")
+	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\nprintf %s \"$1\" > '"+said+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cache := filepath.Join(t.TempDir(), "a b%c#d?e")
+	if err := office(cache); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(strings.TrimPrefix(string(got), "-env:UserInstallation="))
+	if err != nil || u.Scheme != "file" || u.Path != filepath.Join(cache, "profile") || u.RawQuery != "" || u.Fragment != "" {
+		t.Errorf("given %s (%v); want the file URL of %s", got, err, filepath.Join(cache, "profile"))
 	}
 }

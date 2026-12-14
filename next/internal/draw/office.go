@@ -83,6 +83,9 @@ func fontsConf(cache string) (string, error) {
 	return path, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
+// inURL writes a path as a file URL holds it: LibreOffice fails or hangs on these characters left as they are.
+var inURL = strings.NewReplacer("%", "%25", " ", "%20", "#", "%23", "?", "%3F")
+
 // office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
 func office(cache string, args ...string) error {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
@@ -94,7 +97,7 @@ func office(cache string, args ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "soffice", append([]string{"-env:UserInstallation=file://" + filepath.Join(cache, "profile"), "--headless"}, args...)...)
+	cmd := exec.CommandContext(ctx, "soffice", append([]string{"-env:UserInstallation=file://" + inURL.Replace(filepath.Join(cache, "profile")), "--headless"}, args...)...)
 	cmd.Env = append(os.Environ(), "FONTCONFIG_FILE="+conf)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("soffice %s: %w", strings.Join(args, " "), err)
