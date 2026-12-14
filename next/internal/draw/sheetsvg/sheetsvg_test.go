@@ -345,6 +345,25 @@ func TestRenderSwapsNothingInsideAGroup(t *testing.T) {
 	}
 }
 
+// The anchor (160,100)-(360,200) holds a group that scales down by 2. An elbow line in it, turned 90 about its
+// center (100,25) in the group's units, lies about (260,150): 100 long before turning, the down scale makes it 200.
+func TestRenderScalesATurnedLineInAGroupAsItLies(t *testing.T) {
+	group := `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>` +
+		`<xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + emu(200) + `" cy="` + emu(100) + `"/><a:chOff x="0" y="0"/><a:chExt cx="` + emu(200) + `" cy="` + emu(50) + `"/></a:xfrm></xdr:grpSpPr>` +
+		`<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="4" name="c"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>` +
+		`<xdr:spPr><a:xfrm rot="5400000"><a:off x="` + emu(50) + `" y="0"/><a:ext cx="` + emu(100) + `" cy="` + emu(50) + `"/></a:xfrm>` +
+		`<a:prstGeom prst="bentConnector3"><a:avLst/></a:prstGeom></xdr:spPr></xdr:cxnSp></xdr:grpSp>`
+	svg := drawnAt(t, group)
+	for _, want := range []string{
+		`<g transform="translate(160.00 125.00) rotate(90.00 100.00 25.00)">`,
+		`d="M0,0H100.0V50.0H200.0"`,
+	} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("no %s in\n%s", want, svg)
+		}
+	}
+}
+
 // A group or a frame an anchor holds, turned a quarter, is drawn where the page's facts put it: in the anchor's
 // outline before turning, so what a group holds lands in the box its fact gives. A frame's hole names its anchor's corner.
 func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {
