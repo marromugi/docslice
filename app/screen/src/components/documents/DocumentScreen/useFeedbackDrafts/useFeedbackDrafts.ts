@@ -34,21 +34,27 @@ function removing(replyId: number) {
   return (feedback: Feedback): Feedback => ({ ...feedback, replies: feedback.replies.filter((r) => r.id !== replyId) });
 }
 
+/** What a change the app took makes of the feedback. */
+type Change = (feedback: Feedback) => ReadState<Feedback>;
+
+const loaded = (next: (feedback: Feedback) => Feedback): Change => (feedback) => ({ status: "loaded", value: next(feedback) });
+
 /** Puts reply in the draft, was being the draft's reply on its target as far as this screen knows; resolves to what that
  * makes of the feedback. One put beside was, not in its place, means was left the draft without this screen being
- * told, as in a send whose answer was lost: the app is then asked for the whole again, or was left out if it can't be. */
-async function savingReply(id: number, reply: Reply, was: KeptReply | undefined): Promise<Written<(feedback: Feedback) => Feedback>> {
+ * told, as in a send whose answer was lost: the app is then asked for the whole again, and until it answers the draft
+ * reads as one that couldn't be read. */
+async function savingReply(id: number, reply: Reply, was: KeptReply | undefined): Promise<Written<Change>> {
   const result = await saveDraft(id, reply);
   if (!result.ok) return result;
   const kept = result.value;
-  if (was === undefined || was.id === kept.id) return { ok: true, value: putting(kept) };
+  if (was === undefined || was.id === kept.id) return { ok: true, value: loaded(putting(kept)) };
   const read = await readFeedback(id, new AbortController().signal);
-  return { ok: true, value: (feedback) => (read.ok ? read.value : putting(kept)(removing(was.id)(feedback))) };
+  return { ok: true, value: () => (read.ok ? { status: "loaded", value: read.value } : { status: "failed", failure: read.failure }) };
 }
 
-async function deletingReply(id: number, replyId: number): Promise<Written<(feedback: Feedback) => Feedback>> {
+async function deletingReply(id: number, replyId: number): Promise<Written<Change>> {
   const result = await deleteDraft(id, replyId);
-  return result.ok ? { ok: true, value: removing(replyId) } : result;
+  return result.ok ? { ok: true, value: loaded(removing(replyId)) } : result;
 }
 
 /** The draft of feedback for the document with id: read from the app once, and changed and sent from the handlers of
@@ -90,7 +96,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
 
   /** Sends one change to the app; resolves to whether the app took it. A refusal is also said in saveProblem, so a
    * caller that needs no more than that leaves the result. */
-  const change = (from: From, what: string, write: Promise<Written<(feedback: Feedback) => Feedback>>) => {
+  const change = (from: From, what: string, write: Promise<Written<Change>>) => {
     setSaving(true);
     setSaveProblem(null);
     return write.then(
@@ -100,7 +106,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
           setSaveProblem({ text: writeFailureMessage(result, what), from });
           return false;
         }
-        setFeedback((f) => (f.status === "loaded" ? { status: "loaded", value: result.value(f.value) } : f));
+        setFeedback((f) => (f.status === "loaded" ? result.value(f.value) : f));
         return true;
       },
       (error: unknown) => {

@@ -89,6 +89,7 @@ const feedback = {
   /** What the app says when it refuses to save, or to send; null to do it. */
   refuseSave: null as string | null,
   refuseSend: null as string | null,
+  refuseRead: false,
   asked: [] as { method: string; url: string; body: unknown }[],
 };
 
@@ -102,6 +103,7 @@ function targetOf(reply: Record<string, unknown>): string {
 function answerFeedback(url: string, method: string, body: unknown): [number, unknown] {
   feedback.asked.push({ method, url, body });
   const draft = feedback.kept.filter((k) => k.sent === null);
+  if (method === "GET" && feedback.refuseRead) return [500, "the disk is full"];
   if (method === "GET") return [200, { replies: feedback.kept, sends: feedback.sends }];
   if (method === "DELETE") {
     const id = Number(url.split("/").at(-1));
@@ -134,7 +136,7 @@ function answerFeedback(url: string, method: string, body: unknown): [number, un
 const scrolled = vi.fn();
 
 beforeEach(() => {
-  Object.assign(feedback, { kept: [], sends: [], next: 1, refuseSave: null, refuseSend: null, asked: [] });
+  Object.assign(feedback, { kept: [], sends: [], next: 1, refuseSave: null, refuseSend: null, refuseRead: false, asked: [] });
   vi.stubGlobal("fetch", (url: string, init: RequestInit | undefined) => {
     const signal = init?.signal;
     const method = init?.method ?? "GET";
@@ -1408,4 +1410,15 @@ it("keeps the words being written of an area through a send, a save refused, and
   expect(feedback.kept.map((k) => k.sent?.n)).toEqual([1]);
   expect(form().value).toBe(area2Note.said);
   expect(screen.queryByText(/another note on this area/)).toBeNull();
+});
+
+it("lets nothing be changed or sent when what was sent can't be read again after a send whose answer was lost", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  for (const kept of feedback.kept) kept.sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  feedback.refuseRead = true;
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  drag([180, 90], [20, 80]);
+  expect(await screen.findByText(/The app couldn't read this document/)).toBeDefined();
+  expect(feedback.kept.at(-1)?.reply.boxes).toHaveLength(2);
+  expect(screen.getByRole("button", { name: /^Send feedback/ }).hasAttribute("disabled")).toBe(true);
 });
