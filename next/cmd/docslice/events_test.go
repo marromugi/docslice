@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	program, here = filepath.Join(dir, "docslice"), filepath.Join(dir, "here")
+	os.Setenv("DOCSLICE_CACHE", filepath.Join(dir, "cache"))
 	if err := os.Mkdir(here, 0o755); err != nil {
 		panic(err)
 	}

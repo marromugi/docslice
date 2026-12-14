@@ -471,3 +471,25 @@ func keptOf(t *testing.T, path string) []string {
 	left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*"))
 	return left
 }
+
+// With no DOCSLICE_CACHE, the cache is ~/.docslice/cache, and a home that is not known is an error naming the way out.
+func TestCacheDirDefaultsToHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DOCSLICE_CACHE", "")
+	t.Setenv("HOME", home)
+	if got, err := CacheDir(); err != nil || got != filepath.Join(home, ".docslice", "cache") {
+		t.Errorf("CacheDir() = %q, %v", got, err)
+	}
+	t.Setenv("HOME", "")
+	if _, err := CacheDir(); err == nil || !strings.Contains(err.Error(), "DOCSLICE_CACHE") {
+		t.Errorf("no home: %v", err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCSLICE_CACHE", "given")
+	if got, err := CacheDir(); err != nil || got != filepath.Join(wd, "given") {
+		t.Errorf("CacheDir() = %q, %v", got, err)
+	}
+}
