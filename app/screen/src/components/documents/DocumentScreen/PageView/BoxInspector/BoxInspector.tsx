@@ -18,7 +18,7 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLi
       role="group"
       aria-label={`Box ${letter}`}
       className={clsx(
-        // layout: the note field gives way first, so every control stays in the bar
+        // layout: the note field gives way first, so every control stays on the bar's line
         "flex min-w-0 flex-1 items-center gap-2",
       )}
     >
