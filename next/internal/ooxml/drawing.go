@@ -195,26 +195,33 @@ func linePoints(box model.Box, xfrm *Node, geometry string, adjust map[string]fl
 	default:
 		bends = []model.Point{pt(0, 0), pt(w, h)}
 	}
+	out := make([]model.Point, 0, len(bends))
+	for _, p := range bends {
+		out = append(out, onPage(box, xfrm, p))
+	}
+	return out
+}
+
+// onPage returns where a point given in a shape's own box, from its top left, lies on the page once the shape is
+// flipped and turned. xfrm may be nil: the shape is then neither flipped nor turned.
+func onPage(box model.Box, xfrm *Node, p model.Point) model.Point {
+	w, h := box.W, box.H
 	rad := Turn(xfrm)
 	cos, sin := math.Cos(rad), math.Sin(rad)
 	flipH, _ := xfrm.Attr("flipH")
 	flipV, _ := xfrm.Attr("flipV")
-	out := make([]model.Point, 0, len(bends))
-	for _, p := range bends {
-		px, py := p.X, p.Y
-		if flipH == "1" {
-			px = w - px
-		}
-		if flipV == "1" {
-			py = h - py
-		}
-		dx, dy := px-w/2, py-h/2
-		out = append(out, model.Point{
-			X: box.X + w/2 + float64(dx*cos) - float64(dy*sin),
-			Y: box.Y + h/2 + float64(dx*sin) + float64(dy*cos),
-		})
+	px, py := p.X, p.Y
+	if flipH == "1" {
+		px = w - px
 	}
-	return out
+	if flipV == "1" {
+		py = h - py
+	}
+	dx, dy := px-w/2, py-h/2
+	return model.Point{
+		X: box.X + w/2 + float64(dx*cos) - float64(dy*sin),
+		Y: box.Y + h/2 + float64(dx*sin) + float64(dy*cos),
+	}
 }
 
 // painted reports whether a shape's properties (or its line's) give it a fill.
