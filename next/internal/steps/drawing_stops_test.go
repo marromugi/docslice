@@ -188,6 +188,22 @@ func TestGridThatDrawsNoPageKeepsNoMark(t *testing.T) {
 	}
 }
 
+// grid of a sheet that is a chart alone draws nothing either, though it does not fail.
+func TestGridOfAChartAloneKeepsNoMark(t *testing.T) {
+	nothingDraws(t)
+	folder := work.Folder(t.TempDir())
+	var made []GridPage
+	if err := Grid(GridAsk{File: wideBook(t), Work: folder, Pages: "3", Draw: "own"}, func(Chosen) {}, func(p GridPage) { made = append(made, p) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(made) != 1 || !made[0].ChartOnly {
+		t.Fatalf("made %+v; want the chart sheet", made)
+	}
+	if _, kept, err := folder.DrawnSaid(); kept || err != nil {
+		t.Errorf("a grid that drew nothing kept a mark: %v", err)
+	}
+}
+
 // Replies that draw nothing are taken without the drawer's programs in a folder with no mark.
 func TestRepliesInAFolderWithNoMarkNeedNoDrawer(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
