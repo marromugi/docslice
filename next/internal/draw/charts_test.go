@@ -276,8 +276,8 @@ func aloneOf(t *testing.T, path string) (z *ooxml.Zip, changed map[string]string
 	return z, changed, parts
 }
 
-// The copy LibreOffice is given has each sheet's charts and nothing else, all at the first cell shown, in sheets all shown.
-func TestTheCopyHoldsTheChartsAlone(t *testing.T) {
+// The copy LibreOffice is given has nothing over the workbook's own sheets, and after them a sheet for each chart.
+func TestTheCopyGivesEachChartASheet(t *testing.T) {
 	path := chartBook(t)
 	z, changed, parts := aloneOf(t, path)
 	if want := []string{greenPart, bluePart, redPart}; !reflect.DeepEqual(parts, want) {
@@ -287,54 +287,55 @@ func TestTheCopyHoldsTheChartsAlone(t *testing.T) {
 	if err := writeCopy(to, z, changed); err != nil {
 		t.Fatal(err)
 	}
+	data, over := sheetOf(t, path, 1).Shapes, sheetOf(t, path, 3).Shapes
+	if over[2].Geometry != "" {
+		t.Errorf("a diagram is read as %+v", over[2])
+	}
 	r, err := read.Open(to)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if hidden, err := r.Hidden(); err != nil || len(hidden) != 0 {
-		t.Errorf("sheets %v of the copy are hidden, %v", hidden, err)
+	if n, err := r.Count(); n != 6 || err != nil {
+		t.Fatalf("the copy has %d sheets, %v; want 3 and 3", n, err)
 	}
-	was, page := sheetOf(t, path, 3).Shapes, sheetOf(t, to, 3).Shapes
-	if was[2].Geometry != "" {
-		t.Errorf("a diagram is read as %+v", was[2])
-	}
-	if len(page) != 2 {
-		t.Fatalf("the sheet of the copy holds %+v; want its 2 charts", page)
-	}
-	for i, want := range []model.Shape{was[0], was[3]} {
-		if got := page[i]; got.Chart != want.Chart || got.Box.W != want.Box.W || got.Box.H != want.Box.H || got.Box.X != 0 || got.Box.Y != 0 {
-			t.Errorf("chart %d of the copy is %+v; want %+v at the corner", i+1, got, want)
+	for i, want := range []*model.Shape{nil, nil, nil, &data[0], &over[0], &over[3]} {
+		got := sheetOf(t, to, i+1).Shapes
+		if want == nil {
+			if len(got) != 0 {
+				t.Errorf("over sheet %d of the copy lies %+v", i+1, got)
+			}
+			continue
 		}
-	}
-	if !strings.Contains(changed[shownOver], `<xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row>`) {
-		t.Errorf("the charts are not at B3: %s", changed[shownOver])
+		if len(got) != 1 || got[0].Chart != want.Chart || got[0].Box != (model.Box{W: want.Box.W, H: want.Box.H}) {
+			t.Errorf("over sheet %d of the copy lies %+v; want %+v at the corner", i+1, got, *want)
+		}
 	}
 }
 
 // What is odd about one sheet or chart leaves the charts of the others told apart.
 func TestTheCopyOfAnOddWorkbook(t *testing.T) {
 	red := anchorCell("from", 1, 1) + anchorCell("to", 5, 11)
+	all := []string{greenPart, bluePart, redPart}
 	for _, c := range []struct {
 		what           string
 		part, from, to string
 		charts         []string
 		size           string
 	}{
-		{"a sheet with no column shown", shown, `max="1"`, `max="16384"`, []string{greenPart}, ""},
 		{"a sheet that cannot be read", dataSheet, `</worksheet>`, ``, []string{bluePart, redPart}, ""},
-		{"a chart with no width", shownOver, red, anchorCell("from", 0, 1) + anchorCell("to", 1, 11), []string{greenPart, bluePart, redPart}, `<xdr:ext cx="9525" cy="`},
-		{"a chart with no height", shownOver, red, anchorCell("from", 1, 0) + anchorCell("to", 5, 2), []string{greenPart, bluePart, redPart}, ` cy="9525"/>`},
+		{"a chart with no width", shownOver, red, anchorCell("from", 0, 1) + anchorCell("to", 1, 11), all, `<xdr:ext cx="9525" cy="`},
+		{"a chart with no height", shownOver, red, anchorCell("from", 1, 0) + anchorCell("to", 5, 2), all, ` cy="9525"/>`},
 	} {
 		_, changed, parts := aloneOf(t, chartBook(t, replacing(t, c.part, c.from, c.to)))
-		if !reflect.DeepEqual(parts, c.charts) || !strings.Contains(changed[shownOver], c.size) {
-			t.Errorf("%s: the charts are %v, in %s; want %v", c.what, parts, changed[shownOver], c.charts)
+		if last := changed["xl/docslice/drawing3.xml"]; !reflect.DeepEqual(parts, c.charts) || !strings.Contains(last, c.size) {
+			t.Errorf("%s: the charts are %v, the last in %s; want %v", c.what, parts, last, c.charts)
 		}
 	}
 }
 
-// LibreOffice itself gives each chart its picture, which shows through where the chart has no fill, also where the
-// sheet hides its first rows by not listing them.
+// LibreOffice itself gives each chart its picture, clear where the chart has no fill: whatever the charts' sizes and
+// the cells under them, and whatever of the sheets is hidden.
 func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs LibreOffice")
@@ -342,11 +343,31 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 	if _, err := exec.LookPath("soffice"); err != nil {
 		t.Skip(err)
 	}
-	t.Setenv("DOCSLICE_CACHE", t.TempDir())
-	found, err := charts(chartBook(t, replacing(t, shown, hidRows, ``), replacing(t, shown, `<cols>`, `<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/><cols>`)))
-	if err != nil {
-		t.Fatal(err)
+	for what, change := range map[string]func(map[string]string){
+		"as it is": func(map[string]string) {},
+		"a tall chart and a short one, with values from row 10": func(parts map[string]string) {
+			replacing(t, shownOver, anchorCell("from", 7, 2)+anchorCell("to", 11, 12), anchorCell("from", 7, 1)+anchorCell("to", 11, 16))(parts)
+			replacing(t, shownOver, anchorCell("from", 1, 1)+anchorCell("to", 5, 11), anchorCell("from", 7, 18)+anchorCell("to", 11, 24))(parts)
+			parts[shown] = `<worksheet ` + sheetNS + `><sheetData>` + textRow(10, 0, "a", "b", "c", "d", "e", "f") + textRow(11, 0, "a", "b", "c", "d", "e", "f") + `</sheetData><drawing r:id="rId1"/></worksheet>`
+		},
+		"rows hidden unless listed": func(parts map[string]string) {
+			replacing(t, shown, hidRows, ``)(parts)
+			replacing(t, shown, `<cols>`, `<sheetFormatPr zeroHeight="1" defaultRowHeight="15"/><cols>`)(parts)
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Setenv("DOCSLICE_CACHE", t.TempDir())
+			found, err := charts(chartBook(t, change))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkColors(t, found)
+		})
 	}
+}
+
+func checkColors(t *testing.T, found map[string]chart) {
+	t.Helper()
 	for part, want := range map[string]struct {
 		bar   color.NRGBA
 		clear bool

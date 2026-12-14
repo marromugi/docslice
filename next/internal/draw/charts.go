@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
 	"github.com/marromugi/docslice/internal/read"
 )
@@ -60,7 +59,7 @@ func charts(path string) (found map[string]chart, err error) {
 }
 
 // makeCharts has LibreOffice draw the charts into the folder. LibreOffice names no chart in what it writes, so it is
-// given a copy of the workbook that makes its pictures come in the order of the charts. When the pictures are not as
+// given a copy of the workbook where each chart has a sheet of its own, whose order the page keeps. When the pictures are not as
 // many as the charts, which picture is whose is not known, and none is given.
 func makeCharts(path string, z *ooxml.Zip, folder string) (map[string]chart, error) {
 	changed, parts, err := chartsAlone(path, z)
@@ -101,17 +100,13 @@ func hasNoFill(z *ooxml.Zip, part string) bool {
 	return err == nil && tree.Child("spPr").Child("noFill") != nil
 }
 
-// hiddenSheet is the mark of a sheet of the workbook that is not shown; LibreOffice leaves such a sheet out.
-var hiddenSheet = regexp.MustCompile(`(<(?:\w+:)?sheet\s[^>]*?)\sstate=(?:"[^"]*"|'[^']*')`)
+// closing finds where the lists of a workbook's sheets and of its relationships end.
+var closing = regexp.MustCompile(`</(?:\w+:)?(?:sheets|Relationships)>`)
 
-// defaultHidden is the mark of a sheet that hides the rows it does not list.
-var defaultHidden = regexp.MustCompile(`(<(?:\w+:)?sheetFormatPr\s[^>]*?)\szeroHeight=(?:"[^"]*"|'[^']*')`)
-
-// chartsAlone returns the parts to change so that the charts are all that lies over the cells and every sheet is
-// shown, and the charts' parts in the order LibreOffice then writes their pictures. It writes a picture in its cell
-// or after the sheet's table, by what lies under it; with a sheet's charts all at one cell, only the first can be in
-// the cell, and the order is the drawing's either way. That cell is one that is shown: in a hidden one none is written. The rows a
-// sheet does not list are shown in the copy, as the reader takes them to be. A sheet with no cell shown gives no chart.
+// chartsAlone returns the parts to change or add so that nothing lies over the workbook's own sheets and each chart
+// lies alone on an empty sheet after them, and the charts' parts in the order of those sheets. On one sheet, the
+// order LibreOffice writes the pictures in hangs on the cells under each chart. The added parts are not in the list of
+// types: LibreOffice does not ask for it.
 func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []string, err error) {
 	r, err := read.Open(path)
 	if err != nil {
@@ -119,61 +114,40 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 	}
 	defer r.Close()
 	const book = "xl/workbook.xml"
-	changed = map[string]string{book: hiddenSheet.ReplaceAllString(string(z.Read(book)), "$1")}
+	changed = map[string]string{}
+	var sheets, links strings.Builder
 	rels := z.RelsOf(book)
 	for i, s := range z.Tree(book).Find(ooxml.X, "sheets").Kids() {
 		id, _ := s.AttrNS(ooxml.R, "id")
 		rel, _ := rels.ByID(id)
-		of := z.RelsOf(rel.Target)
-		at := slices.IndexFunc(of, func(r ooxml.Rel) bool { return r.Kind == "drawing" })
-		changed[relsPart(rel.Target)] = relsXML(nil)
-		if at < 0 {
+		changed[relsPart(rel.Target)] = relationships("")
+		page, err := r.Page(i + 1)
+		if err != nil { // a sheet that cannot be read says so when it is drawn itself
 			continue
 		}
-		changed[rel.Target] = defaultHidden.ReplaceAllString(string(z.Read(rel.Target)), "$1")
-		drawing := of[at]
-		changed[relsPart(rel.Target)] = relsXML([]ooxml.Rel{drawing})
-		var its []model.Shape
-		row, col := 0, 0
-		if page, err := r.Page(i + 1); err == nil { // a sheet that cannot be read says so when it is drawn itself
-			for _, sh := range page.Shapes {
-				if sh.Chart != "" && z.Has(sh.Chart) {
-					its = append(its, sh)
-				}
+		for _, sh := range page.Shapes {
+			if sh.Chart == "" || !z.Has(sh.Chart) {
+				continue
 			}
-			if page.Cells != nil {
-				row, col = firstShown(page.Cells.Ys), firstShown(page.Cells.Xs)
-			}
-			if row < 0 || col < 0 {
-				its = nil
-			}
-		}
-		var xml strings.Builder
-		xml.WriteString(`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="` + ooxml.A + `" xmlns:c="` + ooxml.C + `" xmlns:r="` + ooxml.R + `">`)
-		var to []ooxml.Rel
-		for k, sh := range its {
-			id := "rId" + strconv.Itoa(k+1)
-			to = append(to, ooxml.Rel{ID: id, Kind: "chart", Target: sh.Chart})
 			parts = append(parts, sh.Chart)
-			fmt.Fprintf(&xml, `<xdr:oneCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="%d" cy="%d"/>`+
-				`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="%d" name="chart %d"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`+
-				`<a:graphic><a:graphicData uri="%s"><c:chart r:id="%s"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`,
-				col, row, int(max(sh.Box.W, 1)*ooxml.EMU), int(max(sh.Box.H, 1)*ooxml.EMU), k+2, k+1, ooxml.C, id)
+			n := strconv.Itoa(len(parts))
+			sheet, drawing := "xl/docslice/sheet"+n+".xml", "xl/docslice/drawing"+n+".xml"
+			changed[sheet] = `<worksheet xmlns="` + ooxml.X + `" xmlns:r="` + ooxml.R + `"><sheetData/><drawing r:id="rId1"/></worksheet>`
+			changed[relsPart(sheet)] = relationships(relationship("rId1", "drawing", drawing))
+			changed[drawing] = fmt.Sprintf(`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="%s"><xdr:oneCellAnchor>`+
+				`<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="%d" cy="%d"/>`+
+				`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`+
+				`<a:graphic><a:graphicData uri="%s"><c:chart xmlns:c="%[4]s" xmlns:r="%s" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
+				ooxml.A, int(max(sh.Box.W, 1)*ooxml.EMU), int(max(sh.Box.H, 1)*ooxml.EMU), ooxml.C, ooxml.R)
+			changed[relsPart(drawing)] = relationships(relationship("rId1", "chart", sh.Chart))
+			fmt.Fprintf(&sheets, `<sheet xmlns="%s" xmlns:r="%s" name="docslice chart %s" sheetId="%d" r:id="docslice%[3]s"/>`, ooxml.X, ooxml.R, n, 60000+len(parts))
+			links.WriteString(relationship("docslice"+n, "worksheet", sheet))
 		}
-		xml.WriteString(`</xdr:wsDr>`)
-		changed[drawing.Target], changed[relsPart(drawing.Target)] = xml.String(), relsXML(to)
+	}
+	for part, more := range map[string]string{book: sheets.String(), relsPart(book): links.String()} {
+		changed[part] = closing.ReplaceAllStringFunc(string(z.Read(part)), func(end string) string { return more + end })
 	}
 	return changed, parts, nil
-}
-
-// firstShown returns the first row or column that has a size, by the edges between them; -1 when none has.
-func firstShown(edges []float64) int {
-	for i := 1; i < len(edges); i++ {
-		if edges[i] > edges[i-1] {
-			return i - 1
-		}
-	}
-	return -1
 }
 
 // relsPart returns the part that holds a part's relationships.
@@ -182,14 +156,14 @@ func relsPart(part string) string {
 	return part[:i] + "_rels/" + part[i:] + ".rels"
 }
 
-func relsXML(rels []ooxml.Rel) string {
-	var b strings.Builder
-	b.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
-	for _, r := range rels {
-		b.WriteString(`<Relationship Id="` + html.EscapeString(r.ID) + `" Type="` + ooxml.R + `/` + r.Kind + `" Target="/` + html.EscapeString(r.Target) + `"/>`)
-	}
-	b.WriteString(`</Relationships>`)
-	return b.String()
+const relationsNS = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+func relationships(inner string) string {
+	return `<Relationships xmlns="` + relationsNS + `">` + inner + `</Relationships>`
+}
+
+func relationship(id, kind, target string) string {
+	return `<Relationship xmlns="` + relationsNS + `" Id="` + id + `" Type="` + ooxml.R + `/` + kind + `" Target="/` + html.EscapeString(target) + `"/>`
 }
 
 // writeCopy writes the file anew, with the changed parts in place of its own.
