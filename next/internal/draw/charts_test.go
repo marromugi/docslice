@@ -287,6 +287,9 @@ func TestAChartexChartIsCountedAsUndrawn(t *testing.T) {
 		if got := picturesIn(web); holes != 1 || len(got) != 2 || got[0][2] != "2.png" || got[1][2] != "3.png" {
 			t.Errorf("%s: %d holes and the pictures %v; want 1 hole, 2.png and 3.png", what, holes, got)
 		}
+		if !strings.Contains(web, ">[未対応: diagram]</text>") {
+			t.Errorf("%s: the diagram beside it is not left as a diagram's frame", what)
+		}
 		shapes := sheetOf(t, path, 3).Shapes
 		if len(shapes) != 5 || shapes[4].Geometry != "chart" || shapes[4].Chart != "" {
 			t.Errorf("%s: the shapes are %+v; want a chart with no part last", what, shapes)
