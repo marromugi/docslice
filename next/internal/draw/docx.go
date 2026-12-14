@@ -2,10 +2,15 @@ package draw
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
+
+// ErrNoWriter is soffice that turns a docx into nothing, without failing, as it does when LibreOffice has no Writer.
+var ErrNoWriter = errors.New("soffice made no PDF of a .docx: LibreOffice Writer is likely missing")
 
 // blankDocx is the parts of a docx with one line of text.
 var blankDocx = map[string]string{
@@ -19,7 +24,7 @@ var blankDocx = map[string]string{
 }
 
 // DrawsDocx draws a docx of one line with LibreOffice, in a folder of its own that is removed after, and says why
-// it could not. soffice turns a docx into nothing, without failing, when LibreOffice has no Writer.
+// it could not.
 func DrawsDocx() error {
 	dir, err := os.MkdirTemp("", "docslice-doctor-")
 	if err != nil {
@@ -33,8 +38,10 @@ func DrawsDocx() error {
 	if err := office(filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(dir, "blank.pdf")); err != nil {
-		return fmt.Errorf("soffice made no PDF of a .docx: LibreOffice Writer is likely missing")
+	if _, err := os.Stat(filepath.Join(dir, "blank.pdf")); errors.Is(err, fs.ErrNotExist) {
+		return ErrNoWriter
+	} else if err != nil {
+		return fmt.Errorf("looking for the PDF soffice made of a .docx: %w", err)
 	}
 	return nil
 }

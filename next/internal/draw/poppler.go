@@ -21,6 +21,9 @@ import (
 // pageDPI is how finely a page is drawn.
 const pageDPI = 192
 
+// pxPerPoint turns a PDF's points into the CSS pixels a model.Box is in.
+const pxPerPoint = 96.0 / 72
+
 // run returns what a program writes.
 func run(name string, args ...string) ([]byte, error) {
 	out, err := exec.Command(name, args...).Output()
@@ -48,7 +51,11 @@ func pdfPages(pdf string) (int, error) {
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if v, ok := strings.CutPrefix(line, "Pages:"); ok {
-			return strconv.Atoi(strings.TrimSpace(v))
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil {
+				return 0, fmt.Errorf("pdfinfo %s wrote a page count that is not a number: %w", pdf, err)
+			}
+			return n, nil
 		}
 	}
 	return 0, fmt.Errorf("pdfinfo %s wrote no page count", pdf)
@@ -73,10 +80,10 @@ func pdfSize(pdf string, number int) (w, h float64, err error) {
 				return 0, 0, fmt.Errorf("pdfinfo %s wrote an unknown size: %s", pdf, line)
 			}
 			if w, err = strconv.ParseFloat(f[3], 64); err != nil {
-				return 0, 0, err
+				return 0, 0, fmt.Errorf("pdfinfo %s wrote an unknown size: %s: %w", pdf, line, err)
 			}
 			if h, err = strconv.ParseFloat(f[5], 64); err != nil {
-				return 0, 0, err
+				return 0, 0, fmt.Errorf("pdfinfo %s wrote an unknown size: %s: %w", pdf, line, err)
 			}
 			sized = true
 		case "rot:":
@@ -96,8 +103,8 @@ func pdfSize(pdf string, number int) (w, h float64, err error) {
 // enlarges by at most 3, whatever it is asked, so the scale it used is measured from the page it writes.
 const pictureZoom = 3
 
-// pdfPictures returns where each raster picture is drawn on a page of a PDF, in points, cut to the page. A picture
-// cropped in the file comes at its size before the crop, so only what lies on the page is kept.
+// pdfPictures returns where each raster picture lies on a page of a PDF, cut to the page. pdftohtml gives a
+// picture cropped in the file at its size before the crop.
 func pdfPictures(pdf string, number int) ([]model.Box, error) {
 	w, h, err := pdfSize(pdf, number)
 	if err != nil {
@@ -140,13 +147,13 @@ func htmlPictures(data []byte, number int, w, h float64) ([]model.Box, error) {
 		}
 		switch t.Name.Local {
 		case "page":
-			at, err := attrFloat(t.Attr, "number")
+			at, err := attrFloat(t, "number")
 			if err != nil {
 				return nil, err
 			}
 			page = nil
 			if int(at) == number {
-				b, err := htmlBox(t.Attr)
+				b, err := htmlBox(t)
 				if err != nil {
 					return nil, err
 				}
@@ -159,12 +166,12 @@ func htmlPictures(data []byte, number int, w, h float64) ([]model.Box, error) {
 			if page == nil {
 				continue
 			}
-			b, err := htmlBox(t.Attr)
+			b, err := htmlBox(t)
 			if err != nil {
 				return nil, err
 			}
 			if cut, ok := within(b, *page); ok {
-				sx, sy := w/page.W, h/page.H
+				sx, sy := w/page.W*pxPerPoint, h/page.H*pxPerPoint
 				out = append(out, model.Box{X: cut.X * sx, Y: cut.Y * sy, W: cut.W * sx, H: cut.H * sy})
 			}
 		}
@@ -173,10 +180,10 @@ func htmlPictures(data []byte, number int, w, h float64) ([]model.Box, error) {
 }
 
 // htmlBox reads the box pdftohtml writes on a <page> or <image>.
-func htmlBox(attrs []xml.Attr) (model.Box, error) {
+func htmlBox(t xml.StartElement) (model.Box, error) {
 	var e [4]float64
 	for i, a := range []string{"left", "top", "width", "height"} {
-		v, err := attrFloat(attrs, a)
+		v, err := attrFloat(t, a)
 		if err != nil {
 			return model.Box{}, err
 		}
@@ -204,7 +211,7 @@ func pdfTextLines(pdf string, number int) ([]TextLine, error) {
 	return l.out, nil
 }
 
-// pdfWords returns each word drawn on a page of a PDF, in points, in the order pdftotext gives them.
+// pdfWords returns each word drawn on a page of a PDF, in the order pdftotext gives them.
 func pdfWords(pdf string, number int) ([]model.BoxText, error) {
 	l, err := pdfLayout(pdf, number)
 	if err != nil {
@@ -242,7 +249,7 @@ func pdfLayout(pdf string, number int) (*bboxLayout, error) {
 // bboxLayout gathers the lines of what pdftotext -bbox-layout writes, a token at a time.
 type bboxLayout struct {
 	out            []TextLine
-	drawn          []model.BoxText // every word of the page, in points
+	drawn          []model.BoxText // every word of the page
 	words          []word          // of the line being read
 	edges          [4]float64      // of the line being read: left, top, right, bottom
 	inLine         bool
@@ -283,7 +290,7 @@ func (l *bboxLayout) start(t xml.StartElement) error {
 	case t.Name.Local == "line":
 		l.inLine, l.words = true, nil
 		for i, a := range []string{"xMin", "yMin", "xMax", "yMax"} {
-			v, err := attrFloat(t.Attr, a)
+			v, err := attrFloat(t, a)
 			if err != nil {
 				return err
 			}
@@ -292,7 +299,7 @@ func (l *bboxLayout) start(t xml.StartElement) error {
 	case t.Name.Local == "word" && l.inLine:
 		var e [4]float64
 		for i, a := range []string{"xMin", "yMin", "xMax", "yMax"} {
-			v, err := attrFloat(t.Attr, a)
+			v, err := attrFloat(t, a)
 			if err != nil {
 				return err
 			}
@@ -309,13 +316,14 @@ func (l *bboxLayout) start(t xml.StartElement) error {
 func (l *bboxLayout) endWord() {
 	w := l.words[len(l.words)-1]
 	if s := strings.Map(dropPrivateUse, w.text); s != "" {
-		l.drawn = append(l.drawn, model.BoxText{Box: model.Box{X: w.x, Y: w.y, W: w.right - w.x, H: w.bottom - w.y}, Text: s})
+		k := pxPerPoint
+		l.drawn = append(l.drawn, model.BoxText{Box: model.Box{X: w.x * k, Y: w.y * k, W: w.right*k - w.x*k, H: w.bottom*k - w.y*k}, Text: s})
 	}
 }
 
 // endLine adds the line just read, unless it has no text or no size.
 func (l *bboxLayout) endLine() {
-	const k = 96.0 / 72
+	k := pxPerPoint
 	s := lineText(l.words)
 	e := l.edges
 	b := model.Box{X: e[0] * k, Y: e[1] * k, W: e[2]*k - e[0]*k, H: e[3]*k - e[1]*k}
@@ -357,11 +365,15 @@ func isASCII(r rune) bool { return r < 0x80 }
 func isPrivateUse(r rune) bool { return r >= 0xe000 && r <= 0xf8ff }
 
 // attrFloat reads a number poppler writes on an element.
-func attrFloat(attrs []xml.Attr, name string) (float64, error) {
-	for _, a := range attrs {
+func attrFloat(t xml.StartElement, name string) (float64, error) {
+	for _, a := range t.Attr {
 		if a.Name.Local == name {
-			return strconv.ParseFloat(strings.TrimSpace(a.Value), 64)
+			v, err := strconv.ParseFloat(strings.TrimSpace(a.Value), 64)
+			if err != nil {
+				return 0, fmt.Errorf("poppler wrote <%s %s=%q>, not a number: %w", t.Name.Local, name, a.Value, err)
+			}
+			return v, nil
 		}
 	}
-	return 0, fmt.Errorf("poppler wrote an element without %s", name)
+	return 0, fmt.Errorf("poppler wrote a <%s> without %s", t.Name.Local, name)
 }

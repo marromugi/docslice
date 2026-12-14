@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"errors"
 	"os/exec"
 
 	"github.com/marromugi/docslice/internal/draw"
@@ -20,8 +21,12 @@ type Health struct {
 	Slides, Sheets bool  // every program their pictures need is here
 	Office         bool  // without it a sheet's charts and EMF images are not drawn
 	Documents      bool  // every program a document's pages need is here, and LibreOffice drew a docx
-	Docx           error // why LibreOffice could not draw a docx; nil when it did or was not tried for lack of soffice
+	Docx           error // why a docx cannot be drawn when the programs slides need are here; nil otherwise
 }
+
+// ErrNoPdftohtml is a docx that cannot be drawn for want of pdftohtml. It is not one of the programs listed, so that
+// lacking it does not stop slides and sheets.
+var ErrNoPdftohtml = errors.New("pdftohtml (poppler) is not on PATH")
 
 func onPath(tool string) string {
 	path, err := exec.LookPath(tool)
@@ -40,16 +45,19 @@ func Doctor() Health {
 			{"pdftoppm (poppler)", toppm, "on PATH", "every picture"},
 			{"pdftotext (poppler)", totext, "on PATH", "where the drawn text lies"},
 			{"pdfinfo (poppler)", info, "on PATH", "pictures of slides; pages of documents"},
-			{"pdftohtml (poppler)", html, "on PATH", "where a document's pictures lie"},
 			{"a Chromium browser", browser, "Chrome or Chromium, or DOCSLICE_BROWSER set to its program", "pictures of sheets"},
 		},
 		Slides: office != "" && toppm != "" && totext != "" && info != "",
 		Sheets: toppm != "" && totext != "" && browser != "",
 		Office: office != "",
 	}
-	if office != "" {
+	switch {
+	case !h.Slides:
+	case html == "":
+		h.Docx = ErrNoPdftohtml
+	default:
 		h.Docx = draw.DrawsDocx()
 	}
-	h.Documents = h.Slides && html != "" && h.Docx == nil
+	h.Documents = h.Slides && h.Docx == nil
 	return h
 }

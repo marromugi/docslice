@@ -1,9 +1,12 @@
 package steps
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/marromugi/docslice/internal/draw"
 )
 
 func writeFile(t *testing.T, path, text string) {
@@ -62,7 +65,8 @@ const writerSoffice = "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --outdir ] &
 	"name=${in##*/}; : > \"$out/${name%.*}.pdf\"\n"
 
 // Doctor finds each program on PATH and the browser $DOCSLICE_BROWSER names, and says what can be drawn with them;
-// documents only when soffice made a PDF of a docx.
+// documents only when pdftohtml is here too and soffice made a PDF of a docx. pdftohtml is not one of the programs
+// listed, so lacking it leaves no program missing.
 func TestDoctorSaysWhatCanBeDrawn(t *testing.T) {
 	all := []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"}
 	for _, c := range []struct {
@@ -95,15 +99,26 @@ func TestDoctorSaysWhatCanBeDrawn(t *testing.T) {
 			t.Errorf("%s: slides %v sheets %v office %v documents %v; want %v %v %v %v", c.name, h.Slides, h.Sheets, h.Office, h.Documents,
 				c.slides, c.sheets, c.office, c.documents)
 		}
-		if tried := contains(c.tools, "soffice"); (h.Docx != nil) != (tried && !c.writer) {
-			t.Errorf("%s: drawing a docx says %v", c.name, h.Docx)
+		var why error
+		switch {
+		case !c.slides:
+		case !contains(c.tools, "pdftohtml"):
+			why = ErrNoPdftohtml
+		case !c.writer:
+			why = draw.ErrNoWriter
+		}
+		if !errors.Is(h.Docx, why) || (why == nil) != (h.Docx == nil) {
+			t.Errorf("%s: a docx cannot be drawn for %v, want %v", c.name, h.Docx, why)
 		}
 		found := map[string]string{}
 		for _, p := range h.Programs {
 			found[p.Name] = p.Found
 		}
+		if len(h.Programs) != 5 {
+			t.Errorf("%s: %d programs listed", c.name, len(h.Programs))
+		}
 		for name, tool := range map[string]string{"soffice (LibreOffice)": "soffice", "pdftoppm (poppler)": "pdftoppm", "pdftotext (poppler)": "pdftotext",
-			"pdfinfo (poppler)": "pdfinfo", "pdftohtml (poppler)": "pdftohtml"} {
+			"pdfinfo (poppler)": "pdfinfo"} {
 			want := ""
 			if contains(c.tools, tool) {
 				want = filepath.Join(bin, tool)

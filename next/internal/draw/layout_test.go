@@ -2,20 +2,26 @@ package draw
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/png"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/model"
 )
 
-// Words are each word pdftotext finds, in points and in its order, without the ones that are only private-use signs.
+// pt is the box between the edges pdftotext writes in points, in CSS pixels.
+func pt(left, top, right, bottom float64) model.Box {
+	return model.Box{X: left * pxPerPoint, Y: top * pxPerPoint, W: right*pxPerPoint - left*pxPerPoint, H: bottom*pxPerPoint - top*pxPerPoint}
+}
+
+// Words are each word pdftotext finds, in CSS pixels and in its order, without the ones that are only private-use
+// signs.
 func TestPdfWords(t *testing.T) {
 	bbox, err := os.ReadFile(filepath.Join("testdata", "bbox.html"))
 	if err != nil {
@@ -27,17 +33,21 @@ func TestPdfWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.BoxText{
-		{Box: model.Box{X: 90, Y: 18, W: 90, H: 18}, Text: "world"},
-		{Box: model.Box{X: 36, Y: 18, W: 44, H: 18}, Text: "Hello,"},
-		{Box: model.Box{X: 36, Y: 40, W: 24, H: 20}, Text: "売上"},
-		{Box: model.Box{X: 60, Y: 40, W: 30, H: 20}, Text: "合計"},
-		{Box: model.Box{X: 90, Y: 40, W: 30, H: 20}, Text: "100"},
-		{Box: model.Box{X: 120, Y: 40, W: 30, H: 20}, Text: "円"},
-		{Box: model.Box{X: 50, Y: 70, W: 40, H: 20}, Text: "Tom & Jerry"},
-		{Box: model.Box{X: 50, Y: 70, W: 40, H: 20}, Text: "A"},
-		{Box: model.Box{X: 36, Y: 100, W: 0, H: 20}, Text: "flat"},
+		{Box: pt(90, 18, 180, 36), Text: "world"},
+		{Box: pt(36, 18, 80, 36), Text: "Hello,"},
+		{Box: pt(36, 40, 60, 60), Text: "売上"},
+		{Box: pt(60, 40, 90, 60), Text: "合計"},
+		{Box: pt(90, 40, 120, 60), Text: "100"},
+		{Box: pt(120, 40, 150, 60), Text: "円"},
+		{Box: pt(50, 70, 90, 90), Text: "Tom & Jerry"},
+		{Box: pt(50, 70, 90, 90), Text: "A"},
+		{Box: pt(36, 100, 36, 120), Text: "flat"},
 	}
-	if !reflect.DeepEqual(got, want) {
+	same := len(got) == len(want)
+	for i := 0; same && i < len(got); i++ {
+		same = got[i].Text == want[i].Text && near([]model.Box{got[i].Box}, []model.Box{want[i].Box})
+	}
+	if !same {
 		t.Errorf("pdfWords:\n got %+v\nwant %+v", got, want)
 	}
 	if a := argsOf(t, "pdftotext"); a != "-bbox-layout -f 3 -l 3 x.pdf -" {
@@ -88,7 +98,7 @@ func TestPdfSize(t *testing.T) {
 	}
 }
 
-// Pictures come back from the scale pdftohtml drew the page at to points, only those of the page asked for, cut to
+// Pictures come back from the scale pdftohtml drew the page at to CSS pixels, only those of the page asked for, cut to
 // the page; one wholly off the page is left out.
 func TestHtmlPictures(t *testing.T) {
 	data := []byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -108,8 +118,8 @@ func TestHtmlPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []model.Box{{X: 71, Y: 244.5, W: 453.5, H: 195}, {X: 0, Y: 0, W: 551, H: 403.5}}
-	if !reflect.DeepEqual(got, want) {
+	want := []model.Box{pt(71, 244.5, 524.5, 439.5), pt(0, 0, 551, 403.5)}
+	if !near(got, want) {
 		t.Errorf("htmlPictures:\n got %+v\nwant %+v", got, want)
 	}
 	if _, err := htmlPictures([]byte(`<pdf2xml><page number="9" top="0" left="0" height="4" width="4"><image top="1" left="1" width="1"/></page></pdf2xml>`), 9, 1, 1); err == nil {
@@ -136,7 +146,7 @@ func TestPdfPicturesRunsPdftohtml(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []model.Box{{X: 4, Y: 2, W: 20, H: 10}}; !reflect.DeepEqual(got, want) {
+	if want := []model.Box{pt(4, 2, 24, 12)}; !near(got, want) {
 		t.Errorf("pdfPictures = %+v", got)
 	}
 	args, err := os.ReadFile(filepath.Join(dir, "args"))
@@ -206,8 +216,8 @@ func TestLibreOfficeLaysOutADocx(t *testing.T) {
 	if n, err := l.Pages(path); n != 1 || err != nil {
 		t.Fatalf("Pages = %d, %v", n, err)
 	}
-	near := func(a, b float64) bool { return math.Abs(a-b) < 2 }
-	if w, h, err := l.Size(path, 1); err != nil || !near(w, 595.3) || !near(h, 841.9) {
+	about := func(a, b float64) bool { return math.Abs(a-b) < 2 }
+	if w, h, err := l.Size(path, 1); err != nil || !about(w, 595.3) || !about(h, 841.9) {
 		t.Errorf("Size = %v x %v, %v; want A4", w, h, err)
 	}
 	words, err := l.Words(path, 1)
@@ -217,7 +227,7 @@ func TestLibreOfficeLaysOutADocx(t *testing.T) {
 	var texts []string
 	for _, w := range words {
 		texts = append(texts, w.Text)
-		if w.Box.X < 72-1 || w.Box.Y < 72-1 || w.Box.Y > 72+30 {
+		if w.Box.X < 96-1 || w.Box.Y < 96-1 || w.Box.Y > 96+40 { // the one-inch margin is 96 px
 			t.Errorf("%q is drawn at %+v, not on the first line inside the one-inch margin", w.Text, w.Box)
 		}
 	}
@@ -228,7 +238,7 @@ func TestLibreOfficeLaysOutADocx(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pictures) != 1 || !near(pictures[0].X, 72) || !near(pictures[0].W, 72) || !near(pictures[0].H, 72) || pictures[0].Y < words[0].Box.Bottom() {
+	if len(pictures) != 1 || !about(pictures[0].X, 96) || !about(pictures[0].W, 96) || !about(pictures[0].H, 96) || pictures[0].Y < words[0].Box.Bottom() {
 		t.Errorf("Pictures = %+v; want one inch square at the left margin, below the text", pictures)
 	}
 	if _, err := l.Picture(path, 1); err != nil {
@@ -236,10 +246,26 @@ func TestLibreOfficeLaysOutADocx(t *testing.T) {
 	}
 }
 
+// near is whether the boxes are the same, but for rounding.
+func near(got, want []model.Box) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		g, w := got[i], want[i]
+		for _, d := range []float64{g.X - w.X, g.Y - w.Y, g.W - w.W, g.H - w.H} {
+			if math.Abs(d) > 1e-9 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // soffice without Writer exits well and makes no PDF.
 func TestDrawsDocxSaysWhenNoPDFIsMade(t *testing.T) {
 	fakePrograms(t, map[string]string{"soffice": ""})
-	if err := DrawsDocx(); err == nil || !strings.Contains(err.Error(), "Writer") {
+	if err := DrawsDocx(); !errors.Is(err, ErrNoWriter) {
 		t.Errorf("DrawsDocx = %v", err)
 	}
 	if a := argsOf(t, "soffice"); !strings.Contains(a, "--headless --convert-to pdf --outdir ") || !strings.HasSuffix(a, "blank.docx") {
