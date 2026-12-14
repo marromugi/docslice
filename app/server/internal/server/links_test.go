@@ -255,6 +255,8 @@ func TestALinkToAnAreaThatIsGoneIsNotSent(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(a.doc.Work, "sent")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a file was written for a send that was refused: %v", err)
 	}
+	a.puts(t, 1, boxOnArea("one of the two", 4, "flow", middle))
+	linksAre(t, a.sends(t), map[string]string{"one of the two": "4"})
 	a.puts(t, 1, boxOnArea("here", 1, "text", left), linkedBox("gone", `"A"`))
 	linksAre(t, a.sends(t), map[string]string{"here": "1", "gone": `"A"`})
 }

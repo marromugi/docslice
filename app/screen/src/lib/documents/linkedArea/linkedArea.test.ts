@@ -19,7 +19,8 @@ it("finds by the number alone in a link that has no area, and nothing for a link
   expect([linked(1), linked(2), linked(3), linked("A"), linkedArea(box, areas)]).toEqual([1, 2, undefined, undefined, undefined]);
 });
 
-it("finds none when more than one fits", () => {
+it("finds none when more than one may be it, unless one has the number it had", () => {
   const twice = [1, 2].map((n) => areaOf({ n, kind: "text", box: [0, 0, 1, 1] }));
-  expect(linkedArea({ kind: "note", at: [0, 0, 1, 1], said: "", as: "on", to: 3, toArea: { kind: "text", box: [0, 0, 1, 1] } }, twice)).toBeUndefined();
+  const linked = (to: number) => linkedArea({ kind: "note", at: [0, 0, 1, 1], said: "", as: "on", to, toArea: { kind: "text", box: [0, 0, 1, 1] } }, twice)?.n;
+  expect([linked(3), linked(2)]).toEqual([undefined, 2]);
 });

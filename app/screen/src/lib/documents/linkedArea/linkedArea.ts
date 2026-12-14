@@ -1,32 +1,33 @@
 import type { Area, Box } from "@/lib/documents/readPage";
 import type { DrawnBox, ToArea } from "@/lib/documents/reply";
 
-/** The part two places share of all they cover, from 0 to 1; 1 for the same place, one with no width or height too. */
-function shared(a: Box, b: Box): number {
-  if (a.every((side, i) => side === b[i])) return 1;
+/** Whether two places share more than half of all they cover. */
+function shareHalf(a: Box, b: Box): boolean {
   const width = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
   const height = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
-  if (width <= 0 || height <= 0) return 0;
+  if (width <= 0 || height <= 0) return false;
   const both = width * height;
-  return both / (a[2] * a[3] + b[2] * b[3] - both);
+  return both > (a[2] * a[3] + b[2] * b[3] - both) / 2;
 }
 
-/** The areas that fit was, an area numbered n when it was linked to, best, as the app finds them when it sends
- * (areasAt in app/server/internal/server/links.go, where the rule is told): one where the page has what was linked to,
- * none when that is gone, more when nothing tells them apart. */
+/** The areas that may be was, an area numbered n when it was linked to, as the app finds them when it sends (areasAt in
+ * app/server/internal/server/links.go, where the rule is told): one when the page has it, none when it is gone, more when
+ * nothing tells them apart. */
 export function areasAt(areas: readonly Area[], was: ToArea, n: number): Area[] {
-  let fit: Area[] = [];
-  let best: readonly number[] = [0, 0, 0];
+  const same: Area[] = [];
+  const may: Area[] = [];
   for (const area of areas) {
-    if (area.box === null) continue;
-    const share = shared(area.box, was.box);
-    if (share <= 0.5) continue;
-    const by = [share, area.kind === was.kind ? 1 : 0, share === 1 && area.n === n ? 1 : 0];
-    const better = by.map((v, i) => v - (best[i] ?? 0)).find((v) => v !== 0) ?? 0;
-    if (better > 0) [fit, best] = [[area], by];
-    else if (better === 0) fit.push(area);
+    const { box } = area;
+    if (box === null) continue;
+    const there = box.every((side, i) => side === was.box[i]);
+    const kind = area.kind === was.kind;
+    if (there && kind) {
+      if (area.n === n) return [area];
+      same.push(area);
+    }
+    if (there || (kind && shareHalf(box, was.box))) may.push(area);
   }
-  return fit;
+  return same.length > 0 ? same : may;
 }
 
 /** The area of areas box is linked to; undefined when it is linked to none, or to one that is gone. */

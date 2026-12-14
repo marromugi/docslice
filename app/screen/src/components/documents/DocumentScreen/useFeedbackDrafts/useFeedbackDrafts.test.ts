@@ -37,6 +37,7 @@ it("tells whether the app took a note, one that takes the page back to what was 
   expect(await put("sent")).toBe(true);
   expect(result.current.onAreas.get(2)).toBe("sent");
   expect(result.current.items).toEqual([]);
+  expect(await put("sent")).toBe(true); // as it is, so the app is asked nothing
   expect(await put("again")).toBe(true);
   expect(result.current.onAreas.get(2)).toBe("again");
   expect(asked).toEqual(["DELETE", "DELETE", "POST"]);

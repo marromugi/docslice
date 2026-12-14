@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,58 +74,42 @@ func numberNow(folder *work.Folder, l reply.AreaLink) (int, error) {
 	return 0, cannotSend{fmt.Sprintf("on page %d, box %s is linked to what was area %d (%s), and %s. %s", l.Page, l.Box, l.Area, l.As.Kind, gone, linkAgain)}
 }
 
-// areasAt returns the numbers of the areas that fit was, an area numbered n when it was linked to, best: one where the
-// page has what it was linked to, none when that is gone, more when nothing tells them apart. An area fits by sharing
-// more than half of what the two cover. The one sharing most fits best, then one of the same kind, and then, at the
-// very same place, the one numbered n. The screen's linkedArea does the same (testdata/links.json).
+// areasAt returns the numbers of the areas that may be was, an area numbered n when it was linked to: one when the page
+// has it, none when it is gone, more when nothing tells them apart. An area at the very place and of the kind is it, the
+// one numbered n first. When there is none, an area may be it by being at the very place, its kind changed, or by being of
+// the kind and sharing more than half of what the two cover, cut a little otherwise. The screen's linkedArea does the same
+// (testdata/links.json).
 func areasAt(areas []work.Area, was reply.Area, n int) []int {
-	var fit []int
-	var best [3]float64
+	var same, may []int
 	for _, a := range areas {
 		if a.Box == nil {
 			continue
 		}
-		by := [3]float64{shared(*a.Box, was.Box)}
-		if by[0] <= 0.5 {
-			continue
+		there, kind := *a.Box == was.Box, a.Kind == was.Kind
+		if there && kind {
+			if a.N == n {
+				return []int{n}
+			}
+			same = append(same, a.N)
 		}
-		if a.Kind == was.Kind {
-			by[1] = 1
-		}
-		if a.N == n && by[0] == 1 {
-			by[2] = 1
-		}
-		switch better := compare(by, best); {
-		case better > 0:
-			fit, best = []int{a.N}, by
-		case better == 0:
-			fit = append(fit, a.N)
+		if there || kind && shareHalf(*a.Box, was.Box) {
+			may = append(may, a.N)
 		}
 	}
-	return fit
+	if len(same) > 0 {
+		return same
+	}
+	return may
 }
 
-func compare(a, b [3]float64) int {
-	for i := range a {
-		if c := cmp.Compare(a[i], b[i]); c != 0 {
-			return c
-		}
-	}
-	return 0
-}
-
-// shared is the part two boxes (left, top, width, height) share of all they cover, from 0 to 1; 1 for the same box,
-// one with no width or height too.
-func shared(a, b [4]float64) float64 {
-	if a == b {
-		return 1
-	}
+// shareHalf tells whether two boxes (left, top, width, height) share more than half of all they cover.
+func shareHalf(a, b [4]float64) bool {
 	w := min(a[0]+a[2], b[0]+b[2]) - max(a[0], b[0])
 	h := min(a[1]+a[3], b[1]+b[3]) - max(a[1], b[1])
 	if w <= 0 || h <= 0 {
-		return 0
+		return false
 	}
-	// Each in a variable of its own, so that no product is fused with a sum and the screen reckons the same.
-	both, sizeA, sizeB := w*h, a[2]*a[3], b[2]*b[3]
-	return both / (sizeA + sizeB - both)
+	// Each product is rounded by itself, not fused with the sum, so that the screen reckons the same.
+	both := float64(w * h)
+	return both > (float64(a[2]*a[3])+float64(b[2]*b[3])-both)/2
 }

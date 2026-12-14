@@ -180,6 +180,14 @@ func TestTheAreaLinkedToIsKeptAndLeftOutForTheCLI(t *testing.T) {
 	}
 }
 
+// An area can start left of the page or above it.
+func TestReadTakesAnAreaLinkedToThatStartsOffThePage(t *testing.T) {
+	in := overPage1(onArea("1", `,"toArea":{"kind":"text","box":[-3,-4.5,10,10]}`))
+	if out, _, err := Read([]byte(in)); err != nil || string(out) != in {
+		t.Errorf("Read(%s) = %s, %v", in, out, err)
+	}
+}
+
 func TestForCLILeavesWhatThePagesWroteAsItIs(t *testing.T) {
 	for _, c := range pagesWrote {
 		out, err := ForCLI([]byte(c.out), func(l AreaLink) (int, error) { return l.Area, nil })
