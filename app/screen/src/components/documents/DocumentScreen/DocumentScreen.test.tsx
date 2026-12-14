@@ -1668,6 +1668,7 @@ it("offers to add or change words of the page only when there is something to, a
   expect(button().hasAttribute("disabled")).toBe(true);
   await answered();
   expect([button().textContent, button().hasAttribute("disabled"), pageField().value]).toEqual(["Change it in the draft", true, "二つは"]);
+  expect(button().getAttribute("aria-label")).toBe("Change it in the draft: words about the whole page");
 });
 
 it("adds no words of the page while a box's note is being saved, which would put the note back", async () => {
@@ -1694,6 +1695,15 @@ it("leaves the field for the page to the person who went to it while a box was b
   expect(pageField().value).toBe("この二");
   drag([120, 50], [180, 70]);
   expect(await screen.findByRole("group", { name: "Box B" })).toBeDefined();
+
+  // Again, as often as the person goes to it.
+  await settled();
+  letGo();
+  drag([10, 10], [60, 40]);
+  fireEvent.focus(pageField());
+  writeOfPage("この二つは");
+  await answered();
+  expect(pageField().value).toBe("この二つは");
 });
 
 it("keeps a box selected, and what is written of it, when taking all back is refused, and lets go of it once it is taken", async () => {
@@ -1711,6 +1721,7 @@ it("keeps a box selected, and what is written of it, when taking all back is ref
   fireEvent.click(screen.getByRole("button", { name: "Take back 1 box" }));
   await answered();
   expect(note().value).toBe("書きかけ");
+  expect(screen.getByText(/^That change wasn't made/)).toBeDefined();
 
   feedback.refuseSave = null;
   await takeBackAll("1 box");

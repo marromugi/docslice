@@ -17,7 +17,7 @@ export function PageWords({ words, disabled, onEnter }: PageWordsProps) {
         aria-label="Words about the whole page"
         rows={1}
         className="min-w-24 flex-1"
-        placeholder="About the whole page, for example: these two are one"
+        placeholder="About the whole page, e.g. these two are one"
         value={words.text}
         onFocus={onEnter}
         onChange={(event) => {
