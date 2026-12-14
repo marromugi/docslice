@@ -598,3 +598,19 @@ func TestDocxChartIsAPictureOfWhichThePlaceIsGuessed(t *testing.T) {
 		t.Errorf("shapes %+v", got)
 	}
 }
+
+func TestDocxTextboxsParagraphIsNotFoundInTheBoxBesideIt(t *testing.T) {
+	member := func(id string, b model.Box, first, second string) string {
+		return `<wps:wsp><wps:cNvPr id="` + id + `" name="s"/><wps:spPr>` + xfrm(b) + `<a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent>` + par(run(first)) + par(run(second)) +
+			`</w:txbxContent></wps:txbx><wps:bodyPr lIns="47625" tIns="47625"/></wps:wsp>`
+	}
+	group := `<wpg:wgp><wpg:grpSpPr/>` + member("1", box(0, 0, 120, 50), "文字の集まり", "character (set)") + member("2", box(200, 0, 150, 50), "符号の位置は", "code point(s)") + `</wpg:wgp>`
+	r := openDocx(t, par(run("図を留めた段落"), floating(box(0, 20, 350, 50), group)), drawnAs{{words: []model.BoxText{ // 「(set)」 is cut off
+		w("図を留めた段落", 50, 50), w("文字の集まり", 105, 305), w("符号の位置は", 305, 305), w("character", 105, 325), w("code", 305, 325), w("point(s)", 355, 325)}}}, nil)
+	pg := pageOf(t, r, 1)
+	var got []model.Box
+	for _, q := range pg.Paragraphs[1:] {
+		got = append(got, q.Frame)
+	}
+	same(t, "frames", got, []model.Box{box(105, 305, 60, 16), box(105, 325, 90, 16), box(305, 305, 60, 16), box(305, 325, 130, 16)})
+}

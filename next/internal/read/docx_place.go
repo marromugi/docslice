@@ -246,6 +246,48 @@ func (l *docxLaid) drawnAs(part paging.Part, text string) string {
 	return ""
 }
 
+// keepInside looks again, each in its own textbox of a placed drawing, for the paragraphs found to be words drawn
+// outside it, which are another's, and for those not found.
+func (l *docxLaid) keepInside(a *docxAnchor) {
+	type inBox struct {
+		para *docxPara
+		box  model.Box
+	}
+	var again []inBox
+	for _, leaf := range a.leaves {
+		if leaf.shape == nil {
+			continue
+		}
+		box := leaf.covers()
+		for _, p := range leaf.paras {
+			outside := slices.ContainsFunc(p.found.Parts, func(part paging.Part) bool {
+				return part.Page != a.page || slices.ContainsFunc(part.Words, func(w int) bool {
+					return !box.HoldsNear(l.pages[part.Page].words[w].Box.Centre(), insideSlack)
+				})
+			})
+			if outside || len(p.found.Parts) == 0 {
+				again = append(again, inBox{p, box})
+				l.unuse(p)
+			}
+		}
+	}
+	for _, s := range again {
+		l.findWhere(s.para, a.page, a.page, func(b model.Box) bool { return s.box.HoldsNear(b.Centre(), insideSlack) })
+		l.use(s.para)
+	}
+}
+
+// insideSlack is how far past a textbox's side the middle of a word of it may be drawn.
+const insideSlack = 4
+
+func (l *docxLaid) unuse(p *docxPara) {
+	for _, part := range p.found.Parts {
+		for _, w := range part.Words {
+			delete(l.used[part.Page], w)
+		}
+	}
+}
+
 // use keeps the words a paragraph was found to be from being taken for another's.
 func (l *docxLaid) use(p *docxPara) {
 	for _, part := range p.found.Parts {
@@ -257,13 +299,18 @@ func (l *docxLaid) use(p *docxPara) {
 
 // find looks for a paragraph among the words of the pages from lo to hi that are not used.
 func (l *docxLaid) find(p *docxPara, lo, hi int) {
+	l.findWhere(p, lo, hi, func(model.Box) bool { return true })
+}
+
+// findWhere is find among the words whose boxes are to be looked at.
+func (l *docxLaid) findWhere(p *docxPara, lo, hi int, look func(model.Box) bool) {
 	var words [][]model.BoxText
 	var from [][]int
 	for n := lo; n <= hi; n++ {
 		var free []model.BoxText
 		var at []int
 		for w, word := range l.pages[n].words {
-			if !l.used[n][w] {
+			if !l.used[n][w] && look(word.Box) {
 				free, at = append(free, word), append(at, w)
 			}
 		}
@@ -385,11 +432,7 @@ func (l *docxLaid) findHeaderAgain(t *docxTable) {
 			continue
 		}
 		for _, q := range copies {
-			for _, part := range q.found.Parts {
-				for _, w := range part.Words {
-					delete(l.used[n], w)
-				}
-			}
+			l.unuse(q)
 		}
 	}
 }
@@ -488,6 +531,11 @@ func (l *docxLaid) placeAll(p *docxPara, last flowEnd, next *docxPara, empties i
 		}
 		for _, leaf := range a.leaves {
 			leaf.move(a.x, a.y)
+		}
+		if a.seen {
+			l.keepInside(a)
+		}
+		for _, leaf := range a.leaves {
 			if err := l.placeHeld(a, leaf); err != nil {
 				return err
 			}
