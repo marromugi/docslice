@@ -31,7 +31,7 @@ export function useMermaidDiagram(source: string): UseMermaidDiagram {
   }, [source]);
   const drawing = got?.source === source ? got.drawing : null;
   const show = useCallback(
-    (host: HTMLDivElement | null) => {
+    (host: HTMLElement | null) => {
       if (host === null || drawing?.ok !== true) return;
       const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       root.adoptedStyleSheets = [drawing.sheet];
@@ -40,5 +40,7 @@ export function useMermaidDiagram(source: string): UseMermaidDiagram {
     [drawing],
   );
   if (drawing === null) return { state: { status: "drawing" }, show };
-  return { state: drawing.ok ? { status: "drawn" } : { status: "failed", reason: drawing.reason }, show };
+  if (!drawing.ok) return { state: { status: "failed", reason: drawing.reason }, show };
+  const { size } = drawing;
+  return { state: size === null ? { status: "sizeless" } : { status: "drawn", drawn: { ...drawing, size } }, show };
 }

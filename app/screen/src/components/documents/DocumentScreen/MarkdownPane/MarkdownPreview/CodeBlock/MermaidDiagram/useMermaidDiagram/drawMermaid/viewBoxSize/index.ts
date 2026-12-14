@@ -1,0 +1,1 @@
+export { viewBoxSize } from "./viewBoxSize";

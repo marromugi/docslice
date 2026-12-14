@@ -3,6 +3,7 @@ import { narrowest } from "./narrowest";
 import { reasonOf } from "./reasonOf";
 import { svgParts } from "./svgParts";
 import type { Drawing } from "./type";
+import { viewBoxSize } from "./viewBoxSize";
 
 mermaid.initialize({
   startOnLoad: false,
@@ -32,5 +33,5 @@ export async function drawMermaid(source: string): Promise<Drawing> {
   parts.svg.style.minWidth = narrowest(parts.svg.style.maxWidth);
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(parts.css);
-  return { ok: true, svg: parts.svg, sheet };
+  return { ok: true, svg: parts.svg, sheet, size: viewBoxSize(parts.svg) };
 }
