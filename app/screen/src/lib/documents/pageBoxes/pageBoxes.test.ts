@@ -20,3 +20,8 @@ it("has none for no reply, or another page's", () => {
   expect(pageBoxes(undefined, shown)).toEqual([]);
   expect(pageBoxes({ on: "areas", page: 2, boxes: [drawn], said: "", ordered: false }, shown)).toEqual([]);
 });
+
+it("names the area a box is on though its kind was changed", () => {
+  const title: DrawnBox = { ...note, kind: "title" };
+  expect(pageBoxes({ on: "areas", page: 1, boxes: [title], said: "", ordered: false }, shown)[0]?.area).toBe(area);
+});

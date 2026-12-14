@@ -690,6 +690,22 @@ it("links nothing when a box's dot is dropped back on the box, even over an area
   expect(changes()).toEqual([]);
 });
 
+it("keeps a note's box on its area when its kind was changed, drawing no box for it, and changes its note leaving the kind", async () => {
+  const changed = { ...area2Note, kind: "title" };
+  await openWith([changed]);
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("p1 · Area 2 flow, marked title")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect(note.value).toBe("線が抜けている");
+  fireEvent.change(note, { target: { value: "見出しにする" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await waitFor(() => {
+    expect(changes()).toEqual([["POST", { page: 1, boxes: [{ ...changed, said: "見出しにする" }] }]]);
+  });
+});
+
 it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {
   await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.4, 0.8), drawnAt(0.7, 0.8)]);
   fireEvent.click(screen.getByRole("button", { name: "Box C, note" }));

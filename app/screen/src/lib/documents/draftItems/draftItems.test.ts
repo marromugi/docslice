@@ -42,3 +42,10 @@ it("says what a box is to another box or area", () => {
   const items = draftItems([kept(1, { on: "areas", page: 1, boxes: [flowBox, omit, note], said: "", ordered: false })], null);
   expect(items.map((item) => item.where)).toEqual(["p1 · Box A flow", "p1 · Box B omit, a note on Box A", "p1 · Box C note, referred to from Area 2"]);
 });
+
+it("names the area a box is on when its kind was changed, with the new kind and what it is to another", () => {
+  const shown = { page: 1, areas: [{ area, box: { ...flowBox, said: "" } }] };
+  const where = (box: DrawnBox) => draftItems([kept(1, { on: "areas", page: 1, boxes: [box], said: "", ordered: false })], shown).map((item) => [item.where, item.kind]);
+  expect(where({ ...flowBox, kind: "title" })).toEqual([["p1 · Area 2 flow, marked title", "title"]]);
+  expect(where({ ...flowBox, kind: "note", as: "on", to: 1 })).toEqual([["p1 · Area 2 flow, marked note, a note on Area 1", "note"]]);
+});
