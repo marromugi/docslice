@@ -359,7 +359,7 @@ func TestOwnDrawsASheet(t *testing.T) {
 	}
 }
 
-// A browser that says it printed but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
+// A browser that ends without an error but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
 // kept.
 func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
 	for _, printed := range []string{"", ": > \"$pdf\""} {
@@ -399,53 +399,108 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	}
 }
 
-// The error of a browser that fails holds the last of its own words, on one line, without the lines Chrome writes on
-// every run.
+// The error of a browser that fails holds its own words, and not what it writes on standard output.
 func TestABrowserThatFailsIsQuoted(t *testing.T) {
-	noise := "echo '[1:2:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed.' >&2\necho 'Trying to load the allocator multiple times. This is *not* supported.' >&2\n"
-	long := strings.Repeat("あ", 301)
 	for _, c := range []struct{ browser, want string }{
-		{noise + "echo 'Page load failed' >&2\n" + noise + "exit 2", "could not print sheet 1: exit status 2; the browser said: Page load failed"},
-		{noise + "exit 2", "could not print sheet 1: exit status 2"},
-		{"for i in 1 2 3 4 5 6; do echo \"line $i\" >&2; done\nexit 2", "exit status 2; the browser said: line 2 | line 3 | line 4 | line 5 | line 6"},
-		{"echo " + long + " >&2\nexit 2", "; the browser said: " + long[:len("あ")*300] + "…"},
-		{noise + "echo 'Page reading failed.' >&2\nexit 0", "likely too large to print; the browser said: Page reading failed."},
-		{"echo 'Page is slow' >&2\nexec sleep 5", "could not print sheet 1 in 2s; the browser said: Page is slow"},
+		{"echo out\necho 'Page load failed' >&2\nexit 2", "could not print sheet 2: exit status 2; the browser said: Page load failed"},
+		{"exit 2", "could not print sheet 2: exit status 2"},
+		{"echo 'Page reading failed.' >&2\nexit 0", "likely too large to print; the browser said: Page reading failed."},
+		{"echo 'Page is slow' >&2\nexec sleep 5", "could not print sheet 2 in 2s; the browser said: Page is slow"},
 	} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
-		was := printing
-		printing = 2 * time.Second
-		_, err := (&Own{fakeBrowser(t, c.browser)}).Picture(book(t), 1)
-		printing = was
+		printWithin(t, 2*time.Second)
+		_, err := (&Own{fakeBrowser(t, c.browser)}).Picture(book(t), 2)
 		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
 			t.Errorf("%s:\n%v; want it to end with %q", c.browser, err, c.want)
 		}
 	}
 }
 
-// A browser that ends with an error after saying it wrote the whole PDF has printed the sheet; one whose PDF is not
-// as long as it said has not.
-func TestABrowserThatFailsAfterPrintingHasPrinted(t *testing.T) {
-	for _, c := range []struct {
-		said    string
-		printed bool
-	}{
-		{"5 bytes written to file $pdf", true},
-		{"15 bytes written to file $pdf", false},
-		{"6 bytes written to file $pdf", false},
-		{"Page load failed", false},
+// The browser's words are its last lines on one line, without the ones that do not say why a print failed.
+func TestLastSaid(t *testing.T) {
+	for _, c := range []struct{ stderr, want string }{
+		{"", ""},
+		{"1\n2\n3\n4\n5\n6\n", "2 | 3 | 4 | 5 | 6"},
+		{"1\r\n\r\n \n2\n3\n4\n\n5", "1 | 2 | 3 | 4 | 5"},
+		{strings.Repeat("あ", 300), strings.Repeat("あ", 300)},
+		{strings.Repeat("あ", 301), strings.Repeat("あ", 300) + "…"},
+		{strings.Repeat("あ", 150), strings.Repeat("あ", 150)},
+		{"[1:2:1215/020209.794725:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n" +
+			"Trying to load the allocator multiple times. This is *not* supported.\n", ""},
+		{"[7:36:1214/174754.073026:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket\n" +
+			"[7:7:1214/174754.073026:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner\n", ""},
+		{"[1214/174758.073026:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:145] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)\n", ""},
+		{"[1:2:1215/020209.794725:VERBOSE1:chrome/updater/updater.cc:520] UpdaterMain (--wake-all) returned 0.\n", ""},
+		{"Received signal 11 SEGV_ACCERR 000000000000\n[0x0001171bc114]\n0x00018902cd78\n#0 0x55d0c1a2b3c4 base::debug::CollectStackTrace()\n[end of stack trace]\n", "Received signal 11 SEGV_ACCERR 000000000000"},
 	} {
-		t.Setenv("DOCSLICE_CACHE", t.TempDir())
-		path := book(t)
-		browser := fakeBrowser(t, "printf 12345 > \"$pdf\"\necho \"noise\" >&2\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\nexit 2")
-		_, _, err := (&Own{browser}).pdf(path, 1)
-		if (err == nil) != c.printed {
-			t.Errorf("said %q: %v; want printed %v", c.said, err, c.printed)
-		}
-		if left := keptOf(t, path); (len(left) == 2) != c.printed || (len(left) == 0) == c.printed {
-			t.Errorf("said %q: kept %v", c.said, left)
+		if got := lastSaid(c.stderr); got != c.want {
+			t.Errorf("lastSaid(%q) = %q; want %q", c.stderr, got, c.want)
 		}
 	}
+}
+
+// A browser that ends with an error, or is stopped, after saying it wrote the whole PDF has printed the sheet; one
+// whose PDF is not as long as it said, or is empty, has not.
+func TestABrowserThatFailsAfterPrintingHasPrinted(t *testing.T) {
+	for _, c := range []struct {
+		pdf, said, end string
+		printed        bool
+	}{
+		{"12345", "5 bytes written to file $pdf", "exit 2", true},
+		{"12345", "5 bytes written to file $pdf", "exec sleep 5", true},
+		{"12345", "Not supported.5 bytes written to file $pdf", "exit 2", true},
+		{"12345", "15 bytes written to file $pdf", "exit 2", false},
+		{"12345", "6 bytes written to file $pdf", "exit 2", false},
+		{"12345", "5 pages", "exit 2", false},
+		{"", "0 bytes written to file $pdf", "exit 2", false},
+	} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		printWithin(t, 2*time.Second)
+		path := book(t)
+		_, _, err := (&Own{fakeBrowser(t, "printf '"+c.pdf+"' > \"$pdf\"\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\n"+c.end)}).pdf(path, 1)
+		if (err == nil) != c.printed || errors.As(err, &NotDrawn{}) {
+			t.Errorf("said %q: %v; want printed %v", c.said, err, c.printed)
+		}
+		want := 0
+		if c.printed {
+			want = 2 // the PDF and its count of holes
+		}
+		if left := keptOf(t, path); len(left) != want {
+			t.Errorf("said %q: kept %v; want %d files", c.said, left, want)
+		}
+	}
+}
+
+// A process the browser leaves behind does not keep the run waiting, and no file is left in the temporary folder,
+// even while the browser runs.
+func TestABrowserLeavesNothingToWaitFor(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	path, seen := book(t), filepath.Join(t.TempDir(), "seen")
+	browser := fakeBrowser(t, "ls \"$TMPDIR\" > '"+seen+"'\nsleep 20 &\necho 'Page load failed' >&2\nexit 2")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	began := time.Now()
+	_, err := (&Own{browser}).Picture(path, 1)
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if err == nil || !strings.HasSuffix(err.Error(), "the browser said: Page load failed") {
+		t.Error(err)
+	}
+	if during, err := os.ReadFile(seen); err != nil || len(during) != 0 {
+		t.Errorf("the temporary folder held %q, %v", during, err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(tmp, "none"))
+	if _, err := (&Own{browser}).Picture(path, 1); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no temporary folder: %v", err)
+	}
+}
+
+// printWithin gives the browser this long for the rest of the test.
+func printWithin(t *testing.T, limit time.Duration) {
+	was := printing
+	printing = limit
+	t.Cleanup(func() { printing = was })
 }
 
 // The browser is told to leave the person's keychain alone.
@@ -465,9 +520,7 @@ func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
 // A browser that takes too long is told as such.
 func TestABrowserThatTakesTooLongStops(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
-	was := printing
-	printing = 100 * time.Millisecond
-	defer func() { printing = was }()
+	printWithin(t, 100*time.Millisecond)
 	_, err := (&Own{fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
 	if err == nil || !strings.HasSuffix(err.Error(), "could not print sheet 1 in 100ms") {
 		t.Errorf("%v; want could not print sheet 1 in 100ms", err)

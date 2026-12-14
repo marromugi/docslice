@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -233,7 +234,7 @@ func sheet(path string, number int) (*model.Page, error) {
 // printing is how long the browser is given to print a sheet.
 var printing = 300 * time.Second
 
-// NotDrawn is a sheet the browser printed no PDF of, though it said it had.
+// NotDrawn is a sheet the browser printed no PDF of, though it ended without an error.
 type NotDrawn struct {
 	Number        int
 	Width, Height float64 // px
@@ -244,8 +245,9 @@ func (e NotDrawn) Error() string {
 	return fmt.Sprintf("sheet %d could not be drawn: the browser printed no PDF of its %.0f x %.0f px page, likely too large to print%s", e.Number, e.Width, e.Height, itSaid(e.Said))
 }
 
-// browserNoise is in the lines Chrome writes on every run, well or not.
-var browserNoise = []string{"CVDisplayLink", "Trying to load the allocator multiple times"}
+// browserNoise matches the lines that say nothing of why a print failed: the ones Chrome writes on every run, on
+// macOS or with no D-Bus, its updater's log, and the frames of a stack trace.
+var browserNoise = regexp.MustCompile(`CVDisplayLink|Trying to load the allocator multiple times|:ERROR:dbus/|/cpufreq/scaling_|:VERBOSE\d|^\[?0x[0-9a-f]+\]?|^#\d+ 0x|^\[end of stack trace\]`)
 
 const (
 	mostSaid     = 5   // lines of the browser's words an error holds
@@ -257,7 +259,7 @@ func lastSaid(stderr string) string {
 	var lines []string
 	for line := range strings.Lines(stderr) {
 		line = strings.TrimSpace(line)
-		if line == "" || slices.ContainsFunc(browserNoise, func(n string) bool { return strings.Contains(line, n) }) {
+		if line == "" || browserNoise.MatchString(line) {
 			continue
 		}
 		if r := []rune(line); len(r) > mostSaidLine {
@@ -283,14 +285,11 @@ func printedAll(stderr, pdf string) bool {
 	if err != nil || st.Size() == 0 {
 		return false
 	}
-	wrote := strconv.FormatInt(st.Size(), 10) + " bytes written to file "
-	for line := range strings.Lines(stderr) {
-		if strings.HasPrefix(line, wrote) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(bytesWritten.FindAllStringSubmatch(stderr, -1), func(m []string) bool { return m[1] == strconv.FormatInt(st.Size(), 10) })
 }
+
+// bytesWritten is found anywhere in a line: Chrome's processes write to the same standard error.
+var bytesWritten = regexp.MustCompile(`(\d+) bytes written to file `)
 
 // print has the browser print a web page to a PDF, and returns what it wrote on standard error.
 func (o *Own) print(ctx context.Context, web, pdf string) (stderr string, err error) {
@@ -299,14 +298,17 @@ func (o *Own) print(ctx context.Context, web, pdf string) (stderr string, err er
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(said.Name())
 	defer said.Close()
+	// Removed while open, so that a run stopped halfway leaves no file.
+	if err := os.Remove(said.Name()); err != nil {
+		return "", err
+	}
 	// Without --use-mock-keychain, Chrome on macOS asks for the login keychain, in a dialog when HOME has none.
 	args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer", "--use-mock-keychain"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
 	cmd := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+pdf, "file://"+web)...)
 	cmd.Stderr = said
 	ran := cmd.Run()
-	text, err := os.ReadFile(said.Name())
+	text, err := io.ReadAll(io.NewSectionReader(said, 0, math.MaxInt64)) // such a process shares the file's offset
 	if err != nil && ran == nil {
 		return "", err
 	}
