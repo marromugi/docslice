@@ -1,0 +1,7 @@
+id: abs-dropped
+language: Go
+rule:
+  pattern:
+    context: var _ = math.Abs($X)
+    selector: call_expression
+fix: $X

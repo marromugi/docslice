@@ -82,7 +82,7 @@ const (
 
 var choices = map[string][]string{"overlap": {Accept, Merge, Into}, "para": {Accept, Merge, Into}, "across": {Accept, Merge}, "empty": {Accept, Drop},
 	"kind": {Accept, SetKind, Omit}, "loose": {Accept, Into, Omit}, "undrawn": {Accept}, "flow": {Accept, Set, AcceptAll}, "grid": {},
-	"blank": {Accept}, "range": {}, "pointer": {Accept}, "charts": {Accept}, "missing": {Accept}}
+	"blank": {Accept}, "range": {}, "pointer": {Accept}, "note": {Accept}, "charts": {Accept}, "missing": {Accept}}
 
 // Choices returns what may be answered to a kind of doubt ("overlap", "kind", ...), and whether there is such a kind.
 // "grid" and "range" are answered by rewriting the areas.

@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"html"
 	"os"
@@ -22,11 +23,21 @@ var standIns = [][2]string{{"メイリオ", "Hiragino Sans"}, {"Meiryo", "Hiragi
 // elsewhere: what to draw with where a stand-in is not installed either.
 var elsewhere = map[string]string{"Hiragino Sans": "Noto Sans CJK JP", "Hiragino Mincho ProN": "Noto Serif CJK JP"}
 
-// cacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else .docslice/cache.
-func cacheDir() (string, error) {
+// CacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else the current folder's own in
+// ~/.docslice/cache. Runs in two folders share neither a file's pictures nor LibreOffice's profile, which only one run
+// can hold at a time.
+func CacheDir() (string, error) {
 	dir := os.Getenv("DOCSLICE_CACHE")
 	if dir == "" {
-		dir = filepath.Join(".docslice", "cache")
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find where to keep the cache (give one with DOCSLICE_CACHE): %w", err)
+		}
+		here, err := os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("find which folder's cache to use (give one with DOCSLICE_CACHE): %w", err)
+		}
+		dir = filepath.Join(home, ".docslice", "cache", fmt.Sprintf("%x", sha256.Sum256([]byte(here)))[:12])
 	}
 	return filepath.Abs(dir)
 }
@@ -37,7 +48,7 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cache, err := cacheDir()
+	cache, err := CacheDir()
 	if err != nil {
 		return "", err
 	}
@@ -72,6 +83,9 @@ func fontsConf(cache string) (string, error) {
 	return path, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
+// inURL writes a path as a file URL holds it: LibreOffice fails or hangs on these characters left as they are.
+var inURL = strings.NewReplacer("%", "%25", " ", "%20", "#", "%23", "?", "%3F")
+
 // office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
 func office(cache string, args ...string) error {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
@@ -83,7 +97,7 @@ func office(cache string, args ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "soffice", append([]string{"-env:UserInstallation=file://" + filepath.Join(cache, "profile"), "--headless"}, args...)...)
+	cmd := exec.CommandContext(ctx, "soffice", append([]string{"-env:UserInstallation=file://" + inURL.Replace(filepath.Join(cache, "profile")), "--headless"}, args...)...)
 	cmd.Env = append(os.Environ(), "FONTCONFIG_FILE="+conf)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("soffice %s: %w", strings.Join(args, " "), err)

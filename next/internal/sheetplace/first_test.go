@@ -27,7 +27,7 @@ type fileCase struct {
 	Want    any             `json:"want"`
 }
 
-// pageJSON is a sheet in the shape cmd/readdump writes it.
+// pageJSON is a sheet in the shape testdata/placements.json holds it.
 type pageJSON struct {
 	Number int     `json:"number"`
 	Width  float64 `json:"width"`
@@ -153,7 +153,7 @@ func (c *fileCase) place(t *testing.T) (*model.Page, doubt.Answers, *sheetplace.
 	return pg, answers, sheetplace.Place(pg, hint, answers, c.Charts, formsOf(c.Forms))
 }
 
-// The dump is the shape cmd/placedump writes, the cells of an area in order.
+// The dump is the shape testdata/placements.json holds, the cells of an area in order.
 
 func b4(m model.Box) [4]float64 { return [4]float64{m.X, m.Y, m.W, m.H} }
 

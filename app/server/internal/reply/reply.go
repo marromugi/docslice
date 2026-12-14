@@ -1,6 +1,6 @@
 // Package reply reads one reply a person wrote on the detail screen, as an element of the list that
 // `docslice answer FILE WORK --from` reads (next/internal/steps/answer.go, TakeReplies), and refuses one that list
-// would not take as the questions, flows and areas pages wrote it.
+// would not take.
 package reply
 
 import (
@@ -58,7 +58,7 @@ type box struct {
 	To   json.RawMessage `json:"to"`
 }
 
-// The replies as the CLI reads them, members in the order the pages wrote them.
+// The replies as the CLI reads them, members in one order.
 type (
 	doubtAnswer struct {
 		Page   int     `json:"page"`

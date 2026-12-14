@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { noteBox } from "./noteBox";
 
-const area = { n: 2, kind: "flow", label: "業務フロー", pageMdLines: null };
+const area = { n: 2, kind: "flow", label: "業務フロー", pageMdLines: null, flow: false };
 
 it("places the box as the area is, in fractions of the page, with the area's kind", () => {
   expect(noteBox({ ...area, box: [10, 20, 40, 25] }, [100, 50], "x")).toEqual({ kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "x" });

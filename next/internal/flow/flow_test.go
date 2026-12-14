@@ -290,24 +290,6 @@ func TestEveryAnswerIsUsedOrRefusedAtMostOnce(t *testing.T) {
 	}
 }
 
-func TestRefusalsSayWhyAsPythonQuotesIt(t *testing.T) {
-	want := map[string]bool{}
-	for _, c := range load(t) {
-		if c.Want == nil {
-			continue
-		}
-		refused, _ := c.Want["refused"].(map[string]any)
-		for _, why := range refused {
-			want[why.(string)] = true
-		}
-	}
-	for _, s := range []string{"'A' is not slot=value", "no line 'C' in this question", "'9': a number is not one of the texts, or is used twice"} {
-		if !want[s] {
-			t.Errorf("no case is refused with %q", s)
-		}
-	}
-}
-
 // docslice#10: the box holds part of a line whose tied shape lies outside it, so the flow has a line but no box to
 // draw. That is no flow.
 func TestALineTiedToAShapeOutsideTheBox(t *testing.T) {

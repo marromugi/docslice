@@ -110,8 +110,12 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	paras := paragraphsOf(el)
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
-	addTextShape(d.pg, model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && !filled && !outlined}, paras)
+	shape := model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
+		FrameOnly: text != "" && !filled && !outlined}
+	if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
+		shape.Tip = &tip
+	}
+	addTextShape(d.pg, shape, paras)
 }
 
 // linkedLabel returns a linked picture's range with its sheet's page number: p2「素材」の $5:$5, or このシートの $A$1

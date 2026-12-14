@@ -241,10 +241,7 @@ func said(d *steps.Document) {
 	}
 	line += fmt.Sprintf(" | doubts %d on %d pages", d.Doubts, d.DoubtPages)
 	if d.Flows > 0 {
-		line += fmt.Sprintf(" | flows %d -> flows.html", d.Flows)
-	}
-	if d.Areas {
-		line += " | areas -> areas.html"
+		line += fmt.Sprintf(" | flows %d", d.Flows)
 	}
 	fmt.Println(line)
 	counts := make([]string, len(d.Text))
@@ -252,9 +249,6 @@ func said(d *steps.Document) {
 		counts[i] = strings.ReplaceAll(c.What, "_", " ") + " " + strconv.Itoa(c.N)
 	}
 	fmt.Println("text " + strings.Join(counts, " | "))
-	for _, o := range d.Open { // for a person to open: the pages with something to answer or to look over
-		fmt.Println("open", o.Name, o.URI)
-	}
 }
 
 func document(a args) error {
