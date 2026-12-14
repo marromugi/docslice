@@ -101,7 +101,12 @@ func hasNoFill(z *ooxml.Zip, part string) bool {
 }
 
 // closing finds where the lists of a workbook's sheets and of its relationships end.
-var closing = regexp.MustCompile(`</(?:\w+:)?(?:sheets|Relationships)>`)
+var closing = regexp.MustCompile(`</(?:\w+:)?(?:sheets|Relationships)\s*>`)
+
+// overCells are the kinds of relationships of a sheet that lead to what lies over its cells. The others stay in the
+// copy: the cells a chart shows can be worked out from a table or a pivot table. One missing here leaves pictures over,
+// so the charts stay holes.
+var overCells = []string{"drawing", "vmlDrawing", "comments", "control", "ctrlProp", "oleObject", "package", "image"}
 
 // chartsAlone returns the parts to change or add so that nothing lies over the workbook's own sheets and each chart
 // lies alone on an empty sheet after them, and the charts' parts in the order of those sheets. On one sheet, the
@@ -120,7 +125,13 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 	for i, s := range z.Tree(book).Find(ooxml.X, "sheets").Kids() {
 		id, _ := s.AttrNS(ooxml.R, "id")
 		rel, _ := rels.ByID(id)
-		changed[relsPart(rel.Target)] = relationships("")
+		var kept strings.Builder
+		for _, of := range z.RelsOf(rel.Target) {
+			if !slices.Contains(overCells, of.Kind) {
+				kept.WriteString(relationship(of.ID, of.Kind, of.Target))
+			}
+		}
+		changed[relsPart(rel.Target)] = relationships(kept.String())
 		page, err := r.Page(i + 1)
 		if err != nil { // a sheet that cannot be read says so when it is drawn itself
 			continue
@@ -163,7 +174,7 @@ func relationships(inner string) string {
 }
 
 func relationship(id, kind, target string) string {
-	return `<Relationship xmlns="` + relationsNS + `" Id="` + id + `" Type="` + ooxml.R + `/` + kind + `" Target="/` + html.EscapeString(target) + `"/>`
+	return `<Relationship xmlns="` + relationsNS + `" Id="` + html.EscapeString(id) + `" Type="` + ooxml.R + `/` + kind + `" Target="/` + html.EscapeString(target) + `"/>`
 }
 
 // writeCopy writes the file anew, with the changed parts in place of its own.

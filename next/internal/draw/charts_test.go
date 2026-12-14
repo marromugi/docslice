@@ -287,6 +287,9 @@ func TestTheCopyGivesEachChartASheet(t *testing.T) {
 	if err := writeCopy(to, z, changed); err != nil {
 		t.Fatal(err)
 	}
+	if links := changed["xl/worksheets/_rels/data.xml.rels"]; strings.Contains(links, "/drawing") {
+		t.Errorf("sheet 1 of the copy leads to %s", links)
+	}
 	data, over := sheetOf(t, path, 1).Shapes, sheetOf(t, path, 3).Shapes
 	if over[2].Geometry != "" {
 		t.Errorf("a diagram is read as %+v", over[2])
@@ -349,6 +352,19 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 			replacing(t, shownOver, anchorCell("from", 7, 2)+anchorCell("to", 11, 12), anchorCell("from", 7, 1)+anchorCell("to", 11, 16))(parts)
 			replacing(t, shownOver, anchorCell("from", 1, 1)+anchorCell("to", 5, 11), anchorCell("from", 7, 18)+anchorCell("to", 11, 24))(parts)
 			parts[shown] = `<worksheet ` + sheetNS + `><sheetData>` + textRow(10, 0, "a", "b", "c", "d", "e", "f") + textRow(11, 0, "a", "b", "c", "d", "e", "f") + `</sheetData><drawing r:id="rId1"/></worksheet>`
+		},
+		"a value worked out from a table": func(parts map[string]string) {
+			parts[dataSheet] = `<worksheet ` + sheetNS + `><sheetData><row r="1"><c r="A1"><f>SUM(Sales[v])</f><v>5</v></c><c r="C1" t="inlineStr"><is><t>v</t></is></c></row>` +
+				`<row r="2"><c r="C2"><v>2</v></c></row><row r="3"><c r="C3"><v>3</v></c></row></sheetData><drawing r:id="rId1"/><tableParts count="1"><tablePart r:id="rId2"/></tableParts></worksheet>`
+			replacing(t, "xl/worksheets/_rels/data.xml.rels", `</Relationships>`, `<Relationship Id="rId2" Type="`+relNS+`/table" Target="../tables/table1.xml"/></Relationships>`)(parts)
+			replacing(t, "[Content_Types].xml", `</Types>`, `<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>`)(parts)
+			parts["xl/tables/table1.xml"] = `<table ` + sheetNS + ` id="1" name="Sales" displayName="Sales" ref="C1:C3"><autoFilter ref="C1:C3"/><tableColumns count="1"><tableColumn id="1" name="v"/></tableColumns></table>`
+		},
+		"a workbook with prefixes of its own": func(parts map[string]string) {
+			book := regexp.MustCompile(`<(/?)(\w)`).ReplaceAllString(parts["xl/workbook.xml"], `<${1}x:$2`)
+			parts["xl/workbook.xml"] = strings.NewReplacer(`xmlns=`, `xmlns:x=`, `xmlns:r=`, `xmlns:q=`, ` r:id=`, ` q:id=`, `</x:sheets>`, `</x:sheets >`).Replace(book)
+			links := regexp.MustCompile(`<(/?)(\w)`).ReplaceAllString(parts["xl/_rels/workbook.xml.rels"], `<${1}p:$2`)
+			parts["xl/_rels/workbook.xml.rels"] = strings.Replace(links, `xmlns=`, `xmlns:p=`, 1)
 		},
 		"rows hidden unless listed": func(parts map[string]string) {
 			replacing(t, shown, hidRows, ``)(parts)
