@@ -12,7 +12,6 @@ import (
 	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/sheetfacts"
 	"github.com/marromugi/docslice/internal/slidefacts"
 	"github.com/marromugi/docslice/internal/work"
@@ -49,15 +48,11 @@ func isWorkbook(file string) bool {
 // Grid keeps, for each page asked for, the pictures and facts an agent decides the page's areas from. chosen is
 // called once the pages are known, made after each page.
 func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
-	r, err := read.Open(ask.File)
+	r, d, err := open(ask.Draw, ask.File)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	d, err := draw.New(ask.Draw, ask.File)
-	if err != nil {
-		return err
-	}
 	now, kept, err := drawnNow(d, ask.File, ask.Work)
 	if err != nil {
 		return err
@@ -148,8 +143,8 @@ func slideGrid(d draw.Drawer, ask GridAsk, page *model.Page, out string) ([]stri
 	return append(files, "facts.json"), work.WriteJSON(filepath.Join(out, "facts.json"), facts)
 }
 
-func page(file string, number int) (*model.Page, error) {
-	r, err := read.Open(file)
+func page(file string, number int, drawer string) (*model.Page, error) {
+	r, err := openToRead(drawer, file)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +153,8 @@ func page(file string, number int) (*model.Page, error) {
 }
 
 // Look returns what the file holds in a range of a page: squares of a slide's grid, or cells of a sheet.
-func Look(file string, number int, where string, cols int) (string, error) {
-	p, err := page(file, number)
+func Look(file string, number int, where string, cols int, drawer string) (string, error) {
+	p, err := page(file, number, drawer)
 	if err != nil {
 		return "", err
 	}
@@ -176,8 +171,8 @@ func Look(file string, number int, where string, cols int) (string, error) {
 }
 
 // Find returns where a text is on a page.
-func Find(file string, number int, word string, cols int) (string, error) {
-	p, err := page(file, number)
+func Find(file string, number int, word string, cols int, drawer string) (string, error) {
+	p, err := page(file, number, drawer)
 	if err != nil {
 		return "", err
 	}
@@ -192,11 +187,12 @@ var notNameSafe = regexp.MustCompile(`[^A-Za-z0-9]+`)
 // Crop keeps the picture of one range, as large as the page's picture has it, for a closer look than grid.png
 // gives, and returns its file.
 func Crop(file string, folder work.Folder, number int, where string, cols int, drawer string) (string, error) {
-	p, err := page(file, number)
+	r, d, err := open(drawer, file)
 	if err != nil {
 		return "", err
 	}
-	d, err := draw.New(drawer, file)
+	defer r.Close()
+	p, err := r.Page(number)
 	if err != nil {
 		return "", err
 	}

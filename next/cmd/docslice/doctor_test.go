@@ -20,7 +20,7 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 		tmp           string // the temporary folder; "" for the usual one
 		last          string
 	}{
-		{"ready", writer, true, false, "", "documents (.docx): can be drawn; docslice does not read them yet"},
+		{"ready", writer, true, false, "", "documents (.docx): ready"},
 		{"no writer", "#!/bin/sh\n", true, false, "", "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
 		{"soffice fails", "#!/bin/sh\nexit 3\n", true, false, "", "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
 		{"no temporary folder", writer, true, false, "/nonexistent", "documents (.docx): not ready (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"},

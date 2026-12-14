@@ -579,15 +579,11 @@ func sayForms(folder work.Folder, said []work.Form) error {
 // Build builds each page asked for that has an areas.json. chosen is told the pages before the first is built, and
 // made each page as it is done.
 func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
-	r, err := read.Open(ask.File)
+	r, d, err := openUnchanged(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	d, err := drawer(ask.Draw, ask.File, ask.Work)
-	if err != nil {
-		return err
-	}
 	if ask.Hidden != "" {
 		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
 			return err

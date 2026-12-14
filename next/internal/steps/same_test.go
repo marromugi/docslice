@@ -313,7 +313,7 @@ func TestMakeDocumentIsTheFirstImplementations(t *testing.T) {
 	load(t, "document.json", &cases)
 	for _, c := range cases {
 		dir := lay(t, c.Files, c.Newer)
-		d, err := MakeDocument(testFile(t, c.File), work.Folder(dir), c.Hidden)
+		d, err := MakeDocument(testFile(t, c.File), work.Folder(dir), c.Hidden, "")
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
@@ -332,7 +332,7 @@ func TestMakeDocumentIsTheFirstImplementations(t *testing.T) {
 // (docslice#3); MakeDocument joins it.
 func TestMakeDocumentTakesAReportWithNoAreas(t *testing.T) {
 	dir := lay(t, map[string]string{"p3/page.md": "![グラフ](chart.png)\n", "p3/doubts.json": `{"doubts": []}`}, nil)
-	if _, err := MakeDocument(testFile(t, "book.xlsx"), work.Folder(dir), ""); err != nil {
+	if _, err := MakeDocument(testFile(t, "book.xlsx"), work.Folder(dir), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "document.md"))
@@ -344,12 +344,12 @@ func TestMakeDocumentTakesAReportWithNoAreas(t *testing.T) {
 func TestMakeDocumentRefusesABrokenReport(t *testing.T) {
 	for name, text := range map[string]string{"not JSON": "{", "not an object": "[]"} {
 		dir := lay(t, map[string]string{"p1/page.md": "x\n", "p1/doubts.json": text}, nil)
-		if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), ""); err == nil || !strings.Contains(err.Error(), "doubts.json") {
+		if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), "", ""); err == nil || !strings.Contains(err.Error(), "doubts.json") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	dir := lay(t, map[string]string{"p1/page.md": "x\n"}, nil)
-	if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), ""); !errors.Is(err, os.ErrNotExist) {
+	if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), "", ""); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a built page with no doubts.json: %v", err)
 	}
 }
