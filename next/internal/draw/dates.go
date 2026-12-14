@@ -50,6 +50,9 @@ func withDatesKept(path, copied string) (bool, error) {
 	}
 	z := zip.NewWriter(f)
 	for _, part := range in.File {
+		if strings.HasSuffix(part.Name, "/") { // a folder: it can hold bytes, which zip.Writer refuses
+			continue
+		}
 		if now, ok := changed[part]; ok {
 			var w io.Writer
 			if w, err = z.Create(part.Name); err == nil {
@@ -89,7 +92,8 @@ type dateField struct {
 
 // kept reports whether the field is a DATE or TIME that the file keeps a text for.
 func (f dateField) kept() bool {
-	words := strings.Fields(f.code)
+	name, _, _ := strings.Cut(f.code, `\`) // a switch can follow without a space
+	words := strings.Fields(name)
 	return len(f.texts) > 0 && len(words) > 0 && (strings.EqualFold(words[0], "DATE") || strings.EqualFold(words[0], "TIME"))
 }
 
@@ -97,7 +101,7 @@ func (f dateField) kept() bool {
 // in another field's code the text goes too: the other field keeps its own text, and LibreOffice would draw both.
 // A date the file keeps no text for stays a field.
 func datesKept(part []byte) ([]byte, error) {
-	if !bytes.Contains(part, []byte("instr")) {
+	if !bytes.Contains(part, []byte("fldChar")) && !bytes.Contains(part, []byte("fldSimple")) {
 		return part, nil
 	}
 	var cut []span
@@ -132,7 +136,7 @@ func datesKept(part []byte) ([]byte, error) {
 			switch t.Name.Local {
 			case "fldSimple":
 				fields = append(fields, &dateField{simple: true, code: attrOf(t, "instr"), result: true, tags: []span{{from, d.InputOffset()}}})
-			case "fldChar", "instrText", "t":
+			case "fldChar", "instrText", "delInstrText", "t", "delText":
 				var held struct {
 					Text string `xml:",chardata"`
 				}
@@ -140,6 +144,7 @@ func datesKept(part []byte) ([]byte, error) {
 					return nil, err
 				}
 				whole, kind := span{from, d.InputOffset()}, attrOf(t, "fldCharType")
+				isCode := t.Name.Local == "instrText" || t.Name.Local == "delInstrText"
 				if kind == "begin" {
 					fields = append(fields, &dateField{})
 				}
@@ -151,7 +156,7 @@ func datesKept(part []byte) ([]byte, error) {
 				case kind == "end" && f.simple: // an end with no begin
 				case kind == "end":
 					end(whole)
-				case t.Name.Local == "t":
+				case kind == "" && (f.result || !isCode): // in another field's code, Word writes the text as code too
 					if f.result && held.Text != "" {
 						f.texts = append(f.texts, whole)
 					}

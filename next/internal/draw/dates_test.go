@@ -2,6 +2,7 @@ package draw
 
 import (
 	"archive/zip"
+	"bytes"
 	"io"
 	"maps"
 	"os"
@@ -27,6 +28,11 @@ func simpleField(code, shows string) string {
 	return `<w:fldSimple w:instr="` + code + `">` + shows + `</w:fldSimple>`
 }
 
+// deleted is inner as a deletion that Word tracks.
+func deleted(inner string) string {
+	return `<w:del>` + strings.NewReplacer("<w:t>", "<w:delText>", "</w:t>", "</w:delText>", "w:instrText", "w:delInstrText").Replace(inner) + `</w:del>`
+}
+
 func body(inner string) string {
 	return `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>` + inner + `</w:p></w:body></w:document>`
 }
@@ -49,6 +55,10 @@ func TestDatesKept(t *testing.T) {
 		{"a date another field shows", field(field(fieldText, "DATE"), "HYPERLINK x"), field(empty+`<w:r></w:r>`+fieldText+`<w:r></w:r>`, "HYPERLINK x")},
 		{"a date in another field's code", inCode(field(fieldText, "DATE") + simpleField("DATE", fieldText)), inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r>` + `<w:r></w:r>`)},
 		{"another field in a field's code", inCode(field(fieldText, "PAGE")), ""},
+		{"a date in another field's code, its text as code", inCode(field(`<w:r><w:instrText>2020-01-02</w:instrText></w:r>`, "DATE")), inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r>`)},
+		{"another field in a field's code, its text as code", inCode(field(`<w:r><w:instrText>7</w:instrText></w:r>`, "PAGE")), ""},
+		{"a switch with no space before it", field(fieldText, `DATE\@ "yyyy"`) + simpleField(`TIME\* MERGEFORMAT`, fieldText), empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>` + fieldText},
+		{"a deleted date", deleted(field(fieldText, "DATE")), deleted(empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>`)},
 		{"a field's end alone", end, ""},
 		{"an end alone in a simple date", simpleField("DATE", end+fieldText), end + fieldText},
 		{"a field begun in a simple date and not ended", simpleField("DATE", fieldText+begin) + field(fieldText, "DATE"), fieldText + begin + empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>`},
@@ -62,8 +72,12 @@ func TestDatesKept(t *testing.T) {
 			t.Errorf("%s: %v\n got %s\nwant %s", c.name, err, got, want)
 		}
 	}
-	if _, err := datesKept([]byte(`<w:p w:instr="1">`)); err == nil {
+	if _, err := datesKept([]byte(`<w:p><w:fldSimple>`)); err == nil {
 		t.Error("a part cut short is not an error")
+	}
+	other := `<?xml version="1.0" encoding="windows-1252"?><a>instructions</a>`
+	if got, err := datesKept([]byte(other)); err != nil || string(got) != other {
+		t.Errorf("a part with no field, in an encoding Go does not read: %s, %v", got, err)
 	}
 }
 
@@ -87,6 +101,26 @@ func partsOf(t *testing.T, path string) map[string]string {
 		parts[f.Name] = string(data)
 	}
 	return parts
+}
+
+// zipWithFolder is a docx with a date, and a folder that holds bytes, as Java's ZipOutputStream writes one.
+func zipWithFolder(t *testing.T) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for name, data := range map[string]string{"word-": "", "word/document.xml": body(simpleField("DATE", fieldText))} {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return bytes.ReplaceAll(out.Bytes(), []byte("word-"), []byte("word/")) // zip.Writer deflates no folder
 }
 
 // A docx with a date is copied with the other parts as they are; one with none is not copied.
@@ -115,7 +149,14 @@ func TestWithDatesKept(t *testing.T) {
 	if got := partsOf(t, copied); !maps.Equal(got, parts) {
 		t.Errorf("the copy holds %v, want %v", got, parts)
 	}
-	parts["word/header1.xml"] = `<w:p w:instr="1">`
+	withFolder := filepath.Join(dir, "folder.docx")
+	if err := os.WriteFile(withFolder, zipWithFolder(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if dated, err := withDatesKept(withFolder, copied); !dated || err != nil {
+		t.Errorf("a docx with a date and a deflated folder: %v, %v", dated, err)
+	}
+	parts["word/header1.xml"] = `<w:p><w:fldSimple>`
 	if err := writeZip(path, parts); err != nil {
 		t.Fatal(err)
 	}
