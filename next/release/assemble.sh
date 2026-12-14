@@ -4,8 +4,8 @@
 #   next/release/assemble.sh OUT
 #
 # OUT/plugin is the plugin as the release branch holds it: the skills, the agents, the manifest, bin/docslice and a
-# docslice for each system under libexec. OUT/assets is what the GitHub Release carries: the same programs and their
-# checksums.
+# docslice for each system under libexec. OUT/assets is what the GitHub Release carries: the same programs, a
+# docslice-app for each system, and their checksums. Needs Go and pnpm.
 set -eu
 out=$1
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -19,6 +19,13 @@ for system in $systems; do
     [ "$os" = windows ] && name=$name.exe
     (cd "$root/next" && GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$out/plugin/libexec/$name" ./cmd/docslice)
     cp "$out/plugin/libexec/$name" "$out/assets/$name"
+done
+(cd "$root/app/screen" && pnpm install --frozen-lockfile && pnpm build)
+for system in $systems; do
+    os=${system%/*} arch=${system#*/}
+    name=docslice-app-$os-$arch
+    [ "$os" = windows ] && name=$name.exe
+    (cd "$root/app/server" && GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$out/assets/$name" ./cmd/docslice-app)
 done
 (cd "$out/assets" && shasum -a 256 docslice-* > checksums.txt)
 
