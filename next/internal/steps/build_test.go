@@ -94,6 +94,21 @@ func (plainDrawer) TextLines(string, int) ([]draw.TextLine, error) { return nil,
 func (plainDrawer) Undrawn(string, int) (int, error)               { return 0, nil }
 func (plainDrawer) ChartPicture(string, int) (string, error)       { return "", nil }
 
+// placesDrawer draws a page whose every pixel says where it is.
+type placesDrawer struct{ plainDrawer }
+
+func (d placesDrawer) Picture(path string, number int) (*canvas.Canvas, error) {
+	c, err := d.plainDrawer.Picture(path, number)
+	if err != nil {
+		return nil, err
+	}
+	for i := range c.W * c.H {
+		x, y := i%c.W, i/c.W
+		c.Px[i*3], c.Px[i*3+1], c.Px[i*3+2] = byte(x), byte(y), byte(x>>8|y>>8<<4)
+	}
+	return c, nil
+}
+
 // A page built keeps page.png, its picture with nothing drawn over it, the size of areas.png; and in doubts.json, for
 // each piece of page.md, the lines it is written on.
 func TestBuildKeepsEachPiecesLinesAndThePlainPicture(t *testing.T) {
@@ -218,7 +233,7 @@ func TestBuildKeepsThePictureOfANote(t *testing.T) {
 	at, _ := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1}, 0)
 	dir := lay(t, map[string]string{"p1/note_99.png": "old",
 		"p1/areas.json": `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}], "notes": [{"range": "` + at + `", "on": "A1"}]}`}, nil)
-	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err != nil {
+	if _, err := buildPage(r, placesDrawer{}, file, 1, work.Folder(dir)); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "p1")
@@ -230,7 +245,23 @@ func TestBuildKeepsThePictureOfANote(t *testing.T) {
 	if named == nil {
 		t.Fatalf("no footnote that is a picture in\n%s", md)
 	}
-	if got, want := pngSize(t, filepath.Join(out, named[1])), [2]int{int(pic.Box.W), int(pic.Box.H)}; got != want {
+	kept, err := os.Open(filepath.Join(out, named[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kept.Close()
+	img, err := png.Decode(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, corner := range []model.Point{{}, {X: pic.Box.W - 1, Y: pic.Box.H - 1}} {
+		red, green, blue, _ := img.At(int(corner.X), int(corner.Y)).RGBA()
+		x, y := int(red>>8|(blue>>8&15)<<8), int(green>>8|(blue>>12)<<8)
+		if wantX, wantY := int(pic.Box.X+corner.X), int(pic.Box.Y+corner.Y); max(x-wantX, wantX-x) > 1 || max(y-wantY, wantY-y) > 1 {
+			t.Errorf("%s has at %v what the page has at %d,%d; want %d,%d", named[1], corner, x, y, wantX, wantY)
+		}
+	}
+	if got, want := img.Bounds().Size(), [2]int{int(pic.Box.W), int(pic.Box.H)}; got.X != want[0] || got.Y != want[1] {
 		t.Errorf("%s is %v, the picture %v", named[1], got, want)
 	}
 	if exists(filepath.Join(out, "note_99.png")) {
@@ -238,6 +269,65 @@ func TestBuildKeepsThePictureOfANote(t *testing.T) {
 	}
 	if joined := inFolder(string(md), 1); !strings.Contains(joined, "](p1/"+named[1]+")") {
 		t.Errorf("the document does not reach %s:\n%s", named[1], joined)
+	}
+}
+
+// Each picture said is kept, the rest of the page's files with them; one that cannot be kept fails the build.
+func TestBuildKeepsEveryPictureOfANote(t *testing.T) {
+	file := testFile(t, "book.xlsx")
+	r, err := read.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	page, err := r.Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	areas := `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}], "notes": [{"range": "A1:XFD999", "on": "A1"}]}`
+	pictures := 0
+	for _, s := range page.Shapes {
+		if s.Kind == model.KindPicture {
+			pictures++
+		}
+	}
+	dir := lay(t, map[string]string{"p1/areas.json": areas}, nil)
+	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err != nil {
+		t.Fatal(err)
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "p1", work.PageFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := regexp.MustCompile(`note_[0-9]+\.png`).FindAllString(string(md), -1)
+	if pictures < 2 || len(named) != pictures {
+		t.Fatalf("%d pictures on the sheet, named %v", pictures, named)
+	}
+	for _, n := range append(named, "doubts.json", "areas.png") {
+		if !exists(filepath.Join(dir, "p1", n)) {
+			t.Errorf("no %s", n)
+		}
+	}
+
+	dir = lay(t, map[string]string{"p1/areas.json": areas, "p1/" + named[0] + "/x": ""}, nil) // a folder where the file goes
+	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err == nil {
+		t.Errorf("built, with %s not saved", named[0])
+	}
+}
+
+// Notes of the wrong form are refused with the page and the file that hold them.
+func TestNotesOfTheWrongFormNameTheirPage(t *testing.T) {
+	for _, name := range []string{"book.xlsx", "slides.pptx"} {
+		file := testFile(t, name)
+		r, err := read.Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		dir := lay(t, map[string]string{"p1/areas.json": `{"areas": [], "notes": {}}`}, nil)
+		if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err == nil || !strings.HasPrefix(err.Error(), "p1 areas.json: ") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

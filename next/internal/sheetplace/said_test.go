@@ -9,6 +9,7 @@ import (
 	"github.com/marromugi/docslice/internal/doubt"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/sheetplace"
 )
 
@@ -92,6 +93,48 @@ func TestANoteSaidTakesThePlaceOfItsTailAndLines(t *testing.T) {
 	lost.Tip = &model.Point{X: 10, Y: 90}
 	if p = placeSaid(t, saidSheet(lost), whole+`[{"range": "C4:D4", "on": "A1"}]}`); len(p.Doubts) != 0 {
 		t.Errorf("doubts %v", ids(p))
+	}
+}
+
+// Tying one note leaves every other as the file draws it: a tied note's line is not taken for one of a note beside it,
+// a line that ends by a tied picture still marks its cell, and the lines and tails of the rest are read.
+func TestTyingANoteLeavesTheOthers(t *testing.T) {
+	note := func(id, text string, x, y float64) model.Shape {
+		return model.Shape{ID: id, Box: model.Box{X: x, Y: y, W: 60, H: 18}, Kind: model.KindShape, Text: text, Geometry: "rect"}
+	}
+	line := func(id, from string, a, b model.Point) model.Line {
+		return model.Line{ID: id, Box: model.Box{X: min(a.X, b.X), Y: min(a.Y, b.Y), W: max(a.X-b.X, b.X-a.X), H: max(a.Y-b.Y, b.Y-a.Y)}, Ends: [2]model.Point{a, b}, Connects: [2]string{from}}
+	}
+	shape := note("2", "甲", 130, 61)
+	under := note("3", "乙", 130, 80)
+	tailed := note("5", "丙", 194, 61)
+	tailed.Tip = &model.Point{X: 150, Y: 10} // 二 in C1
+	pg := saidSheet(shape, under, tailed)
+	pg.Lines = []model.Line{line("7", "2", model.Point{X: 140, Y: 79}, model.Point{X: 80, Y: 50}), // 甲 to 三 in B3
+		line("8", "3", model.Point{X: 131, Y: 95}, model.Point{X: 80, Y: 50})} // 乙 to 三
+	p := placeSaid(t, pg, whole+`[{"range": "C4", "on": "A1"}]}`)
+	has(t, p, "一[^1-1]", "[^1-1]: 甲", "三[^1-3]", "[^1-3]: 乙", "二[^1-2]", "[^1-2]: 丙")
+
+	pg.Lines = pg.Lines[:1] // nothing of 乙 points anywhere
+	p = placeSaid(t, pg, whole+`[{"range": "C4", "on": "A1"}]}`)
+	has(t, p, "一[^1-1]", "[^1-1]: 甲", "> 乙")
+	hasNot(t, p, "三[^")
+
+	pic := model.Shape{ID: "9", Box: model.Box{X: 4, Y: 44, W: 73, H: 12}, Kind: model.KindPicture, Image: "a.png"} // 3 px from the line's end
+	pg = saidSheet(shape, pic)
+	pg.Lines = []model.Line{line("7", "2", model.Point{X: 140, Y: 61}, model.Point{X: 80, Y: 50})}
+	has(t, placeSaid(t, pg, whole+`[{"range": "A3", "on": "A1"}]}`), "一[^1-1]", "[^1-1]: ![注釈](note_1.png)", "三[^1-2]", "[^1-2]: 甲")
+}
+
+// A note whose centre is on a corner four cells share is in the one below it and to its right, and in no other.
+func TestANoteCentredOnACorner(t *testing.T) {
+	s := over(false)
+	s.Box = model.Box{X: 64, Y: 40, W: 128, H: 40} // B3:C4
+	for at, in := range map[string]bool{"C4": true, "B3": false, "B4": false, "C3": false} {
+		p := placeSaid(t, saidSheet(s), whole+`[{"range": "`+at+`", "on": "A1"}]}`)
+		if got := strings.Contains(p.Markdown, "一[^1-1]"); got != in {
+			t.Errorf("%s takes it: %v, want %v", at, got, in)
+		}
 	}
 }
 
@@ -179,6 +222,7 @@ func TestANoteSaidThatCannotBeTiedIsADoubt(t *testing.T) {
 		{"range off the sheet, across", whole + `[{"range": "E4", "on": "A1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"cell off the sheet, down", whole + `[{"range": "C4:D4", "on": "A6"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"cell off the sheet, across", whole + `[{"range": "C4:D4", "on": "E1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
+		{"a column past any sheet's", whole + `[{"range": "C4:D4", "on": "ZZZZZZZZZZZZZZ1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"no note there", whole + `[{"range": "A4:B5", "on": "A1"}]}`, "注釈の範囲に、文字のある図形も絵もない"},
 		{"no text there", whole + `[{"range": "C4:D4", "on": "A5"}]}`, "注釈の付け先に、文書に書かれる文字のあるセルがない"},
 		{"the text is left out", `{"areas": [{"range": "A2:D5", "kind": "other"}, {"range": "A1:D1", "kind": "note", "omit": true}], "notes": [{"range": "C4:D4", "on": "A1"}]}`,
@@ -190,7 +234,19 @@ func TestANoteSaidThatCannotBeTiedIsADoubt(t *testing.T) {
 			t.Errorf("%s: doubts %+v", c.name, p.Doubts)
 		}
 	}
-	p := placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:Z99", "on": "A5:Z99"}]}`) // ends past the sheet
+	p := placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "A1"}, {"range": "A4", "on": "B3"}]}`)
+	if want := (pyjson.Object{{Key: "range", Value: "A4"}, {Key: "on", Value: "B3"}}); len(p.Doubts) != 1 || p.Doubts[0].ID != "note-2" || !reflect.DeepEqual(p.Doubts[0].More, want) {
+		t.Errorf("doubts %+v, want note-2 with %v", p.Doubts, want)
+	}
+	if want := []model.Box{{X: 0, Y: 60, W: 64, H: 20}, {X: 64, Y: 40, W: 64, H: 20}}; !reflect.DeepEqual(p.Doubts[0].Boxes, want) {
+		t.Errorf("boxes %v, want %v", p.Doubts[0].Boxes, want)
+	}
+	for _, bad := range []string{`"range": "x", "on": "A1"`, `"range": "Z99", "on": "A1"`, `"range": "A4", "on": "A1"`, `"range": "C4:D4", "on": "A5"`} {
+		p = placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:D4", "on": "B3"}, {`+bad+`}, {"range": "C4:D4", "on": "A1"}]}`)
+		has(t, p, "三[^1-1]", "一[^1-1]")
+		hasNot(t, p, "> 注")
+	}
+	p = placeSaid(t, saidSheet(over(false)), whole+`[{"range": "C4:Z99", "on": "A5:Z99"}]}`) // ends past the sheet
 	if want := []model.Box{{X: 128, Y: 60, W: 128, H: 40}, {X: 0, Y: 80, W: 256, H: 20}}; len(p.Doubts) != 1 || !reflect.DeepEqual(p.Doubts[0].Boxes, want) {
 		t.Errorf("doubts %+v, want boxes %v", p.Doubts, want)
 	}

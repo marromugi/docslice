@@ -213,7 +213,7 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 	if page.Cells != nil {
 		var areas sheetplace.Hint
 		if err := json.Unmarshal(hint, &areas); err != nil {
-			return nil, placed{}, nil, err
+			return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 		}
 		undrawn, err := charts()
 		if err != nil {
@@ -225,7 +225,7 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 		Notes []json.RawMessage `json:"notes"`
 	}
 	if err := json.Unmarshal(hint, &onCells); err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 	}
 	if len(onCells.Notes) > 0 {
 		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is a slide", number, work.AreasFile)

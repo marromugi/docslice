@@ -74,13 +74,19 @@ func Place(page *model.Page, hint Hint, answers doubt.Answers, chartsNotDrawn in
 	p.takeLoose(answers)
 	p.notesSaid(hint)
 	p.picture(forms)
-	notes := append(p.notes(), p.said...)
-	byPlace := append([]*model.Shape(nil), notes...)
+	drawn := p.notes()
+	byPlace := append([]*model.Shape(nil), drawn...)
+	for _, q := range p.said {
+		if !slices.Contains(drawn, q) {
+			byPlace = append(byPlace, q)
+		}
+	}
+	p.takeSaid(func(Part) bool { return true })
 	sort.SliceStable(byPlace, func(i, j int) bool {
 		a, b := byPlace[i].Box, byPlace[j].Box
 		return a.Y < b.Y || a.Y == b.Y && a.X < b.X
 	})
-	number := p.footnotes(notes, byPlace)
+	number := p.footnotes(drawn, byPlace)
 	for _, a := range p.areas {
 		for _, k := range a.Cells.Keys() {
 			a.Cells.Set(k, p.text[k])
@@ -288,8 +294,9 @@ func (p *placing) picture(forms map[string][]string) {
 // notePicture names the file of the picture that is the k-th note by place, from 0.
 func notePicture(k int) string { return fmt.Sprintf("note_%d.png", k+1) }
 
-// notesSaid takes what areas.json ties to a cell out of its area, so that it is a note wherever it lies, and makes a
-// doubt for each entry that names no note or no cell to tie it to; what that entry names then stays as it was.
+// notesSaid finds what areas.json ties to a cell, and the cell, and makes a doubt for each entry that names no note
+// or no cell to tie it to; what that entry names then stays as it was. A picture so tied is taken out of its area at
+// once, so that it does not make the area one; a text is taken out once the notes have been told apart.
 func (p *placing) notesSaid(hint Hint) {
 	for k, h := range hint.Notes {
 		ask := func(what string, boxes ...model.Box) {
@@ -302,14 +309,14 @@ func (p *placing) notesSaid(hint Hint) {
 			ask("注釈の範囲か付け先の書き方が違う（H4:J6 や D6 の形で書く）")
 			continue
 		}
-		if over.R1 >= p.nr || over.C1 >= p.nc || on.R1 >= p.nr || on.C1 >= p.nc {
+		if min(over.C1, on.C1) < 0 || over.R1 >= p.nr || over.C1 >= p.nc || on.R1 >= p.nr || on.C1 >= p.nc {
 			ask("注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）")
 			continue
 		}
 		var named []*model.Shape
 		for i := range p.page.Shapes {
 			q := &p.page.Shapes[i]
-			if part := (Part{Shape: q}); (isNote(part) || part.isPicture()) && p.s.Box(over).Holds(q.Box.Centre()) {
+			if part := (Part{Shape: q}); (isNote(part) || part.isPicture()) && centred(q.Box, p.s.Box(over)) {
 				named = append(named, q)
 			}
 		}
@@ -329,11 +336,24 @@ func (p *placing) notesSaid(hint Hint) {
 			p.saidOn[q] = append(p.saidOn[q], target)
 		}
 	}
-	isSaid := func(q Part) bool { return q.Shape != nil && p.saidOn[q.Shape] != nil }
+	p.takeSaid(Part.isPicture)
+}
+
+// takeSaid takes out of every area, and out of what lies in none, the parts areas.json ties to a cell that which
+// reports.
+func (p *placing) takeSaid(which func(Part) bool) {
+	taken := func(q Part) bool { return q.Shape != nil && p.saidOn[q.Shape] != nil && which(q) }
 	for _, a := range p.areas {
-		a.Parts = slices.DeleteFunc(a.Parts, isSaid)
+		a.Parts = slices.DeleteFunc(a.Parts, taken)
 	}
-	p.looseParts = slices.DeleteFunc(p.looseParts, isSaid)
+	p.looseParts = slices.DeleteFunc(p.looseParts, taken)
+}
+
+// centred reports whether a box's centre lies in a range of cells; on an edge two ranges share, it lies in the one to
+// the right or below.
+func centred(box, cells model.Box) bool {
+	c := box.Centre()
+	return cells.X <= c.X && c.X < cells.X+cells.W && cells.Y <= c.Y && c.Y < cells.Y+cells.H
 }
 
 // firstIn returns the first cell of a range, row by row, whose text is written in the document.
@@ -425,8 +445,9 @@ func (p *placing) cellAt(pt model.Point) (model.Cell, bool) {
 // footnotes marks each cell a note points at with the note's footnote: the cell under the free end of a line from
 // the note, or under the end of the note's own tail. A tail that ends on a picture or on another shape with text,
 // other than one that holds the note too, points at that and marks no cell. A note areas.json ties to a cell marks
-// that cell alone. It returns the notes' footnote numbers, given in the order of byPlace.
-func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]string {
+// that cell alone; its lines stay its own, so they are read against the notes the file draws, whichever are tied.
+// It returns the notes' footnote numbers, given in the order of byPlace.
+func (p *placing) footnotes(drawn, byPlace []*model.Shape) map[*model.Shape]string {
 	points := map[*model.Shape][]model.Cell{}
 	var pointing []*model.Shape
 	add := func(note *model.Shape, target model.Cell) {
@@ -441,7 +462,7 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 		ln := &p.page.Lines[i]
 		var who [2]*model.Shape
 		for k := 0; k < 2; k++ {
-			for _, q := range notes {
+			for _, q := range drawn {
 				if q.ID == ln.Connects[k] || q.Box.HoldsNear(ln.Ends[k], 6) {
 					who[k] = q
 					break
@@ -476,7 +497,7 @@ func (p *placing) footnotes(notes, byPlace []*model.Shape) map[*model.Shape]stri
 		}
 		return false
 	}
-	for _, note := range notes {
+	for _, note := range drawn {
 		if note.Tip == nil || p.saidOn[note] != nil || onShape(note) {
 			continue
 		}
