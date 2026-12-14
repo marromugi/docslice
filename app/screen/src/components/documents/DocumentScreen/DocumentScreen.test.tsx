@@ -695,7 +695,7 @@ it("keeps a note's box on its area when its kind was changed, drawing no box for
   await openWith([changed]);
   expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
-  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("p1 · Area 2 flow, marked title")).toBeDefined();
+  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("p1 · Area 2 as title")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
   const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
   expect(note.value).toBe("線が抜けている");
@@ -767,6 +767,16 @@ it("moves no area's note that takes the dragged box's place, where areas share i
   } finally {
     answers["api/documents/7/pages/1"] = [status, page1];
   }
+});
+
+it("names a box whose kind was changed by its area in the link's arrow, the bar and the draft alike", async () => {
+  await openWith([{ ...area2Note, kind: "title" }, drawnAt(0.7, 0.8, { as: "on", to: "A" })]);
+  expect(screen.getByRole("button", { name: "Link from Box B to Area 2 as title: a note on it" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  const linked = screen.getByRole<HTMLSelectElement>("combobox", { name: "What box B is linked to" });
+  expect(linked.selectedOptions[0]?.textContent).toBe("Linked to Area 2 as title");
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(screen.getByText("p1 · Box B note, a note on Area 2 as title")).toBeDefined();
 });
 
 it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {

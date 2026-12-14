@@ -16,9 +16,9 @@ it("runs a line from each linked box to the centre of the box or area it is link
   ]);
 });
 
-it("finds a box that is not drawn, a note on an area, among the page's boxes", () => {
+it("finds a box that is not drawn, one on an area, among the page's boxes, by its name", () => {
   const placed = [{ index: 1, letter: "B", kind: "?", said: "", at: at(0, 0), as: "on" as const, to: "A" }];
-  expect(linkLines(placed, [{ to: "A", at: at(0.4, 0) }], [])[0]?.end).toEqual([0.5, 0.1]);
+  expect(linkLines(placed, [{ to: "Z", name: "Box Z", at: at(0, 0.4) }, { to: "A", name: "Area 2 as title", at: at(0.4, 0) }], [])[0]).toMatchObject({ to: "Area 2 as title", end: [0.5, 0.1] });
 });
 
 it("draws no line to something not on the picture", () => {

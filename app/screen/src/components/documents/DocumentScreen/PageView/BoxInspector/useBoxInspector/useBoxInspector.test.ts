@@ -38,5 +38,5 @@ it("shows what a linked box is linked to and how", () => {
 it("names a box on an area by the area, with its kind when it isn't the area's own", () => {
   const on = (kind: string, index: number, letter: string): PageBox => ({ index, letter, box: { kind, at: [0, 0, 1, 1], said: "" }, area: area(2, [0, 0, 1, 1]) });
   const { result } = renderHook(() => useBoxInspector(a, [a, on("flow", 1, "B"), on("title", 2, "C"), { ...b, index: 3, letter: "D" }], [], vi.fn(), vi.fn(), vi.fn()));
-  expect(result.current.targets.map((t) => t.label)).toEqual(["Box B, the note on Area 2", "Box C title, on Area 2", "Box D flow"]);
+  expect(result.current.targets.map((t) => t.label)).toEqual(["Box B, the note on Area 2", "Area 2 as title", "Box D flow"]);
 });

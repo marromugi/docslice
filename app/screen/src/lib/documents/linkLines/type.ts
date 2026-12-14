@@ -8,7 +8,7 @@ export type Link = {
   letter: string;
   kind: string;
   as: "on" | "refer";
-  /** What it is linked to, as people read it: "Box A" or "Area 3". */
+  /** What it is linked to, as people read it: "Box A", "Area 3", or "Area 3 as title" for a box that gives the area that kind. */
   to: string;
   from: [x: number, y: number];
   end: [x: number, y: number];

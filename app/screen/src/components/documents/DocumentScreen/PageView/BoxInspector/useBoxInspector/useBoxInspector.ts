@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { boxKinds } from "@/lib/documents/areaKind";
+import { boxName } from "@/lib/documents/boxName";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Area } from "@/lib/documents/readPage";
-import type { DrawnBox } from "@/lib/documents/reply";
 import type { UseBoxInspector } from "./type";
 
 const kindLabels: Record<string, string> = { omit: "omit: leave it out of the document", "?": "?: not chosen" };
 
 /** A box as the list of what a box can be linked to names it. */
-function boxName(letter: string, box: DrawnBox, area: Area | null): string {
-  if (area === null) return `Box ${letter} ${box.kind}`;
-  return box.kind === area.kind ? `Box ${letter}, the note on Area ${String(area.n)}` : `Box ${letter} ${box.kind}, on Area ${String(area.n)}`;
+function targetLabel({ letter, box, area }: PageBox): string {
+  const name = boxName(letter, box, area);
+  if (area === null) return `${name} ${box.kind}`;
+  return box.kind === area.kind ? `${name}, the note on Area ${String(area.n)}` : name;
 }
 
 /** The selected box's kind, note and link as the bar over the page edits them. The note is kept here while it is
@@ -44,10 +45,7 @@ export function useBoxInspector(
     targets: [
       ...boxes
         .filter((b) => b.index !== box.index)
-        .map(({ letter, box: other, area }) => ({
-          value: `box ${letter}`,
-          label: boxName(letter, other, area),
-        })),
+        .map((b) => ({ value: `box ${b.letter}`, label: targetLabel(b) })),
       ...areas.filter((area) => area.box !== null).map((area) => ({ value: `area ${String(area.n)}`, label: `Area ${String(area.n)} ${area.kind}` })),
     ],
     chooseLink: (value) => {

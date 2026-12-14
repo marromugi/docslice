@@ -1,23 +1,30 @@
 import { answerLabel } from "@/lib/documents/answerLabel";
-import { areaOf } from "@/lib/documents/areaOf";
+import { type AreaPlace, areaOf } from "@/lib/documents/areaOf";
 import { boxLetter } from "@/lib/documents/boxLetter";
+import { boxName } from "@/lib/documents/boxName";
 import type { KeptReply } from "@/lib/documents/readFeedback";
-import type { Area } from "@/lib/documents/readPage";
 import type { DrawnBox } from "@/lib/documents/reply";
 import type { DraftItem, Shown } from "./type";
 
-/** What a box is to another box or area, as a person reads it; "" when it says nothing of another. */
-function relation(box: DrawnBox): string {
+/** What a box is to another box or area, as a person reads it, with the other box named by nameOf; "" when it says
+ * nothing of another. */
+function relation(box: DrawnBox, nameOf: (letter: string) => string): string {
   if (box.as === undefined || box.to === undefined) return "";
-  const other = typeof box.to === "string" ? `Box ${box.to}` : `Area ${String(box.to)}`;
+  const other = typeof box.to === "string" ? nameOf(box.to) : `Area ${String(box.to)}`;
   return box.as === "on" ? `, a note on ${other}` : `, referred to from ${other}`;
 }
 
-/** The area a box is on as a person reads it, with the kind the box gives it and what it is to another box or area when
- * that kind is not the area's own. */
-function onArea(area: Area, box: DrawnBox): string {
-  const name = `Area ${String(area.n)} ${area.kind}`;
-  return box.kind === area.kind ? name : `${name}, marked ${box.kind}${relation(box)}`;
+/** Each box of a page's areas reply and where it is, as a person reads it, areas being the page's when it is the one shown. */
+function boxPlaces(boxes: readonly DrawnBox[], areas: readonly AreaPlace[]): { box: DrawnBox; where: string }[] {
+  const named = boxes.map((box, i) => {
+    const area = areaOf(box, areas)?.area ?? null;
+    return { box, area, letter: boxLetter(i), name: boxName(boxLetter(i), box, area) };
+  });
+  const nameOf = (letter: string) => named.find((other) => other.letter === letter)?.name ?? `Box ${letter}`;
+  return named.map(({ box, area, name }) => {
+    if (area === null) return { box, where: `${name} ${box.kind}${relation(box, nameOf)}` };
+    return { box, where: box.kind === area.kind ? `Area ${String(area.n)} ${area.kind}` : `${name}${relation(box, nameOf)}` };
+  });
 }
 
 /** Everything in the draft, one item per answer, note beside a doubt, flow written of, and box over a page: a note
@@ -39,11 +46,10 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
         items.push({ key: String(id), where: `${page} · flow ${String(reply.flow)}`, kind: "flow", text: reply.said, remove: { replyId: id } });
         break;
       case "areas":
-        reply.boxes.forEach((box, i) => {
-          const named = shown?.page === reply.page ? areaOf(box, shown.areas)?.area : undefined;
+        boxPlaces(reply.boxes, shown?.page === reply.page ? shown.areas : []).forEach(({ box, where }, i) => {
           items.push({
             key: `${String(id)}-${String(i)}`,
-            where: `${page} · ${named === undefined ? `Box ${boxLetter(i)} ${box.kind}${relation(box)}` : onArea(named, box)}`,
+            where: `${page} · ${where}`,
             kind: box.kind,
             text: box.said,
             remove: { replyId: id, note: i },
