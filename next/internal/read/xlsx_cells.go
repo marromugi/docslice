@@ -186,6 +186,7 @@ func (x *xlsx) cells(s sheet) *model.Cells {
 		}
 		c.Merged.Set(cellAt(first), cellAt(last))
 	}
+	c.Conditional = conditional(ws)
 	return c
 }
 
