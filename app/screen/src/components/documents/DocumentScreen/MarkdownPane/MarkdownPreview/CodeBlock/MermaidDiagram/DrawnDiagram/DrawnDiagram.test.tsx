@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { DrawnDiagram } from "./DrawnDiagram";
 
 // jsdom has no modal dialogs: these open and close one as a browser does, by its open attribute.
@@ -18,7 +18,10 @@ afterAll(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function drawing() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -27,6 +30,7 @@ function drawing() {
   svg.style.maxWidth = "400px";
   svg.style.minWidth = "min(400px, 40rem)";
   svg.setAttribute("height", "565");
+  svg.append(document.createElementNS("http://www.w3.org/2000/svg", "g"));
   return { svg, sheet: new CSSStyleSheet(), size: { width: 400, height: 200 } };
 }
 
@@ -77,7 +81,8 @@ it("opens a copy of the diagram, with its styles, over the whole window when it 
   expect(copy?.style.minWidth).toBe("");
   expect(copy?.style.display).toBe("block");
   expect(copy?.hasAttribute("height")).toBe(false);
-  expect(root?.adoptedStyleSheets).toEqual([drawn.sheet]);
+  expect(copy?.querySelector("g")).not.toBeNull();
+  expect(root?.adoptedStyleSheets[0]).toBe(drawn.sheet);
   expect(drawn.svg.style.maxWidth).toBe("400px");
 });
 
@@ -132,7 +137,7 @@ it("keeps the scale within its limits", () => {
 /** A viewport 800×600 at the window's top left, pressed at (300, 300) with the primary button. */
 function pressed() {
   const viewport = screen.getByLabelText("The diagram, zoomed");
-  viewport.setPointerCapture = () => undefined;
+  viewport.setPointerCapture = vi.fn();
   Object.defineProperty(viewport, "clientWidth", { value: 800 });
   Object.defineProperty(viewport, "clientHeight", { value: 600 });
   fireEvent.pointerDown(viewport, { button: 0, clientX: 300, clientY: 300 });
@@ -145,8 +150,10 @@ it("moves the diagram as it is dragged", () => {
   const viewport = pressed();
   viewport.scrollLeft = 100;
   viewport.scrollTop = 50;
-  fireEvent.pointerDown(viewport, { button: 0, clientX: 300, clientY: 300 });
-  fireEvent.pointerMove(viewport, { buttons: 1, clientX: 260, clientY: 290 });
+  const capture = vi.spyOn(viewport, "setPointerCapture");
+  fireEvent.pointerDown(viewport, { button: 0, pointerId: 7, clientX: 300, clientY: 200 });
+  expect(capture).toHaveBeenCalledWith(7);
+  fireEvent.pointerMove(viewport, { buttons: 1, clientX: 260, clientY: 190 });
   expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([140, 60]);
   fireEvent.pointerUp(viewport);
   fireEvent.pointerMove(viewport, { buttons: 1, clientX: 0, clientY: 0 });
@@ -190,4 +197,138 @@ it("closes with its Close button", () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(dialog().open).toBe(false);
+});
+
+it("ends a drag on pointercancel", () => {
+  show();
+  open();
+  const viewport = pressed();
+  fireEvent.pointerCancel(viewport);
+  fireEvent.pointerMove(viewport, { buttons: 1, clientX: 200, clientY: 200 });
+  expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([0, 0]);
+});
+
+it("starts no drag with any button but the primary one", () => {
+  show();
+  open();
+  const viewport = screen.getByLabelText("The diagram, zoomed");
+  viewport.setPointerCapture = vi.fn();
+  Object.defineProperty(viewport, "clientWidth", { value: 800 });
+  Object.defineProperty(viewport, "clientHeight", { value: 600 });
+  fireEvent.pointerDown(viewport, { button: 2, clientX: 300, clientY: 300 });
+  fireEvent.pointerMove(viewport, { buttons: 1, clientX: 200, clientY: 200 });
+  expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([0, 0]);
+});
+
+it("can be scrolled from the keyboard, and keeps its hint out of what is read aloud", () => {
+  show();
+  expect(screen.getByLabelText("The diagram, zoomed").tabIndex).toBe(0);
+  expect(screen.getByText("Click to enlarge").getAttribute("aria-hidden")).toBe("true");
+});
+
+it("takes + and = to zoom in, and leaves other keys and keys with ⌘ or alt to the browser", () => {
+  show();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "100%" }));
+  expect(fireEvent.keyDown(dialog(), { key: "+" })).toBe(false);
+  expect(zoom()).toBe("125%");
+  expect(fireEvent.keyDown(dialog(), { key: "=" })).toBe(false);
+  expect(zoom()).toBe("156%");
+  expect(fireEvent.keyDown(dialog(), { key: "+", metaKey: true })).toBe(true);
+  expect(fireEvent.keyDown(dialog(), { key: "-", altKey: true })).toBe(true);
+  expect(zoom()).toBe("156%");
+  expect(fireEvent.keyDown(dialog(), { key: "Tab" })).toBe(true);
+  expect(fireEvent.keyDown(dialog(), { key: " " })).toBe(true);
+});
+
+/** A 2000 by 1000 diagram whose viewport, once the dialog is open, is 800 by 600 at (100, 50) in the window, and
+ * whose copy sits 24 pixels in from the viewport's corner: jsdom lays nothing out. */
+function laidOut(size = { width: 2000, height: 1000 }) {
+  const drawn = { ...drawing(), size };
+  const view = render(<DrawnDiagram drawn={drawn} show={() => undefined} />);
+  const viewport = screen.getByLabelText("The diagram, zoomed");
+  Object.defineProperty(viewport, "clientWidth", { get: () => (dialog().open ? 800 : 0) });
+  Object.defineProperty(viewport, "clientHeight", { get: () => (dialog().open ? 600 : 0) });
+  viewport.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 50, width: 800, height: 600 });
+  Object.defineProperty(copyHost(), "offsetLeft", { value: 24 });
+  Object.defineProperty(copyHost(), "offsetTop", { value: 24 });
+  return { viewport, drawn, ...view };
+}
+
+/** The point of the diagram, in its own units, at `at` in the viewport. */
+function pointAt(viewport: HTMLElement, at: { x: number; y: number }) {
+  const scale = parseFloat(copyHost().style.width) / 2000;
+  return [(viewport.scrollLeft + at.x - 24) / scale, (viewport.scrollTop + at.y - 24) / scale];
+}
+
+it("fits the diagram in the open window, less the space kept around it", () => {
+  laidOut();
+  open();
+  // min(752 / 2000, 552 / 1000)
+  expect(copyHost().style.width).toBe("752px");
+  cleanup();
+  laidOut({ width: 1000, height: 2000 });
+  open();
+  // min(752 / 1000, 552 / 2000) of 1000
+  expect(copyHost().style.width).toBe("276px");
+});
+
+it("opens at the diagram's top left", () => {
+  const { viewport } = laidOut();
+  viewport.scrollLeft = 500;
+  viewport.scrollTop = 400;
+  open();
+  expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([0, 0]);
+});
+
+it("keeps the point at the middle of the window where it was as its buttons zoom", () => {
+  const { viewport } = laidOut();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "100%" }));
+  viewport.scrollLeft = 300;
+  viewport.scrollTop = 200;
+  const middle = { x: 400, y: 300 };
+  const before = pointAt(viewport, middle);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  const after = pointAt(viewport, middle);
+  expect(after[0]).toBeCloseTo(before[0] ?? NaN);
+  expect(after[1]).toBeCloseTo(before[1] ?? NaN);
+});
+
+it("keeps the point under the pointer where it was as the wheel zooms", () => {
+  const { viewport } = laidOut();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "100%" }));
+  viewport.scrollLeft = 300;
+  viewport.scrollTop = 200;
+  const under = { x: 150, y: 400 };
+  const before = pointAt(viewport, under);
+  fireEvent.wheel(viewport, { deltaY: -100, ctrlKey: true, clientX: 250, clientY: 450 });
+  fireEvent.wheel(viewport, { deltaY: -100, ctrlKey: true, clientX: 250, clientY: 450 });
+  const after = pointAt(viewport, under);
+  expect(after[0]).toBeCloseTo(before[0] ?? NaN);
+  expect(after[1]).toBeCloseTo(before[1] ?? NaN);
+});
+
+it("draws a new drawing, with its own styles, in place of the old copy", () => {
+  const { drawn, rerender } = laidOut();
+  const sheet = new CSSStyleSheet();
+  rerender(<DrawnDiagram drawn={{ ...drawn, sheet }} show={() => undefined} />);
+  const root = copyHost().shadowRoot;
+  expect(root?.querySelectorAll("svg")).toHaveLength(1);
+  expect(root?.adoptedStyleSheets).toHaveLength(1);
+  expect(root?.adoptedStyleSheets[0]).toBe(sheet);
+});
+
+it("takes its wheel listener off the window's viewport when it goes", () => {
+  const added = vi.spyOn(EventTarget.prototype, "addEventListener");
+  const removed = vi.spyOn(EventTarget.prototype, "removeEventListener");
+  const { viewport, unmount } = laidOut();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  unmount();
+  const wheel = (calls: unknown[][], self: unknown[]) => calls.filter((call, at) => call[0] === "wheel" && self[at] === viewport).length;
+  expect(wheel(added.mock.calls, added.mock.contexts)).toBeGreaterThan(1);
+  expect(wheel(removed.mock.calls, removed.mock.contexts)).toBe(wheel(added.mock.calls, added.mock.contexts));
 });

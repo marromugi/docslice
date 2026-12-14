@@ -77,7 +77,6 @@ export function useDiagramDialog({ svg, sheet, size }: Drawn): UseDiagramDialog 
       element.addEventListener("wheel", onWheel, { passive: false });
       return () => {
         element.removeEventListener("wheel", onWheel);
-        viewport.current = null;
       };
     },
     diagram,

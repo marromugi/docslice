@@ -55,8 +55,25 @@ it("draws a mermaid block as its diagram, in a shadow root with its styles", asy
     expect(paneRoot()?.firstChild).toBe(drawn.svg);
   });
   expect(draw).toHaveBeenCalledWith("flowchart TD\n  a --> b\n");
-  expect(paneRoot()?.adoptedStyleSheets).toEqual([drawn.sheet]);
+  expect(paneRoot()?.adoptedStyleSheets[0]).toBe(drawn.sheet);
   expect(container.querySelector("pre")).toBeNull();
+});
+
+it("opens the diagram it drew, with its styles, larger", async () => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  const drawn = drawing("a");
+  draw.mockResolvedValue(drawn);
+  show(flow);
+  const button = await screen.findByRole("button", { name: "Open the diagram larger" });
+  act(() => {
+    button.click();
+  });
+  const root = screen.getByLabelText("The diagram, zoomed").querySelector(":scope > div > div")?.shadowRoot;
+  expect(root?.querySelector("svg")?.id).toBe("a");
+  expect(root?.adoptedStyleSheets[0]).toBe(drawn.sheet);
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
 });
 
 it("draws a diagram that has no size in the pane, with nothing to open it larger", async () => {
