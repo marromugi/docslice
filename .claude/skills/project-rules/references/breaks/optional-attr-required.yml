@@ -1,0 +1,7 @@
+id: optional-attr-required
+language: Go
+rule:
+  pattern: $N.AttrOr($K, "")
+fix: $N.Must($K)
+ignores:
+  - "**/*_test.go"
