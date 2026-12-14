@@ -75,6 +75,10 @@ const answers: Record<string, [number, unknown]> = {
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
 };
 
+/** Areas 1 and 2 of page 1, as a box linked to them keeps them. */
+const area1 = { kind: "title", box: [10, 5, 80, 10] };
+const area2 = { kind: "flow", box: [10, 20, 40, 25] };
+
 type Kept = { id: number; target: string; reply: Record<string, unknown>; updatedAt: string; sent: { n: number; at: string } | null };
 
 /** The app's feedback routes for document 7, as PR #80 says they answer: what the draft holds, and what was asked. */
@@ -606,7 +610,7 @@ it("links a box to the area its knob is dropped on, shows the link as an arrow, 
   expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: 2 }), drawnAt(0.75, 0.75)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: 2, toArea: area2 }), drawnAt(0.75, 0.75)] }],
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: "B" }), drawnAt(0.75, 0.75)] }],
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5), drawnAt(0.75, 0.75)] }],
   ]);
@@ -840,8 +844,8 @@ it("starts each box's note from its own, keeps it on leaving the field but not o
   await settled();
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1 }), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, toArea: area1 }), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, toArea: area1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
   ]);
 });
 
@@ -1065,4 +1069,39 @@ it("lists the draft over what was sent on other pages, each by its own tag", asy
     ["The draft", "Draft"],
     ["Sent before", "Sent"],
   ]);
+});
+
+it("shows a link to an area numbered anew by the number it has now, and one to an area that is gone as gone, and keeps the area through a change", async () => {
+  const moved = drawnAt(0.5, 0.5, { as: "on", to: 1, toArea: area2 });
+  const gone = drawnAt(0.1, 0.1, { as: "refer", to: 2, toArea: { kind: "text", box: [60, 20, 30, 25] } });
+  await openWithSent([moved, gone]);
+  expect(screen.getAllByRole("button", { name: /^Link from/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Link from Box A to Area 2: a note on it"]);
+  expect(screen.getByRole("button", { name: "Take out p1 · Box A note, a note on Area 2" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Take out p1 · Box B note, referred to from Area 2, not on the page now" })).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  const links = screen.getByRole<HTMLSelectElement>("combobox", { name: "What box B is linked to" });
+  expect(links.selectedOptions[0]?.text).toBe("Linked to Area 2, not on the page now");
+  fireEvent.change(screen.getByRole("combobox", { name: "What box B is to what it is linked to" }), { target: { value: "on" } });
+  await settled();
+  fireEvent.change(links, { target: { value: "area 2" } });
+  await settled();
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [moved, { ...gone, as: "on" }] }],
+    ["POST", { page: 1, boxes: [moved, { ...gone, as: "on", toArea: area2 }] }],
+  ]);
+});
+
+it("takes out only the box asked for after a send whose answer was lost", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  // The app records the send; the screen isn't told.
+  for (const kept of feedback.kept) kept.sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box B" });
+  await settled();
+  expect(screen.getAllByRole("button", { name: /^Take out p1/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Take out p1 · Box A note", "Take out p1 · Box B ?"]);
+  await takeOut("p1 · Box A note");
+  await send(1);
+  expect(lastSent()).toEqual({ page: 1, boxes: [{ kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] });
 });

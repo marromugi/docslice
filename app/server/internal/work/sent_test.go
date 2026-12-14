@@ -137,30 +137,3 @@ func TestWriteSentWritesThroughNoLinkInsideTheFolder(t *testing.T) {
 		t.Errorf("the sent file: %v, %v; want a file of its own", info, err)
 	}
 }
-
-func TestAreaPlacesAreReadBackAsWritten(t *testing.T) {
-	dir := t.TempDir()
-	f := openFolder(t, dir)
-	if got, err := f.AreaPlaces(1); got != nil || err != nil {
-		t.Errorf("the places of a send that kept none = %v, %v; want none", got, err)
-	}
-	if err := f.WriteAreaPlaces(1, AreaPlaces{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "sent")); !os.IsNotExist(err) {
-		t.Errorf("no places left something in WORK: %v", err)
-	}
-	want := AreaPlaces{1: {4: {0, 1.5, 20, 30}}, 12: {2: {1, 2, 3, 4}}}
-	if err := f.WriteAreaPlaces(1, want); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := f.AreaPlaces(1); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("AreaPlaces = %v, %v; want %v", got, err, want)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "sent", "areas-1.json"), []byte("["), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.AreaPlaces(1); err == nil {
-		t.Error("AreaPlaces of a file that is not JSON: no error")
-	}
-}

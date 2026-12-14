@@ -107,7 +107,14 @@ var bookAreas = map[string]string{
 func (c CLI) BuildBook(t testing.TB) Document {
 	t.Helper()
 	d := Document{c, Book(t), filepath.Join(t.TempDir(), "WORK")}
-	for page, areas := range bookAreas {
+	d.Cut(t, bookAreas)
+	return d
+}
+
+// Cut gives pages ("p1") these areas, as their areas.json holds them, and builds the document again.
+func (d Document) Cut(t testing.TB, areas map[string]string) {
+	t.Helper()
+	for page, areas := range areas {
 		if err := os.MkdirAll(filepath.Join(d.Work, page), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -115,10 +122,9 @@ func (c CLI) BuildBook(t testing.TB) Document {
 			t.Fatal(err)
 		}
 	}
-	if out, err := c.Run("build", d.File, d.Work); err != nil {
+	if out, err := d.cli.Run("build", d.File, d.Work); err != nil {
 		t.Fatalf("docslice build: %v\n%s", err, out)
 	}
-	return d
 }
 
 // Copy is the same document with a copy of WORK, which can be answered without changing d's.

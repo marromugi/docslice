@@ -10,4 +10,7 @@ export type PageBox = {
   box: DrawnBox;
   /** The area it is a note on; null for a box a person drew. */
   area: Area | null;
+  /** What it is linked to, by the letter or number that names it now; undefined when it is linked to nothing, or to an
+   * area that is gone. */
+  linkedTo: string | number | undefined;
 };

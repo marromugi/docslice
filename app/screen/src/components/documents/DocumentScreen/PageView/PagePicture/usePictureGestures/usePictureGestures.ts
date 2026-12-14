@@ -87,13 +87,13 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
   };
   const placed = boxes
     .filter((b) => b.area === null)
-    .map(({ index, letter, box }) => ({
+    .map(({ index, letter, box, linkedTo }) => ({
       index,
       letter,
       kind: box.kind,
       said: box.said,
       at: shownAt?.index === index ? shownAt.at : box.at,
-      ...(box.as === undefined || box.to === undefined ? {} : { as: box.as, to: box.to }),
+      ...(box.as === undefined || linkedTo === undefined ? {} : { as: box.as, to: linkedTo }),
     }));
   const atOf = (index: number) => placed.find((p) => p.index === index)?.at ?? null;
   const fractionOf = (d: Drag): [number, number] => [d.size.width <= 0 ? 0 : d.to.x / d.size.width, d.size.height <= 0 ? 0 : d.to.y / d.size.height];

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
-import { relinked } from "@/lib/documents/relinked";
+import { type LinkTo, relinked } from "@/lib/documents/relinked";
 import { sameBox } from "@/lib/documents/sameBox";
 import type { PageViewBoxes, UsePageView } from "./type";
 
@@ -47,6 +47,11 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
   const changeSelected = (edit: (box: DrawnBox) => DrawnBox) => {
     if (selected !== null) void change(selected.index, edit);
   };
+  /** to with the area it is the number of, as the page shows it. */
+  const linkTo = (to: string | number): LinkTo => {
+    const area = typeof to === "number" ? built?.areas.find((a) => a.n === to) : undefined;
+    return area === undefined || area.box === null ? { to } : { to, toArea: { kind: area.kind, box: area.box } };
+  };
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
   return {
@@ -72,7 +77,7 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
     },
     reshape: (index, at) => change(index, (box) => ({ ...box, at })),
     link: (index, to) => {
-      void change(index, (box) => relinked(box, { as: box.as ?? "on", to }));
+      void change(index, (box) => relinked(box, { as: box.as ?? "on", ...linkTo(to) }));
     },
     unlink: (index) => {
       void change(index, (box) => relinked(box, null));
@@ -84,10 +89,10 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
       changeSelected((box) => ({ ...box, said: said.trim() }));
     },
     linkSelected: (to) => {
-      changeSelected((box) => relinked(box, to === null ? null : { as: box.as ?? "on", to }));
+      changeSelected((box) => relinked(box, to === null ? null : { as: box.as ?? "on", ...linkTo(to) }));
     },
     setAs: (as) => {
-      changeSelected((box) => (box.to === undefined ? box : relinked(box, { as, to: box.to })));
+      changeSelected((box) => (box.to === undefined ? box : { ...box, as }));
     },
     takeOut: () => {
       if (selected === null) return;

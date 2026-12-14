@@ -2,6 +2,7 @@ package reply
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -141,6 +142,66 @@ func TestBoxesAreLetteredAsTheCLIDoes(t *testing.T) {
 	for i, want := range map[int]string{0: "A", 25: "Z", 26: "AA", 51: "AZ"} {
 		if got := letter(i); got != want {
 			t.Errorf("letter(%d) = %q, want %q", i, got, want)
+		}
+	}
+}
+
+// onArea is a box linked to area to, with more after it.
+func onArea(to, more string) string {
+	return `{"kind":"text","at":[0,0,1,1],"said":"","as":"on","to":` + to + more + `}`
+}
+
+// The area a box is linked to is the app's own: Read keeps it and ForCLI takes it out, so the CLI reads of a link what
+// the pages write.
+func TestTheAreaLinkedToIsKeptAndLeftOutForTheCLI(t *testing.T) {
+	area := Area{"table", [4]float64{70, 60.25, 0, 30}}
+	kept, target, err := Read([]byte(overPage1(onArea("4", `,"toArea":{"box":[70,60.25,0,30],"kind":" table "}`), onArea(`"A"`, ""), onArea("7", ""))))
+	if want := overPage1(onArea("4", `,"toArea":{"kind":"table","box":[70,60.25,0,30]}`), onArea(`"A"`, ""), onArea("7", "")); err != nil || string(kept) != want || target != "p1 areas" {
+		t.Fatalf("Read kept %s, %q, %v; want %s", kept, target, err, want)
+	}
+	again, _, err := Read(kept)
+	if err != nil || string(again) != string(kept) {
+		t.Errorf("Read of what it kept: %s, %v", again, err)
+	}
+	var asked []AreaLink
+	out, err := ForCLI(kept, func(l AreaLink) (int, error) {
+		asked = append(asked, l)
+		return l.Area * 10, nil
+	})
+	if want := overPage1(onArea("40", ""), onArea(`"A"`, ""), onArea("70", "")); err != nil || string(out) != want {
+		t.Errorf("ForCLI made %s, %v; want %s", out, err, want)
+	}
+	if want := []AreaLink{{1, "A", 4, &area}, {1, "C", 7, nil}}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("ForCLI asked for %+v, want %+v", asked, want)
+	}
+	no := errors.New("gone")
+	if out, err := ForCLI(kept, func(AreaLink) (int, error) { return 0, no }); err != no {
+		t.Errorf("ForCLI = %s, %v; want the error it was given", out, err)
+	}
+}
+
+func TestForCLILeavesWhatThePagesWroteAsItIs(t *testing.T) {
+	for _, c := range pagesWrote {
+		out, err := ForCLI([]byte(c.out), func(l AreaLink) (int, error) { return l.Area, nil })
+		if err != nil || string(out) != c.out {
+			t.Errorf("ForCLI(%s) = %s, %v", c.out, out, err)
+		}
+	}
+}
+
+func TestReadRefusesAnAreaLinkedToThatIsNotOne(t *testing.T) {
+	const area = `,"toArea":{"kind":"text","box":[0,0,1,1]}`
+	for _, box := range []string{
+		onArea(`"B"`, area), `{"kind":"text","at":[0,0,1,1],"said":""` + area + `}`,
+		onArea("1", `,"toArea":{}`), onArea("1", `,"toArea":{"kind":"text"}`), onArea("1", `,"toArea":{"box":[0,0,1,1]}`),
+		onArea("1", `,"toArea":{"kind":" ","box":[0,0,1,1]}`), onArea("1", `,"toArea":{"kind":"text","box":[0,0,1]}`),
+		onArea("1", `,"toArea":{"kind":"text","box":[0,0,1,null]}`), onArea("1", `,"toArea":{"kind":"text","box":[0,0,-1,1]}`),
+		onArea("1", `,"toArea":{"kind":"text","box":[0,0,1,1],"n":1}`), onArea("1", `,"toArea":"text"`),
+	} {
+		in := overPage1(box, boxOf("text"))
+		var refused Refusal
+		if out, _, err := Read([]byte(in)); !errors.As(err, &refused) {
+			t.Errorf("Read(%s) = %s, %v; want a Refusal", in, out, err)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -269,7 +270,13 @@ func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	built.Work = a.doc.Work
+	place, err := json.Marshal(pageAreas(t, built, 1)[0].Box)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, step := range steps {
+		// The screen's test has area 1 elsewhere than the book.
+		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
 		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
 		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)
 		got, err := built.Answer(t, sent["send"].(map[string]any)["file"].(string))

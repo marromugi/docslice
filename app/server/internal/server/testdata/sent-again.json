@@ -20,7 +20,7 @@
         { "kind": "flow", "at": [0.1, 0.4, 0.4, 0.5], "said": "線が抜けている" },
         { "kind": "note", "at": [0.5, 0.5, 0.2, 0.2], "said": "", "as": "refer", "to": "C" },
         { "kind": "omit", "at": [0.75, 0.75, 0.2, 0.2], "said": "要らない" },
-        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1 }
+        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1, "toArea": { "kind": "title", "box": [10, 5, 80, 10] } }
       ],
       "said": "全体",
       "ordered": true
@@ -33,7 +33,7 @@
       "boxes": [
         { "kind": "note", "at": [0.5, 0.5, 0.2, 0.2], "said": "", "as": "refer", "to": "B" },
         { "kind": "omit", "at": [0.75, 0.75, 0.2, 0.2], "said": "要らない" },
-        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1 }
+        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1, "toArea": { "kind": "title", "box": [10, 5, 80, 10] } }
       ],
       "said": "全体",
       "ordered": true

@@ -11,9 +11,15 @@ const shown = { page: 1, areas: [{ area, box: placed }] };
 
 it("letters the boxes and names the area each note is on", () => {
   expect(pageBoxes({ on: "areas", page: 1, boxes: [note, drawn], said: "", ordered: false }, shown)).toEqual([
-    { index: 0, letter: "A", box: note, area },
-    { index: 1, letter: "B", box: drawn, area: null },
+    { index: 0, letter: "A", box: note, area, linkedTo: undefined },
+    { index: 1, letter: "B", box: drawn, area: null, linkedTo: undefined },
   ]);
+});
+
+it("names what a box is linked to by the letter or the number it has now", () => {
+  const linked = (to: string | number, box?: [number, number, number, number]): DrawnBox => ({ ...drawn, as: "on", to, ...(box === undefined ? {} : { toArea: { kind: "flow", box } }) });
+  const boxes = [drawn, linked("A"), linked(2), linked(5, [10, 20, 40, 25]), linked(2, [60, 20, 40, 25])];
+  expect(pageBoxes({ on: "areas", page: 1, boxes, said: "", ordered: false }, shown).map((b) => b.linkedTo)).toEqual([undefined, "A", 2, 2, undefined]);
 });
 
 it("has none for no reply, or another page's", () => {

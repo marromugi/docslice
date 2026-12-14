@@ -51,14 +51,26 @@ type wire struct {
 }
 
 type box struct {
-	Kind *string         `json:"kind"`
-	At   *[]*float64     `json:"at"`
-	Said *string         `json:"said"`
-	As   *string         `json:"as"`
-	To   json.RawMessage `json:"to"`
+	Kind   *string         `json:"kind"`
+	At     *[]*float64     `json:"at"`
+	Said   *string         `json:"said"`
+	As     *string         `json:"as"`
+	To     json.RawMessage `json:"to"`
+	ToArea *struct {
+		Kind *string     `json:"kind"`
+		Box  *[]*float64 `json:"box"`
+	} `json:"toArea"`
 }
 
-// The replies as the CLI reads them, members in the order the pages wrote them.
+// Area is an area as it was when a box was linked to it: its kind, and where it is on the page as build's report has
+// it (left, top, width, height in page units). Areas cut again are numbered anew, so the number alone doesn't name one.
+type Area struct {
+	Kind string     `json:"kind"`
+	Box  [4]float64 `json:"box"`
+}
+
+// The replies as the CLI reads them, members in the order the pages wrote them, but for toArea, which is the app's own
+// and which ForCLI takes out.
 type (
 	doubtAnswer struct {
 		Page   int     `json:"page"`
@@ -78,11 +90,12 @@ type (
 		Said string `json:"said"`
 	}
 	drawn struct {
-		Kind string          `json:"kind"`
-		At   [4]float64      `json:"at"`
-		Said string          `json:"said"`
-		As   string          `json:"as,omitempty"`
-		To   json.RawMessage `json:"to,omitempty"`
+		Kind   string          `json:"kind"`
+		At     [4]float64      `json:"at"`
+		Said   string          `json:"said"`
+		As     string          `json:"as,omitempty"`
+		To     json.RawMessage `json:"to,omitempty"`
+		ToArea *Area           `json:"toArea,omitempty"`
 	}
 	overAreas struct {
 		Page    int     `json:"page"`
@@ -92,7 +105,7 @@ type (
 	}
 )
 
-// Read reads one reply. It returns the reply as the CLI is to read it, and the target it is on: a doubt
+// Read reads one reply. It returns the reply as the app keeps it, which ForCLI makes what the CLI reads, and the target it is on: a doubt
 // ("p3 doubt loose-9"), a flow ("p3 flow 2"), or a page's areas ("p3 areas"). An answer to a doubt and a note
 // beside it are on the same target, as the CLI keeps one of them. Every error is a Refusal: the reply is not one
 // the pages write. The CLI takes some of those (onlyReadRefuses in reply_test.go).
@@ -267,32 +280,67 @@ func readBoxes(page int, boxes []box, said *string, ordered *bool) (any, error) 
 				return nil, refuse("%s: to is another box's letter or an area's number", name)
 			}
 		}
+		if b.ToArea != nil {
+			if _, ok := areaNumber(d.To); !ok {
+				return nil, refuse("%s: toArea goes with a link to an area's number", name)
+			}
+			if trimmed(b.ToArea.Kind) == "" || b.ToArea.Box == nil || len(*b.ToArea.Box) != 4 {
+				return nil, refuse("%s: toArea holds the area's kind and its box, four numbers: left, top, width, height", name)
+			}
+			d.ToArea = &Area{Kind: trimmed(b.ToArea.Kind)}
+			for k, v := range *b.ToArea.Box {
+				if v == nil || k >= 2 && *v < 0 {
+					return nil, refuse("%s: toArea's box is left, top, width and height, in page units", name)
+				}
+				d.ToArea.Box[k] = *v
+			}
+		}
 		r.Boxes[i] = d
 	}
 	return r, nil
 }
 
-// AreaLink is a box of a page's reply linked to an area by the area's number.
-type AreaLink struct {
-	Page  int
-	Index int    // the box's place in the reply, from 0
-	Box   string // the box's letter
-	Area  int
+// areaNumber reads to as an area's number; false for a box's letter, or no link.
+func areaNumber(to json.RawMessage) (int, bool) {
+	n, err := strconv.Atoi(string(to))
+	return n, err == nil
 }
 
-// AreaLinks returns the links to areas in a reply as Read returned it; none in a reply that isn't over a page's areas.
-func AreaLinks(read json.RawMessage) ([]AreaLink, error) {
+// AreaLink is a box of a page's reply linked to an area.
+type AreaLink struct {
+	Page int
+	Box  string // the box's letter
+	Area int    // the area's number when the box was linked
+	As   *Area  // the area as it was then; nil in a reply from before the app kept it
+}
+
+// ForCLI turns a reply as Read returned it into what the CLI reads: each link to an area is to the number now gives
+// for it, and the app's own members are left out. An error from now is returned as it is.
+func ForCLI(kept json.RawMessage, now func(AreaLink) (int, error)) (json.RawMessage, error) {
 	var r overAreas
-	if err := json.Unmarshal(read, &r); err != nil {
+	if err := json.Unmarshal(kept, &r); err != nil {
 		return nil, fmt.Errorf("read the links of a reply: %w", err)
 	}
-	var links []AreaLink
-	for i, b := range r.Boxes {
-		if n, err := strconv.Atoi(string(b.To)); err == nil {
-			links = append(links, AreaLink{r.Page, i, letter(i), n})
-		}
+	if r.Boxes == nil {
+		return kept, nil
 	}
-	return links, nil
+	for i := range r.Boxes {
+		b := &r.Boxes[i]
+		linked, ok := areaNumber(b.To)
+		if !ok {
+			continue
+		}
+		n, err := now(AreaLink{r.Page, letter(i), linked, b.ToArea})
+		if err != nil {
+			return nil, err
+		}
+		b.To, b.ToArea = json.RawMessage(strconv.Itoa(n)), nil
+	}
+	out, err := json.Marshal(r)
+	if err != nil {
+		return nil, fmt.Errorf("write a reply for the CLI: %w", err)
+	}
+	return out, nil
 }
 
 // letter is the letter the CLI gives box i of a page, for i below MaxBoxes: A, …, Z, AA, …, AZ.

@@ -189,27 +189,6 @@ func clearDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedb
 	}{n}, "the draft cleared")
 }
 
-// writeSend writes replies as send n, and beside it where the areas they are linked to are, once every link is found to
-// hold. before holds the replies sent before it.
-func writeSend(folder *work.Folder, n int, replies []json.RawMessage, before []store.Reply) (string, error) {
-	last, err := lastLinks(folder, before)
-	if err != nil {
-		return "", err
-	}
-	places, err := linksHold(folder, replies, last)
-	if err != nil {
-		return "", err
-	}
-	if err := folder.WriteAreaPlaces(n, places); err != nil {
-		return "", err
-	}
-	ordered, err := linkedFirst(replies)
-	if err != nil {
-		return "", err
-	}
-	return folder.WriteSent(n, ordered)
-}
-
 // sendDraft writes the document's draft into its WORK folder as a file `docslice answer --from` reads, and answers
 // with the send, the line to paste into Claude Code, and the replies sent.
 func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedback) {
@@ -228,14 +207,14 @@ func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedba
 		return
 	}
 	defer folder.Close()
-	before, _, err := fb.Feedback(r.Context(), doc.ID)
-	if err != nil {
-		feedbackFailed(w, doc.ID, "the send could not be recorded in the database", err)
-		return
-	}
 	var writeErr error
 	sent, replies, err := fb.SendDraft(r.Context(), doc.ID, time.Now(), func(n int, replies []json.RawMessage) (string, error) {
-		file, err := writeSend(folder, n, replies, before)
+		forCLI, err := linkedToAreasNow(folder, replies)
+		if err != nil {
+			writeErr = err
+			return "", err
+		}
+		file, err := folder.WriteSent(n, forCLI)
 		writeErr = err
 		return file, err
 	})

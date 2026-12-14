@@ -8,8 +8,8 @@ import { useBoxInspector } from "./useBoxInspector";
 afterEach(cleanup);
 
 const area = (n: number, box: Area["box"]): Area => ({ n, kind: "flow", label: "", box, pageMdLines: null });
-const a: PageBox = { index: 0, letter: "A", box: { kind: "note", at: [0, 0, 0.1, 0.1], said: "" }, area: null };
-const b: PageBox = { index: 1, letter: "B", box: { kind: "flow", at: [0, 0, 0.1, 0.1], said: "", as: "refer", to: 2 }, area: null };
+const a: PageBox = { index: 0, letter: "A", box: { kind: "note", at: [0, 0, 0.1, 0.1], said: "" }, area: null, linkedTo: undefined };
+const b: PageBox = { index: 1, letter: "B", box: { kind: "flow", at: [0, 0, 0.1, 0.1], said: "", as: "refer", to: 2 }, area: null, linkedTo: 2 };
 const boxes = [a, b];
 
 function inspect(box: PageBox) {
@@ -35,12 +35,22 @@ it("shows what a linked box is linked to and how", () => {
   expect([inspector.link, inspector.as]).toEqual(["area 2", "refer"]);
 });
 
+it("shows the number an area has now, not the one it had when the box was linked to it", () => {
+  const { inspector } = inspect({ ...b, box: { ...b.box, to: 7 } });
+  expect(inspector.link).toBe("area 2");
+  expect(inspector.targets.map((t) => t.value)).toEqual(["box A", "area 2"]);
+});
+
 it("still offers the area a box is linked to once the page no longer has it, so the link can be taken off", () => {
-  const { inspector } = inspect({ ...b, box: { ...b.box, to: 9 } });
-  expect(inspector.link).toBe("area 9");
-  expect(inspector.targets.at(-1)).toEqual({ value: "area 9", label: "Area 9, not on the page now" });
+  // Area 2 is on the page, but isn't the one the box was linked to.
+  const { inspector } = inspect({ ...b, linkedTo: undefined });
+  expect(inspector.targets.slice(1)).toEqual([
+    { value: "area 2", label: "Area 2 flow" },
+    { value: "area gone", label: "Area 2, not on the page now" },
+  ]);
+  expect(inspector.link).toBe("area gone");
 });
 
 it("still offers the area a box is linked to when the area has no place on the page", () => {
-  expect(inspect({ ...b, box: { ...b.box, to: 1 } }).inspector.targets.map((t) => t.value)).toContain("area 1");
+  expect(inspect({ ...b, linkedTo: 1 }).inspector.targets.map((t) => t.value)).toContain("area 1");
 });

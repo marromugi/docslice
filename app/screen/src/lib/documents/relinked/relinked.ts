@@ -1,7 +1,11 @@
-import type { DrawnBox } from "@/lib/documents/reply";
+import type { DrawnBox, ToArea } from "@/lib/documents/reply";
+
+/** What a box is linked to: a box by its letter, or an area by its number, with the area as it is now. */
+export type LinkTo = { to: string | number; toArea?: ToArea };
 
 /** box linked as link says, in place of any link it had; with link null, linked to nothing. */
-export function relinked(box: DrawnBox, link: { as: "on" | "refer"; to: string | number } | null): DrawnBox {
+export function relinked(box: DrawnBox, link: ({ as: "on" | "refer" } & LinkTo) | null): DrawnBox {
   const { kind, at, said } = box;
-  return link === null ? { kind, at, said } : { kind, at, said, as: link.as, to: link.to };
+  if (link === null) return { kind, at, said };
+  return { kind, at, said, as: link.as, to: link.to, ...(link.toArea === undefined ? {} : { toArea: link.toArea }) };
 }

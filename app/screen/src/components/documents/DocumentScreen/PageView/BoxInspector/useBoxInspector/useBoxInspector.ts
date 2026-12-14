@@ -20,8 +20,11 @@ export function useBoxInspector(
 ): UseBoxInspector {
   const [said, setSaid] = useState(box.box.said);
   const { to } = box.box;
-  // Offered still, or the list would show the box as not linked and leave no way to take the link off.
-  const gone = typeof to === "number" && !areas.some((area) => area.n === to && area.box !== null);
+  const linked = typeof box.linkedTo === "number" ? `area ${String(box.linkedTo)}` : undefined;
+  // Offered still, or the list would show the box as not linked and leave no way to take the link off. Not by its
+  // number alone, which can be another area's now.
+  const missing = typeof to === "number" && !areas.some((area) => area.n === box.linkedTo && area.box !== null);
+  const link = to === undefined ? "" : typeof to === "string" ? `box ${to}` : (linked ?? "area gone");
   const keep = () => {
     if (said.trim() !== box.box.said) onSaid(said);
   };
@@ -35,7 +38,7 @@ export function useBoxInspector(
       event.preventDefault();
       keep();
     },
-    link: to === undefined ? "" : typeof to === "string" ? `box ${to}` : `area ${String(to)}`,
+    link,
     targets: [
       ...boxes
         .filter((b) => b.index !== box.index)
@@ -44,7 +47,7 @@ export function useBoxInspector(
           label: area === null ? `Box ${letter} ${other.kind}` : `Box ${letter}, the note on Area ${String(area.n)}`,
         })),
       ...areas.filter((area) => area.box !== null).map((area) => ({ value: `area ${String(area.n)}`, label: `Area ${String(area.n)} ${area.kind}` })),
-      ...(gone ? [{ value: `area ${String(to)}`, label: `Area ${String(to)}, not on the page now` }] : []),
+      ...(missing ? [{ value: link, label: `Area ${String(to)}, not on the page now` }] : []),
     ],
     chooseLink: (value) => {
       const [what, name] = value.split(" ");

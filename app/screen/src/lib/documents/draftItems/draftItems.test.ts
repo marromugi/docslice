@@ -43,6 +43,14 @@ it("says what a box is to another box or area", () => {
   expect(items.map((item) => item.where)).toEqual(["p1 · Box A flow", "p1 · Box B omit, a note on Box A", "p1 · Box C note, referred to from Area 2"]);
 });
 
+it("names the area a box is linked to by the number it has now, on the page on screen", () => {
+  const on = (to: number, box: [number, number, number, number]): DrawnBox => ({ kind: "note", at: [0, 0.5, 0.1, 0.1], said: "", as: "on", to, toArea: { kind: "flow", box } });
+  const linked = [kept(1, { on: "areas", page: 2, boxes: [on(5, [10, 20, 40, 25]), on(2, [60, 20, 40, 25])], said: "", ordered: false })];
+  const where = (page: number) => draftItems(linked, { page, areas: [{ area, box: null }] }).map((item) => item.where);
+  expect(where(2)).toEqual(["p2 · Box A note, a note on Area 2", "p2 · Box B note, a note on Area 2, not on the page now"]);
+  expect(where(1)).toEqual(["p2 · Box A note, a note on Area 5", "p2 · Box B note, a note on Area 2"]);
+});
+
 it("says in the screen's words that all sent before is taken back, as one item that goes as a whole", () => {
   expect(draftItems([kept(1, allTakenBack(2))], null)).toEqual([
     { key: "1", where: "p2 · the whole page", kind: null, text: "Takes back every note and box sent before", remove: { replyId: 1 } },
