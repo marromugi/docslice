@@ -30,7 +30,7 @@ type Document struct {
 }
 
 // pictures are the pictures a page's Markdown names, which the document reaches through the page's folder.
-var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()((?:area_[0-9]+\.png|chart\.png|flow_[0-9]+\.svg)\))`)
+var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()((?:(?:area|note)_[0-9]+\.png|chart\.png|flow_[0-9]+\.svg)\))`)
 
 func inFolder(markdown string, number int) string {
 	return pictures.ReplaceAllString(markdown, fmt.Sprintf("${1}p%d/${2}", number))
