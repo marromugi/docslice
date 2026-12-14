@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
@@ -56,6 +57,9 @@ type sheet struct {
 	lastRow      int
 	lastCol      int
 	xs, ys       []float64
+	end          float64 // the right edge of the sheet's last column
+	digit        float64 // the width of a digit of the workbook's first font, in px
+	digitSize    float64 // the size of that font, in px
 	merged       map[model.Cell]model.Cell
 	covered      map[model.Cell]bool
 	anchors      []*ooxml.Node
@@ -114,10 +118,12 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		drawingPart: drawingPart, fonts: st.Find(ooxml.X, "fonts").Kids(), fills: st.Find(ooxml.X, "fills").Kids(),
 		borders: st.Find(ooxml.X, "borders").Kids(), xfs: st.Find(ooxml.X, "cellXfs").Kids()}
 	digit := 8.0
-	switch strings.ToLower(at(s.fonts, 0, "font").Child("name").AttrOr("val", "")) {
+	first := at(s.fonts, 0, "font")
+	switch strings.ToLower(first.Child("name").AttrOr("val", "")) {
 	case "calibri", "arial", "aptos narrow":
 		digit = 7
 	}
+	s.digit, s.digitSize = digit, sizeOf(first)
 	var shared []string
 	if z.Has("xl/sharedStrings.xml") {
 		for _, si := range z.Tree("xl/sharedStrings.xml").Children {
@@ -216,6 +222,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	for i := 0; i < s.lastRow+2; i++ {
 		s.ys = append(s.ys, s.ys[len(s.ys)-1]+s.height(i))
 	}
+	s.end = beyond(s.xs, model.SheetColumns, s.width)
 	corner := func(ref string) model.Cell {
 		digits := strings.Map(func(ch rune) rune {
 			if unicode.IsDigit(ch) {
@@ -256,6 +263,18 @@ func (s *sheet) drawCells(c *context) {
 	}
 	path.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
 	grid := path.String()
+	filled := map[model.Cell]bool{}
+	for _, k := range s.cells {
+		if k.value != "" {
+			filled[model.Cell{Row: k.row, Col: k.col}] = true
+		}
+	}
+	for first := range s.merged {
+		filled[first] = true
+	}
+	for k := range s.covered {
+		filled[k] = true
+	}
 	var fills, borders, texts []string
 	for _, k := range s.cells {
 		if k.row > s.lastRow || k.col > s.lastCol {
@@ -305,10 +324,39 @@ func (s *sheet) drawCells(c *context) {
 		if k.value == "" || s.covered[at] {
 			continue
 		}
-		if last, ok := s.merged[at]; ok {
+		last, merged := s.merged[at]
+		if merged {
 			x1, y1 = s.xs[min(last.Col, s.lastCol)+1], s.ys[min(last.Row, s.lastRow)+1]
 		}
-		texts = append(texts, s.cellText(c, k, xf, x0, y0, x1, y1)...)
+		if x1 <= x0 || y1 <= y0 { // a hidden column or row shows nothing of its cells
+			continue
+		}
+		spill := func(align string) (left, right float64) {
+			left, right = x0, x1
+			if align != "r" {
+				right = s.end
+				for col := k.col + 1; col <= s.lastCol; col++ {
+					if filled[model.Cell{Row: k.row, Col: col}] {
+						right = s.xs[col]
+						break
+					}
+				}
+			}
+			if align != "l" {
+				left = 0
+				for col := k.col - 1; col >= 0; col-- {
+					if filled[model.Cell{Row: k.row, Col: col}] {
+						left = s.xs[col+1]
+						break
+					}
+				}
+			}
+			return left, right
+		}
+		if merged {
+			spill = nil
+		}
+		texts = append(texts, s.cellText(c, k, xf, x0, y0, x1, y1, spill)...)
 	}
 	*c.out = append(*c.out, fills...)
 	*c.out = append(*c.out, grid)
@@ -316,13 +364,19 @@ func (s *sheet) drawCells(c *context) {
 	*c.out = append(*c.out, texts...)
 }
 
-// cellText draws a cell's value into the place from (x0, y0) to (x1, y1).
-func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 float64) []string {
-	font := at(s.fonts, ooxml.Int(xf.AttrOr("fontId", "0")), "font")
-	size := 11 * pt
+// sizeOf returns the size of a font of the styles, in px.
+func sizeOf(font *ooxml.Node) float64 {
 	if fs := font.Child("sz"); fs != nil {
-		size = ooxml.Float(fs.Must("val")) * pt
+		return ooxml.Float(fs.Must("val")) * pt
 	}
+	return 11 * pt
+}
+
+// cellText draws a cell's value into the place from (x0, y0) to (x1, y1), cut at its edges as Excel cuts it. Text
+// that may run on past the place sideways is cut where spill says, given the alignment; spill is nil when it may not.
+func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 float64, spill func(align string) (left, right float64)) []string {
+	font := at(s.fonts, ooxml.Int(xf.AttrOr("fontId", "0")), "font")
+	size := sizeOf(font)
 	al := xf.Find(ooxml.X, "alignment")
 	ha, _ := al.Attr("horizontal")
 	va, rot := al.AttrOr("vertical", "bottom"), al.AttrOr("textRotation", "")
@@ -339,13 +393,22 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 		align = "l"
 	}
 	vertical := rot == "255"
+	turned := rot != "" && rot != "0" && !vertical
 	wrap, _ := al.Attr("wrapText")
+	value := k.value
+	if k.number && !turned && !vertical {
+		// A column's width is the count of digits it holds (ECMA-376 18.3.1.13); a number with more is shown as #s
+		// filling the cell.
+		if float64(utf8.RuneCountInString(value))*s.digit*size/s.digitSize > x1-x0 {
+			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
+		}
+	}
 	color := sheetColorOr(font.Child("color"), c.th, "#000000")
 	if color == "" {
 		color = "#000000"
 	}
 	var lines []textLine
-	for _, seg := range strings.Split(k.value, "\n") {
+	for _, seg := range strings.Split(value, "\n") {
 		pieces := []string{seg}
 		if vertical {
 			pieces = wrapped(seg, size, y1-y0-4)
@@ -362,16 +425,29 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	}
 	var out []string
 	emitLines(&out, lines, rect{x0 + 3, y0 + 1, x1 - x0 - 6, y1 - y0 - 2}, valign, vertical)
-	if rot != "" && rot != "0" && rot != "255" {
+	if turned {
 		deg := ooxml.Int(rot)
 		if deg <= 90 {
 			deg = -deg
 		} else {
 			deg -= 90
 		}
-		out = append(append([]string{`<g transform="rotate(` + strconv.Itoa(deg) + " " + f1((x0+x1)/2) + " " + f1((y0+y1)/2) + `)">`}, out...), "</g>")
+		return append(append([]string{`<g transform="rotate(` + strconv.Itoa(deg) + " " + f1((x0+x1)/2) + " " + f1((y0+y1)/2) + `)">`}, out...), "</g>")
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	left, right := x0, x1
+	switch {
+	case k.number: // shown whole or as #s, never cut
+		left, right = 0, s.end
+	case spill != nil && !vertical && wrap != "1" && (ha == "" || ha == "general" || ha == "left" || ha == "right" ||
+		ha == "center" || ha == "centerContinuous"):
+		left, right = spill(align)
+	}
+	place := f1(left) + `" y="` + f1(y0) + `" width="` + f1(right-left) + `" height="` + f1(y1-y0)
+	viewBox := f1(left) + " " + f1(y0) + " " + f1(right-left) + " " + f1(y1-y0)
+	return append(append([]string{`<svg x="` + place + `" viewBox="` + viewBox + `" overflow="hidden">`}, out...), "</svg>")
 }
 
 // width returns the width of column i, hidden or past the columns drawn.
