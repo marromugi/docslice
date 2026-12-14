@@ -23,7 +23,7 @@
     docslice build FILE WORK --pages N     # 作り直す。doubts.json、page.md、areas.png が新しくなる
     docslice answer FILE WORK N ID accept  # `refer` の箱で重ねた領域の、重なりの怪しい所だけに使う
 
-RANGE は、シートなら Excel の番地（`B32:AO45`）、スライドと Word の資料なら grid.png のマス（`B2:H5`）。areas.json の `cols` が 12 でないページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
+RANGE は、シートなら Excel の番地（`B32:AO45`）、スライドと Word の資料なら grid.png のマス（`B2:H5`）。areas.json に 12 でない `cols` があるページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
 
 ## 進め方
 
