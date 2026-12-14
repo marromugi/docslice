@@ -35,19 +35,27 @@ func body(inner string) string {
 func TestDatesKept(t *testing.T) {
 	const code = ` DATE \@ &quot;yyyy-MM-dd&quot; `
 	empty := strings.Repeat(`<w:r></w:r>`, 2)
+	const begin, end = `<w:r><w:fldChar w:fldCharType="begin"/></w:r>`, `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	inCode := func(inner string) string { // a field with another in its code
+		return field(fieldText, "IF "+`</w:instrText></w:r>`+inner+`<w:r><w:instrText xml:space="preserve">`+" = 1")
+	}
 	for _, c := range []struct{ name, was, want string }{
 		{"a date", "前" + field(fieldText, code) + "後", "前" + empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>` + "後"},
 		{"a time, its code in pieces and in small letters", field(fieldText, " ti", "me "), empty + empty + fieldText + `<w:r></w:r>`},
 		{"a simple date", "前" + simpleField(code, fieldText) + "後", "前" + fieldText + "後"},
 		{"a simple date with no text", `<w:fldSimple w:instr="DATE"/>`, ""},
+		{"a date with no text", field("", "DATE") + field(`<w:r><w:t></w:t></w:r>`, "DATE") + begin + `<w:r><w:instrText>DATE</w:instrText></w:r>` + end, ""},
 		{"another field", field(fieldText, " PAGE ") + simpleField("SAVEDATE", fieldText), ""},
 		{"a date another field shows", field(field(fieldText, "DATE"), "HYPERLINK x"), field(empty+`<w:r></w:r>`+fieldText+`<w:r></w:r>`, "HYPERLINK x")},
-		{"a date in another field's code", field(fieldText, "IF "+`</w:instrText></w:r>`+field(fieldText, "DATE")+simpleField("DATE", fieldText)+`<w:r><w:instrText>`+" = 1"), ""},
-		{"a field's end alone", `<w:r><w:fldChar w:fldCharType="end"/></w:r>`, ""},
+		{"a date in another field's code", inCode(field(fieldText, "DATE") + simpleField("DATE", fieldText)), inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r>` + `<w:r></w:r>`)},
+		{"another field in a field's code", inCode(field(fieldText, "PAGE")), ""},
+		{"a field's end alone", end, ""},
+		{"an end alone in a simple date", simpleField("DATE", end+fieldText), end + fieldText},
+		{"a field begun in a simple date and not ended", simpleField("DATE", fieldText+begin) + field(fieldText, "DATE"), fieldText + begin + empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>`},
 		{"no field", fieldText, ""},
 	} {
 		want := body(c.want)
-		if c.want == "" && c.name != "a simple date with no text" {
+		if c.want == "" { // left as it is
 			want = body(c.was)
 		}
 		if got, err := datesKept([]byte(body(c.was))); err != nil || string(got) != want {

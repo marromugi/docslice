@@ -51,12 +51,12 @@ func (LibreOffice) pdf(path string) (string, error) {
 			return "", err
 		}
 		if strings.ToLower(filepath.Ext(path)) == ".docx" {
-			dir, err := os.MkdirTemp(folder, "dates-")
-			if err != nil {
+			dir := filepath.Join(folder, "dates") // always the same: a FILENAME field can show it
+			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return "", err
 			}
 			defer os.RemoveAll(dir)
-			copied := filepath.Join(dir, filepath.Base(path)) // of the same name, as the PDF is named after it
+			copied := filepath.Join(dir, filepath.Base(path)) // of the same name, for the PDF's and for a FILENAME field
 			if dated, err := withDatesKept(path, copied); err != nil {
 				return "", err
 			} else if dated {

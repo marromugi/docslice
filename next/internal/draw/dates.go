@@ -15,7 +15,7 @@ import (
 	"github.com/marromugi/docslice/internal/ooxml"
 )
 
-// withDatesKept writes a copy of a docx in which each DATE and TIME field is the text the file keeps for it, and
+// withDatesKept writes a copy of a docx in which each DATE and TIME field is the text the file keeps for it, if any, and
 // reports whether there was one; with none, no copy is written. LibreOffice draws such a field as of the moment it
 // draws, so the pages would be others each time they are drawn, and say what the file does not.
 func withDatesKept(path, copied string) (bool, error) {
@@ -78,34 +78,41 @@ func readPart(part *zip.File) ([]byte, error) {
 // span is a stretch of a part, in bytes.
 type span struct{ from, to int64 }
 
-// dateField is a field being read: its code, and the tags that make it a field.
+// dateField is a field being read: its code, the tags that make it a field, and the text kept for it.
 type dateField struct {
+	simple bool // a fldSimple: its code is an attribute, and all it holds is its text
 	code   string
 	result bool // its code is read: what follows is its text
 	tags   []span
+	texts  []span // the elements of its text, empty ones apart
 }
 
-func (f dateField) isDate() bool {
+// kept reports whether the field is a DATE or TIME that the file keeps a text for.
+func (f dateField) kept() bool {
 	words := strings.Fields(f.code)
-	return len(words) > 0 && (strings.EqualFold(words[0], "DATE") || strings.EqualFold(words[0], "TIME"))
+	return len(f.texts) > 0 && len(words) > 0 && (strings.EqualFold(words[0], "DATE") || strings.EqualFold(words[0], "TIME"))
 }
 
-// datesKept returns a part without the tags that make a DATE or TIME a field, so that only its text is left. A field
-// in another's code is left as it is: it is not drawn itself.
+// datesKept returns a part without the tags that make a DATE or TIME a field, so that only its text is left. Of one
+// in another field's code the text goes too: the other field keeps its own text, and LibreOffice would draw both.
+// A date the file keeps no text for stays a field.
 func datesKept(part []byte) ([]byte, error) {
 	if !bytes.Contains(part, []byte("instr")) {
 		return part, nil
 	}
 	var cut []span
-	var fields []*dateField // the fldChar fields begun and not ended
-	var simple []*dateField // the fldSimple elements begun and not ended
-	inCode := func() bool {
-		for _, f := range fields {
-			if !f.result {
-				return true
-			}
+	var fields []*dateField // begun and not ended, the outer first
+	inCode := func() bool { return slices.ContainsFunc(fields, func(f *dateField) bool { return !f.result }) }
+	end := func(tag span) {
+		f := fields[len(fields)-1]
+		fields = fields[:len(fields)-1]
+		if f.tags = append(f.tags, tag); !f.kept() {
+			return
 		}
-		return false
+		cut = append(cut, f.tags...)
+		if inCode() {
+			cut = append(cut, f.texts...)
+		}
 	}
 	d := xml.NewDecoder(bytes.NewReader(part))
 	for {
@@ -124,19 +131,15 @@ func datesKept(part []byte) ([]byte, error) {
 			}
 			switch t.Name.Local {
 			case "fldSimple":
-				f := &dateField{code: attrOf(t, "instr")}
-				if !inCode() && f.isDate() {
-					cut = append(cut, span{from, d.InputOffset()})
-				}
-				simple = append(simple, f)
-			case "fldChar", "instrText":
-				var text struct {
+				fields = append(fields, &dateField{simple: true, code: attrOf(t, "instr"), result: true, tags: []span{{from, d.InputOffset()}}})
+			case "fldChar", "instrText", "t":
+				var held struct {
 					Text string `xml:",chardata"`
 				}
-				if err := d.DecodeElement(&text, &t); err != nil {
+				if err := d.DecodeElement(&held, &t); err != nil {
 					return nil, err
 				}
-				kind := attrOf(t, "fldCharType")
+				whole, kind := span{from, d.InputOffset()}, attrOf(t, "fldCharType")
 				if kind == "begin" {
 					fields = append(fields, &dateField{})
 				}
@@ -144,24 +147,26 @@ func datesKept(part []byte) ([]byte, error) {
 					continue
 				}
 				f := fields[len(fields)-1]
-				f.tags = append(f.tags, span{from, d.InputOffset()})
-				switch kind {
-				case "separate":
-					f.result = true
-				case "end":
-					if fields = fields[:len(fields)-1]; !inCode() && f.isDate() {
-						cut = append(cut, f.tags...)
+				switch {
+				case kind == "end" && f.simple: // an end with no begin
+				case kind == "end":
+					end(whole)
+				case t.Name.Local == "t":
+					if f.result && held.Text != "" {
+						f.texts = append(f.texts, whole)
 					}
-				case "":
-					f.code += text.Text
+				default:
+					f.tags = append(f.tags, whole)
+					f.result = f.result || kind == "separate"
+					f.code += held.Text
 				}
 			}
 		case xml.EndElement:
 			if t.Name.Space == ooxml.W && t.Name.Local == "fldSimple" {
-				f := simple[len(simple)-1]
-				if simple = simple[:len(simple)-1]; !inCode() && f.isDate() {
-					cut = append(cut, span{from, d.InputOffset()})
+				for !fields[len(fields)-1].simple { // begun in it and not ended
+					fields = fields[:len(fields)-1]
 				}
+				end(span{from, d.InputOffset()})
 			}
 		}
 	}
