@@ -264,11 +264,14 @@ func TestXlsxMalformedIsAnError(t *testing.T) {
 }
 
 func TestOpenNamesTheFormatsItReads(t *testing.T) {
-	for _, path := range []string{"notes.docx", "README"} {
+	for _, path := range []string{"notes.txt", "README"} {
 		_, err := read.Open(path)
-		if err == nil || !strings.Contains(err.Error(), ".pptx, .xlsx, .xlsm") {
+		if err == nil || !strings.Contains(err.Error(), ".docx, .pptx, .xlsx, .xlsm") {
 			t.Errorf("Open(%q) error = %v", path, err)
 		}
+	}
+	if _, err := read.Open("notes.docx"); err == nil || !strings.Contains(err.Error(), "no pages until it is laid out") {
+		t.Errorf("Open of a docx with no layout: %v", err)
 	}
 	if _, err := read.Open(filepath.Join(t.TempDir(), "missing.xlsx")); err == nil {
 		t.Error("Open of a missing file gave no error")

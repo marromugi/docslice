@@ -114,8 +114,9 @@ func TestWithDatesKept(t *testing.T) {
 	if _, err := withDatesKept(path, copied); err == nil || !strings.Contains(err.Error(), "word/header1.xml") {
 		t.Errorf("a part cut short: %v; want it named", err)
 	}
-	if _, err := withDatesKept(filepath.Join(dir, "none.docx"), copied); err == nil {
-		t.Error("a file that is not there is no error")
+	none := filepath.Join(dir, "none.docx")
+	if _, err := withDatesKept(none, copied); err == nil || !strings.Contains(err.Error(), none) {
+		t.Errorf("a file that is not there: %v; want it named", err)
 	}
 }
 

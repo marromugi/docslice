@@ -21,7 +21,7 @@ import (
 func withDatesKept(path, copied string) (bool, error) {
 	in, err := zip.OpenReader(path)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%s cannot be read as a .docx: %w", path, err)
 	}
 	defer in.Close()
 	changed := map[*zip.File][]byte{}
