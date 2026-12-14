@@ -138,7 +138,6 @@ func TestRunNamesTheProgramThatFailed(t *testing.T) {
 	}
 }
 
-// The expected pictures are what the first implementation finds in the same page.
 func TestWebPictures(t *testing.T) {
 	page := `<!DOCTYPE html><HTML><head><style>td { x: "<img src=no.png>" }</style><script>var s = "<table><img src='no2.png' width=500 height=500>";</script></head>
 <body><!-- <table><img src="c.png" width="999" height="999"> -->
@@ -148,23 +147,13 @@ func TestWebPictures(t *testing.T) {
 <p>between</p>
 <table><tr><td></td><td rowspan="3"></td><td><img alt=">" src="s.png" width="120" height="100"></td></tr><tr><td></td><td><img src="t.png" width="1" height="1"></td></tr></table>
 </body></HTML>`
-	got, err := webPictures(page)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []webPicture{{1, 0, 0, "a&b.png", 20000}, {1, 0, 3, "q.png", 100}, {1, 1, 3, "r.png", 15000}, {1, 3, 0, "nosize.png", 0},
-		{2, 0, 2, "s.png", 12000}, {2, 1, 2, "t.png", 1}}
-	if !reflect.DeepEqual(got, want) {
+	want := []string{"a&b.png", "q.png", "r.png", "nosize.png", "s.png", "t.png"}
+	if got := webPictures(page); !reflect.DeepEqual(got, want) {
 		t.Errorf("webPictures:\n got %v\nwant %v", got, want)
 	}
-	for _, bad := range []string{`<table><tr><td rowspan="two"></td></tr></table>`, `<img width=10 height=10/>`} {
-		if _, err := webPictures(bad); err == nil {
-			t.Errorf("webPictures(%q) gave no error", bad)
-		}
-	}
-	for _, odd := range []string{"", "<", "<!-- open", "<img src='open", "<script>never closed", "< img>", "<img =x src=a.png>"} {
-		if _, err := webPictures(odd); err != nil {
-			t.Errorf("webPictures(%q) = %v", odd, err)
+	for _, odd := range []string{"", "<", "<!-- open", "<img src='open", "<script>never closed", "< img>"} {
+		if got := webPictures(odd); got != nil {
+			t.Errorf("webPictures(%q) = %v", odd, got)
 		}
 	}
 }
@@ -363,39 +352,6 @@ func TestOwnDrawsASheet(t *testing.T) {
 	}
 	if _, err := o.Picture(path, 3); err == nil {
 		t.Error("a chart sheet was drawn by its cells")
-	}
-}
-
-// A chart's hole takes the picture of the chart anchored at its anchor's cell: for a frame turned a quarter that is
-// the corner the hole names, not its own, and for any other its own, whatever chart lies at its swapped corner.
-func TestHoleChartFindsTheChartAtTheAnchor(t *testing.T) {
-	cells := &model.Cells{}
-	for i := 0; i <= 30; i++ {
-		cells.Xs = append(cells.Xs, float64(64*i))
-		cells.Ys = append(cells.Ys, float64(20*i))
-	}
-	hole := func(box, from string) string {
-		return `<rect ` + box + ` fill="#F3E8FF"` + from + ` stroke="#9333EA" stroke-dasharray="4 3"/><text x="0" y="0" font-size="10" fill="#9333EA">[未対応: chart]</text>`
-	}
-	for _, c := range []struct {
-		hole  string
-		drawn []chart
-		want  string
-	}{
-		{hole(`x="408.0" y="-80.0" width="80.0" height="640.0"`, ` data-anchor="128.0 200.0"`), // anchored at row 10, column 2
-			[]chart{{0, 8, "other"}, {10, 2, "own"}}, "own"},
-		{hole(`x="512.0" y="0.0" width="192.0" height="120.0"`, ""),
-			[]chart{{10, 2, "other"}, {0, 8, "own"}}, "own"},
-		{hole(`x="128.0" y="400.0" width="640.0" height="80.0"`, ""), // its swapped corner lies at row 6, column 6
-			[]chart{{6, 6, "other"}, {20, 2, "own"}}, "own"},
-	} {
-		_, got, err := holeChart(c.hole, cells, c.drawn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.file != c.want {
-			t.Errorf("%s took %s's picture", c.hole, got.file)
-		}
 	}
 }
 
