@@ -169,7 +169,7 @@ func TestRenderShowsNumbersUnderTheirFormats(t *testing.T) {
 }
 
 func TestRenderShrinksANumberTooWideWhereTheCellSaysSo(t *testing.T) {
-	svg := cutSheet(t, `<row r="1"><c r="C1" s="20"><v>12345678</v></c><c r="D1" s="20"><v>1234</v></c><c r="E1" s="21"><v>12345678</v></c>`+
+	svg := cutSheet(t, `<row r="1"><c r="C1" s="20"><v>12345678</v></c><c r="D1" s="20"><v>1234</v></c><c r="E1" s="21"><v>123456789</v></c>`+
 		`<c r="H1" s="20"><v>7</v></c></row><row r="2"><c r="C2" s="22"><v>-1234567</v></c></row>`, "", "11")
 	for text, want := range map[string]int{
 		` font-size="13.74" fill="#000000" text-anchor="end" xml:space="preserve">12,345,678</text>`: 1, // 63 px of digits in 59
