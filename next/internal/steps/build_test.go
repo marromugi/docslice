@@ -309,9 +309,23 @@ func TestBuildKeepsEveryPictureOfANote(t *testing.T) {
 		}
 	}
 
-	dir = lay(t, map[string]string{"p1/areas.json": areas, "p1/" + named[0] + "/x": ""}, nil) // a folder where the file goes
-	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err == nil {
-		t.Errorf("built, with %s not saved", named[0])
+	made, err := os.ReadDir(filepath.Join(dir, "p1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range made { // a folder that takes no new file, with nothing in it a build would remove first
+		if madeByBuild.MatchString(f.Name()) {
+			if err := os.Remove(filepath.Join(dir, "p1", f.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := os.Chmod(filepath.Join(dir, "p1"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(filepath.Join(dir, "p1"), 0o755)
+	if _, err := buildPage(r, plainDrawer{}, file, 1, work.Folder(dir)); err == nil || !strings.Contains(err.Error(), "open ") || !strings.Contains(err.Error(), named[0]) {
+		t.Errorf("%v; want %s not saved", err, named[0])
 	}
 }
 

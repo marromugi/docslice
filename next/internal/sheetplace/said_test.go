@@ -224,6 +224,7 @@ func TestANoteSaidThatCannotBeTiedIsADoubt(t *testing.T) {
 		{"cell off the sheet, down", whole + `[{"range": "C4:D4", "on": "A6"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"cell off the sheet, across", whole + `[{"range": "C4:D4", "on": "E1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"a column past any sheet's", whole + `[{"range": "C4:D4", "on": "ZZZZZZZZZZZZZZ1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
+		{"a range past any sheet's columns", whole + `[{"range": "ZZZZZZZZZZZZZZ1", "on": "A1"}]}`, "注釈の範囲か付け先がシートの外にある（このシートにその行や列はない）"},
 		{"no note there", whole + `[{"range": "A4:B5", "on": "A1"}]}`, "注釈の範囲に、文字のある図形も絵もない"},
 		{"no text there", whole + `[{"range": "C4:D4", "on": "A5"}]}`, "注釈の付け先に、文書に書かれる文字のあるセルがない"},
 		{"the text is left out", `{"areas": [{"range": "A2:D5", "kind": "other"}, {"range": "A1:D1", "kind": "note", "omit": true}], "notes": [{"range": "C4:D4", "on": "A1"}]}`,
