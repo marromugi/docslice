@@ -1,17 +1,11 @@
 import { type Document, parseDocument } from "@/lib/documents/parseDocument";
 import { isRecord } from "@/lib/documents/isRecord";
+import { parseList } from "@/lib/documents/parseList";
 import type { ListResult } from "./type";
 
 /** Turns the body of GET api/documents into documents, or undefined when it isn't that shape. */
 export function parseDocuments(body: unknown): Document[] | undefined {
-  if (!isRecord(body) || !Array.isArray(body.documents)) return undefined;
-  const documents: Document[] = [];
-  for (const item of body.documents) {
-    const document = parseDocument(item);
-    if (document === undefined) return undefined;
-    documents.push(document);
-  }
-  return documents;
+  return isRecord(body) ? parseList(body.documents, parseDocument) : undefined;
 }
 
 /** Reads the document list from the app. A failure to reach it or to read it is returned, not thrown. */

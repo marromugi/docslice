@@ -27,11 +27,8 @@ func TestChooseIsTheFirstImplementations(t *testing.T) {
 	defer r.Close()
 	for _, c := range cases {
 		t.Run(fmt.Sprintf("%s %q", c.Hidden, c.Asked), func(t *testing.T) {
-			switch {
-			case c.Asked == "٣" || c.Asked == "１":
+			if c.Asked == "٣" || c.Asked == "１" {
 				t.Skip("differs from the first implementation: --pages takes digits 0 to 9 only; Python's \\d takes any decimal digit, full-width and other scripts' too")
-			case c.Refused != nil && c.Printed != "":
-				t.Skip("differs from the first implementation: the hidden sheets left out are said only once the pages are chosen; Python says them before it refuses --pages")
 			}
 			dir := lay(t, map[string]string{"hidden.json": fmt.Sprintf(`{"hidden": %q}`, c.Hidden)}, nil)
 			got, err := choose(r, work.Folder(dir), c.Asked)

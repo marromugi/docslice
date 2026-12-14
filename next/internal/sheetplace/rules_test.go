@@ -84,10 +84,19 @@ func TestEveryAnswerIsSettledUsedOrNotApplied(t *testing.T) {
 	}
 }
 
-func TestPlacesWhereTheFirstImplementationFallsOver(t *testing.T) {
-	t.Skip("falls over in both implementations, in a flow area that holds part of a line whose tied shape lies outside it: see flow.TestALineTiedToAShapeOutsideTheBox")
-	for _, c := range load(t, "testdata/falls_over.json") {
-		c.place(t)
+func TestAFlowAreaHoldingOnlyPartOfATiedLineHasNoFlow(t *testing.T) {
+	for _, c := range load(t, "testdata/line_tied_outside.json") {
+		_, _, p := c.place(t)
+		if p.Areas[0].Kind != "flow" || p.Areas[0].Flow != nil {
+			t.Errorf("area 1 is a %s with the flow %+v; want a flow area with none", p.Areas[0].Kind, p.Areas[0].Flow)
+		}
+		said := false
+		for _, d := range p.Doubts {
+			said = said || d.ID == "kind-1"
+		}
+		if !said {
+			t.Errorf("no doubt says area 1 does not hold what its kind says: %+v", p.Doubts)
+		}
 	}
 }
 

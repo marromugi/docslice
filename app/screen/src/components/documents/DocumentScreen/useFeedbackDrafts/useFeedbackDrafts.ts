@@ -131,7 +131,6 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     onDoubts,
     onAreas,
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
-    saving,
     sending,
     saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
     pageSaveProblem: saveProblem?.from === "page" ? saveProblem.text : null,

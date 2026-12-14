@@ -1,5 +1,6 @@
 import { getJson } from "@/lib/documents/getJson";
 import { isRecord } from "@/lib/documents/isRecord";
+import { parseList } from "@/lib/documents/parseList";
 import type { Progress, ProgressResult, Run } from "./type";
 
 function dateOf(value: unknown): Date | undefined {
@@ -8,14 +9,8 @@ function dateOf(value: unknown): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-function pagesOf(value: unknown): number[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const pages: number[] = [];
-  for (const page of value) {
-    if (typeof page !== "number" || !Number.isSafeInteger(page)) return undefined;
-    pages.push(page);
-  }
-  return pages;
+function parsePageNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
 }
 
 /** Turns one run as the app sends it into a Run, or undefined when it isn't that shape: a run that ended needs the
@@ -23,8 +18,8 @@ function pagesOf(value: unknown): number[] | undefined {
 function parseRun(item: unknown): Run | undefined {
   if (!isRecord(item) || typeof item.run !== "string" || typeof item.cmd !== "string") return undefined;
   const { cmd } = item;
-  const pages = item.pages === null ? null : pagesOf(item.pages);
-  const pagesDone = pagesOf(item.pagesDone);
+  const pages = item.pages === null ? null : parseList(item.pages, parsePageNumber);
+  const pagesDone = parseList(item.pagesDone, parsePageNumber);
   const startedAt = dateOf(item.startedAt);
   const lastAt = dateOf(item.lastAt);
   if (pages === undefined || pagesDone === undefined || startedAt === undefined || lastAt === undefined) return undefined;

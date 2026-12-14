@@ -1,5 +1,6 @@
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
+import { parseList } from "@/lib/documents/parseList";
 import type { At, DrawnBox, Reply } from "./type";
 
 function fraction(value: unknown): value is number {
@@ -29,13 +30,8 @@ export function parseReply(value: unknown): Reply | undefined {
   const { page } = value;
   if (value.boxes !== undefined) {
     const { boxes, said, ordered } = value;
-    if (!Array.isArray(boxes) || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
-    const parsed: DrawnBox[] = [];
-    for (const box of boxes) {
-      const one = parseBox(box);
-      if (one === undefined) return undefined;
-      parsed.push(one);
-    }
+    const parsed = parseList(boxes, parseBox);
+    if (parsed === undefined || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
     return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false };
   }
   if (value.flow !== undefined) {
@@ -76,23 +72,6 @@ export function replyBody(reply: Reply): unknown {
     default: {
       const unknown: never = reply;
       throw new Error(`no body for reply ${JSON.stringify(unknown)}`);
-    }
-  }
-}
-
-/** What the reply is on, as the app names it: the draft keeps one reply per target. */
-export function targetOf(reply: Reply): string {
-  switch (reply.on) {
-    case "answer":
-    case "said":
-      return `p${String(reply.page)} doubt ${reply.id}`;
-    case "flow":
-      return `p${String(reply.page)} flow ${String(reply.flow)}`;
-    case "areas":
-      return `p${String(reply.page)} areas`;
-    default: {
-      const unknown: never = reply;
-      throw new Error(`no target for reply ${JSON.stringify(unknown)}`);
     }
   }
 }
