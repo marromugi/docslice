@@ -70,7 +70,7 @@ docslice rules
 "${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add FILE WORK
 ```
 
-Word の資料（.docx）は、画面がまだ扱えない。足さずに進み、4、7、8 の画面の話はしない。利用者が領域を自分で見たいと言ったら、`WORK/pN/areas.png` を見てもらい、直す所を言葉で聞く。直す所があれば、そのページごとに、2 と同じ依頼に利用者の言葉を引用で添えて worker を起こし、areas.json を書き直させて、`docslice build FILE WORK --pages N` で作り直す。直したあとは、そのページの 5 と、6 を `arrange list` から、やり直す。
+Word の資料（.docx）は、画面がまだ扱えない。足さずに進み、4、7、8 の画面の話はしない。利用者が領域を自分で見たいと言ったら、`WORK/pN/areas.png` を見てもらい、直す所を言葉で聞く。直す所があれば、そのページごとに、2 と同じ依頼に利用者の言葉を引用で添えて worker を起こし、areas.json を書き直させて、`docslice build FILE WORK --pages N` と `docslice document FILE WORK` で作り直す。直したあとは、そのページの 5 と、6 を `arrange list` から、やり直す。
 
 失敗しても、資料を文書に変える作業は続ける。最後に、一覧に足せなかったことと、出た理由を利用者に伝える。
 
