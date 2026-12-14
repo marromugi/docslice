@@ -36,8 +36,7 @@ function mermaid(source: string) {
 function drawing(name: string) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.id = name;
-  svg.setAttribute("viewBox", "0 0 400 200");
-  return { ok: true, svg, sheet: new CSSStyleSheet() };
+  return { ok: true, svg, sheet: new CSSStyleSheet(), size: { width: 400, height: 200 } };
 }
 
 /** The shadow root the pane shows the drawing in. */
@@ -58,6 +57,16 @@ it("draws a mermaid block as its diagram, in a shadow root with its styles", asy
   expect(draw).toHaveBeenCalledWith("flowchart TD\n  a --> b\n");
   expect(paneRoot()?.adoptedStyleSheets).toEqual([drawn.sheet]);
   expect(container.querySelector("pre")).toBeNull();
+});
+
+it("draws a diagram that has no size in the pane, with nothing to open it larger", async () => {
+  const drawn = { ...drawing("info"), size: null };
+  draw.mockResolvedValue(drawn);
+  const { container } = show(flow);
+  await vi.waitFor(() => {
+    expect(container.querySelector("div")?.shadowRoot?.firstChild).toBe(drawn.svg);
+  });
+  expect(screen.queryByRole("button", { name: "Open the diagram larger" })).toBeNull();
 });
 
 it("shows a diagram that can't be drawn as its code, with why, in red", async () => {

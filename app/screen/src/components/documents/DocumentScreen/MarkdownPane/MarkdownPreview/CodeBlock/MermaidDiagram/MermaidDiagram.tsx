@@ -10,7 +10,9 @@ export function MermaidDiagram({ source }: MermaidDiagramProps) {
     case "drawing":
       return <Note className="my-2 text-xs">Drawing the diagram…</Note>;
     case "drawn":
-      return <DrawnDiagram svg={state.svg} sheet={state.sheet} show={show} />;
+      return <DrawnDiagram drawn={state.drawn} show={show} />;
+    case "sizeless":
+      return <div ref={show} className="my-2 overflow-x-auto" />;
     case "failed":
       return (
         <div className="my-2">

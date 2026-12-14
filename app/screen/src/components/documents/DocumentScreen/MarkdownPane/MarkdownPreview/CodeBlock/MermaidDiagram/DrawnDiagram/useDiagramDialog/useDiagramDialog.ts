@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { clampScale, fitScale } from "./fitScale";
+import type { Drawn } from "@/components/documents/DocumentScreen/MarkdownPane/MarkdownPreview/CodeBlock/MermaidDiagram/useMermaidDiagram";
+import { clampScale } from "./clampScale";
+import { fitScale } from "./fitScale";
 import type { UseDiagramDialog } from "./type";
-import { viewBoxSize } from "./viewBoxSize";
 
 const edge = 24;
 const step = 1.25;
@@ -12,12 +13,11 @@ type Point = { x: number; y: number };
 /** A modal dialog showing a copy of the diagram over the whole window, zoomed with its buttons, the keys + - 0, or
  * ctrl or ⌘ with the wheel (a trackpad's pinch), and moved by dragging or scrolling. Escape closes it, as it closes
  * every modal <dialog>. The copy is put in a shadow root of its own with the drawing's styles, as the pane's is. */
-export function useDiagramDialog(svg: SVGSVGElement, sheet: CSSStyleSheet): UseDiagramDialog {
+export function useDiagramDialog({ svg, sheet, size }: Drawn): UseDiagramDialog {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const viewport = useRef<HTMLDivElement | null>(null);
   const host = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ from: Point; left: number; top: number } | null>(null);
-  const size = useMemo(() => viewBoxSize(svg), [svg]);
   const [scale, setScale] = useState(1);
 
   /** Draws the diagram at `next`, keeping the point of it under `anchor`, in the viewport's pixels, where it was. */
@@ -52,6 +52,10 @@ export function useDiagramDialog(svg: SVGSVGElement, sheet: CSSStyleSheet): UseD
       if (!(copy instanceof SVGSVGElement)) throw new Error("a copy of the diagram's <svg> is not an <svg>");
       copy.style.maxWidth = "";
       copy.style.minWidth = "";
+      // Inline, it would sit on a text line and leave the line's descent below it.
+      copy.style.display = "block";
+      // A fixed height, as journey diagrams carry, would keep the copy from growing as it is zoomed.
+      copy.removeAttribute("height");
       root.replaceChildren(copy);
     },
     [svg, sheet],
@@ -110,14 +114,21 @@ export function useDiagramDialog(svg: SVGSVGElement, sheet: CSSStyleSheet): UseD
       event.preventDefault();
     },
     onPointerDown: (event) => {
-      if (event.button !== 0) return;
       const view = event.currentTarget;
+      const box = view.getBoundingClientRect();
+      // A press on a scrollbar is the scrollbar's own drag.
+      if (event.button !== 0 || event.clientX - box.left >= view.clientWidth || event.clientY - box.top >= view.clientHeight) return;
       drag.current = { from: { x: event.clientX, y: event.clientY }, left: view.scrollLeft, top: view.scrollTop };
       view.setPointerCapture(event.pointerId);
     },
     onPointerMove: (event) => {
       const from = drag.current;
       if (from === null) return;
+      // The primary button was let go where no pointerup reached the viewport.
+      if ((event.buttons & 1) === 0) {
+        drag.current = null;
+        return;
+      }
       event.currentTarget.scrollLeft = from.left - (event.clientX - from.from.x);
       event.currentTarget.scrollTop = from.top - (event.clientY - from.from.y);
     },

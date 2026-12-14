@@ -13,9 +13,9 @@ it("reads the width and height from the viewBox", () => {
   expect(viewBoxSize(svgWith(" -8,0, 10.5 ,20 "))).toEqual({ width: 10.5, height: 20 });
 });
 
-it("stops on a diagram with no size", () => {
-  expect(() => viewBoxSize(svgWith(null))).toThrow("the diagram's viewBox gives no size: null");
-  expect(() => viewBoxSize(svgWith("0 0 0 10"))).toThrow();
-  expect(() => viewBoxSize(svgWith("0 0 10"))).toThrow();
-  expect(() => viewBoxSize(svgWith("0 0 a 10"))).toThrow();
+it("gives no size for a diagram whose viewBox has none", () => {
+  expect(viewBoxSize(svgWith(null))).toBeNull();
+  expect(viewBoxSize(svgWith("0 0 0 10"))).toBeNull();
+  expect(viewBoxSize(svgWith("0 0 10"))).toBeNull();
+  expect(viewBoxSize(svgWith("0 0 a 10"))).toBeNull();
 });

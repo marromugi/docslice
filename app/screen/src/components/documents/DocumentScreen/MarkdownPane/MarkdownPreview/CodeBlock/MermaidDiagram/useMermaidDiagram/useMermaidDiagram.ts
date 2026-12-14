@@ -40,5 +40,7 @@ export function useMermaidDiagram(source: string): UseMermaidDiagram {
     [drawing],
   );
   if (drawing === null) return { state: { status: "drawing" }, show };
-  return { state: drawing.ok ? { status: "drawn", svg: drawing.svg, sheet: drawing.sheet } : { status: "failed", reason: drawing.reason }, show };
+  if (!drawing.ok) return { state: { status: "failed", reason: drawing.reason }, show };
+  const { size } = drawing;
+  return { state: size === null ? { status: "sizeless" } : { status: "drawn", drawn: { ...drawing, size } }, show };
 }

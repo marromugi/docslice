@@ -1,1 +1,1 @@
-export { clampScale, fitScale, scaleLimits } from "./fitScale";
+export { fitScale } from "./fitScale";

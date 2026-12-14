@@ -22,5 +22,6 @@ export type UseDiagramDialog = {
   onKeyDown: KeyboardEventHandler<HTMLDialogElement>;
   onPointerDown: PointerEventHandler<HTMLDivElement>;
   onPointerMove: PointerEventHandler<HTMLDivElement>;
+  /** Ends a drag: on pointerup, pointercancel, and lostpointercapture. */
   onPointerUp: PointerEventHandler<HTMLDivElement>;
 };
