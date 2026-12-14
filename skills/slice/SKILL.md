@@ -187,7 +187,7 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 
 領域を直したページでは、怪しい所への答えが消え、新しい怪しい所が出ることがある。5 の手順で、そのページだけ片づける。領域の数や順番が変わると、`outline.json` のかたまりの id（`p18-3` など）が指す中身も変わる。領域を直したページがある時は、6 の並べ方を `arrange list` からやり直す。
 
-終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、絵と合わなかったものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
+終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、絵と合わなかったもの、ほかの箱とぶつかって取り入れなかったものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
 
 ## 文書の読み方
 
