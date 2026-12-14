@@ -444,10 +444,8 @@ func TestABoxWithNoJSONFormLosesOnlyItsLine(t *testing.T) {
 	run(t, "build", book, w)
 	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"boxes":[{"at":[0,0,1e308,1e308],"kind":"table"}]}]`)
 	got := run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
-	want := "pages 3 | not built 1 | doubts 3 on 2 pages | areas -> areas.html\n" +
+	want := "pages 3 | not built 1 | doubts 3 on 2 pages\n" +
 		"text cells 18 | written 6 | hidden under a merged cell 0 | in no area 12 | omitted 0 | cells not found in the document 0 | shape texts 3 | shape texts only in a picture 0 | shape texts not found in the document 0 | shapes in no area 5\n" +
-		"open questions.html WORKURI/questions.html\n" +
-		"open areas.html WORKURI/areas.html\n" +
 		"answers 1 | taken 0 | written freely 0 | on flows 0 | on areas 1 | left open 0 | refused 0\n" +
 		"drawn over the areas, for the agent to check the areas against (kept in WORK/area_feedback.json; nothing was changed):\n" +
 		"  p1 (p1/drawn.png, areas built now in thin frames)\n" +
