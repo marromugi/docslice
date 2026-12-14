@@ -2,6 +2,7 @@ import { answerLabel } from "@/lib/documents/answerLabel";
 import { type AreaPlace, areaOf } from "@/lib/documents/areaOf";
 import { boxLetter } from "@/lib/documents/boxLetter";
 import { namedBoxes } from "@/lib/documents/namedBoxes";
+import { overlapped } from "@/lib/documents/overlapped";
 import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { DrawnBox } from "@/lib/documents/reply";
 import type { DraftItem, Shown } from "./type";
@@ -24,6 +25,12 @@ function boxPlaces(boxes: readonly DrawnBox[], areas: readonly AreaPlace[]): { b
   });
 }
 
+/** Whether box overlaps none of the areas of the page it is on, the one shown. */
+function overNone(box: DrawnBox, { areas, size }: Shown): boolean {
+  const there = areas.map(({ area }) => area);
+  return overlapped(box.at, there, size).length === 0;
+}
+
 /** Everything in the draft, one item per answer, note beside a doubt, flow written of, and box over a page: a note
  * on an area, or one a person drew. The boxes of a page are one reply, so each is its own item, named by the area it
  * is on when its page is the one shown, else by its letter. */
@@ -42,18 +49,21 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
       case "flow":
         items.push({ key: String(id), where: `${page} · flow ${String(reply.flow)}`, kind: "flow", text: reply.said, remove: { replyId: id } });
         break;
-      case "areas":
-        boxPlaces(reply.boxes, shown?.page === reply.page ? shown.areas : []).forEach(({ box, where }, i) => {
+      case "areas": {
+        const here = shown?.page === reply.page ? shown : null;
+        boxPlaces(reply.boxes, here?.areas ?? []).forEach(({ box, where }, i) => {
           items.push({
             key: `${String(id)}-${String(i)}`,
             where: `${page} · ${where}`,
             kind: box.kind,
             text: box.said,
+            overNoArea: here === null ? undefined : overNone(box, here),
             remove: { replyId: id, note: i },
           });
         });
         if (reply.said !== "") items.push({ key: `${String(id)}-page`, where: `${page} · the whole page`, kind: null, text: reply.said, remove: { replyId: id, note: "page" } });
         break;
+      }
       default: {
         const unknown: never = reply;
         throw new Error(`no item for reply ${JSON.stringify(unknown)}`);

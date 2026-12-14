@@ -3,6 +3,7 @@ import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { Area } from "@/lib/documents/readPage";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 import { draftItems } from "./draftItems";
+import type { Shown } from "./type";
 
 function kept(id: number, reply: Reply, sent: KeptReply["sent"] = null): KeptReply {
   return { id, target: "", reply, updatedAt: "2026-12-12T00:00:00Z", sent };
@@ -10,6 +11,7 @@ function kept(id: number, reply: Reply, sent: KeptReply["sent"] = null): KeptRep
 
 const flowBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
 const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null };
+const size: Shown["size"] = [100, 50];
 
 const replies = [
   kept(1, { on: "answer", page: 2, id: "flow-2-n2", answer: "3" }),
@@ -31,7 +33,7 @@ it("lists the draft, one item per answer, note, flow, area note and page note, l
 });
 
 it("names the area a note is on when its page is on screen", () => {
-  const shown = { page: 2, areas: [{ area, box: { ...flowBox, said: "" } }] };
+  const shown = { page: 2, size, areas: [{ area, box: { ...flowBox, said: "" } }] };
   expect(draftItems(replies, shown).find((item) => item.key === "4-0")?.where).toBe("p2 · Area 2 flow");
   expect(draftItems(replies, { ...shown, page: 1 }).find((item) => item.key === "4-0")?.where).toBe("p2 · Box A flow");
 });
@@ -44,7 +46,7 @@ it("says what a box is to another box or area", () => {
 });
 
 it("names the area a box is on when its kind was changed, with the new kind and what it is to another", () => {
-  const shown = { page: 1, areas: [{ area, box: { ...flowBox, said: "" } }] };
+  const shown = { page: 1, size, areas: [{ area, box: { ...flowBox, said: "" } }] };
   const where = (box: DrawnBox) => draftItems([kept(1, { on: "areas", page: 1, boxes: [box], said: "", ordered: false })], shown).map((item) => [item.where, item.kind]);
   expect(where({ ...flowBox, kind: "title" })).toEqual([["p1 · Area 2 as title", "title"]]);
   expect(where({ ...flowBox, kind: "note", as: "on", to: 1 })).toEqual([["p1 · Area 2 as note, a note on Area 1", "note"]]);
@@ -55,16 +57,26 @@ it("names a box linked to as it is named itself", () => {
   const last: DrawnBox = { ...drawn, as: "refer", to: "B" };
   const boxes = [{ ...flowBox, kind: "title" }, drawn, last];
   const where = (page: number) =>
-    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page, areas: [{ area, box: flowBox }] }).map((item) => item.where);
+    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page, size, areas: [{ area, box: flowBox }] }).map((item) => item.where);
   expect(where(1)).toEqual(["p1 · Area 2 as title", "p1 · Box B ?, a note on Area 2 as title", "p1 · Box C ?, referred to from Box B"]);
   expect(where(2)).toEqual(["p1 · Box A title", "p1 · Box B ?, a note on Box A", "p1 · Box C ?, referred to from Box B"]);
+});
+
+it("says whether a box is over none of the page's areas, and of no item but a box", () => {
+  const beside: DrawnBox = { kind: "?", at: [0.5, 0.4, 0.4, 0.5], said: "" };
+  const reply: Reply = { on: "areas", page: 1, boxes: [flowBox, { ...beside, at: [0.4, 0.4, 0.4, 0.5] }, beside], said: "全体", ordered: false };
+  const all = [...replies.slice(0, 3), kept(6, reply)];
+  const over = (shown: Shown | null) => draftItems(all, shown).map((item) => item.overNoArea);
+  expect(over({ page: 1, size, areas: [{ area, box: flowBox }] })).toEqual([undefined, undefined, undefined, false, false, true, undefined]);
+  expect(over({ page: 1, size, areas: [] })).toEqual([undefined, undefined, undefined, true, true, true, undefined]);
+  for (const unknown of [null, { page: 2, size, areas: [] }]) expect(over(unknown).filter((none) => none !== undefined)).toEqual([]);
 });
 
 it("names the box linked to by its own letter, whatever place it has in the reply", () => {
   const drawn: DrawnBox = { kind: "note", at: [0.9, 0.9, 0.1, 0.1], said: "" };
   const title: DrawnBox = { ...flowBox, kind: "title" };
   const where = (...boxes: DrawnBox[]) =>
-    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page: 1, areas: [{ area, box: flowBox }] }).map((item) => item.where);
+    draftItems([kept(1, { on: "areas", page: 1, boxes, said: "", ordered: false })], { page: 1, size, areas: [{ area, box: flowBox }] }).map((item) => item.where);
   expect(where(drawn, title, { ...drawn, as: "on", to: "B" })[2]).toBe("p1 · Box C note, a note on Area 2 as title");
   expect(where(title, title, { ...drawn, as: "on", to: "B" })).toEqual([
     "p1 · Area 2 as title (Box A)",

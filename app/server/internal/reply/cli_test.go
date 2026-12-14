@@ -6,6 +6,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/marromugi/docslice/app/internal/clitest"
@@ -18,6 +20,7 @@ func TestReadAgainstTheCLI(t *testing.T) {
 	t.Run("what Read took", func(t *testing.T) { takesWhatReadTook(t, built) })
 	t.Run("what Read refuses", func(t *testing.T) { onWhatReadRefuses(t, built) })
 	t.Run("what only Read takes", func(t *testing.T) { onWhatOnlyReadTakes(t, built) })
+	t.Run("the areas a box is over", func(t *testing.T) { overTheAreasTheScreenSays(t, built) })
 }
 
 // What Read takes and WriteSent writes, the CLI takes as it is: each reply is kept where its kind is, with what it said,
@@ -180,6 +183,87 @@ func onWhatOnlyReadTakes(t *testing.T, built clitest.Document) {
 	if kept := doc.AreaFeedback(t); len(kept) != 1 || len(kept[0].Boxes) != 1 || kept[0].Boxes[0].Kind != "?" {
 		t.Errorf("a box of an unknown kind landed as %+v, want it of kind ?", kept)
 	}
+}
+
+// The areas the CLI says each box is over are the ones testdata/over.json gives. The screen's overlapped.test.ts asks the
+// same of what tells a person that a box is over no area.
+func overTheAreasTheScreenSays(t *testing.T, built clitest.Document) {
+	data, err := os.ReadFile("testdata/over.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type area struct {
+		N   int         `json:"n"`
+		Box *[4]float64 `json:"box"`
+	}
+	var examples struct {
+		Page int
+		Size [2]float64
+		Sets []struct {
+			AreasAre string `json:"areas_are"`
+			Built    bool   // else they are put in place of those built
+			Areas    []area
+			Boxes    []struct {
+				Is   string
+				At   [4]float64
+				Over []int
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &examples); err != nil {
+		t.Fatal(err)
+	}
+	if size := built.PageSize(t, examples.Page); size != examples.Size {
+		t.Fatalf("page %d is %v, the examples are on one of %v", examples.Page, size, examples.Size)
+	}
+	for _, set := range examples.Sets {
+		doc := built.Copy(t)
+		report := fmt.Sprintf("p%d/doubts.json", examples.Page)
+		if set.Built {
+			var page struct{ Areas []area }
+			doc.ReadJSON(t, report, &page)
+			if !reflect.DeepEqual(page.Areas, set.Areas) {
+				t.Fatalf("the areas of page %d are %s, the examples have %s", examples.Page, marshal(t, page.Areas), marshal(t, set.Areas))
+			}
+		} else {
+			var page map[string]any
+			doc.ReadJSON(t, report, &page)
+			page["areas"] = set.Areas
+			if err := os.WriteFile(filepath.Join(doc.Work, report), marshal(t, page), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sent := overAreas{Page: examples.Page}
+		for _, b := range set.Boxes {
+			sent.Boxes = append(sent.Boxes, drawn{Kind: "?", At: b.At})
+		}
+		out, _, err := Read(marshal(t, sent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := doc.Answer(t, send(t, doc, out))
+		if err != nil || got.Refused != 0 {
+			t.Fatalf("%s: the CLI did not take the boxes in: %v\n%s", set.AreasAre, err, got.Printed)
+		}
+		kept := doc.AreaFeedback(t)
+		if len(kept) != 1 || len(kept[0].Boxes) != len(set.Boxes) {
+			t.Fatalf("areas %s: area_feedback.json holds %+v, want one page of %d boxes", set.AreasAre, kept, len(set.Boxes))
+		}
+		for i, b := range kept[0].Boxes {
+			if want := set.Boxes[i]; !slices.Equal(b.Over, want.Over) {
+				t.Errorf("areas %s, the box that is %q: over %v, want %v", set.AreasAre, want.Is, b.Over, want.Over)
+			}
+		}
+	}
+}
+
+func marshal(t *testing.T, v any) []byte {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 // send writes replies into doc's WORK as the app does when they are sent, and returns the file's path.
