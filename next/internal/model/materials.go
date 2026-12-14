@@ -16,7 +16,13 @@ type Paragraph struct {
 	Frame Box
 	Text  string
 	Level int
-	Owner string // id of the shape that holds it
+	Owner string // id of the shape that holds it; "" for none
+	Body  bool   // a document's running text or footnote, which no shape holds
+	Style string // the name of the style the file gives it; "" when it gives none
+	// Drawn is the text as the page shows it, for a paragraph with a line of dots the file only asks for; else "".
+	Drawn string
+	// Guessed: the frame of a body paragraph was worked out from the file, not found on the drawn page.
+	Guessed bool
 }
 
 // Table is a table as the file has it: rows of cell texts.
@@ -24,6 +30,8 @@ type Table struct {
 	Box  Box
 	Rows [][]string
 	ID   string
+	// Guessed: the box was worked out from the file, not found on the drawn page.
+	Guessed bool
 }
 
 // ShapeKind tells a drawn shape from a picture.
@@ -50,6 +58,7 @@ type Shape struct {
 	Shows     string // for a linked picture: the range of cells it shows, with its sheet's page number (p2「素材」の $5:$5)
 	Turned    *Box   // the box it covers once turned by its rotation; nil when it is not turned
 	Tip       *Point // for a callout: where its tail ends; nil for a shape with no tail, or one that ends inside its box
+	Guessed   bool   // the box was worked out from the file, not found on the drawn page
 }
 
 // Line is a line or connector.
@@ -62,6 +71,7 @@ type Line struct {
 	Dashed   bool
 	Arrow    [2]bool // at start, at end
 	Group    string
+	Guessed  bool // its place was worked out from the file, not found on the drawn page
 }
 
 // BoxText is a text with the box it is drawn in.

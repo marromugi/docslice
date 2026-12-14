@@ -47,6 +47,9 @@ func TestAParagraphAcrossAPageBreakIsSplitWhereThePageTurns(t *testing.T) {
 	if !reflect.DeepEqual(first.Words, []int{1}) || !reflect.DeepEqual(second.Words, []int{2}) {
 		t.Errorf("words %v, %v: the page number and the header are not the paragraph's", first.Words, second.Words)
 	}
+	if first.Hits != 13 || second.Hits != 16 {
+		t.Errorf("hits %d, %d", first.Hits, second.Hits)
+	}
 	if first.Box != (model.Box{X: 0, Y: 20, W: 10, H: 10}) {
 		t.Errorf("box on the first page %+v", first.Box)
 	}

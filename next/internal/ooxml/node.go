@@ -19,6 +19,7 @@ const (
 	C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 	P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 	R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 	X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 )
 
