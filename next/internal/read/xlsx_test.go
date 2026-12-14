@@ -270,7 +270,7 @@ func TestOpenNamesTheFormatsItReads(t *testing.T) {
 			t.Errorf("Open(%q) error = %v", path, err)
 		}
 	}
-	if _, err := read.Open("notes.docx"); err == nil || !strings.Contains(err.Error(), "no pages until it is laid out") {
+	if _, err := read.Open("notes.docx"); err == nil || !strings.Contains(err.Error(), "notes.docx has no pages until it is laid out") {
 		t.Errorf("Open of a docx with no layout: %v", err)
 	}
 	if _, err := read.Open(filepath.Join(t.TempDir(), "missing.xlsx")); err == nil {
@@ -428,5 +428,13 @@ func TestXlsxCalloutTip(t *testing.T) {
 	}
 	if tip := callout(t, "rect", "", gd); tip != nil {
 		t.Errorf("rect: tip %+v", *tip)
+	}
+}
+
+func TestIsDocument(t *testing.T) {
+	for path, want := range map[string]bool{"a.docx": true, "A.DOCX": true, "a.docx.pptx": false, "a.docx/b.xlsx": false, "docx": false} {
+		if got := read.IsDocument(path); got != want {
+			t.Errorf("IsDocument(%q) = %v", path, got)
+		}
 	}
 }

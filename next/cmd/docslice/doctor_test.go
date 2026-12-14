@@ -57,3 +57,18 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 		}
 	}
 }
+
+// --draw reaches every command that opens a .docx to read it: the drawer it names is the one refused.
+func TestDrawIsPassedOn(t *testing.T) {
+	file, folder := filepath.Join(t.TempDir(), "a.docx"), t.TempDir()
+	write(t, file, "x")
+	for _, argv := range [][]string{{"pages", file}, {"look", file, "1", "A1"}, {"find", file, "1", "x"}, {"crop", file, folder, "1", "A1"}, {"document", file, folder}} {
+		got := run(t, append([]string{"--draw", "own"}, argv...)...)
+		if got.code != 1 || got.stdout != "" || !strings.Contains(got.stderr, "the drawer 'own' does not lay a .docx out") {
+			t.Errorf("%v: exit %d, %q, %q", argv, got.code, got.stdout, got.stderr)
+		}
+	}
+	if got := run(t, "find", testFile(t, "slides.pptx"), "1", "Styled"); got.code != 0 || !strings.Contains(got.stdout, "Styled") {
+		t.Errorf("find: %+v", got)
+	}
+}

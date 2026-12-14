@@ -1,0 +1,5 @@
+id: draw-name-dropped
+language: Go
+rule:
+  pattern: 'a.said["draw"]'
+fix: '""'

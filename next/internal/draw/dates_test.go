@@ -28,6 +28,11 @@ func simpleField(code, shows string) string {
 	return `<w:fldSimple w:instr="` + code + `">` + shows + `</w:fldSimple>`
 }
 
+// dirty is inner with its fields marked to be brought up to date, ahead of what each tag is.
+func dirty(inner string) string {
+	return strings.ReplaceAll(inner, `<w:fldChar `, `<w:fldChar w:dirty="true" `)
+}
+
 // deleted is inner as a deletion that Word tracks.
 func deleted(inner string) string {
 	return `<w:del>` + strings.NewReplacer("<w:t>", "<w:delText>", "</w:t>", "</w:delText>", "w:instrText", "w:delInstrText").Replace(inner) + `</w:del>`
@@ -51,6 +56,15 @@ func TestDatesKept(t *testing.T) {
 		{"a simple date", "前" + simpleField(code, fieldText) + "後", "前" + fieldText + "後"},
 		{"a simple date with no text", `<w:fldSimple w:instr="DATE"/>`, ""},
 		{"a date with no text", field("", "DATE") + field(`<w:r><w:t></w:t></w:r>`, "DATE") + begin + `<w:r><w:instrText>DATE</w:instrText></w:r>` + end, ""},
+		{"a date with its text in two runs", field(fieldText+fieldText, "date"), empty + `<w:r></w:r>` + fieldText + fieldText + `<w:r></w:r>`},
+		{"a date whose text is a space", simpleField("DATE", `<w:r><w:t> </w:t></w:r>`), `<w:r><w:t> </w:t></w:r>`},
+		{"a date with more said of its field", `<w:fldSimple w:dirty="true" w:instr="DATE">` + fieldText + `</w:fldSimple>` + dirty(field(fieldText, "DATE")), fieldText + empty + `<w:r></w:r>` + fieldText + `<w:r></w:r>`},
+		{"a field with no code", field(fieldText), ""},
+		{"a field whose name only starts as one", field(fieldText, "DATEX") + field(fieldText, "TIMES 1"), ""},
+		{"a date in a simple field", simpleField("PAGE", field(fieldText, "DATE")), simpleField("PAGE", empty+`<w:r></w:r>`+fieldText+`<w:r></w:r>`)},
+		{"a date in the code of a field in a field's code", inCode(inCode(field(fieldText, "DATE"))), inCode(inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r>`))},
+		{"a date shown by a field in a field's code", inCode(field(field(fieldText, "DATE"), "PAGE")), inCode(field(empty+`<w:r></w:r><w:r></w:r><w:r></w:r>`, "PAGE"))},
+		{"a date of two runs in a field's code", inCode(field(fieldText+fieldText, "DATE")), inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r><w:r></w:r>`)},
 		{"another field", field(fieldText, " PAGE ") + simpleField("SAVEDATE", fieldText), ""},
 		{"a date another field shows", field(field(fieldText, "DATE"), "HYPERLINK x"), field(empty+`<w:r></w:r>`+fieldText+`<w:r></w:r>`, "HYPERLINK x")},
 		{"a date in another field's code", inCode(field(fieldText, "DATE") + simpleField("DATE", fieldText)), inCode(empty + `<w:r></w:r><w:r></w:r><w:r></w:r>` + `<w:r></w:r>`)},
@@ -108,12 +122,12 @@ func zipWithFolder(t *testing.T) []byte {
 	t.Helper()
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
-	for name, data := range map[string]string{"word-": "", "word/document.xml": body(simpleField("DATE", fieldText))} {
-		w, err := z.Create(name)
+	for _, part := range [][2]string{{"word-", ""}, {"word/document.xml", body(simpleField("DATE", fieldText))}} {
+		w, err := z.Create(part[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := io.WriteString(w, data); err != nil {
+		if _, err := io.WriteString(w, part[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,14 +152,14 @@ func TestWithDatesKept(t *testing.T) {
 	if _, err := os.Stat(copied); err == nil {
 		t.Error("a docx without a date was copied")
 	}
-	parts["word/header1.xml"] = body(simpleField("DATE", fieldText))
+	parts["word/header1.xml"], parts["word/footnotes.xml"] = body(simpleField("DATE", fieldText)), body(simpleField("TIME", fieldText))
 	if err := writeZip(path, parts); err != nil {
 		t.Fatal(err)
 	}
 	if dated, err := withDatesKept(path, copied); !dated || err != nil {
 		t.Fatalf("a docx with a date in its header: %v, %v", dated, err)
 	}
-	parts["word/header1.xml"] = body(fieldText)
+	parts["word/header1.xml"], parts["word/footnotes.xml"] = body(fieldText), body(fieldText)
 	if got := partsOf(t, copied); !maps.Equal(got, parts) {
 		t.Errorf("the copy holds %v, want %v", got, parts)
 	}
@@ -155,6 +169,9 @@ func TestWithDatesKept(t *testing.T) {
 	}
 	if dated, err := withDatesKept(withFolder, copied); !dated || err != nil {
 		t.Errorf("a docx with a date and a deflated folder: %v, %v", dated, err)
+	}
+	if got, want := partsOf(t, copied), map[string]string{"word/document.xml": body(fieldText)}; !maps.Equal(got, want) {
+		t.Errorf("the copy of one with a folder holds %v, want %v", got, want)
 	}
 	parts["word/header1.xml"] = `<w:p><w:fldSimple>`
 	if err := writeZip(path, parts); err != nil {
@@ -181,7 +198,7 @@ func TestLibreOfficeDrawsTheDateTheFileHas(t *testing.T) {
 	}
 	cache := t.TempDir()
 	t.Setenv("DOCSLICE_CACHE", cache)
-	path := filepath.Join(t.TempDir(), "dated.docx")
+	path := filepath.Join(t.TempDir(), "dated.DOCX")
 	parts := maps.Clone(blankDocx)
 	parts["word/document.xml"] = body(field(fieldText, ` DATE \@ "yyyy-MM-dd" `))
 	if err := writeZip(path, parts); err != nil {
@@ -195,7 +212,26 @@ func TestLibreOfficeDrawsTheDateTheFileHas(t *testing.T) {
 	if err != nil || len(lines) != 1 || lines[0].Text != "2020-01-02" {
 		t.Errorf("drew %+v, %v; want the date of the file", lines, err)
 	}
-	if left, err := filepath.Glob(filepath.Join(cache, "dated.docx-*", "*")); err != nil || len(left) != 1 {
-		t.Errorf("the cache holds %v, %v; want the PDF alone", left, err)
+	left, err := filepath.Glob(filepath.Join(cache, "dated.DOCX-*", "*"))
+	if err != nil || len(left) != 1 {
+		t.Fatalf("the cache holds %v, %v; want the PDF alone", left, err)
+	}
+	if err := os.Remove(left[0]); err != nil { // as a run that was stopped leaves it
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(filepath.Dir(left[0]), "dates"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if lines, err := l.TextLines(path, 1); err != nil || len(lines) != 1 {
+		t.Errorf("after a run that was stopped: %+v, %v", lines, err)
+	}
+
+	broken := filepath.Join(t.TempDir(), "broken.docx")
+	parts["word/header1.xml"] = `<w:p><w:fldSimple>`
+	if err := writeZip(broken, parts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.TextLines(broken, 1); err == nil || !strings.Contains(err.Error(), "word/header1.xml") {
+		t.Errorf("a docx whose dates cannot be looked for: %v; want the part named", err)
 	}
 }
