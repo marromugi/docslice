@@ -266,6 +266,8 @@ func (l *docxLaid) keepInRows(t *docxTable, claims docxClaims, before int) {
 func (l *docxLaid) findWhole(p *docxPara, look func(page int, b model.Box) bool, claims docxClaims, lo, hi int) (paging.Found, bool) {
 	at := make([][]int, hi-lo+1)
 	words := make([][]model.BoxText, hi-lo+1)
+	claims.add(p.found, -1) // its own words are not another's
+	defer claims.add(p.found, 1)
 	for i := range at {
 		for w, word := range l.pages[lo+i].words {
 			if claims[lo+i][w] == 0 && look(lo+i, word.Box) {

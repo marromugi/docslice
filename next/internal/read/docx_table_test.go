@@ -368,3 +368,42 @@ func TestDocxCellGoesOnToTheNextPageAboveTheSameText(t *testing.T) {
 	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"住所", "住所＋改行＋方書", town, "届書の標準様式に定めたとおり"}})
 	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"（宛名）", "", house, "に、届出をする人の欄は番地と棟の間を改行とする。 " + second}, {"住所 （宛名以外）", "住所＋全角スペース＋方書", town + "　" + house, ""}})
 }
+
+func TestDocxLabelBeginsOnThePageBeforeWithAFewOfItsCharacters(t *testing.T) {
+	const label = "提出先の窓口の名称と担当者の氏名"
+	left, right := "届出書を受け付けた窓口の名称を、略さずに書くこと。担当", "者の氏名は、受付の時に記入した者の氏名とする。"
+	r := openDocx(t, pars("前の頁にある段落の文章")+grid(row(cell(pars(label)), cell(pars(left+right)))), drawnAs{
+		{words: []model.BoxText{w("前の頁にある段落の文章", 50, 700), w("提出先の窓口", 60, 730), w(left, 260, 730)}},
+		{words: []model.BoxText{w("の名称と担当", 60, 50), w(right, 260, 50), w("者の氏名", 60, 70)}}}, nil)
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"提出先の窓口", left}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"の名称と担当者の氏名", right}})
+}
+
+func TestDocxTableIsDoubtedForWhatItDoesNotAccountFor(t *testing.T) {
+	const a, b, c = "左の欄に書いた一つ目の文章", "右の欄に書いた一つ目の文章", "左の欄に書いた二つ目の文章"
+	rows := [][2]string{{a, b}, {c, ""}}
+	for _, tc := range []struct {
+		what  string
+		extra []model.BoxText
+		last  model.BoxText
+		want  bool
+	}{
+		{"all of it found", nil, w(c, 60, 110), false},
+		{"a cell half found", nil, w("左の欄に書いた二つ", 60, 110), true},
+		{"a piece of a cell nothing was found in", []model.BoxText{w("二つ目", 60, 80)}, w(c, 60, 110), true},
+		{"an automatic number", []model.BoxText{w("12", 60, 80)}, w(c, 60, 110), false},
+		{"the same piece in another column", []model.BoxText{w("二つ目", 260, 80)}, w(c, 60, 110), false},
+		{"the same piece below the table", []model.BoxText{w("二つ目", 60, 300)}, w(c, 60, 110), false},
+	} {
+		words := append([]model.BoxText{w(a, 60, 50), w(b, 260, 50)}, append(tc.extra, tc.last)...)
+		r := openDocx(t, grid(row(cell(pars(rows[0][0])), cell(pars(rows[0][1]))), row(cell(pars(rows[1][0])), cell(par()))), drawnAs{{words: words}}, nil)
+		same(t, tc.what, pageOf(t, r, 1).Tables[0].Guessed, tc.want)
+	}
+}
+
+func TestDocxBlankTableDoesNotMakeTheOneThereDoubted(t *testing.T) {
+	blank := grid(strings.Repeat(row(cell(par()), cell(par())), 5))
+	r := openDocx(t, blank+grid(row(cell(pars("左の欄に書いた文章")), cell(pars("右の欄に書いた文章")))), drawnAs{{words: []model.BoxText{w("左の欄に書いた文章", 60, 100), w("右の欄に書いた文章", 260, 100)}}}, nil)
+	tables := pageOf(t, r, 1).Tables
+	same(t, "doubted", []bool{tables[0].Guessed, tables[1].Guessed}, []bool{true, false})
+}

@@ -29,7 +29,8 @@ type Table struct {
 	Box  Box
 	Rows [][]string
 	ID   string
-	// Guessed: the box, or that one of the rows is on this page, was worked out from the file, not found on the drawn page.
+	// Guessed: the box, or that one of the rows or all of a cell is on this page, was worked out from the file, not found on
+	// the drawn page.
 	Guessed bool
 }
 

@@ -219,10 +219,10 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 			add(p.spot.box, p.all(), "", true)
 		}
 	}
-	var outer []int // the tables there that are in no other
+	var outer []int // the tables found there that are in no other
 	for _, t := range l.body.tables {
 		if table, ok := l.tableOn(t, n); ok {
-			if !t.nested() {
+			if _, seen := l.tableLeft(t, n); seen && !t.nested() {
 				outer = append(outer, len(pg.Tables))
 			}
 			pg.Tables = append(pg.Tables, table)
@@ -320,6 +320,7 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 					piece = p.all()
 					out.Guessed = out.Guessed || piece != "" && len(pages[i]) > 1 // it may be on any of the row's pages
 				}
+				out.Guessed = out.Guessed || !repeated && len(p.found.Parts) > 0 && p.found.Hits < p.found.Length
 				for _, part := range p.found.Parts {
 					if !repeated && part.Page == n {
 						piece = p.marked(part.Start, part.End)
@@ -361,7 +362,31 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 		right := math.Min(left+t.cols[len(t.cols)-1], l.pages[n].w)
 		out.Box = model.Union([]model.Box{out.Box, {X: left, Y: out.Box.Y, W: math.Max(right-left, 0), H: out.Box.H}})
 	}
+	out.Guessed = out.Guessed || l.misplaced(t, out.Box, n)
 	return out, true
+}
+
+// misplaced reports whether a table's frame on a page has a drawn text in it that no paragraph was found in, and that
+// a cell of its column has: the cell was taken to be somewhere else.
+func (l *docxLaid) misplaced(t *docxTable, frame model.Box, n int) bool {
+	left, ok := l.tableLeft(t, n)
+	if !ok {
+		return false
+	}
+	for w, word := range l.pages[n].words {
+		text := withoutLeaders(word.Text)
+		if l.used[n][w] || text == "" || !frame.Holds(word.Box.Centre()) {
+			continue
+		}
+		for _, r := range t.rows {
+			for _, c := range r.cells {
+				if c.column(left)(word.Box) && slices.ContainsFunc(c.paras, func(p *docxPara) bool { return strings.Contains(withoutLeaders(p.text()), text) }) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // cellPad is the room Word leaves between a cell's side and its text.
