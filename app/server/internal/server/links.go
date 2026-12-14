@@ -67,49 +67,32 @@ func numberNow(folder *work.Folder, l reply.AreaLink) (int, error) {
 	if len(fit) == 1 {
 		return fit[0], nil
 	}
-	gone := "no area is there now"
+	gone := "no area has that very place now"
 	if len(fit) > 1 {
-		gone = "more than one area is there now"
+		gone = "more than one area has that very place now"
 	}
 	return 0, cannotSend{fmt.Sprintf("on page %d, box %s is linked to what was area %d (%s), and %s. %s", l.Page, l.Box, l.Area, l.As.Kind, gone, linkAgain)}
 }
 
-// areasAt returns the numbers of the areas that may be was, an area numbered n when it was linked to: one when the page
-// has it, none when it is gone, more when nothing tells them apart. An area at the very place and of the kind is it, the
-// one numbered n first. When there is none, an area may be it by being at the very place, its kind changed, or by being of
-// the kind and sharing more than half of what the two cover, cut a little otherwise. The screen's linkedArea does the same
-// (testdata/links.json).
+// areasAt returns the numbers of the areas at the very place was had, an area numbered n when it was linked to: one when
+// the page has it, none when it is gone or was cut otherwise, more when nothing tells them apart. Where areas share the
+// place, those of was's kind come first, and of those the one numbered n. An area near the place is never taken for it:
+// it can be one that lay there beside it. The screen's linkedArea does the same (testdata/links.json).
 func areasAt(areas []work.Area, was reply.Area, n int) []int {
-	var same, may []int
+	var same, others []int
 	for _, a := range areas {
-		if a.Box == nil {
-			continue
-		}
-		there, kind := *a.Box == was.Box, a.Kind == was.Kind
-		if there && kind {
-			if a.N == n {
-				return []int{n}
-			}
+		switch {
+		case a.Box == nil || *a.Box != was.Box:
+		case a.Kind != was.Kind:
+			others = append(others, a.N)
+		case a.N == n:
+			return []int{n}
+		default:
 			same = append(same, a.N)
-		}
-		if there || kind && shareHalf(*a.Box, was.Box) {
-			may = append(may, a.N)
 		}
 	}
 	if len(same) > 0 {
 		return same
 	}
-	return may
-}
-
-// shareHalf tells whether two boxes (left, top, width, height) share more than half of all they cover.
-func shareHalf(a, b [4]float64) bool {
-	w := min(a[0]+a[2], b[0]+b[2]) - max(a[0], b[0])
-	h := min(a[1]+a[3], b[1]+b[3]) - max(a[1], b[1])
-	if w <= 0 || h <= 0 {
-		return false
-	}
-	// Each product is rounded by itself, not fused with the sum, so that the screen reckons the same.
-	both := float64(w * h)
-	return both > (float64(a[2]*a[3])+float64(b[2]*b[3])-both)/2
+	return others
 }

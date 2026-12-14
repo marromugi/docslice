@@ -1431,14 +1431,17 @@ it("keeps the words being written of an area through a send, a save refused, and
   expect(screen.queryByText(/another note on this area/)).toBeNull();
 });
 
-it("lets nothing be changed or sent when what was sent can't be read again after a send whose answer was lost", async () => {
+it("lets nothing be changed or sent when what was sent can't be read again after a send whose answer was lost, and keeps the words being written", async () => {
   await openWith([drawnAt(0.5, 0.5)]);
   for (const kept of feedback.kept) kept.sent = { n: 1, at: "2026-12-12T12:00:00Z" };
   feedback.refuseRead = true;
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "書きかけ" } });
   drag([180, 90], [20, 80]);
   expect(await screen.findByText(/The app couldn't read this document/)).toBeDefined();
   expect(feedback.kept.at(-1)?.reply.boxes).toHaveLength(2);
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" }).value).toBe("書きかけ");
   expect(screen.getByRole("button", { name: /^Send feedback/ }).hasAttribute("disabled")).toBe(true);
 });
 

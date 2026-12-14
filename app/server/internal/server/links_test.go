@@ -249,9 +249,9 @@ func TestALinkToAnAreaThatIsGoneIsNotSent(t *testing.T) {
 	}
 	a.puts(t, 1, boxOnArea("here", 1, "text", left), boxOnArea("gone", 2, "flow", middle))
 	a.cut(t, 1, texts(left, place{40, 0, 10, 10}))
-	a.held(t, gone("no area is there now"))
+	a.held(t, gone("no area has that very place now"))
 	a.cut(t, 1, []areaCut{{1, "text", &left}, {3, "flow", &middle}, {4, "flow", &middle}})
-	a.held(t, gone("more than one area is there now"))
+	a.held(t, gone("more than one area has that very place now"))
 	if _, err := os.Stat(filepath.Join(a.doc.Work, "sent")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a file was written for a send that was refused: %v", err)
 	}
@@ -264,8 +264,8 @@ func TestALinkToAnAreaThatIsGoneIsNotSent(t *testing.T) {
 // Through any sequence of cutting again, linking, moving, taking out and sending, a number sent is that of the area now
 // cut where the box was linked to, and a send is refused only when one of those places has no area.
 func TestANumberSentIsAlwaysOfTheAreaLinkedTo(t *testing.T) {
-	// Places on the page an area is cut at, none over another, one of them with no width and one with no height.
-	slots := []place{{0, 0, 100, 40}, {0, 50, 100, 40}, {120, 0, 100, 40}, {120, 50, 100, 40}, {230, 0, 0, 40}, {0, 100, 100, 0}}
+	// Places on the page an area is cut at, some over others, one of them with no width and one with no height.
+	slots := []place{{0, 0, 100, 40}, {0, 50, 100, 40}, {120, 0, 100, 40}, {120, 50, 100, 40}, {230, 0, 0, 40}, {0, 100, 100, 0}, {0, 0, 100, 60}}
 	type cutAt struct {
 		slot int
 		at   place
@@ -332,7 +332,7 @@ func TestANumberSentIsAlwaysOfTheAreaLinkedTo(t *testing.T) {
 						one = strings.Replace(boxOnArea(b.said, b.n, "text", b.linked.at), "[0,0,0.5,1]", fmt.Sprintf("[%g,0,0.5,1]", b.x), 1)
 						at := 0
 						for i, c := range now {
-							if c.slot == b.slot {
+							if c == b.linked {
 								at = i + 1
 							}
 						}
@@ -423,5 +423,5 @@ func TestTheCLIKeepsALinkToTheAreaLinkedToThoughCutAgain(t *testing.T) {
 	}
 	built.Cut(t, map[string]string{"p1": `{"areas":[{"range":"D1:L21","kind":"flow"},{"range":"B4:C4","kind":"figure"},{"range":"A9:A13","kind":"text"}]}`})
 	a.puts(t, 1, on("A1", 1))
-	a.held(t, "on page 1, box A is linked to what was area 1 (text), and no area is there now. Reload the page to see its areas as they are, then link the box again, or take the link or the box out, and send again")
+	a.held(t, "on page 1, box A is linked to what was area 1 (text), and no area has that very place now. Reload the page to see its areas as they are, then link the box again, or take the link or the box out, and send again")
 }

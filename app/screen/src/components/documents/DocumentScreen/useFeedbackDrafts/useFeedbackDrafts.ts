@@ -5,6 +5,7 @@ import { areasToSend } from "@/lib/documents/areasToSend";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
 import { boxOnArea } from "@/lib/documents/boxOnArea";
 import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
+import type { ReadFailure } from "@/lib/documents/getJson";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
 import { type AreasReply, type DrawnBox, type Reply, targetOf } from "@/lib/documents/reply";
@@ -34,27 +35,25 @@ function removing(replyId: number) {
   return (feedback: Feedback): Feedback => ({ ...feedback, replies: feedback.replies.filter((r) => r.id !== replyId) });
 }
 
-/** What a change the app took makes of the feedback. */
-type Change = (feedback: Feedback) => ReadState<Feedback>;
-
-const loaded = (next: (feedback: Feedback) => Feedback): Change => (feedback) => ({ status: "loaded", value: next(feedback) });
+/** What a change the app took makes of the feedback; unread is why the app couldn't be asked again what it holds, when it
+ * had to be. */
+type Change = { next: (feedback: Feedback) => Feedback; unread?: ReadFailure };
 
 /** Puts reply in the draft, was being the draft's reply on its target as far as this screen knows; resolves to what that
  * makes of the feedback. One put beside was, not in its place, means was left the draft without this screen being
- * told, as in a send whose answer was lost: the app is then asked for the whole again, and until it answers the draft
- * reads as one that couldn't be read. */
+ * told, as in a send whose answer was lost: the app is then asked for the whole again. */
 async function savingReply(id: number, reply: Reply, was: KeptReply | undefined): Promise<Written<Change>> {
   const result = await saveDraft(id, reply);
   if (!result.ok) return result;
   const kept = result.value;
-  if (was === undefined || was.id === kept.id) return { ok: true, value: loaded(putting(kept)) };
+  if (was === undefined || was.id === kept.id) return { ok: true, value: { next: putting(kept) } };
   const read = await readFeedback(id, new AbortController().signal);
-  return { ok: true, value: () => (read.ok ? { status: "loaded", value: read.value } : { status: "failed", failure: read.failure }) };
+  return { ok: true, value: read.ok ? { next: () => read.value } : { next: putting(kept), unread: read.failure } };
 }
 
 async function deletingReply(id: number, replyId: number): Promise<Written<Change>> {
   const result = await deleteDraft(id, replyId);
-  return result.ok ? { ok: true, value: loaded(removing(replyId)) } : result;
+  return result.ok ? { ok: true, value: { next: removing(replyId) } } : result;
 }
 
 /** The draft of feedback for the document with id: read from the app once, and changed and sent from the handlers of
@@ -64,6 +63,8 @@ async function deletingReply(id: number, replyId: number): Promise<Written<Chang
  * screen, and shown its areas once it is read and built. */
 export function useFeedbackDrafts(id: number, page: number, shown: Shown | null): UseFeedbackDrafts {
   const [feedback, setFeedback] = useState<ReadState<Feedback>>({ status: "loading" });
+  // Set once what the app holds can't be known any more, as in Change: nothing is changed or sent from then on.
+  const [unread, setUnread] = useState<ReadFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   // Said where the change was made: on the page (a box drawn, changed or taken out there), or in the panel below it.
@@ -90,9 +91,10 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     };
   }, [id]);
 
+  const notRead = feedback.status === "failed" ? feedback.failure : unread;
   const all = feedback.status === "loaded" ? feedback.value.replies : [];
   const replies = all.filter((r) => r.sent === null);
-  const ready = feedback.status === "loaded" && !saving && !sending;
+  const ready = feedback.status === "loaded" && unread === null && !saving && !sending;
 
   /** Sends one change to the app; resolves to whether the app took it. A refusal is also said in saveProblem, so a
    * caller that needs no more than that leaves the result. */
@@ -106,7 +108,9 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
           setSaveProblem({ text: writeFailureMessage(result, what), from });
           return false;
         }
-        setFeedback((f) => (f.status === "loaded" ? result.value(f.value) : f));
+        const { next, unread: failure } = result.value;
+        if (failure !== undefined) setUnread(failure);
+        setFeedback((f) => (f.status === "loaded" ? { status: "loaded", value: next(f.value) } : f));
         return true;
       },
       (error: unknown) => {
@@ -162,7 +166,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   return {
     loaded: feedback.status === "loaded",
     ready,
-    readProblem: feedback.status === "failed" ? readFailureMessage(feedback.failure, "document") : null,
+    readProblem: notRead === null ? null : readFailureMessage(notRead, "document"),
     items,
     sentItems: draftItems(standing, shown),
     canSend: ready && items.length > 0,
