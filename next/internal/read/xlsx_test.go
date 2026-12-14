@@ -317,3 +317,61 @@ func TestXlsxAHiddenShapeFarOffDoesNotStretchThePage(t *testing.T) {
 		t.Errorf("%d column edges, want 14 as without the hidden shape", len(pg.Cells.Xs))
 	}
 }
+
+// callout reads one shape of the given preset in a 200×100 box at (100, 100), with the attributes and adjustments
+// given, and returns where its tail ends, or nil.
+func callout(t *testing.T, prst, xfrm, gd string) *model.Point {
+	t.Helper()
+	at := func(x, y int) string {
+		return "<xdr:col>0</xdr:col><xdr:colOff>" + strconv.Itoa(x*9525) + "</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>" + strconv.Itoa(y*9525) + "</xdr:rowOff>"
+	}
+	drawing := `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+		`<xdr:twoCellAnchor><xdr:from>` + at(100, 100) + `</xdr:from><xdr:to>` + at(300, 200) + `</xdr:to>` +
+		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="c"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm ` + xfrm + `/>` +
+		`<a:prstGeom prst="` + prst + `"><a:avLst>` + gd + `</a:avLst></a:prstGeom></xdr:spPr>` +
+		`<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>note</a:t></a:r></a:p></xdr:txBody></xdr:sp>` +
+		`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
+	pg, err := openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Shapes) != 1 {
+		t.Fatalf("shapes %+v", pg.Shapes)
+	}
+	return pg.Shapes[0].Tip
+}
+
+// A callout's tail ends at adj1 and adj2 from its centre, as parts of its width and height, after its flips; a
+// callout that leaves them out takes its preset's -20833 and 62500. A tail that ends inside the box, and a shape
+// that is not a callout, give none.
+func TestXlsxCalloutTip(t *testing.T) {
+	gd := `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 100000"/>`
+	near := func(p *model.Point, x, y float64) bool {
+		return p != nil && math.Abs(p.X-x) < 0.01 && math.Abs(p.Y-y) < 0.01
+	}
+	cases := []struct {
+		name, prst, xfrm, gd string
+		x, y                 float64
+	}{
+		{"given", "wedgeRectCallout", "", gd, 50, 250},
+		{"left, level", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 0"/>`, 50, 150},
+		{"up, centred", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val -100000"/>`, 200, 50},
+		{"rect's preset", "wedgeRectCallout", "", "", 158.334, 212.5},
+		{"round rect's preset", "wedgeRoundRectCallout", "", "", 158.334, 212.5},
+		{"ellipse's preset", "wedgeEllipseCallout", "", "", 158.334, 212.5},
+		{"cloud's preset", "cloudCallout", "", "", 158.334, 212.5},
+		{"flipped across", "wedgeEllipseCallout", `flipH="1"`, gd, 350, 250},
+		{"flipped down", "cloudCallout", `flipV="1"`, gd, 50, 50},
+	}
+	for _, c := range cases {
+		if tip := callout(t, c.prst, c.xfrm, c.gd); !near(tip, c.x, c.y) {
+			t.Errorf("%s: tip %+v, want (%v, %v)", c.name, tip, c.x, c.y)
+		}
+	}
+	if tip := callout(t, "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 20000"/>`); tip != nil {
+		t.Errorf("tail inside the box: tip %+v", *tip)
+	}
+	if tip := callout(t, "rect", "", gd); tip != nil {
+		t.Errorf("rect: tip %+v", *tip)
+	}
+}
