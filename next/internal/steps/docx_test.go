@@ -159,9 +159,14 @@ func TestADocxGoesRoundAndStopsWhenItsPagesMove(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(text, "\n") {
 		t.Errorf("document.md holds %q", got)
 	}
+	t.Setenv("DOCSLICE_DRAW", "own") // the pages are put together by the drawer that drew them
 	if listed, err := ListPieces(file, folder); err != nil || listed.Pieces != n {
 		t.Errorf("arrange list: %+v, %v", listed, err)
 	}
+	if doc, err := MakeDocument(file, folder, "", ""); err != nil || doc.Pages != n {
+		t.Errorf("document with another drawer named: %+v, %v", doc, err)
+	}
+	t.Setenv("DOCSLICE_DRAW", "")
 
 	pdf := func(name string) string {
 		t.Helper()

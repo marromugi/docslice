@@ -63,18 +63,26 @@ func openUnchanged(name, file string, folder work.Folder) (read.Reader, draw.Dra
 }
 
 // openBuilt opens a file for a step that puts the folder's built pages together. A document's pages are the drawing's
-// and move with it, so a document has to be drawn as its pages were; the pages of any other file stay the file's.
+// and move with it, so a document has to be drawn as its pages were, by the drawer the folder's mark names; the
+// pages of any other file stay the file's.
 func openBuilt(name, file string, folder work.Folder) (read.Reader, draw.Drawer, error) {
-	if read.IsDocument(file) {
-		return openUnchanged(name, file, folder)
+	if !read.IsDocument(file) {
+		return open(name, file)
 	}
-	return open(name, file)
+	was, kept, err := folder.DrawnSaid()
+	if err != nil {
+		return nil, nil, err
+	}
+	if kept {
+		name = was.Drawer
+	}
+	return openUnchanged(name, file, folder)
 }
 
 // openBuiltToRead is openBuilt for a step that draws nothing.
 func openBuiltToRead(name, file string, folder work.Folder) (read.Reader, error) {
 	if read.IsDocument(file) {
-		r, _, err := openUnchanged(name, file, folder)
+		r, _, err := openBuilt(name, file, folder)
 		return r, err
 	}
 	return read.Open(file)
