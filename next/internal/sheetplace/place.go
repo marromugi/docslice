@@ -474,7 +474,7 @@ func (p *placing) area(a *Area, answers doubt.Answers, forms map[string][]string
 		asSaid = append(kinds.PartsSaid(a.SaidAs), kinds.PartsSaid(forms[kinds.Flow])...) // the area's own word comes first
 		p.readFlow(a, asSaid, answers)
 	}
-	if a.Kind == "table" && len(cells) > 0 && a.Ruled == 0 && !oneARow {
+	if a.Kind == kinds.Table && len(cells) > 0 && a.Ruled == 0 && !oneARow {
 		p.mismatch(a, fmt.Sprintf("四方を罫線で囲まれたセルがありません（%d 個中 0）", len(cells)))
 	}
 	if len(cells) > 0 {
