@@ -1,35 +1,21 @@
 package events
 
 import (
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
+	"github.com/marromugi/docslice/app/internal/clitest"
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
 // The lines the docslice CLI in next/ writes are read in whole: none skipped, and each kind carrying what the
-// progress shows. Needs Go to build the CLI, and what `docslice doctor` asks for sheets; skips without them.
+// progress shows. Needs what `docslice doctor` asks for sheets; skips without it.
 func TestTheCLIsLinesAreReadIn(t *testing.T) {
-	next, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "next"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	cli := filepath.Join(dir, "docslice")
-	build := exec.Command("go", "build", "-o", cli, "./cmd/docslice")
-	build.Dir = next
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Skipf("the CLI can't be built here: %v\n%s", err, out)
-	}
-	if out, _ := exec.Command(cli, "doctor").CombinedOutput(); !strings.Contains(string(out), "sheets (.xlsx): ready") {
-		t.Skipf("the CLI can't read sheets here:\n%s", out)
-	}
-	book, work := filepath.Join(next, "internal", "steps", "testdata", "book.xlsx"), filepath.Join(dir, "WORK")
+	cli := clitest.Build(t)
+	book, work := clitest.Book(t), filepath.Join(t.TempDir(), "WORK")
 	for _, argv := range [][]string{{"grid", book, work}, {"build", book, work}, {"document", book, work}, {"arrange", "apply", book, work}} {
-		if out, err := exec.Command(cli, argv...).CombinedOutput(); err != nil && argv[0] != "arrange" {
+		if out, err := cli.Run(argv...); err != nil && argv[0] != "arrange" {
 			t.Fatalf("docslice %v: %v\n%s", argv, err, out)
 		}
 	}
