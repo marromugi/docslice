@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { relinked } from "@/lib/documents/relinked";
@@ -16,18 +16,22 @@ const hints = {
  * draft, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
  * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
  * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
- * is read, and not while a change is on its way: one made then is dropped, and the bar says so until the next change
- * is taken or a box is selected. */
+ * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked
+ * for after it is taken, a box is drawn or taken out, or a box is selected. */
 export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
   const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
-  const [turnedAway, setTurnedAway] = useState(false);
+  // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
+  const [turnedAway, setTurnedAway] = useState<number | null>(null);
+  const asked = useRef(0);
   const at = chosen === null ? undefined : boxes[chosen.index];
   const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
   const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
   const pictured = built?.picture === true;
   const change = (index: number, edit: (box: DrawnBox) => DrawnBox) => {
+    asked.current += 1;
+    const number = asked.current;
     if (!drafts.ready) {
-      setTurnedAway(true);
+      setTurnedAway(number);
       return Promise.resolve(false);
     }
     const box = boxes[index]?.box;
@@ -35,7 +39,7 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
     const changed = edit(box);
     return onChange(index, changed).then((taken) => {
       if (!taken) return taken;
-      setTurnedAway(false);
+      setTurnedAway((now) => (now !== null && now < number ? null : now));
       setChosen((now) => (now?.index === index && sameBox(now.box, box) ? { index, box: changed } : now));
       return taken;
     });
@@ -49,19 +53,21 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
     built,
     canDraw,
     canEdit: pictured && drafts.ready,
-    hint: !pictured || !drafts.loaded ? null : turnedAway ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
+    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
     selected,
     select: (index) => {
       const box = index === null ? undefined : boxes[index]?.box;
       setChosen(index === null || box === undefined ? null : { index, box });
-      setTurnedAway(false);
+      setTurnedAway(null);
     },
     draw: (place) => {
       if (!canDraw) return;
       const index = boxes.length;
       const box = { kind: "?", at: place, said: "" };
       void onDraw(box).then((taken) => {
-        if (taken) setChosen({ index, box });
+        if (!taken) return;
+        setTurnedAway(null);
+        setChosen({ index, box });
       });
     },
     reshape: (index, at) => change(index, (box) => ({ ...box, at })),
@@ -87,6 +93,7 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
       if (selected === null) return;
       onTakeOut(selected.index);
       setChosen(null);
+      setTurnedAway(null);
     },
   };
 }

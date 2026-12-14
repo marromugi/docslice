@@ -844,33 +844,43 @@ it("starts each box's note from its own, keeps it on leaving the field but not o
   ]);
 });
 
-it("moves a box dragged while the note written in the bar is kept, and says so when a drag comes while that note is still being saved", async () => {
+it("moves a box dragged while the note written in the bar is kept, and says so when a drag comes while that note is still being saved, until a box is drawn", async () => {
   await openWith([drawnAt(0.5, 0.5)]);
-  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
-  const note = within(screen.getByRole("group", { name: "Box A" })).getByRole("textbox", { name: "Note on box A" });
+  const turnedAway = "That change wasn't made: another was still being saved. Do it again.";
   const tag = screen.getByRole("button", { name: "Box A, note" });
+  const noteOnA = () => within(screen.getByRole("group", { name: "Box A" })).getByRole("textbox", { name: "Note on box A" });
+  fireEvent.click(tag);
 
-  note.focus();
-  fireEvent.change(note, { target: { value: "見出し" } });
+  noteOnA().focus();
+  fireEvent.change(noteOnA(), { target: { value: "見出し" } });
   drag([110, 55], [130, 65], tag);
-  expect(await screen.findByText("That change wasn't made: another was still being saved. Do it again.")).toBeDefined();
+  expect(await screen.findByText(turnedAway)).toBeDefined();
   await settled();
+  expect(screen.getByRole("status").textContent).toBe(turnedAway);
   expect(placeOf("Box A, note: 見出し")).toEqual(["50%", "50%", "20%", "20%"]);
+  drag([150, 75], [190, 95]);
+  // The click that ends the draw, as a browser sends it.
+  fireEvent.click(stage());
+  expect(await screen.findByRole("button", { name: "Box B, ?" })).toBeDefined();
+  expect(screen.queryByText(turnedAway)).toBeNull();
 
-  note.focus();
-  fireEvent.change(note, { target: { value: "表題" } });
+  fireEvent.click(tag);
+  noteOnA().focus();
+  fireEvent.change(noteOnA(), { target: { value: "表題" } });
   fireEvent.pointerDown(tag, { button: 0, pointerId: 1, clientX: 110, clientY: 55 });
   await settled();
   fireEvent.pointerMove(tag, { pointerId: 1, clientX: 130, clientY: 65 });
   fireEvent.pointerUp(tag, { pointerId: 1, clientX: 130, clientY: 65 });
   await waitFor(() => {
-    expect(changes()).toHaveLength(3);
+    expect(changes()).toHaveLength(4);
   });
 
+  const drawn = { kind: "?", at: [0.75, 0.75, 0.2, 0.2], said: "" };
   expect(changes()).toEqual([
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "見出し" })] }],
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "表題" })] }],
-    ["POST", { page: 1, boxes: [drawnAt(0.6, 0.6, { said: "表題" })] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "見出し" }), drawn] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "表題" }), drawn] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.6, 0.6, { said: "表題" }), drawn] }],
   ]);
 });
 
