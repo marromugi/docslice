@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	program, here = filepath.Join(dir, "docslice"), filepath.Join(dir, "here")
+	os.Setenv("DOCSLICE_CACHE", filepath.Join(dir, "cache"))
 	if err := os.Mkdir(here, 0o755); err != nil {
 		panic(err)
 	}
@@ -388,6 +389,18 @@ func TestLookingWritesNothing(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(d, "events.jsonl")); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s: %v", d, err)
 		}
+	}
+}
+
+// A run given no work folder writes no events, in the folder it runs in or anywhere.
+func TestNoWorkWritesNothing(t *testing.T) {
+	for _, argv := range [][]string{{"grid", "", ""}, {"build", "", ""}, {"document", "", ""}, {"answer", "", ""}, {"arrange", "list", "", ""}, {"arrange", "apply", "", ""}} {
+		if got := run(t, argv...); got.code == 0 {
+			t.Errorf("%v: exit 0", argv)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(here, "events.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Error(err)
 	}
 }
 
