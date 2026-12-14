@@ -23,6 +23,7 @@ it("finds the same box for areas alike in place and kind", () => {
 });
 
 it("finds none when no box is on the area, or none that can be told to be", () => {
+  expect(boxOnArea([title(there)], over(text, { ...text, at: there }), text)).toBe(-1);
   expect(boxOnArea([title(there), { ...text, at: [0, 0, 0.5, 0.6] }], over(text, table), text)).toBe(-1);
   expect(boxOnArea([title(here)], over(text, { ...table, at: here }), text)).toBe(-1);
 });

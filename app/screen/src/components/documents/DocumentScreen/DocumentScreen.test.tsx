@@ -779,6 +779,28 @@ it("names a box whose kind was changed by its area in the link's arrow, the bar 
   expect(screen.getByText("p1 · Box B note, a note on Area 2 as title")).toBeDefined();
 });
 
+it("shows the words of the other box on an area once the area's note is taken out, so they aren't replaced unseen", async () => {
+  await openWith([area2Note, { ...area2Note, kind: "title", said: "見出しの話" }]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const note = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect(note().value).toBe("線が抜けている");
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await waitFor(() => {
+    expect(note().value).toBe("見出しの話");
+  });
+  expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("leaves what is written on an area when its only note is taken out", async () => {
+  await openWith([area2Note]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await screen.findByRole("button", { name: "Add to the draft" });
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" }).value).toBe("線が抜けている");
+});
+
 it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {
   await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.4, 0.8), drawnAt(0.7, 0.8)]);
   fireEvent.click(screen.getByRole("button", { name: "Box C, note" }));
