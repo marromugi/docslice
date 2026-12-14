@@ -322,6 +322,13 @@ func (rs Rels) ByID(id string) (Rel, bool) {
 	return Rel{}, false
 }
 
+// Chart returns the part a drawing's chart element names among these relationships, or "".
+func (rs Rels) Chart(chart *Node) string {
+	id, _ := chart.AttrNS(R, "id")
+	rel, _ := rs.ByID(id)
+	return rel.Target
+}
+
 // First returns the part the first relationship of the kind points to, or "".
 func (rs Rels) First(kind string) string {
 	for _, r := range rs {

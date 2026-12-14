@@ -54,6 +54,7 @@ type Shape struct {
 	FrameOnly bool   // holds text and draws nothing of its own
 	Group     string // id of the outermost group it is in; "" when in none
 	Image     string // for a picture: the name of the image file it shows; the same name is the same image
+	Chart     string // for a chart: its part of the file
 	Shows     string // for a linked picture: the range of cells it shows, with its sheet's page number (p2「素材」の $5:$5)
 	Turned    *Box   // the box it covers once turned by its rotation; nil when it is not turned
 	Tip       *Point // for a callout: where its tail ends; nil for a shape with no tail, or one that ends inside its box

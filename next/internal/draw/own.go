@@ -5,12 +5,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +19,6 @@ import (
 	"github.com/marromugi/docslice/internal/draw/sheetsvg"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
-	"github.com/marromugi/docslice/internal/pynum"
 	"github.com/marromugi/docslice/internal/read"
 )
 
@@ -32,13 +31,10 @@ type Own struct{ browser string }
 var browsers = []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
 	"google-chrome", "chromium", "chromium-browser", "chrome"}
 
-// chartHole is the hole sheetsvg leaves for a chart: its box, and the corner of its anchor when that is not the box's.
-var chartHole = regexp.MustCompile(`<rect x="([0-9.-]+)" y="([0-9.-]+)" width="([0-9.]+)" height="([0-9.]+)" fill="#F3E8FF"(?: data-anchor="([0-9.-]+) ([0-9.-]+)")?[^>]*/><text[^>]*>\[未対応: chart\]</text>`)
+// chartHole is the hole sheetsvg leaves for a chart: its box, and the chart's part of the file.
+var chartHole = regexp.MustCompile(`<rect (x="[0-9.-]+" y="[0-9.-]+" width="[0-9.]+" height="[0-9.]+") fill="#F3E8FF"(?: data-chart="([^"]*)")?[^>]*/><text[^>]*>\[未対応: chart\]</text>`)
 
-const (
-	mostPixels    = 30e6  // a picture is drawn with at most about this many pixels
-	smallestChart = 10000 // pixels: the smaller pictures of LibreOffice's web page are arrows and labels
-)
+const mostPixels = 30e6 // a picture is drawn with at most about this many pixels
 
 // installed reports whether a program is a file or on PATH.
 func installed(program string) bool {
@@ -102,65 +98,6 @@ func SheetSVG(path string, page *model.Page, metafile func(part string) []byte) 
 	return withLinked(drawing, path, page, metafile)
 }
 
-// chart is LibreOffice's picture of a chart, and the cell of the sheet it is anchored at.
-type chart struct {
-	row, col int
-	file     string
-}
-
-// charts returns the charts of each sheet by its number: LibreOffice writes each thing lying over the cells as a
-// picture of its own. None without LibreOffice or without a chart in the workbook.
-func (o *Own) charts(path string) (found map[int][]chart, err error) {
-	defer ooxml.Caught(&err)
-	z, err := ooxml.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	any := false
-	for _, name := range z.Names() {
-		any = any || strings.HasPrefix(name, "xl/charts/")
-	}
-	z.Close()
-	if _, err := exec.LookPath("soffice"); err != nil || !any {
-		return nil, nil
-	}
-	kept, err := fileCache(path)
-	if err != nil {
-		return nil, err
-	}
-	folder := filepath.Join(kept, "charts")
-	page := filepath.Join(folder, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))+".html")
-	if _, err := os.Stat(page); err != nil {
-		if err := os.MkdirAll(folder, 0o755); err != nil {
-			return nil, err
-		}
-		cache, err := CacheDir()
-		if err != nil {
-			return nil, err
-		}
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return nil, err
-		}
-		office(cache, "--convert-to", "html", "--outdir", folder, abs) // no page made is no chart drawn, seen just below
-	}
-	text, err := os.ReadFile(page)
-	if err != nil {
-		return nil, nil
-	}
-	pictures, err := webPictures(strings.ToValidUTF8(string(text), ""))
-	if err != nil {
-		return nil, err
-	}
-	found = map[int][]chart{}
-	for _, p := range pictures {
-		if p.size >= smallestChart {
-			found[p.table] = append(found[p.table], chart{p.row, p.col, filepath.Join(folder, p.src)})
-		}
-	}
-	return found, nil
-}
-
 // metafile returns the PNG of LibreOffice's picture of an EMF image of the workbook, or nil. The pictures of a
 // workbook are made in a folder of their own and kept only once all are made, so a failed making is made again.
 func (o *Own) metafile(path, part string) ([]byte, error) {
@@ -217,11 +154,20 @@ func makeMetafiles(path, kept, folder string) (err error) {
 
 // ChartPicture returns the file of LibreOffice's picture of a sheet that is a chart and nothing else, or "".
 func (o *Own) ChartPicture(path string, number int) (string, error) {
-	found, err := o.charts(path)
-	if err != nil || len(found[number]) == 0 {
+	page, err := sheet(path, number)
+	if err != nil {
 		return "", err
 	}
-	return found[number][0].file, nil
+	found, err := charts(path)
+	if err != nil {
+		return "", err
+	}
+	for _, sh := range page.Shapes {
+		if drawn, ok := found[sh.Chart]; ok {
+			return drawn.File, nil
+		}
+	}
+	return "", nil
 }
 
 // webPage returns the page the browser prints for a sheet, and how many chart holes it leaves.
@@ -240,76 +186,34 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 	if err != nil {
 		return "", 0, err
 	}
-	var drawn []chart
+	var drawn map[string]chart
 	if chartHole.MatchString(drawing) {
-		found, err := o.charts(path)
-		if err != nil {
+		if drawn, err = charts(path); err != nil {
 			return "", 0, err
 		}
-		drawn = found[page.Number]
 	}
-	drawing = chartHole.ReplaceAllStringFunc(drawing, func(hole string) string { // the hole takes LibreOffice's picture of the chart anchored at the same cell
-		if len(drawn) == 0 {
+	drawing = chartHole.ReplaceAllStringFunc(drawing, func(hole string) string {
+		m := chartHole.FindStringSubmatch(hole)
+		its, ok := drawn[html.UnescapeString(m[2])]
+		if !ok {
 			holes++
 			return hole
 		}
-		at, nearest, perr := holeChart(hole, page.Cells, drawn)
-		if perr != nil && failed == nil {
-			failed = perr
-		}
-		var box [4]string
-		for i, v := range at {
-			box[i] = pynum.Repr(v)
-		}
-		data, rerr := os.ReadFile(nearest.file)
+		data, rerr := os.ReadFile(its.File)
 		if rerr != nil && failed == nil {
 			failed = rerr
 		}
-		place := `x="` + box[0] + `" y="` + box[1] + `" width="` + box[2] + `" height="` + box[3] + `"`
-		return `<rect ` + place + ` fill="#FFFFFF"/>` +
-			`<image ` + place + ` preserveAspectRatio="none" href="data:image/png;base64,` + base64.StdEncoding.EncodeToString(data) + `"/>`
+		under := `<rect ` + m[1] + ` fill="#FFFFFF"/>`
+		if its.Clear {
+			under = ""
+		}
+		return under + `<image ` + m[1] + ` preserveAspectRatio="none" href="data:image/png;base64,` + base64.StdEncoding.EncodeToString(data) + `"/>`
 	})
 	if failed != nil {
 		return "", 0, failed
 	}
 	w, h := int(math.Ceil(page.Width)), int(math.Ceil(page.Height))
 	return `<!doctype html><meta charset="utf-8"><style>@page{size:` + strconv.Itoa(w) + `px ` + strconv.Itoa(h) + `px;margin:0}html,body{margin:0}svg{display:block}</style>` + drawing, holes, nil
-}
-
-// holeChart returns the box of a chart's hole, and the chart of drawn anchored at the cell nearest the hole's anchor.
-func holeChart(hole string, cells *model.Cells, drawn []chart) (box [4]float64, nearest chart, err error) {
-	m := chartHole.FindStringSubmatch(hole)
-	var nums [6]float64
-	for i := range nums {
-		if i >= 4 && m[i+1] == "" {
-			nums[i] = nums[i-4] // the anchor's corner is the box's
-			continue
-		}
-		f, perr := strconv.ParseFloat(m[i+1], 64)
-		if perr != nil && err == nil {
-			err = fmt.Errorf("a chart's hole lies at %q", m[i+1])
-		}
-		nums[i] = f
-	}
-	cellAt := func(edges []float64, v float64) int { // the cell whose edge is the last at or before v
-		return sort.Search(len(edges), func(i int) bool { return edges[i] > v }) - 1
-	}
-	r, c := cellAt(cells.Ys, nums[5]+0.5), cellAt(cells.Xs, nums[4]+0.5)
-	far := func(d chart) int { return abs(d.row-r) + abs(d.col-c) }
-	nearest = drawn[0]
-	for _, d := range drawn[1:] {
-		if far(d) < far(nearest) {
-			nearest = d
-		}
-	}
-	return [4]float64(nums[:4]), nearest, err
-}
-
-func abs(n int) int {
-	if n < 0 {
-		return -n
-	}
-	return n
 }
 
 // sheet returns the materials of a sheet.
