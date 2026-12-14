@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/doubt"
-	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
@@ -84,7 +83,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := draw.New(ask.Draw, ask.File)
+	d, err := drawer(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +218,7 @@ type Noted struct {
 	Said    string
 }
 
-func keepSaid(file string, folder work.Folder, drawer string, page int, id, said string) (*Noted, error) {
+func keepSaid(file string, folder work.Folder, drawerName string, page int, id, said string) (*Noted, error) {
 	out := folder.Page(page)
 	open, err := openDoubts(out)
 	if err != nil {
@@ -249,16 +248,16 @@ func keepSaid(file string, folder work.Folder, drawer string, page int, id, said
 	} else {
 		notes[at].Said = said
 	}
-	if err := work.Save(out, answers, notes); err != nil {
-		return nil, err
-	}
 	r, err := read.Open(file)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := draw.New(drawer, file)
+	d, err := drawer(drawerName, file, folder)
 	if err != nil {
+		return nil, err
+	}
+	if err := work.Save(out, answers, notes); err != nil {
 		return nil, err
 	}
 	if _, err := buildPage(r, d, file, page, folder); err != nil {
@@ -343,10 +342,17 @@ func textOf(r pyjson.Object, key string) string {
 
 // TakeReplies takes every reply of a list: an answer to a doubt, what a person wrote freely beside one, what a
 // person wrote under a flow, and what a person drew over a page's areas. Then it joins the pages again.
-func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*Taken, error) {
+func TakeReplies(file string, folder work.Folder, drawerName string, data []byte) (*Taken, error) {
 	parsed, err := pyjson.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("the replies are not JSON: %w", err)
+	}
+	if _, kept, err := folder.DrawnSaid(); err != nil {
+		return nil, err
+	} else if kept { // with no mark there is nothing to compare, and replies that draw nothing need no drawer
+		if _, err := drawer(drawerName, file, folder); err != nil { // before any reply is kept: none fits another drawing
+			return nil, err
+		}
 	}
 	replies, _ := parsed.([]any)
 	out := &Taken{Replies: len(replies)}
@@ -361,7 +367,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 				continue
 			}
 			list, _ := boxes.([]any)
-			one, err := keepBoxes(file, folder, drawer, page, list, textOf(r, "said"), truthyValue(r.Lookup("ordered")))
+			one, err := keepBoxes(file, folder, drawerName, page, list, textOf(r, "said"), truthyValue(r.Lookup("ordered")))
 			if err != nil {
 				refused(" boxes", err)
 				continue
@@ -388,7 +394,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 			return nil, fmt.Errorf("a reply needs its page as a number")
 		}
 		if said := textOf(r, "said"); said != "" {
-			one, err := keepSaid(file, folder, drawer, page, r.Text("id"), said)
+			one, err := keepSaid(file, folder, drawerName, page, r.Text("id"), said)
 			if err != nil {
 				refused(id, err)
 				continue
@@ -402,7 +408,7 @@ func TakeReplies(file string, folder work.Folder, drawer string, data []byte) (*
 			continue
 		}
 		area, _ := r.Int("area")
-		if _, err := Answer(AnswerAsk{File: file, Work: folder, Draw: drawer, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}); err != nil {
+		if _, err := Answer(AnswerAsk{File: file, Work: folder, Draw: drawerName, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}); err != nil {
 			if _, isRefusal := err.(Refusal); !isRefusal {
 				return nil, err
 			}
