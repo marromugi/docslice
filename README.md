@@ -53,7 +53,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 docslice-app
 ```
 
-起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で、ユーザーの設定フォルダの `docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。
+起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で `~/.docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。前の版はユーザーの設定フォルダの `docslice`（macOS では `~/Library/Application Support/docslice`）に置いていた。そこにあるものを使い続けるなら、`-db` でそこの `app.db` を渡す（資料の場所を絶対パスで覚えているので、フォルダは移さない）。
 
 ## Claude Code のプラグインとして使う
 

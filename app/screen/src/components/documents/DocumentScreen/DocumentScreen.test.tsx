@@ -49,7 +49,7 @@ const answers: Record<string, [number, unknown]> = {
         },
       ],
       pageMdLinesInNoArea: [],
-      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n",
+      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n\n![図](area_2.png)\n",
     },
   ],
   "api/documents/7/pages/2": [
@@ -68,7 +68,7 @@ const answers: Record<string, [number, unknown]> = {
       areas: null,
       doubts: [{ ...doubt, id: "charts", what: "グラフを絵にできなかった" }],
       pageMdLinesInNoArea: null,
-      markdown: "（グラフだけのシート）\n",
+      markdown: "（グラフだけのシート）\n\n![グラフ](chart.png)\n",
     },
   ],
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
@@ -227,6 +227,28 @@ it("names the page and counts its areas and doubts over it", async () => {
   expect(await page.findByRole("heading", { name: "Data" })).toBeDefined();
   expect(await page.findByText("2 areas")).toBeDefined();
   expect(page.getByText("1 doubt")).toBeDefined();
+});
+
+it("shows the pictures page.md links to from the shown page's own folder", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  expect(screen.getByRole("img", { name: "図" }).getAttribute("src")).toBe("api/documents/7/pages/1/files/area_2.png");
+  fireEvent.click(screen.getByRole("link", { name: /Page 3/ }));
+  expect((await screen.findByRole("img", { name: "グラフ" })).getAttribute("src")).toBe("api/documents/7/pages/3/files/chart.png");
+});
+
+it("gives the Markdown's column the width its edge asks for", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  const edge = screen.getByRole("separator", { name: "Width of page.md" });
+  const columns = edge.parentElement?.parentElement;
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("");
+  fireEvent.keyDown(edge, { key: "ArrowLeft" });
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("400px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("400");
+  vi.restoreAllMocks();
 });
 
 it("clears the selection on moving to another page, and keeps it cleared on coming back", async () => {
