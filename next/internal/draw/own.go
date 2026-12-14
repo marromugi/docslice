@@ -298,11 +298,11 @@ func (o *Own) print(ctx context.Context, web, pdf string) (stderr string, err er
 	if err != nil {
 		return "", err
 	}
-	defer said.Close()
-	// Removed while open, so that a run stopped halfway leaves no file.
-	if err := os.Remove(said.Name()); err != nil {
-		return "", err
+	// Removed while open, so that a run stopped halfway leaves no file. Windows removes no open file: there it goes once closed.
+	if os.Remove(said.Name()) != nil {
+		defer os.Remove(said.Name())
 	}
+	defer said.Close()
 	// Without --use-mock-keychain, Chrome on macOS asks for the login keychain, in a dialog when HOME has none.
 	args := append([]string{"--headless", "--disable-gpu", "--no-pdf-header-footer", "--use-mock-keychain"}, strings.Fields(os.Getenv("DOCSLICE_BROWSER_ARGS"))...)
 	cmd := exec.CommandContext(ctx, o.browser, append(args, "--print-to-pdf="+pdf, "file://"+web)...)
