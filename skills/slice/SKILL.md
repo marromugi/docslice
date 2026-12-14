@@ -1,6 +1,6 @@
 ---
 name: slice
-description: Excel（.xlsx）や PowerPoint（.pptx）の資料を、Markdown の文書と構造のデータ（フロー図のレーン・箱・線など）に変える。
+description: Excel（.xlsx）、PowerPoint（.pptx）、Word（.docx）の資料を、Markdown の文書と構造のデータ（フロー図のレーン・箱・線など）に変える。
 disable-model-invocation: true
 argument-hint: FILE [WORK]
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add *)
@@ -62,13 +62,15 @@ docslice doctor
 docslice rules
 ```
 
-`missing` があれば、何が無いかを利用者に伝えて止まる。自分では入れない。決まりが出たら、この先ずっと守る。
+`missing` があれば、何が無いかを利用者に伝えて止まる。Word の資料では、`documents (.docx)` の行が `ready` でない時も同じ。自分では入れない。決まりが出たら、この先ずっと守る。
 
 そろっていれば、資料を画面の一覧に足す。あとで画面から見返せるようにするため。画面が動いていなくてもよい。FILE も WORK も絶対パスで渡す。
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add FILE WORK
 ```
+
+Word の資料（.docx）は、画面がまだ扱えない。足さずに進み、4、7、8 の画面の話はしない。利用者が領域を自分で見たいと言ったら、`WORK/pN/areas.png` を見てもらい、直す所を言葉で聞く。
 
 失敗しても、資料を文書に変える作業は続ける。最後に、一覧に足せなかったことと、出た理由を利用者に伝える。
 
@@ -92,11 +94,11 @@ docslice grid FILE WORK --hidden skip
 
 `p33 not drawn | シートの名前 | 理由` の行が出たシートは、絵を作れなかった（幅や高さが大きすぎる時など）。そのシートは worker を起こさない。文書では「まだ作られていない」ページになる。最後に、描けなかったシートの名前と理由を利用者に伝える。
 
-`--pages 3,5-9` で絞れる。ページが多い資料で、利用者が一部だけを求めているなら絞る。
+`--pages 3,5-9` で絞れる。ページが多い資料で、利用者が一部だけを求めているなら絞る。Word の資料のページは LibreOffice が描いたもので、利用者が Word で見ているページの番号とは違うことがある。番号で言われたら、その中身の文字を `docslice find FILE N 文字` で確かめてから絞る。
 
 ### 2. 領域を決める
 
-ページ（シート）ごとの worker が、`WORK/pN/areas.json` を書く。手順のファイルは、スライドが `${CLAUDE_SKILL_DIR}/areas-slide.md`、シートが `${CLAUDE_SKILL_DIR}/areas-sheet.md`。
+ページ（シート）ごとの worker が、`WORK/pN/areas.json` を書く。手順のファイルは、スライドと Word の資料のページが `${CLAUDE_SKILL_DIR}/areas-slide.md`、シートが `${CLAUDE_SKILL_DIR}/areas-sheet.md`。
 
 ### 3. 文書を作る
 
@@ -107,7 +109,7 @@ docslice document FILE WORK
 
 `build` が areas.json を断った時（知らない kind、読めない範囲）は、断られた理由を添えて、そのページを worker にやり直させる。
 
-`grid`、`build`、`answer`（`--from` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すページを描き直した）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。始める前に、0 と同じく `docslice-app add FILE WORK` で新しい WORK を画面の一覧に足す。前の WORK から送られた指摘は新しい WORK に取り込めないので、利用者にそう伝える。
+`grid`、`build`、`answer`（`--from` も。Word の資料では `document` と `arrange` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すスライドを描き直した）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。始める前に、0 と同じく `docslice-app add FILE WORK` で新しい WORK を画面の一覧に足す。前の WORK から送られた指摘は新しい WORK に取り込めないので、利用者にそう伝える。
 
 ### 4. 人が領域を見る（利用者が求めた時だけ）
 
@@ -184,6 +186,7 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 - 図（`figure`、`image`）は絵のまま置かれる。文字に起こされていない。中身が要る時は、絵（`WORK/pN/area_K.png`）を Read で見る。
 - フロー図（`flow`）は、絵と Mermaid の両方が置かれる。決めきれていない所は、Mermaid には印を付けず、`flow_K.json` の `basis`（`unsettled`）と `doubts.json` にある。相手の箱が分からない線は Mermaid に入れず、絵と `flow_K.json` に残る。箱に付いている小さな絵（記号）の意味は決められていない。絵は `WORK/images/` にあり、同じ名前は同じ記号。意味が要る時は、絵と、資料の凡例のページを見て決める。
 - 表は、ファイルの行と列のまま。スライドの `table` の領域にファイルの表がない時は、文字のある図形を、位置で行と列に並べた表になる（どの行もどの列も図形が 2 つ以上あり、1 マスに 1 つずつの時だけ。そうでなければ図形ごとの段落）。行と列は CLI が位置から決めたものなので、絵と見比べる。
+- Word の資料の表で、ファイルが番号や記号を自動で付けているセルは、その番号が文書に出ない。1 列目が空の表は、絵で番号を確かめる。ページをまたぐ表と段落は、ページごとに分かれて書かれる。
 
 ## 書き方を変える
 

@@ -228,7 +228,11 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 		return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 	}
 	if len(onCells.Notes) > 0 {
-		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is a slide", number, work.AreasFile)
+		what := "a slide"
+		if page.Document {
+			what = "a document's page"
+		}
+		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is %s", number, work.AreasFile, what)
 	}
 	var areas place.Hint
 	if err := json.Unmarshal(hint, &areas); err != nil {
