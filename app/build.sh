@@ -3,7 +3,7 @@
 #
 #   app/build.sh [OUT]
 #
-# OUT defaults to app/docslice-app. Needs Go and pnpm.
+# OUT defaults to app/docslice-app. Needs Go, Node.js and pnpm.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 out=${1:-$here/docslice-app}
