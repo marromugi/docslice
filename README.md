@@ -43,6 +43,18 @@ export DOCSLICE_IMAGE=docslice
 
 Releases から新しい版を取ってきて、置き換える。ソースから作った時は、`git pull` のあと同じ `go build` を打つ。
 
+## 画面のアプリ
+
+`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには入らない。
+
+[Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
+
+```bash
+docslice-app
+```
+
+起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で、ユーザーの設定フォルダの `docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。
+
 ## Claude Code のプラグインとして使う
 
 プラグインは、リリースごとに `release` ブランチに作られる。入れると、CLI も一緒に入る（外のプログラムは別に要る）。
@@ -52,7 +64,7 @@ claude plugin marketplace add marromugi/docslice
 claude plugin install docslice@docslice
 ```
 
-Claude Code の中では `/plugin install docslice --marketplace marromugi/docslice`。手元の clone を試すなら、リリースと同じ形に組み立ててから読み込む。
+Claude Code の中では `/plugin install docslice --marketplace marromugi/docslice`。手元の clone を試すなら、リリースと同じ形に組み立ててから読み込む（組み立てには Go と Node.js と pnpm が要る）。
 
 ```bash
 next/release/assemble.sh /tmp/docslice-release

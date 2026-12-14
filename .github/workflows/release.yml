@@ -1,4 +1,4 @@
-# A tag vX.Y.Z makes a release: the programs go to the GitHub Release, and the plugin with them goes to the
+# A tag vX.Y.Z makes a release: the programs go to the GitHub Release, and the plugin with the CLI goes to the
 # release branch, which is where the marketplace takes the plugin from. The branch is one commit, written anew.
 name: release
 on:
@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: next/go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/screen/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/screen/pnpm-lock.yaml
       - name: The tag is the plugin's version
         run: test "v$(jq -r .version .claude-plugin/plugin.json)" = "$GITHUB_REF_NAME"
       - name: Check
@@ -22,6 +30,18 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
           go test ./...
+      - name: Check the app's server
+        working-directory: app/server
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+      - name: Check the app's screen
+        working-directory: app/screen
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm test
       - name: Assemble
         run: next/release/assemble.sh "$RUNNER_TEMP/release"
       - name: GitHub Release
