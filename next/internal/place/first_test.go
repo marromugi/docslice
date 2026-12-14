@@ -205,7 +205,7 @@ func flowOf(f *flow.Flow) any {
 	if err := json.Unmarshal([]byte(pyjson.Dump(f.Structure)), &structure); err != nil {
 		panic(err)
 	}
-	return map[string]any{"lines": f.Lines, "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
+	return map[string]any{"lines": f.Texts[0], "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
 		"applied": f.Applied, "refused": f.Refused, "other_unsettled": f.OtherUnsettled, "other_boxes": boxes(f.OtherBoxes), "not_in_file": f.NotInFile,
 		"structure": structure}
 }
@@ -259,7 +259,7 @@ func dump(p *place.Placement) map[string]any {
 			blanked = append(blanked, boxes(bs))
 		}
 		d := map[string]any{"n": a.N, "hint": b4(a.Hint), "kind": a.Kind, "label": a.Label, "items": items(a.Items), "boxes": boxes(a.Boxes),
-			"shapes": a.Shapes, "pictures": a.Pictures, "links": a.Links, "box": nil, "form": a.Form, "forms": a.Forms, "left_out": a.LeftOut,
+			"shapes": a.Shapes, "pictures": a.Pictures, "links": a.Links, "box": nil, "form": strings.Join(a.FlowForms, ","), "forms": a.Forms, "left_out": a.LeftOut,
 			"omitted": a.Omitted, "cut": boxes(a.Cut), "members": members, "blanked": blanked, "parts": a.Parts(), "flow": flowOf(a.Flow)}
 		if a.Box != nil {
 			d["box"] = b4(*a.Box)

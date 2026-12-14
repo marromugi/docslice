@@ -21,12 +21,25 @@ func twoSteps() *model.Page {
 // A flow asked for as both Mermaid and steps writes each once, in the order asked.
 func TestAFlowAskedAsMermaidAndStepsWritesEachOnceInOrder(t *testing.T) {
 	hint := place.Hint{Cols: 12, Areas: []place.AreaHint{{From: "A1", To: "L12", Ranged: true, Kind: "flow"}}}
-	for _, parts := range [][]string{{"picture", "mermaid", "steps"}, {"picture", "steps", "mermaid"}} {
+	for _, parts := range [][]string{{"picture", "mermaid", "steps"}, {"picture", "steps", "mermaid"}, {"picture", "mermaid", "steps", "mermaid"}} {
 		p := place.Put(twoSteps(), nil, hint, doubt.Answers{}, map[string][]string{"flow": parts})
 		md := write.Markdown(p)
 		chart, steps, picture := strings.Index(md, "```mermaid"), strings.Index(md, "1. "), strings.Index(md, "![")
-		if strings.Count(md, "```mermaid") != 1 || steps < 0 || picture < 0 || picture > min(chart, steps) || (chart < steps) != (parts[1] == "mermaid") {
+		if strings.Count(md, "```mermaid") != 1 || strings.Count(md, "1. ") != 1 || picture < 0 || picture > min(chart, steps) || (chart < steps) != (parts[1] == "mermaid") {
 			t.Errorf("%v:\n%s", parts, md)
+		}
+	}
+}
+
+func TestAnAreasOwnFormHoldsOverItsKinds(t *testing.T) {
+	area := place.AreaHint{From: "A1", To: "L12", Ranged: true, Kind: "flow"}
+	word, list := area, area
+	word.As, word.AsWord = []string{"steps"}, "steps"
+	list.As = []string{"picture", "steps"}
+	for _, a := range []place.AreaHint{word, list} {
+		md := write.Markdown(place.Put(twoSteps(), nil, place.Hint{Cols: 12, Areas: []place.AreaHint{a}}, doubt.Answers{}, map[string][]string{"flow": {"mermaid", "steps"}}))
+		if strings.Contains(md, "```mermaid") || strings.Count(md, "1. ") != 1 {
+			t.Errorf("%v:\n%s", a.As, md)
 		}
 	}
 }

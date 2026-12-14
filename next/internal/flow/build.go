@@ -740,11 +740,11 @@ func (b *building) labelLines() {
 // Build reads the flow inside a box, or returns nil when no line there is tied to a shape or there is no box to draw:
 // none that a line reaches or that is left unlinked.
 //
-// form is kinds.Mermaid (also when ""), or kinds.Steps. answers gives each question's key kinds.Accept or an answer written as
+// forms are kinds.Mermaid and kinds.Steps, each at most once; none is kinds.Mermaid. answers gives each question's key kinds.Accept or an answer written as
 // `name=3 A=2`; the key Every answers every question. others are the ids of shapes another area names: one that
 // nothing in this flow reaches is not listed as left over here. hidden are the ids of pictures left out of the
 // area's picture: no box is said to carry them.
-func Build(page *model.Page, box model.Box, form string, answers map[string]string, others, hidden map[string]bool) *Flow {
+func Build(page *model.Page, box model.Box, forms []string, answers map[string]string, others, hidden map[string]bool) *Flow {
 	b := &building{page: page, answers: answers, others: others, hidden: hidden, nodeOf: map[string]*node{}, refused: map[string]string{},
 		byLine: map[*model.Line]*edge{}, onLine: map[*model.Shape]bool{}}
 	in := box.Holds
@@ -791,7 +791,7 @@ func Build(page *model.Page, box model.Box, form string, answers map[string]stri
 	if len(b.reached) == 0 && len(b.unlinked) == 0 {
 		return nil
 	}
-	return b.write(form)
+	return b.write(forms)
 }
 
 // pending is a line's end nothing has settled yet.

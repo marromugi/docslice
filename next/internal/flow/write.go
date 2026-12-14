@@ -228,32 +228,50 @@ func labelOf(e *edge) string {
 	return "（" + e.label + e.labelMark + "）"
 }
 
-// write writes the flow in both forms, and returns it with the counts, questions and structure of the one asked.
-func (b *building) write(form string) *Flow {
-	chart, steps := b.asMermaid(), b.asSteps()
-	f := chart
-	if form == kinds.Steps {
-		f = steps
+// write writes the flow in each of the forms, in order, and returns it with the counts of the first.
+func (b *building) write(forms []string) *Flow {
+	if len(forms) == 0 {
+		forms = []string{kinds.Mermaid}
 	}
-	f.As = map[string][]string{kinds.Mermaid: chart.Lines, kinds.Steps: steps.Lines}
+	var f *Flow
+	var beside []string
+	for _, form := range forms {
+		as := b.asMermaid
+		if form == kinds.Steps {
+			as = b.asSteps
+		}
+		g, texts := as(beside)
+		if f == nil {
+			f, beside = g, texts
+		} else {
+			f.Texts = append(f.Texts, g.Texts...)
+		}
+	}
 	return f
 }
 
 func (b *building) onStep(n *node) bool { _, ok := b.number[n]; return n != nil && ok }
 
 // leftOver writes the file's texts that no box or line holds: the labels of the lines not written, and the free texts.
-func (b *building) leftOver(aside []string) []string {
-	if len(aside) == 0 && len(b.free) == 0 {
-		return nil
-	}
-	texts := append([]string(nil), aside...)
+// written are the ones an earlier form has beside it already, left out here. It returns the lines, and all the texts.
+func (b *building) leftOver(aside, written []string) (md, texts []string) {
+	texts = append(texts, aside...)
 	for _, f := range b.free {
 		texts = append(texts, pytext.Cut(pytext.Bare(f.Text), 40))
 	}
-	return []string{"", strings.Join(texts, "  \n")}
+	left := append([]string(nil), texts...)
+	for _, w := range written {
+		if i := slices.Index(left, w); i >= 0 {
+			left = slices.Delete(left, i, i+1)
+		}
+	}
+	if len(left) > 0 {
+		md = []string{"", strings.Join(left, "  \n")}
+	}
+	return md, texts
 }
 
-func (b *building) asMermaid() *Flow {
+func (b *building) asMermaid(written []string) (*Flow, []string) {
 	drawn := append([]*node(nil), b.order...)
 	for _, n := range b.nodes {
 		if !b.onStep(n) && b.reached[n] {
@@ -263,8 +281,9 @@ func (b *building) asMermaid() *Flow {
 	drawn = append(drawn, b.unlinked...)
 	md, aside, unseen := b.mermaid(drawn)
 	md = append(md, b.images(drawn)...)
-	md = append(md, b.leftOver(aside)...)
-	return b.done(md, strings.Join(append(append([]string(nil), md...), unseen...), "\n"))
+	left, texts := b.leftOver(aside, written)
+	md = append(md, left...)
+	return b.done(md, strings.Join(append(append([]string(nil), md...), unseen...), "\n")), texts
 }
 
 // images says which boxes carry the same image: the chart keeps no symbol, so one look at the image tells them all.
@@ -341,7 +360,7 @@ func (w *steps) beyond(x *node, depth int, seen []*edge) {
 	}
 }
 
-func (b *building) asSteps() *Flow {
+func (b *building) asSteps(written []string) (*Flow, []string) {
 	inSeq := func(e *edge) bool {
 		return !e.line.Dashed && e.hasArrow() && e.ends[0].n != nil && e.ends[1].n != nil
 	}
@@ -417,19 +436,22 @@ func (b *building) asSteps() *Flow {
 		}
 		w.md = append(w.md, "", "線につながっていない箱: "+strings.Join(names, "、"))
 	}
-	md := append(w.md, b.leftOver(w.aside)...)
+	left, texts := b.leftOver(w.aside, written)
+	md := append(w.md, left...)
 	body := strings.Join(append(append([]string(nil), md...), w.unseen...), "\n")
 	md = append(md, "", "→ ← は実線の矢印、⇢ ⇠ は点線の矢印の向き、… は矢印のない線。")
-	return b.done(md, body)
+	return b.done(md, body), texts
 }
 
 func (b *building) done(md []string, body string) *Flow {
 	open := strings.Count(body, unsettled)
 	f := &Flow{Steps: len(b.order), ByPosition: strings.Count(body, byPosition), Unsettled: open, Applied: b.applied, Refused: b.refused,
 		OtherUnsettled: max(0, open-b.asked), NotInFile: b.written, Structure: b.structure(), Asks: b.questions()}
-	for _, line := range md {
-		f.Lines = append(f.Lines, clean(line, ""))
+	lines := make([]string, len(md))
+	for i, line := range md {
+		lines[i] = clean(line, "")
 	}
+	f.Texts = [][]string{lines}
 	for _, s := range b.spots {
 		f.Boxes = append(f.Boxes, s.box)
 		if !s.asked {

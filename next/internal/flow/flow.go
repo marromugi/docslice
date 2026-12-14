@@ -49,8 +49,7 @@ type Question struct {
 }
 
 type Flow struct {
-	Lines          []string            // in the form asked
-	As             map[string][]string // kinds.Mermaid or kinds.Steps -> the flow in that form
+	Texts          [][]string // the lines of each form asked, in the order asked; what follows counts in the first
 	Steps          int
 	ByPosition     int
 	Unsettled      int

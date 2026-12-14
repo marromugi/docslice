@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/flow"
-	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/place"
 	"github.com/marromugi/docslice/internal/write"
@@ -71,8 +70,7 @@ func (c writtenCase) placement() *place.Placement {
 			area.Box = &b
 		}
 		if a.Flow != nil {
-			// the cases hold the flow in one form, and say it as whichever part they name
-			area.Flow = &flow.Flow{Lines: a.Flow, As: map[string][]string{kinds.Mermaid: a.Flow, kinds.Steps: a.Flow}}
+			area.Flow = &flow.Flow{Texts: [][]string{a.Flow}}
 		}
 		p.Areas = append(p.Areas, area)
 	}
