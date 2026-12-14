@@ -173,7 +173,7 @@ func flowOf(f *flow.Flow) any {
 	if err := json.Unmarshal([]byte(pyjson.Dump(f.Structure)), &structure); err != nil {
 		panic(err)
 	}
-	return map[string]any{"lines": f.Lines, "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
+	return map[string]any{"lines": f.Texts[0], "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
 		"applied": f.Applied, "refused": f.Refused, "other_unsettled": f.OtherUnsettled, "other_boxes": boxes(f.OtherBoxes), "not_in_file": f.NotInFile,
 		"structure": structure}
 }

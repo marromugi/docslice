@@ -56,6 +56,7 @@ func TestNewChoosesTheDrawer(t *testing.T) {
 		want            Drawer
 	}{
 		{"", "deck.pptx", "", &LibreOffice{}},
+		{"", "letter.DOCX", "", &LibreOffice{}},
 		{"", "book.XLSX", "", &Own{"/a/browser"}},
 		{"", "book.xlsm", "", &Own{"/a/browser"}},
 		{"", "notes.txt", "", &LibreOffice{}},
@@ -308,10 +309,13 @@ func TestOwnHandlesSheetsOnly(t *testing.T) {
 	if _, err := o.Picture("deck.pptx", 1); err == nil {
 		t.Error("Own drew a slide")
 	}
+	if _, err := o.TextLines("letter.docx", 1); err == nil {
+		t.Error("Own drew a document")
+	}
 	if n, err := (LibreOffice{}).Undrawn("deck.pptx", 1); n != 0 || err != nil {
 		t.Error("LibreOffice leaves charts undrawn")
 	}
-	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil {
+	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil || !strings.Contains(err.Error(), "handles .pptx and .docx only") {
 		t.Error("LibreOffice drew a sheet")
 	}
 }

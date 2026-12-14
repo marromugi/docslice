@@ -55,8 +55,7 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d-%d", name, st.ModTime().Unix(), st.Size(), drawing))
+	folder := filepath.Join(cache, fmt.Sprintf("%s-%d-%d-%d", filepath.Base(path), st.ModTime().Unix(), st.Size(), drawing))
 	return folder, os.MkdirAll(folder, 0o755)
 }
 
@@ -91,6 +90,11 @@ var inURL = strings.NewReplacer("%", "%25", " ", "%20", "#", "%23", "?", "%3F")
 
 // office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
 func office(cache string, args ...string) error {
+	return officeWithin(600*time.Second, cache, args...)
+}
+
+// officeWithin is office, stopped after the limit.
+func officeWithin(limit time.Duration, cache string, args ...string) error {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return err
 	}
@@ -98,7 +102,7 @@ func office(cache string, args ...string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "soffice", append([]string{"-env:UserInstallation=file://" + inURL.Replace(filepath.Join(cache, "profile")), "--headless"}, args...)...)
 	cmd.Env = append(os.Environ(), "FONTCONFIG_FILE="+conf)
