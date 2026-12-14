@@ -67,6 +67,9 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
 		pagePicture(w, r, c.Documents)
 	})
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/files/{name}", func(w http.ResponseWriter, r *http.Request) {
+		pageImage(w, r, c.Documents)
+	})
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
 		listFeedback(w, r, c.Documents, c.Feedback)
 	})
