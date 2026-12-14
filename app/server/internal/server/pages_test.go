@@ -43,6 +43,7 @@ func withWork(t *testing.T) http.Handler {
 		"p1/area_2.png":  []byte("\x89PNG\r\n\x1a\narea two"),
 		"p1/flow_2.svg":  []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`),
 		"p1/notes.txt":   []byte("not a picture"),
+		"p1/.x.png":      []byte("hidden"),
 		"p1/photo.jpg":   []byte("a picture build does not write"),
 		"p2/grid.png":    nil,
 		"p3/doubts.json": workFixture(t, "chart.json"),
@@ -220,7 +221,7 @@ func TestImageIsOnlyAPictureInThePageFolder(t *testing.T) {
 		"/api/documents/7/pages/1/files/photo.jpg",
 		"/api/documents/7/pages/1/files/page.md",
 		"/api/documents/7/pages/1/files/missing.png",
-		"/api/documents/7/pages/1/files/.png",
+		"/api/documents/7/pages/1/files/.x.png",
 	} {
 		res := get(t, h, host, "/"+token+path)
 		if b := body(t, res); res.StatusCode != http.StatusNotFound || b != "the page has no such picture\n" {
@@ -258,6 +259,8 @@ func TestNoSuchDocumentOrPage(t *testing.T) {
 		"/api/documents/99999999999999999999":           "there is no such document\n",
 		"/api/documents/8/pages/1":                      "there is no such document\n",
 		"/api/documents/8/pages/1/picture":              "there is no such document\n",
+		"/api/documents/8/pages/1/files/area_2.png":     "there is no such document\n",
+		"/api/documents/7/pages/0/files/area_2.png":     "there is no such page\n",
 		"/api/documents/7/pages/9":                      "there is no such page\n",
 		"/api/documents/7/pages/0":                      "there is no such page\n",
 		"/api/documents/7/pages/-1":                     "there is no such page\n",
@@ -283,7 +286,7 @@ func TestNoSuchDocumentOrPage(t *testing.T) {
 
 func TestPageRoutesAnswerOnlyGET(t *testing.T) {
 	h := withWork(t)
-	for _, path := range []string{"/api/documents/7", "/api/documents/7/pages/1", "/api/documents/7/pages/1/picture"} {
+	for _, path := range []string{"/api/documents/7", "/api/documents/7/pages/1", "/api/documents/7/pages/1/picture", "/api/documents/7/pages/1/files/area_2.png"} {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 			r := httptest.NewRequest(method, "http://"+host+"/"+token+path, nil)
 			w := httptest.NewRecorder()

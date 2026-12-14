@@ -79,6 +79,38 @@ it("leaves out HTML other than a whole table or a line break, so text naming a t
   expect(container.querySelector("td br")).not.toBeNull();
 });
 
+it("strips what could run or leave its place from a table written as HTML", () => {
+  const { container } = render(
+    <MarkdownPreview markdown={'<table><tr><td style="position:fixed" onclick="alert(1)">a<script>alert(1)</script><iframe src="/"></iframe><form action="/"></form></td></tr></table>'} />,
+  );
+  expect(container.querySelector("script, iframe, form")).toBeNull();
+  expect(container.querySelector("td")?.getAttributeNames()).toEqual([]);
+});
+
+it.each(['<table align="left">\n<tr><td>a<br/>b\n</table>', "<TABLE>\n<tr><td>a<BR />b\n</TABLE>", "  <table>\n<tr><td>a<br>b\n</table>"])("draws a table however its tags are spelled: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={markdown} />);
+  expect(container.querySelector("table td br")).not.toBeNull();
+});
+
+it.each(["a<br/>b", "a<br />b"])("draws a line break however it is spelled: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={markdown} />);
+  expect(container.querySelector("p br")).not.toBeNull();
+});
+
+it.each(["<div><table><tr><td>a</table>", "<table><tr><td>a</table><div>"])("leaves out a table with other HTML around it: %s", (markdown) => {
+  const { container } = render(<MarkdownPreview markdown={`${markdown}\n\n## after`} />);
+  expect(container.querySelector("table")).toBeNull();
+  expect(screen.getByRole("heading", { name: "after" }).closest("div div div")).toBeNull();
+});
+
+it("shows another picture in the place of one that failed", () => {
+  const files = (name: string) => `files/${name}`;
+  const { rerender } = render(<MarkdownPreview files={files} markdown="![one](area_1.png)" />);
+  fireEvent.error(screen.getByAltText("one"));
+  rerender(<MarkdownPreview files={files} markdown="![two](area_2.png)" />);
+  expect(screen.getByAltText("two").getAttribute("src")).toBe("files/area_2.png");
+});
+
 it("asks for a picture by its file name as written, encoded once", () => {
   const files = (name: string) => `files/${encodeURIComponent(name)}`;
   const { container } = render(<MarkdownPreview files={files} markdown={"![](グラフ.png)\n\n![](<my pic.png>)\n\n![](a%2Fb.png)\n\n![](%E0%A4%A.png)"} />);

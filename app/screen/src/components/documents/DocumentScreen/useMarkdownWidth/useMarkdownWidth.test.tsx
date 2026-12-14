@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WidthHandle } from "../WidthHandle";
 import { useMarkdownWidth } from "./useMarkdownWidth";
 
+const capture = vi.fn();
+
 function Pane() {
   const markdownWidth = useMarkdownWidth();
   return (
@@ -19,7 +21,8 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     return new DOMRect(0, 0, Math.min(Number(this.dataset.width), 900), 600);
   });
-  HTMLElement.prototype.setPointerCapture = vi.fn();
+  capture.mockClear();
+  HTMLElement.prototype.setPointerCapture = capture;
 });
 
 afterEach(() => {
@@ -35,6 +38,7 @@ it("widens by as much as the edge is dragged to the left, from the width shown",
   render(<Pane />);
   const edge = screen.getByRole("separator");
   fireEvent.pointerDown(edge, { button: 0, clientX: 500, pointerId: 1 });
+  expect(capture).toHaveBeenCalledWith(1);
   fireEvent.pointerMove(edge, { clientX: 450, pointerId: 1 });
   expect(shown()).toBe("450");
   fireEvent.pointerUp(edge, { clientX: 400, pointerId: 1 });
@@ -96,10 +100,14 @@ it("doesn't drag with another button, nor once the browser has taken the pointer
 it("widens with Left and narrows with Right, 16px at a time", () => {
   render(<Pane />);
   const edge = screen.getByRole("separator");
-  fireEvent.keyDown(edge, { key: "ArrowLeft" });
+  expect(edge.tabIndex).toBe(0);
+  // false: the key's own effect, scrolling, is stopped
+  expect(fireEvent.keyDown(edge, { key: "ArrowLeft" })).toBe(false);
   expect(shown()).toBe("416");
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(shown()).toBe("400");
   fireEvent.keyDown(edge, { key: "Enter" });
   expect(shown()).toBe("400");
+  for (let i = 0; i < 10; i++) fireEvent.keyDown(edge, { key: "ArrowRight" });
+  expect(shown()).toBe("280");
 });
