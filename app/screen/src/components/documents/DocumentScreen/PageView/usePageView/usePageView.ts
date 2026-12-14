@@ -8,6 +8,7 @@ import type { PageViewBoxes, UsePageView } from "./type";
 const hints = {
   draw: "Drag over the page to draw a box; click an area to select it.",
   selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
+  turnedAway: "That change wasn't made: another was still being saved. Do it again.",
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
 };
 
@@ -15,20 +16,27 @@ const hints = {
  * draft, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
  * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
  * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
- * is read, and not while a change is on its way: one made then is dropped. */
+ * is read, and not while a change is on its way: one made then is dropped, and the bar says so until the next change
+ * is taken or a box is selected. */
 export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
   const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
+  const [turnedAway, setTurnedAway] = useState(false);
   const at = chosen === null ? undefined : boxes[chosen.index];
   const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
   const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
   const pictured = built?.picture === true;
   const change = (index: number, edit: (box: DrawnBox) => DrawnBox) => {
-    if (!drafts.ready) return Promise.resolve(false);
+    if (!drafts.ready) {
+      setTurnedAway(true);
+      return Promise.resolve(false);
+    }
     const box = boxes[index]?.box;
     if (box === undefined) throw new Error(`the page has no box ${String(index)} to change`);
     const changed = edit(box);
     return onChange(index, changed).then((taken) => {
-      if (taken) setChosen((now) => (now?.index === index ? { index, box: changed } : now));
+      if (!taken) return taken;
+      setTurnedAway(false);
+      setChosen((now) => (now?.index === index && sameBox(now.box, box) ? { index, box: changed } : now));
       return taken;
     });
   };
@@ -41,11 +49,12 @@ export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }
     built,
     canDraw,
     canEdit: pictured && drafts.ready,
-    hint: !pictured || !drafts.loaded ? null : selected !== null ? hints.selected : full ? hints.full : hints.draw,
+    hint: !pictured || !drafts.loaded ? null : turnedAway ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
     selected,
     select: (index) => {
       const box = index === null ? undefined : boxes[index]?.box;
       setChosen(index === null || box === undefined ? null : { index, box });
+      setTurnedAway(false);
     },
     draw: (place) => {
       if (!canDraw) return;

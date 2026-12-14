@@ -4,7 +4,6 @@ import { linkLines } from "@/lib/documents/linkLines";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 import { type Grip, handles, reshape } from "@/lib/documents/reshape";
-import { sameBox } from "@/lib/documents/sameBox";
 import { targetAt } from "@/lib/documents/targetAt";
 import { bigEnough, type Point, type Rect, toAt } from "./toAt";
 import type { PictureGestures, UsePictureGestures } from "./type";
@@ -61,8 +60,9 @@ const holds = ([left, top, width, height]: At, [x, y]: [number, number]) => x >=
 /** Every drag and key on the page's picture. A drag over the picture draws a box, and a click there still selects
  * the area under it; a drag on a drawn box moves it, on one of its handles resizes it, and on its link knob links it
  * to the box or area it is dropped on (on the box itself, to nothing). Arrow keys move the selected box (with Alt,
- * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go. A box moved stays where
- * it was put until the draft has it or refused it. A drag or key whose box changed in the draft meanwhile, or was
+ * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go; keys from an area's tag,
+ * a link or another box leave the selected box alone. A box moved stays where
+ * it was put until the draft has it or refused it. A drag or key whose box was moved in the draft meanwhile, or
  * taken out, changes nothing. */
 export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, canEdit, onDraw, onReshape, onLink, onSelect, onTakeOut }: PictureGestures): UsePictureGestures {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -79,9 +79,11 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
   const live = drag === null ? null : reshaped(drag);
   const shownAt = live ?? settling;
 
+  /** Whether index still holds the box a drag or key began on: a drawn box where it was. Its kind, note or link may
+   * have changed meanwhile, as a note left by the press that began the drag does. */
   const still = (index: number, was: DrawnBox) => {
     const now: PageBox | undefined = boxes[index];
-    return now !== undefined && now.area === null && sameBox(now.box, was);
+    return now !== undefined && now.area === null && now.box.at.every((v, i) => v === was.at[i]);
   };
   const placed = boxes
     .filter((b) => b.area === null)
@@ -209,7 +211,7 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
             // The click that ends the press stopped here selects nothing.
             taken.current = true;
           }
-          else if (selected !== null) onSelect(null);
+          else if (selected !== null && forBox(event, selected)) onSelect(null);
           else return;
           event.preventDefault();
           event.stopPropagation();

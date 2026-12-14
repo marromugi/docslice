@@ -843,3 +843,56 @@ it("starts each box's note from its own, keeps it on leaving the field but not o
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
   ]);
 });
+
+it("moves a box dragged while the note written in the bar is kept, and says so when a drag comes while that note is still being saved", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const note = within(screen.getByRole("group", { name: "Box A" })).getByRole("textbox", { name: "Note on box A" });
+  const tag = screen.getByRole("button", { name: "Box A, note" });
+
+  note.focus();
+  fireEvent.change(note, { target: { value: "見出し" } });
+  drag([110, 55], [130, 65], tag);
+  expect(await screen.findByText("That change wasn't made: another was still being saved. Do it again.")).toBeDefined();
+  await settled();
+  expect(placeOf("Box A, note: 見出し")).toEqual(["50%", "50%", "20%", "20%"]);
+
+  note.focus();
+  fireEvent.change(note, { target: { value: "表題" } });
+  fireEvent.pointerDown(tag, { button: 0, pointerId: 1, clientX: 110, clientY: 55 });
+  await settled();
+  fireEvent.pointerMove(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  fireEvent.pointerUp(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  await waitFor(() => {
+    expect(changes()).toHaveLength(3);
+  });
+
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "見出し" })] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { said: "表題" })] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.6, 0.6, { said: "表題" })] }],
+  ]);
+});
+
+it("selects no box when a change is taken for one standing where a box was selected before another was taken out", async () => {
+  await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.5, 0.8, { as: "on", to: 2 })]);
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  const link = await screen.findByRole("button", { name: "Link from Box B to Area 2: a note on it" });
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Box A, note" }).hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.keyDown(link, { key: "Delete" });
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: /^Link from/ })).toBeNull();
+  });
+  expect(screen.queryByRole("group", { name: /^Box / })).toBeNull();
+});
+
+it("keeps the box selected when Escape is pressed on an area's tag", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Escape" });
+  expect(screen.getByRole("group", { name: "Box A" })).toBeDefined();
+});
