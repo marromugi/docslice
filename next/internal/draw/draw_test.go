@@ -399,6 +399,55 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	}
 }
 
+// The error of a browser that fails holds the last of its own words, on one line, without the lines Chrome writes on
+// every run.
+func TestABrowserThatFailsIsQuoted(t *testing.T) {
+	noise := "echo '[1:2:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed.' >&2\necho 'Trying to load the allocator multiple times. This is *not* supported.' >&2\n"
+	long := strings.Repeat("あ", 301)
+	for _, c := range []struct{ browser, want string }{
+		{noise + "echo 'Page load failed' >&2\n" + noise + "exit 2", "could not print sheet 1: exit status 2; the browser said: Page load failed"},
+		{noise + "exit 2", "could not print sheet 1: exit status 2"},
+		{"for i in 1 2 3 4 5 6; do echo \"line $i\" >&2; done\nexit 2", "exit status 2; the browser said: line 2 | line 3 | line 4 | line 5 | line 6"},
+		{"echo " + long + " >&2\nexit 2", "; the browser said: " + long[:len("あ")*300] + "…"},
+		{noise + "echo 'Page reading failed.' >&2\nexit 0", "likely too large to print; the browser said: Page reading failed."},
+		{"echo 'Page is slow' >&2\nexec sleep 5", "could not print sheet 1 in 2s; the browser said: Page is slow"},
+	} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		was := printing
+		printing = 2 * time.Second
+		_, err := (&Own{fakeBrowser(t, c.browser)}).Picture(book(t), 1)
+		printing = was
+		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
+			t.Errorf("%s:\n%v; want it to end with %q", c.browser, err, c.want)
+		}
+	}
+}
+
+// A browser that ends with an error after saying it wrote the whole PDF has printed the sheet; one whose PDF is not
+// as long as it said has not.
+func TestABrowserThatFailsAfterPrintingHasPrinted(t *testing.T) {
+	for _, c := range []struct {
+		said    string
+		printed bool
+	}{
+		{"5 bytes written to file $pdf", true},
+		{"15 bytes written to file $pdf", false},
+		{"6 bytes written to file $pdf", false},
+		{"Page load failed", false},
+	} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		path := book(t)
+		browser := fakeBrowser(t, "printf 12345 > \"$pdf\"\necho \"noise\" >&2\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\nexit 2")
+		_, _, err := (&Own{browser}).pdf(path, 1)
+		if (err == nil) != c.printed {
+			t.Errorf("said %q: %v; want printed %v", c.said, err, c.printed)
+		}
+		if left := keptOf(t, path); (len(left) == 2) != c.printed || (len(left) == 0) == c.printed {
+			t.Errorf("said %q: kept %v", c.said, left)
+		}
+	}
+}
+
 // The browser is told to leave the person's keychain alone.
 func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
