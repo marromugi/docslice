@@ -9,7 +9,8 @@ function round1(v: number): number {
 
 /** The numbers of the areas a box at at overlaps, on a page of size: what the CLI will keep as the box's `over` when
  * the areas are still these. Counted as the CLI counts it, in page units to one decimal, and edges that only touch
- * don't overlap. */
+ * don't overlap. size comes to one decimal: for a sheet so large that it is drawn coarser than others, the CLI counts
+ * with more, and the answers can differ for edges 0.1 apart. */
 export function overlapped(at: At, areas: readonly Area[], size: [width: number, height: number]): number[] {
   const left = round1(at[0] * size[0]);
   const top = round1(at[1] * size[1]);

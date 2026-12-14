@@ -780,7 +780,7 @@ it("names a box whose kind was changed by its area in the link's arrow, the bar 
 });
 
 it("says beside a box in the draft that no area is there now, and sends it as any other", async () => {
-  const onNone = { kind: "?", at: [0.6, 0.6, 0.3, 0.3], said: "" };
+  const onNone = { kind: "?", at: [0.6, 0.3, 0.3, 0.15], said: "" }; // over area 2 were the page as tall as it is wide
   feedback.kept.push({ id: 9, target: "p3 areas", reply: { page: 3, boxes: [onNone] }, updatedAt: "2026-12-12T12:00:00Z", sent: null });
   await openWith([area2Note, onNone]);
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));

@@ -68,6 +68,8 @@ it("says whether a box is over none of the page's areas, and of no item but a bo
   const all = [...replies.slice(0, 3), kept(6, reply)];
   const over = (shown: Shown | null) => draftItems(all, shown).map((item) => item.overNoArea);
   expect(over({ page: 1, size, areas: [{ area, box: flowBox }] })).toEqual([undefined, undefined, undefined, false, false, true, undefined]);
+  const noWidth = { area: { ...area, box: [60, 20, 0, 25] as Area["box"] }, box: null };
+  expect(over({ page: 1, size, areas: [noWidth] })).toEqual([undefined, undefined, undefined, true, false, false, undefined]);
   expect(over({ page: 1, size, areas: [] })).toEqual([undefined, undefined, undefined, true, true, true, undefined]);
   for (const unknown of [null, { page: 2, size, areas: [] }]) expect(over(unknown).filter((none) => none !== undefined)).toEqual([]);
 });
