@@ -8,6 +8,7 @@ const b: DrawnBox = { kind: "flow", at: [0, 0.1, 0.5, 0.5], said: "b" };
 /** Page 3 with an area under each box. */
 const over = (...boxes: DrawnBox[]): Shown => ({
   page: 3,
+  size: [100, 50],
   areas: boxes.map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: null, pageMdLines: null }, box })),
 });
 
