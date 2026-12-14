@@ -63,6 +63,24 @@ func TestATextInNoBoxIsWrittenBesideOneFormOnly(t *testing.T) {
 	}
 }
 
+// A line to nowhere is in neither form. Its label is beside the first form, though its place was settled by position.
+func TestALabelOfALineNotWrittenIsBesideTheFirstFormOnly(t *testing.T) {
+	label := box("n", "差戻し", 150, 105)
+	label.Box, label.FrameOnly = model.Box{X: 150, Y: 105, W: 40, H: 20}, true
+	page := &model.Page{Number: 1, Width: 900, Height: 400, Shapes: []model.Shape{box("a", "申請", 20, 100), box("b", "承認", 300, 20), label},
+		Lines: []model.Line{line("l", "a", "b", model.Point{X: 80, Y: 100}, model.Point{X: 300, Y: 35}, true),
+			line("u", "a", "", model.Point{X: 80, Y: 110}, model.Point{X: 270, Y: 101}, true),
+			line("w", "a", "", model.Point{X: 80, Y: 120}, model.Point{X: 270, Y: 129}, true)}}
+	for _, forms := range [][]string{{kinds.Mermaid}, {kinds.Steps}, {kinds.Mermaid, kinds.Steps}, {kinds.Steps, kinds.Mermaid}} {
+		f := flow.Build(page, model.Box{W: 900, H: 400}, forms, nil, nil, nil)
+		for i, text := range f.Texts {
+			if got := strings.Contains(strings.Join(text, "\n"), "差戻し"); got != (i == 0) {
+				t.Errorf("%v: text %d has the label: %v\n%s", forms, i+1, got, strings.Join(text, "\n"))
+			}
+		}
+	}
+}
+
 // The steps follow every route through the lines between boxes that are no step, too many to write here.
 func TestAChartAloneDoesNotWaitForTheSteps(t *testing.T) {
 	page := &model.Page{Number: 1, Width: 900, Height: 900, Shapes: []model.Shape{box("s", "開始", 20, 20), box("g", "終了", 20, 820)},

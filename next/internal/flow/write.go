@@ -228,21 +228,20 @@ func labelOf(e *edge) string {
 	return "（" + e.label + e.labelMark + "）"
 }
 
-// write writes the flow in each of the forms, in order, and returns it with the counts of the first.
+// write writes the flow in each of the forms, in order, and returns it with the counts of the first. The texts left
+// over stand beside the first alone: every form leaves out the same lines, those with an end at no box.
 func (b *building) write(forms []string) *Flow {
 	if len(forms) == 0 {
 		forms = []string{kinds.Mermaid}
 	}
 	var f *Flow
-	var beside []string
-	for _, form := range forms {
+	for i, form := range forms {
 		as := b.asMermaid
 		if form == kinds.Steps {
 			as = b.asSteps
 		}
-		g, texts := as(beside)
-		if f == nil {
-			f, beside = g, texts
+		if g := as(i == 0); i == 0 {
+			f = g
 		} else {
 			f.Texts = append(f.Texts, g.Texts...)
 		}
@@ -253,25 +252,18 @@ func (b *building) write(forms []string) *Flow {
 func (b *building) onStep(n *node) bool { _, ok := b.number[n]; return n != nil && ok }
 
 // leftOver writes the file's texts that no box or line holds: the labels of the lines not written, and the free texts.
-// written are the ones an earlier form has beside it already, left out here. It returns the lines, and all the texts.
-func (b *building) leftOver(aside, written []string) (md, texts []string) {
-	texts = append(texts, aside...)
+func (b *building) leftOver(aside []string) []string {
+	if len(aside) == 0 && len(b.free) == 0 {
+		return nil
+	}
+	texts := append([]string(nil), aside...)
 	for _, f := range b.free {
 		texts = append(texts, pytext.Cut(pytext.Bare(f.Text), 40))
 	}
-	left := append([]string(nil), texts...)
-	for _, w := range written {
-		if i := slices.Index(left, w); i >= 0 {
-			left = slices.Delete(left, i, i+1)
-		}
-	}
-	if len(left) > 0 {
-		md = []string{"", strings.Join(left, "  \n")}
-	}
-	return md, texts
+	return []string{"", strings.Join(texts, "  \n")}
 }
 
-func (b *building) asMermaid(written []string) (*Flow, []string) {
+func (b *building) asMermaid(leftOver bool) *Flow {
 	drawn := append([]*node(nil), b.order...)
 	for _, n := range b.nodes {
 		if !b.onStep(n) && b.reached[n] {
@@ -281,9 +273,10 @@ func (b *building) asMermaid(written []string) (*Flow, []string) {
 	drawn = append(drawn, b.unlinked...)
 	md, aside, unseen := b.mermaid(drawn)
 	md = append(md, b.images(drawn)...)
-	left, texts := b.leftOver(aside, written)
-	md = append(md, left...)
-	return b.done(md, strings.Join(append(append([]string(nil), md...), unseen...), "\n")), texts
+	if leftOver {
+		md = append(md, b.leftOver(aside)...)
+	}
+	return b.done(md, strings.Join(append(append([]string(nil), md...), unseen...), "\n"))
 }
 
 // images says which boxes carry the same image: the chart keeps no symbol, so one look at the image tells them all.
@@ -360,7 +353,7 @@ func (w *steps) beyond(x *node, depth int, seen []*edge) {
 	}
 }
 
-func (b *building) asSteps(written []string) (*Flow, []string) {
+func (b *building) asSteps(leftOver bool) *Flow {
 	inSeq := func(e *edge) bool {
 		return !e.line.Dashed && e.hasArrow() && e.ends[0].n != nil && e.ends[1].n != nil
 	}
@@ -436,11 +429,13 @@ func (b *building) asSteps(written []string) (*Flow, []string) {
 		}
 		w.md = append(w.md, "", "線につながっていない箱: "+strings.Join(names, "、"))
 	}
-	left, texts := b.leftOver(w.aside, written)
-	md := append(w.md, left...)
+	md := w.md
+	if leftOver {
+		md = append(md, b.leftOver(w.aside)...)
+	}
 	body := strings.Join(append(append([]string(nil), md...), w.unseen...), "\n")
 	md = append(md, "", "→ ← は実線の矢印、⇢ ⇠ は点線の矢印の向き、… は矢印のない線。")
-	return b.done(md, body), texts
+	return b.done(md, body)
 }
 
 func (b *building) done(md []string, body string) *Flow {
