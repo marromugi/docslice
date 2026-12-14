@@ -12,8 +12,8 @@
 // Written without a heading per area. Cells keep the file's rows and columns, columns with no text left out; with
 // merged cells the table is an HTML table, so the spans are exact. An area with one cell in every row and no cell
 // ruled on all four sides is written as lines, whatever its kind. A shape's text is written apart from the cells, as
-// a quote at the end of the sheet; where a line runs from the shape to a cell, the cell gets a footnote mark and the
-// text is the footnote. An area called 図 or 画像, and any area a picture lies in, is shown as a picture; the text of
+// a quote at the end of the sheet; where a line runs from the shape to a cell, or the shape is a callout whose tail
+// ends on a cell, the cell gets a footnote mark and the text is the footnote. An area called 図 or 画像, and any area a picture lies in, is shown as a picture; the text of
 // its shapes is then not written out. Cells and shapes in no area are written at the end.
 package sheetplace
 
