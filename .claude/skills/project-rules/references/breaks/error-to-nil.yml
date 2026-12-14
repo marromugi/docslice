@@ -1,0 +1,7 @@
+id: error-to-nil
+language: Go
+rule:
+  pattern: return $X, err
+fix: return $X, nil
+ignores:
+  - "**/*_test.go"

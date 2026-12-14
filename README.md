@@ -130,6 +130,8 @@ docslice arrange apply FILE WORK #    並べた文書
 
 Excel の非表示のシートを読むかどうかは `--hidden include|skip`（`grid`、`build`、`document`）で決める。何も言わなければ読む。答えは `WORK/hidden.json` に残る。`docslice pages FILE` が、非表示のシートを `hidden p2 名前` の形で出す。
 
+`grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice ならファイルと、描かれたページと語。自前の描き手ならファイル）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すページを描き直した）止まる。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
+
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 
 ```bash
