@@ -115,9 +115,6 @@ func copyFile(t *testing.T, from, to string) {
 	}
 }
 
-// A work folder keeps the drawing its pages were made from. Once the drawing differs — here the cached PDF is
-// replaced by the drawing of a deck whose words differ — build, answer, answer --from, and grid into the folder stop
-// before changing it, and say to start again from grid. The PDF made again of the same file is the same drawing. This draws with LibreOffice.
 // grid refused for its pages keeps no mark: the folder has no pages of any drawing.
 func TestGridRefusedKeepsNoMark(t *testing.T) {
 	t.Setenv("DOCSLICE_DRAW", "")
@@ -132,6 +129,10 @@ func TestGridRefusedKeepsNoMark(t *testing.T) {
 	}
 }
 
+// A work folder keeps the drawing its pages were made from. Once the drawing differs — here the cached PDF is
+// replaced by the drawing of a deck whose words differ — build, answer, answer --from, and grid into the folder stop
+// before changing it, and say to start again from grid. The PDF made again of the same file is the same drawing.
+// This draws with LibreOffice.
 func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	if testing.Short() {
 		t.Skip("draws with LibreOffice")
@@ -205,5 +206,22 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	}
 	if err := build(); err != nil {
 		t.Errorf("build on a folder made before marks were kept: %v", err)
+	}
+}
+
+// A file docslice does not read is refused in the reader's words, not the drawer's.
+func TestAFileOfAnotherFormatIsRefusedByTheReader(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(file, []byte("notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := work.Folder(t.TempDir())
+	for what, err := range map[string]error{
+		"grid":  Grid(GridAsk{File: file, Work: folder}, func(Chosen) {}, func(GridPage) {}),
+		"build": Build(BuildAsk{File: file, Work: folder}, func(Chosen) {}, func(BuiltPage) {}),
+	} {
+		if err == nil || !strings.Contains(err.Error(), ".pptx, .xlsx, .xlsm") {
+			t.Errorf("%s of a text file: %v", what, err)
+		}
 	}
 }
