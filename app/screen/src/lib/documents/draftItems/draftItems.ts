@@ -1,3 +1,4 @@
+import { isAllTakenBack } from "@/lib/documents/allTakenBack";
 import { answerLabel } from "@/lib/documents/answerLabel";
 import { boxLetter } from "@/lib/documents/boxLetter";
 import type { KeptReply } from "@/lib/documents/readFeedback";
@@ -12,13 +13,12 @@ function relation(box: DrawnBox): string {
   return box.as === "on" ? `, a note on ${other}` : `, referred to from ${other}`;
 }
 
-/** Everything in the draft, one item per answer, note beside a doubt, flow written of, and box over a page: a note
+/** Everything the replies hold, one item per answer, note beside a doubt, flow written of, and box over a page: a note
  * on an area, or one a person drew. The boxes of a page are one reply, so each is its own item, named by the area it
  * is on when its page is the one shown, else by its letter. */
 export function draftItems(replies: readonly KeptReply[], shown: Shown | null): DraftItem[] {
   const items: DraftItem[] = [];
-  for (const { id, reply, sent } of replies) {
-    if (sent !== null) continue;
+  for (const { id, reply } of replies) {
     const page = `p${String(reply.page)}`;
     switch (reply.on) {
       case "answer":
@@ -31,6 +31,10 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
         items.push({ key: String(id), where: `${page} · flow ${String(reply.flow)}`, kind: "flow", text: reply.said, remove: { replyId: id } });
         break;
       case "areas":
+        if (isAllTakenBack(reply)) {
+          items.push({ key: String(id), where: `${page} · the whole page`, kind: null, text: "Takes back every note and box sent before", remove: { replyId: id } });
+          break;
+        }
         reply.boxes.forEach((box, i) => {
           const named =
             shown?.page === reply.page ? shown.areas.find((a) => a.box !== null && sameArea(a.box, box))?.area : undefined;

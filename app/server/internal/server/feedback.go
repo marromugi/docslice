@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -189,6 +191,38 @@ func clearDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedb
 	}{n}, "the draft cleared")
 }
 
+// cannotSend says, for people, why a draft is not one the CLI would take in now.
+type cannotSend struct{ why string }
+
+func (c cannotSend) Error() string { return c.why }
+
+// linksHold returns a cannotSend when a box in replies is linked to an area its page no longer has. The CLI refuses all
+// of a page's boxes for one such link, so the boxes sent with it would not be taken in. A page that isn't built has no
+// areas to hold a link to; its replies go as they are.
+func linksHold(folder *work.Folder, replies []json.RawMessage) error {
+	for _, r := range replies {
+		links, err := reply.AreaLinks(r)
+		if err != nil {
+			return err
+		}
+		for _, l := range links {
+			page, err := folder.Page(l.Page)
+			switch {
+			case errors.Is(err, work.ErrNoPage):
+				continue
+			case errors.Is(err, work.ErrMalformed):
+				return cannotSend{fmt.Sprintf("page %d could not be read from the WORK folder; if build is running, send again once it is done", l.Page)}
+			case err != nil:
+				return err
+			}
+			if page.Report != nil && !slices.ContainsFunc(page.Report.Areas, func(a work.Area) bool { return a.N == l.Area }) {
+				return cannotSend{fmt.Sprintf("on page %d, box %s is linked to area %d, which the page no longer has: link it to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
+			}
+		}
+	}
+	return nil
+}
+
 // sendDraft writes the document's draft into its WORK folder as a file `docslice answer --from` reads, and answers
 // with the send, the line to paste into Claude Code, and the replies sent.
 func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedback) {
@@ -209,11 +243,18 @@ func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedba
 	defer folder.Close()
 	var writeErr error
 	sent, replies, err := fb.SendDraft(r.Context(), doc.ID, time.Now(), func(n int, replies []json.RawMessage) (string, error) {
+		if writeErr = linksHold(folder, replies); writeErr != nil {
+			return "", writeErr
+		}
 		file, err := folder.WriteSent(n, replies)
 		writeErr = err
 		return file, err
 	})
+	var cannot cannotSend
 	switch {
+	case errors.As(err, &cannot):
+		http.Error(w, cannot.why, http.StatusConflict)
+		return
 	case errors.Is(err, store.ErrNothingToSend):
 		http.Error(w, "the draft is empty: there is nothing to send", http.StatusConflict)
 		return

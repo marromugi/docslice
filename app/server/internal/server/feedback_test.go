@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/clitest"
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
@@ -244,6 +246,113 @@ func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 1 || r[0].(map[string]any)["sent"] != nil || len(s) != 0 {
 		t.Errorf("after failed sends: %v, want the draft as it was and no send", got)
 	}
+}
+
+// One page's boxes, sent again and again as the screen sends them: each time the CLI is left with the boxes of that send,
+// which hold those carried over from the sends before. The screen's DocumentScreen.test.tsx makes the same replies from
+// what a person does. Skips where the CLI can't draw sheets.
+func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
+	data, err := os.ReadFile("testdata/sent-again.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []struct {
+		Does  string
+		Reply json.RawMessage
+	}
+	if err := json.Unmarshal(data, &steps); err != nil {
+		t.Fatal(err)
+	}
+	a := newFeedbackApp(t)
+	built := clitest.Build(t).BuildBook(t)
+	if err := os.CopyFS(a.doc.Work, os.DirFS(built.Work)); err != nil {
+		t.Fatal(err)
+	}
+	built.Work = a.doc.Work
+	for _, step := range steps {
+		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
+		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)
+		got, err := built.Answer(t, sent["send"].(map[string]any)["file"].(string))
+		if err != nil || got.Refused != 0 || len(got.OnAreas) != 1 {
+			t.Fatalf("%s: the CLI did not take it in: %v\n%s", step.Does, err, got.Printed)
+		}
+		var want clitest.OverAreas
+		if err := json.Unmarshal(step.Reply, &want); err != nil {
+			t.Fatal(err)
+		}
+		for i := range want.Boxes {
+			want.Boxes[i].Letter = string(rune('A' + i))
+		}
+		kept := built.AreaFeedback(t)
+		if len(kept) != 1 {
+			t.Fatalf("%s: area_feedback.json holds %d pages, want 1", step.Does, len(kept))
+		}
+		for i := range kept[0].Boxes { // told apart by what was said and linked; where boxes land is reply's test
+			kept[0].Boxes[i].Box, kept[0].Boxes[i].Over = [4]float64{}, nil
+		}
+		if g, w := fmt.Sprintf("%+v", kept[0]), fmt.Sprintf("%+v", want); g != w {
+			t.Errorf("%s: area_feedback.json holds\n%s, want\n%s", step.Does, g, w)
+		}
+	}
+}
+
+func TestALinkToAnAreaThePageNoLongerHasIsNotSent(t *testing.T) {
+	a := newFeedbackApp(t)
+	const fb = "/api/documents/1/feedback"
+	put := func(page int, to string) {
+		t.Helper()
+		w := call(t, a.h, "POST", host, "/"+token+fb, fmt.Sprintf(`{"page":%d,"boxes":[{"kind":"text","at":[0,0,1,1],"said":""},{"kind":"note","at":[0,0,1,1],"said":"","as":"on","to":%s}]}`, page, to))
+		if w.Code >= 300 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	report := func(page, file string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(a.doc.Work, page), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var data []byte
+		if file != "" {
+			data = workFixture(t, file)
+		}
+		if err := os.WriteFile(filepath.Join(a.doc.Work, page, "doubts.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	areas := func(page string) (last int) {
+		t.Helper()
+		var r struct{ Areas []struct{ N int } }
+		data, err := os.ReadFile(filepath.Join(a.doc.Work, page, "doubts.json"))
+		if err == nil {
+			err = json.Unmarshal(data, &r)
+		}
+		if err != nil || len(r.Areas) == 0 {
+			t.Fatalf("no areas in %s: %v", page, err)
+		}
+		return r.Areas[len(r.Areas)-1].N
+	}
+	report("p1", "sheet.json")
+	last := areas("p1")
+
+	put(1, fmt.Sprint(last+1))
+	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, fmt.Sprintf("on page 1, box B is linked to area %d, which the page no longer has", last+1))
+	if _, err := os.Stat(filepath.Join(a.doc.Work, "sent")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a file was written for a send that was refused: %v", err)
+	}
+	report("p1", "chart.json") // a sheet that is a chart and nothing else has no areas
+	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "which the page no longer has")
+	report("p1", "") // as while build writes it
+	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "page 1 could not be read from the WORK folder; if build is running")
+
+	report("p1", "sheet.json")
+	put(1, fmt.Sprint(last))
+	if err := os.Mkdir(filepath.Join(a.doc.Work, "p2"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put(2, "99") // not built: no areas to hold it to
+	put(3, "99") // not in WORK
+	put(4, `"A"`)
+	answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
 }
 
 func TestTheLineQuotesPathsAsTheListScreenDoes(t *testing.T) {

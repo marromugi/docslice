@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ReadState } from "@/hooks/documents/useRead";
+import { areasInForce } from "@/lib/documents/areasInForce";
+import { areasToSend } from "@/lib/documents/areasToSend";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
 import { type DraftRemoval, draftItems, type Shown } from "@/lib/documents/draftItems";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
-import type { DrawnBox, Reply } from "@/lib/documents/reply";
+import type { AreasReply, DrawnBox, Reply } from "@/lib/documents/reply";
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
@@ -34,8 +36,9 @@ function removing(replyId: number) {
 
 /** The draft of feedback for the document with id: read from the app once, and changed and sent from the handlers of
  * what the person does. One change goes to the app at a time, so no answer can come back after a later one; until
- * the draft is read, and while a change is on its way, it can't be changed. page is the page on screen, and shown its
- * areas once it is read and built. */
+ * the draft is read, and while a change is on its way, it can't be changed. A page's boxes stay after a send: the next
+ * change on the page starts from them, as a send replaces all the CLI keeps of the page's areas. page is the page on
+ * screen, and shown its areas once it is read and built. */
 export function useFeedbackDrafts(id: number, page: number, shown: Shown | null): UseFeedbackDrafts {
   const [feedback, setFeedback] = useState<ReadState<Feedback>>({ status: "loading" });
   const [saving, setSaving] = useState(false);
@@ -64,7 +67,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     };
   }, [id]);
 
-  const replies = feedback.status === "loaded" ? feedback.value.replies.filter((r) => r.sent === null) : [];
+  const all = feedback.status === "loaded" ? feedback.value.replies : [];
+  const replies = all.filter((r) => r.sent === null);
   const ready = feedback.status === "loaded" && !saving && !sending;
 
   /** Sends one change to the app; resolves to whether the app took it. A refusal is also said in saveProblem, so a
@@ -91,15 +95,23 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     );
   };
 
-  const save = (reply: Reply, from: From = "panel") => change(from, "save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
+  const save = (reply: Reply, from: From) => change(from, "save it", saveDraft(id, reply), (kept) => (kept === null ? (f) => f : putting(kept)));
 
-  const keptAreasOf = (page: number) => replies.find((r) => r.reply.on === "areas" && r.reply.page === page);
-  const areasOf = (page: number) => {
-    const kept = keptAreasOf(page)?.reply;
-    return kept?.on === "areas" ? kept : undefined;
+  const areasOf = (page: number) => areasInForce(all, page).wanted;
+  const deleteReply = (replyId: number, from: From) => change(from, "take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
+  /** Has the next send leave the page with wanted; resolves to whether the app took it. */
+  const keepAreas = (page: number, wanted: AreasReply | undefined, from: From): Promise<boolean> => {
+    const { draft, sent } = areasInForce(all, page);
+    const reply = areasToSend(page, wanted, sent?.reply);
+    if (reply !== undefined) return save(reply, from);
+    return draft === undefined ? Promise.resolve(true) : deleteReply(draft.id, from);
   };
 
   const items = draftItems(replies, shown);
+  const standing = [...new Set(all.map((r) => r.reply.page))].flatMap((page) => {
+    const { draft, sent } = areasInForce(all, page);
+    return draft === undefined && sent !== undefined ? [sent] : [];
+  });
   const onDoubts = new Map<string, KeptReply>();
   const onAreas = new Map<number, string>();
   for (const kept of replies) {
@@ -114,12 +126,11 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     }
   }
 
-  const remove = ({ replyId, note }: DraftRemoval, from: From = "panel") => {
-    const kept = replies.find((r) => r.id === replyId);
-    if (kept === undefined) return;
-    const left = note === undefined || kept.reply.on !== "areas" ? null : withoutNote(kept.reply, note);
-    if (left === null) void change(from, "take it out of the draft", deleteDraft(id, replyId), () => removing(replyId));
-    else void save(left, from);
+  const remove = ({ replyId, note }: DraftRemoval) => {
+    const reply = all.find((r) => r.id === replyId)?.reply;
+    if (reply === undefined) return;
+    if (reply.on === "areas" && note !== undefined) void keepAreas(reply.page, withoutNote(reply, note) ?? undefined, "panel");
+    else void deleteReply(replyId, "panel");
   };
 
   return {
@@ -127,6 +138,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     ready,
     readProblem: feedback.status === "failed" ? readFailureMessage(feedback.failure, "document") : null,
     items,
+    sentItems: draftItems(standing, shown),
     canSend: ready && items.length > 0,
     onDoubts,
     onAreas,
@@ -138,25 +150,23 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     sent,
     sendProblem,
     answer: (reply) => {
-      void save(reply);
+      void save(reply, "panel");
     },
     note: (box: DrawnBox) => {
-      void save(withNote(areasOf(page), page, box));
+      void keepAreas(page, withNote(areasOf(page), page, box), "panel");
     },
     draw: (box: DrawnBox) => {
-      return save(withDrawnBox(areasOf(page), page, box), "page");
+      return keepAreas(page, withDrawnBox(areasOf(page), page, box), "page");
     },
     changeBox: (index, box) => {
       const current = areasOf(page);
       if (current === undefined) return Promise.resolve(false);
-      return save(withBox(current, index, box), "page");
+      return keepAreas(page, withBox(current, index, box), "page");
     },
-    remove: (removal) => {
-      remove(removal);
-    },
+    remove,
     takeOutBox: (index) => {
-      const kept = keptAreasOf(page);
-      if (kept !== undefined) remove({ replyId: kept.id, note: index }, "page");
+      const current = areasOf(page);
+      if (current !== undefined) void keepAreas(page, withoutNote(current, index) ?? undefined, "page");
     },
     send: () => {
       setSending(true);

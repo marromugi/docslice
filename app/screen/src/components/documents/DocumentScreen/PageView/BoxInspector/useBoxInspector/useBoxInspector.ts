@@ -20,6 +20,8 @@ export function useBoxInspector(
 ): UseBoxInspector {
   const [said, setSaid] = useState(box.box.said);
   const { to } = box.box;
+  // Offered still, or the list would show the box as not linked and leave no way to take the link off.
+  const gone = typeof to === "number" && !areas.some((area) => area.n === to && area.box !== null);
   const keep = () => {
     if (said.trim() !== box.box.said) onSaid(said);
   };
@@ -42,6 +44,7 @@ export function useBoxInspector(
           label: area === null ? `Box ${letter} ${other.kind}` : `Box ${letter}, the note on Area ${String(area.n)}`,
         })),
       ...areas.filter((area) => area.box !== null).map((area) => ({ value: `area ${String(area.n)}`, label: `Area ${String(area.n)} ${area.kind}` })),
+      ...(gone ? [{ value: `area ${String(to)}`, label: `Area ${String(to)}, not on the page now` }] : []),
     ],
     chooseLink: (value) => {
       const [what, name] = value.split(" ");

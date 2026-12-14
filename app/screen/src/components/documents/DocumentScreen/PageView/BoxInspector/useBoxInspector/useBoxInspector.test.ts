@@ -34,3 +34,9 @@ it("shows what a linked box is linked to and how", () => {
   const { inspector } = inspect(b);
   expect([inspector.link, inspector.as]).toEqual(["area 2", "refer"]);
 });
+
+it("still offers the area a box is linked to once the page no longer has it, so the link can be taken off", () => {
+  const { inspector } = inspect({ ...b, box: { ...b.box, to: 9 } });
+  expect(inspector.link).toBe("area 9");
+  expect(inspector.targets.at(-1)).toEqual({ value: "area 9", label: "Area 9, not on the page now" });
+});

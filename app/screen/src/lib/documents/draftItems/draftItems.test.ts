@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
+import { allTakenBack } from "@/lib/documents/allTakenBack";
 import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { Area } from "@/lib/documents/readPage";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 import { draftItems } from "./draftItems";
 
-function kept(id: number, reply: Reply, sent: KeptReply["sent"] = null): KeptReply {
-  return { id, target: "", reply, updatedAt: "2026-12-12T00:00:00Z", sent };
+function kept(id: number, reply: Reply): KeptReply {
+  return { id, target: "", reply, updatedAt: "2026-12-12T00:00:00Z", sent: null };
 }
 
 const flowBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
@@ -16,10 +17,9 @@ const replies = [
   kept(2, { on: "said", page: 1, id: "charts", said: "グラフは要らない" }),
   kept(3, { on: "flow", page: 2, flow: 2, said: "開始から" }),
   kept(4, { on: "areas", page: 2, boxes: [{ ...flowBox, at: [0.1, 0.4, 0.4, 0.5] }, { kind: "?", at: [0, 0, 1, 1], said: "" }], said: "全体", ordered: false }),
-  kept(5, { on: "answer", page: 1, id: "loose", answer: "accept" }, { n: 1, at: "2026-12-12T00:00:00Z" }),
 ];
 
-it("lists the draft, one item per answer, note, flow, area note and page note, leaving the sent out", () => {
+it("lists one item per answer, note, flow, area note and page note", () => {
   expect(draftItems(replies, null)).toEqual([
     { key: "1", where: "p2 · doubt flow-2-n2", kind: null, text: "Option 3", remove: { replyId: 1 } },
     { key: "2", where: "p1 · doubt charts", kind: null, text: "グラフは要らない", remove: { replyId: 2 } },
@@ -41,4 +41,10 @@ it("says what a box is to another box or area", () => {
   const note: DrawnBox = { kind: "note", at: [0, 0.5, 0.1, 0.1], said: "", as: "refer", to: 2 };
   const items = draftItems([kept(1, { on: "areas", page: 1, boxes: [flowBox, omit, note], said: "", ordered: false })], null);
   expect(items.map((item) => item.where)).toEqual(["p1 · Box A flow", "p1 · Box B omit, a note on Box A", "p1 · Box C note, referred to from Area 2"]);
+});
+
+it("says in the screen's words that all sent before is taken back, as one item that goes as a whole", () => {
+  expect(draftItems([kept(1, allTakenBack(2))], null)).toEqual([
+    { key: "1", where: "p2 · the whole page", kind: null, text: "Takes back every note and box sent before", remove: { replyId: 1 } },
+  ]);
 });

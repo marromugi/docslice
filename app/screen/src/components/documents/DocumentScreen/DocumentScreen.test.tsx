@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import sentAgain from "../../../../../server/internal/server/testdata/sent-again.json";
 
 const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", createdAt: "2026-12-12T10:00:00Z" };
 const summary = { hidden: false, chartOnly: false, built: true, unreadable: false };
@@ -905,4 +906,109 @@ it("keeps the box selected when Escape is pressed on an area's tag", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
   fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Escape" });
   expect(screen.getByRole("group", { name: "Box A" })).toBeDefined();
+});
+
+/** What the app was asked to put in the draft right before its last send. */
+function lastSent() {
+  const asked = feedback.asked.filter((a) => a.method === "POST");
+  expect(asked.at(-1)?.url).toBe("api/documents/7/feedback/send");
+  return asked.at(-2)?.body;
+}
+
+async function send(count: number) {
+  const button = await screen.findByRole("button", { name: `Send feedback (${String(count)})` });
+  await waitFor(() => {
+    expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(button);
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+}
+
+async function takeOut(where: string) {
+  const button = await screen.findByRole("button", { name: `Take out ${where}` });
+  await waitFor(() => {
+    expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(button);
+}
+
+/** Opens page 1 after an earlier send of the first of sentAgain, as an app that carried nothing over left it. */
+async function openSent() {
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: sentAgain[0]?.reply ?? {}, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+}
+
+// The Go server's test hands the same replies, sent-again.json, to the real CLI, one send after another.
+it("sends a page's boxes sent before along with a new one, and leaves out those taken back", async () => {
+  const [, drawnMore, oneBack, allBack, again] = sentAgain.map((step) => step.reply);
+  await openSent();
+  expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["B note", "C omit"]);
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box D" });
+  await settled();
+  fireEvent.change(screen.getByRole("combobox", { name: "What box D is linked to" }), { target: { value: "area 1" } });
+  await settled();
+  await send(5);
+  expect(lastSent()).toEqual(drawnMore);
+
+  await takeOut("p1 · Area 2 flow");
+  await send(4);
+  expect(lastSent()).toEqual(oneBack);
+
+  for (const where of ["p1 · Box A note, referred to from Box B", "p1 · Box A omit", "p1 · Box A ?, a note on Area 1", "p1 · the whole page"]) await takeOut(where);
+  expect(await screen.findByText("Takes back every note and box sent before")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
+  await send(1);
+  expect(lastSent()).toEqual(allBack);
+  expect(screen.getByText(/Nothing is in the draft yet/)).toBeDefined();
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box A" });
+  await send(1);
+  expect(lastSent()).toEqual(again);
+});
+
+it("lists what was sent and still stands, counts it nowhere, and sends nothing while it stays as it was sent", async () => {
+  await openSent();
+  const sent = within(screen.getByRole("list", { name: "Sent before" }));
+  expect(sent.getAllByRole("listitem")).toHaveLength(4);
+  expect(sent.getAllByText("Sent")).toHaveLength(4);
+  expect(screen.queryByRole("list", { name: "The draft" })).toBeNull();
+  expect(screen.getByRole("tab", { name: /^Notes/ }).textContent).toBe("Notes0");
+  expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
+
+  // Drawn and taken out again: the page is as the last send left it, so the draft says nothing of it.
+  drag([180, 90], [20, 80]);
+  const bar = within(await screen.findByRole("group", { name: "Box D" }));
+  expect(screen.queryByRole("list", { name: "Sent before" })).toBeNull();
+  await settled();
+  fireEvent.click(bar.getByRole("button", { name: "Take it out" }));
+  expect(await screen.findByRole("list", { name: "Sent before" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Send feedback (0)" })).toBeDefined();
+  expect(changes().at(-1)).toBe("DELETE api/documents/7/feedback/2");
+});
+
+it("puts back what was sent when the taking back of all of it is taken out of the draft", async () => {
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes: [area2Note] }, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  await takeOut("p1 · Area 2 flow");
+  await screen.findByRole("button", { name: "Take out p1 · the whole page" });
+  await takeOut("p1 · the whole page");
+  expect(within(await screen.findByRole("list", { name: "Sent before" })).getByText("線が抜けている")).toBeDefined();
+  expect(feedback.kept).toHaveLength(1);
+});
+
+it("takes back what was sent on a page that isn't the one shown", async () => {
+  feedback.kept.push({ id: 1, target: "p3 areas", reply: { page: 3, boxes: [drawnAt(0, 0), drawnAt(0.5, 0.5)] }, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  await takeOut("p3 · Box A note");
+  await screen.findByRole("list", { name: "The draft" });
+  expect(changes()).toEqual([["POST", { page: 3, boxes: [drawnAt(0.5, 0.5)] }]]);
 });
