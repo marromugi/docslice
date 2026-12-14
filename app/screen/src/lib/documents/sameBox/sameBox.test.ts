@@ -16,3 +16,11 @@ it("tells boxes apart by any member", () => {
   expect(sameBox(box, { ...box, to: 1 })).toBe(false);
   expect(sameBox(box, { kind: "?", at: box.at, said: "x" })).toBe(false);
 });
+
+it("tells links to one number apart by the area it was the number of", () => {
+  const linked = (kind: string, top: number): DrawnBox => ({ ...box, to: 2, toArea: { kind, box: [0, top, 10, 10] } });
+  expect(sameBox(linked("text", 0), linked("text", 0))).toBe(true);
+  expect(sameBox(linked("text", 0), linked("text", 20))).toBe(false);
+  expect(sameBox(linked("text", 0), linked("flow", 0))).toBe(false);
+  expect(sameBox(linked("text", 0), { ...box, to: 2 })).toBe(false);
+});
