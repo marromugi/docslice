@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/model"
 )
@@ -312,12 +313,15 @@ func TestHtmlPicturesOnATurnedPage(t *testing.T) {
 	}
 }
 
-// pdftotext reads every page when asked for page 0 or below, so those are refused before it runs.
-func TestPdfWordsOfNoPage(t *testing.T) {
-	fakePrograms(t, map[string]string{"pdftotext": `<doc><page><line xMin="1" yMin="2" xMax="3" yMax="4"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></line></page></doc>`})
+// pdftotext and pdftoppm take page 0 or below for every page, so those are refused before they run.
+func TestNoPageBelowOne(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdftoppm": "P6\n1 1\n255\n\x01\x02\x03", "pdftotext": `<doc><page><line xMin="1" yMin="2" xMax="3" yMax="4"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></line></page></doc>`})
 	for _, n := range []int{0, -1} {
 		if got, err := pdfWords("x.pdf", n); err == nil {
 			t.Errorf("page %d: %v and no error", n, got)
+		}
+		if _, err := pdfPicture("x.pdf", n, 96); err == nil {
+			t.Errorf("page %d: a picture and no error", n)
 		}
 		if got, err := pdfTextLines("x.pdf", n); err == nil {
 			t.Errorf("page %d: %v and no error", n, got)
@@ -339,5 +343,71 @@ func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "made no PDF of "+path) || !strings.Contains(err.Error(), "docslice doctor") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// soffice that hangs is stopped, and nothing of the trial is left.
+func TestDrawsDocxStopsSofficeThatHangs(t *testing.T) {
+	bin, tmp := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\nexec /bin/sleep 20\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("TMPDIR", tmp)
+	was := trying
+	trying = 200 * time.Millisecond
+	defer func() { trying = was }()
+	start := time.Now()
+	if err := DrawsDocx(); err == nil || errors.Is(err, ErrNoWriter) || errors.Is(err, ErrNotTried) {
+		t.Errorf("DrawsDocx = %v", err)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("stopped after %v", took)
+	}
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+// soffice is given whole paths also when the temporary folder is a relative one.
+func TestDrawsDocxWithARelativeTemporaryFolder(t *testing.T) {
+	fakePrograms(t, map[string]string{"soffice": ""})
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("rel", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", "rel")
+	if err := DrawsDocx(); !errors.Is(err, ErrNoWriter) {
+		t.Errorf("DrawsDocx = %v", err)
+	}
+	if a := argsOf(t, "soffice"); !strings.HasPrefix(a, "-env:UserInstallation=file:///") || !strings.Contains(a, "--outdir /") {
+		t.Errorf("soffice was run with %q", a)
+	}
+	if left, _ := os.ReadDir("rel"); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+// A docx and a pptx alike but for the extension do not share what is made from them.
+func TestADocxAndAPptxAreKeptApart(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	dir, at := t.TempDir(), time.Unix(1700000000, 0)
+	var folders []string
+	for _, name := range []string{"plan.docx", "plan.pptx"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		folder, err := fileCache(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		folders = append(folders, folder)
+	}
+	if folders[0] == folders[1] {
+		t.Errorf("both in %s", folders[0])
 	}
 }

@@ -7,7 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
+
+// trying is how long LibreOffice is given to draw one line.
+var trying = 120 * time.Second
 
 // ErrNoWriter is soffice that turns a docx into nothing, without failing, as it does when LibreOffice has no Writer.
 var ErrNoWriter = errors.New("soffice made no PDF of a .docx: LibreOffice Writer is likely missing")
@@ -34,11 +38,14 @@ func DrawsDocx() error {
 		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
 	defer os.RemoveAll(dir)
+	if dir, err = filepath.Abs(dir); err != nil { // soffice hangs on a profile given by a relative path
+		return fmt.Errorf("%w: %w", ErrNotTried, err)
+	}
 	path := filepath.Join(dir, "blank.docx")
 	if err := writeZip(path, blankDocx); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
-	if err := office(filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
+	if err := officeWithin(trying, filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(dir, "blank.pdf")); errors.Is(err, fs.ErrNotExist) {

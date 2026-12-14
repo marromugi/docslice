@@ -33,8 +33,19 @@ func run(name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// counted refuses a page number below 1, which pdftoppm and pdftotext take for every page.
+func counted(number int) error {
+	if number < 1 {
+		return fmt.Errorf("no page %d: pages are counted from 1", number)
+	}
+	return nil
+}
+
 // pdfPicture returns the picture of a page of a PDF.
 func pdfPicture(pdf string, number int, dpi float64) (*canvas.Canvas, error) {
+	if err := counted(number); err != nil {
+		return nil, err
+	}
 	n := strconv.Itoa(number)
 	ppm, err := run("pdftoppm", "-f", n, "-l", n, "-r", strconv.FormatFloat(dpi, 'f', -1, 64), pdf)
 	if err != nil {
@@ -230,8 +241,8 @@ func pdfWords(pdf string, number int) ([]model.BoxText, error) {
 
 // pdfLayout reads the lines and words pdftotext finds on a page of a PDF.
 func pdfLayout(pdf string, number int) (*bboxLayout, error) {
-	if number < 1 { // pdftotext reads every page for these
-		return nil, fmt.Errorf("no page %d: pages are counted from 1", number)
+	if err := counted(number); err != nil {
+		return nil, err
 	}
 	n := strconv.Itoa(number)
 	o, err := run("pdftotext", "-bbox-layout", "-f", n, "-l", n, pdf, "-")
