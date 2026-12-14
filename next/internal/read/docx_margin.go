@@ -24,6 +24,9 @@ func (m docxMargin) same(o docxMargin) bool {
 // counted is how a page's number, or how many there are, may be drawn.
 const counted = `[\p{N}ivxlcdmIVXLCDM]{1,8}`
 
+// formula is a field that works out a number from the page's, as {={PAGE}-1} where a cover has none.
+var formula = regexp.MustCompile(`(?i)^\s*=.*\bPAGE\b`)
+
 // wordEnd stands between the words a page draws.
 const wordEnd = "\x00"
 
@@ -47,7 +50,7 @@ func marginOf(p *docxPara, foot bool) (docxMargin, bool) {
 		literal(text[at:f.start])
 		name, _, _ := strings.Cut(strings.ToUpper(strings.TrimSpace(f.code)), " ")
 		switch {
-		case !numbered && name == "PAGE":
+		case !numbered && (name == "PAGE" || formula.MatchString(f.code)):
 			want.WriteString("(" + counted + ")" + wordEnd + "?")
 			numbered = true
 		case strings.Contains(name, "PAGE"):

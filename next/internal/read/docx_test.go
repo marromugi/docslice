@@ -872,3 +872,13 @@ func TestDocxVMLPictureOfLinesIsGuessed(t *testing.T) {
 	got := pageOf(t, r, 1).Shapes
 	same(t, "guessed", []bool{got[0].Guessed, got[1].Guessed}, []bool{true, false})
 }
+
+func TestDocxHeaderCellOverTwoLinesIsDrawnAgain(t *testing.T) {
+	head := `<w:tr><w:trPr><w:tblHeader/></w:trPr>` + cell(par(run("エラー番号"))) + cell(par(run("エラーとした考え方"))) + `</w:tr>`
+	top := []model.BoxText{w("エラー", 60, 50), w("エラーとした考え方", 260, 50), w("番号", 60, 80)}
+	r := openDocx(t, grid(head, row(cell(par(run("一行目の項目"))), cell(par(run("一行目の内容")))), row(cell(par(run("二行目の項目"))), cell(par(run("二行目の内容"))))), drawnAs{
+		{words: append(top[:3:3], w("一行目の項目", 60, 110), w("一行目の内容", 260, 110))}, {words: append(top[:3:3], w("二行目の項目", 60, 110), w("二行目の内容", 260, 110))}}, nil)
+	got := pageOf(t, r, 2).Tables[0]
+	same(t, "rows", got.Rows, [][]string{{"エラー番号", "エラーとした考え方"}, {"二行目の項目", "二行目の内容"}})
+	same(t, "top", got.Box.Y, 50.0)
+}

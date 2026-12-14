@@ -74,7 +74,10 @@ type docxTable struct {
 	rows  []*docxRow
 	cols  []float64         // left edge of each column from the table's left, then the right edge of the last
 	again map[int]model.Box // page -> where its header rows are drawn again
-	spot  docxSpot          // of a table no word of which was found: where it is taken to be
+	// The page of what was found before the table, and of what was found after it, -1 for nothing.
+	before, after int
+	begun         bool     // before is set
+	spot          docxSpot // of a table no word of which was found: where it is taken to be
 }
 
 // maxLevel is the deepest level of a list, counted from 0.
@@ -91,8 +94,8 @@ type docxRow struct {
 
 type docxCell struct {
 	table *docxTable
-	row   *docxRow
-	col   int // the first column of the grid it covers
+	row   *docxRow // of the outermost table it is in
+	col   int      // the first column of the grid it covers
 	span  int
 	paras []*docxPara
 }
@@ -315,7 +318,10 @@ func (r *docxRuns) content(n *ooxml.Node, hidden bool, m pytext.Marks) {
 				f.result, f.start = true, len(r.para.text())
 			case kind == "end" && len(r.fields) > 0:
 				f := r.fields[len(r.fields)-1]
-				if r.fields = r.fields[:len(r.fields)-1]; f.result && !r.inCode() {
+				if r.fields = r.fields[:len(r.fields)-1]; !f.result && strings.Contains(strings.ToUpper(f.code), "PAGE") {
+					f.start, f.result = len(r.para.text()), true // a page number is drawn though the file holds no result
+				}
+				if f.result && !r.inCode() {
 					f.end = len(r.para.text())
 					r.para.fields = append(r.para.fields, f)
 				}
@@ -402,6 +408,9 @@ func (b *docxBody) cells(n *ooxml.Node, t *docxTable, row *docxRow, col *int, in
 			}
 			span = min(span, maxColumns)
 			c := &docxCell{table: t, row: row, col: *col, span: span}
+			if in.cell != nil {
+				c.row = in.cell.row
+			}
 			*col += span
 			row.cells = append(row.cells, c)
 			b.blocks(el, within{float: in.float, cell: c})

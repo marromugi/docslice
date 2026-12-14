@@ -2,8 +2,10 @@ package read
 
 import (
 	"math"
+	"path"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/marromugi/docslice/internal/model"
@@ -34,7 +36,24 @@ func (d *docx) Titles() ([]string, error) { return nil, nil }
 func (d *docx) Hidden() ([]int, error)    { return nil, nil }
 func (d *docx) Count() (int, error)       { return d.layout.Pages(d.path) }
 
-func (d *docx) Image(name string) ([]byte, bool, error) { return media(d.z, "word/media/", name) }
+func (d *docx) Image(name string) (data []byte, ok bool, err error) {
+	defer ooxml.Caught(&err)
+	main := mainPart(d.z)
+	for _, r := range d.z.RelsOf(main) {
+		if r.Kind == "image" && path.Base(r.Target) == name {
+			return media(d.z, strings.TrimSuffix(r.Target, name), name)
+		}
+	}
+	return media(d.z, path.Join(path.Dir(main), "media")+"/", name)
+}
+
+// mainPart returns the name of the part that holds the text, which is not always word/document.xml.
+func mainPart(z *ooxml.Zip) string {
+	if main := z.RelsOf("").First("officeDocument"); main != "" {
+		return main
+	}
+	return "word/document.xml"
+}
 
 func (d *docx) Page(number int) (pg *model.Page, err error) {
 	defer ooxml.Caught(&err)
@@ -131,10 +150,7 @@ const strictW = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 // read reads the file's parts.
 func (d *docx) read(l *docxLaid) {
 	z := d.z
-	main := z.RelsOf("").First("officeDocument") // not always word/document.xml
-	if main == "" {
-		main = "word/document.xml"
-	}
+	main := mainPart(z)
 	root, rels := z.Tree(main), z.RelsOf(main)
 	if root.Space == strictW {
 		ooxml.Fail("the file is a Strict Open XML document, which is not read: save it in Word as an ordinary Word document (.docx)")
@@ -272,6 +288,7 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 					piece = p.all()
 				} else if len(p.found.Parts) == 0 && pages[i][0] == n {
 					piece = p.all()
+					out.Guessed = out.Guessed || piece != "" && len(pages[i]) > 1 // it may be on any of the row's pages
 				}
 				for _, part := range p.found.Parts {
 					if !repeated && part.Page == n {
@@ -370,20 +387,33 @@ func (l *docxLaid) rowPages(t *docxTable) (out [][]int, unsure []bool) {
 			}
 		}
 		slices.Sort(out[i])
-		lost[i] = lost[i] && len(out[i]) == 0
-		if len(out[i]) == 0 && i > 0 && len(out[i-1]) > 0 {
-			out[i] = out[i-1][len(out[i-1])-1:]
+	}
+	above, below := make([]int, len(t.rows)), make([]int, len(t.rows)) // the page of what was found before and after each row
+	page := t.before
+	for i := range out {
+		if above[i] = page; len(out[i]) > 0 {
+			page = slices.Max(out[i])
 		}
 	}
-	next := []int{t.spot.page}
+	page = t.after
 	for i := len(out) - 1; i >= 0; i-- {
-		if len(out[i]) == 0 {
-			out[i] = next
+		if below[i] = page; len(out[i]) > 0 {
+			page = out[i][0]
 		}
-		if !lost[i] {
-			next = out[i][:1]
+	}
+	first := slices.IndexFunc(out, func(pages []int) bool { return len(pages) > 0 })
+	for i := range out {
+		switch {
+		case len(out[i]) > 0:
+			continue
+		case first < 0:
+			out[i] = []int{t.spot.page}
+		case i < first:
+			out[i] = []int{below[i]}
+		default:
+			out[i] = []int{above[i]}
 		}
-		unsure[i] = lost[i] && out[i][0] != next[0]
+		unsure[i] = lost[i] && below[i] >= 0 && above[i] != below[i]
 	}
 	return out, unsure
 }

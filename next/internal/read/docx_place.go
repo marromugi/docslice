@@ -53,6 +53,15 @@ func (l *docxLaid) findParas() {
 			flow = append(flow, paras[i])
 		}
 	}
+	// A row's cells are drawn side by side, so in a row that goes on to the next page each cell turns back to the first.
+	for from := 0; from < len(flow); {
+		to := from + 1
+		for to < len(flow) && flow[from].row != nil && flow[to].row == flow[from].row {
+			to++
+		}
+		slices.SortStableFunc(flow[from:to], func(a, b *docxPara) int { return cmp.Compare(a.found.Parts[0].Page, b.found.Parts[0].Page) })
+		from = to
+	}
 	ordered := inPageOrder(flow, len(l.pages))
 	// A word two paragraphs were found in is the one's that has more text there: 「分類」 in a caption is not the cell's.
 	sure, again := map[*docxPara]bool{}, map[*docxPara]bool{}
@@ -75,7 +84,6 @@ func (l *docxLaid) findParas() {
 			last = paras[i].found.Parts[0].Page
 		}
 	}
-	// A row's cells are drawn side by side, so in a row that goes on to the next page each cell turns back to the first.
 	rows := map[*docxRow][2]int{} // the first and the last page of each row's sure paragraphs
 	for _, p := range paras {
 		if p.row != nil && sure[p] {
@@ -110,6 +118,54 @@ func (l *docxLaid) findParas() {
 			p.found = first // the words may hold both texts
 		}
 		l.use(p)
+	}
+	for _, t := range l.body.tables {
+		l.keepInColumns(t)
+	}
+}
+
+// columnOn returns a test of whether a box lies in a cell's column on a page, and false when where that is can't be told.
+func (l *docxLaid) columnOn(t *docxTable, c *docxCell, n int) (func(model.Box) bool, bool) {
+	left, ok := l.tableLeft(t, n)
+	if !ok || c.col+c.span >= len(t.cols) {
+		return nil, false
+	}
+	from, to := left+t.cols[c.col], left+t.cols[c.col+c.span]
+	return func(b model.Box) bool { x := b.Centre().X; return x > from && x < to }, true
+}
+
+// keepInColumns looks again, in its own column, for each paragraph of a table found in words of another: the lines of
+// cells side by side come between one another. What it was found in stays when less is found there.
+func (l *docxLaid) keepInColumns(t *docxTable) {
+	type strayed struct {
+		para *docxPara
+		in   func(model.Box) bool
+		was  paging.Found
+	}
+	var again []strayed
+	for _, r := range t.rows {
+		for _, c := range r.cells {
+			for _, p := range c.paras {
+				if len(p.found.Parts) != 1 {
+					continue
+				}
+				n := p.found.Parts[0].Page
+				in, ok := l.columnOn(t, c, n)
+				if ok && slices.ContainsFunc(p.found.Parts[0].Words, func(w int) bool { return !in(l.pages[n].words[w].Box) }) {
+					again = append(again, strayed{p, in, p.found})
+				}
+			}
+		}
+	}
+	for _, s := range again {
+		l.unuse(s.para)
+	}
+	for _, s := range again {
+		n := s.was.Parts[0].Page
+		if l.findWhere(s.para, n, n, s.in); s.para.found.Hits < s.was.Hits {
+			s.para.found = s.was
+		}
+		l.use(s.para)
 	}
 }
 
@@ -447,10 +503,18 @@ func (l *docxLaid) placeDrawings() error {
 		if p.holder != nil {
 			continue
 		}
+		if c := p.cell; c != nil {
+			if !c.table.begun {
+				c.table.begun, c.table.before = true, last.page
+			}
+			if c.table.after = -1; next[i] != nil {
+				c.table.after = next[i].found.Parts[0].Page
+			}
+		}
 		if parts := p.found.Parts; len(parts) > 0 {
 			p.spot = docxSpot{parts[0].Page, parts[0].Box}
 		} else {
-			p.spot = l.between(p, last, next[i], empties, 0)
+			p.spot = l.between(p, p.breaks, last, next[i], empties, 0)
 		}
 		if err := l.placeAll(p, last, next[i], empties); err != nil {
 			return err
@@ -493,7 +557,7 @@ func (l *docxLaid) findHeaderAgain(t *docxTable) {
 		return
 	}
 	pages, _ := l.rowPages(t)
-	for n := pages[0][0] + 1; n <= pages[len(pages)-1][0]; n++ {
+	for n := pages[0][0] + 1; n <= slices.Max(pages[len(pages)-1]); n++ {
 		top := l.pages[n].h
 		for _, r := range t.rows[head:] {
 			for _, c := range r.cells {
@@ -512,16 +576,13 @@ func (l *docxLaid) findHeaderAgain(t *docxTable) {
 		for _, r := range t.rows[:head] {
 			for _, c := range r.cells {
 				for _, p := range c.paras {
-					q := &docxPara{runs: p.runs}
-					l.find(q, n, n)
+					q := l.findHeaderCell(t, c, p, n, top)
 					length += q.found.Length
 					for _, part := range q.found.Parts {
-						if part.Box.Centre().Y < top {
-							hits += part.Hits
-							boxes = append(boxes, part.Box)
-							copies = append(copies, q)
-							l.use(q)
-						}
+						hits += part.Hits
+						boxes = append(boxes, part.Box)
+						copies = append(copies, q)
+						l.use(q)
 					}
 				}
 			}
@@ -534,6 +595,24 @@ func (l *docxLaid) findHeaderAgain(t *docxTable) {
 			l.unuse(q)
 		}
 	}
+}
+
+// findHeaderCell looks on a page for a header cell's paragraph drawn again above the rows there, whose top is given. Its
+// lines have those of the cells beside it between them, so it is looked for in its column first.
+func (l *docxLaid) findHeaderCell(t *docxTable, c *docxCell, p *docxPara, n int, top float64) *docxPara {
+	above := func(b model.Box) bool { return b.Centre().Y < top }
+	whole := &docxPara{runs: p.runs}
+	l.findWhere(whole, n, n, above)
+	in, ok := l.columnOn(t, c, n)
+	if !ok {
+		return whole
+	}
+	column := &docxPara{runs: p.runs}
+	l.findWhere(column, n, n, func(b model.Box) bool { return above(b) && in(b) })
+	if column.found.Hits < whole.found.Hits { // the layout may have drawn the columns wider than the file says
+		return whole
+	}
+	return column
 }
 
 // top is where a page's text begins, an inch down when the file does not say.
@@ -553,8 +632,7 @@ func (l *docxLaid) sides(page int, s *docxSection) (left, right, bottom float64)
 
 // between takes a place for a paragraph nothing was found of, or a drawing h high in its line: after what was found
 // before it and before what was found after it.
-func (l *docxLaid) between(p *docxPara, last flowEnd, next *docxPara, empties int, h float64) docxSpot {
-	breaks := p.breaks
+func (l *docxLaid) between(p *docxPara, breaks int, last flowEnd, next *docxPara, empties int, h float64) docxSpot {
 	end := len(l.pages) - 1
 	if next != nil {
 		end = max(next.found.Parts[0].Page, last.page)
@@ -567,7 +645,7 @@ func (l *docxLaid) between(p *docxPara, last flowEnd, next *docxPara, empties in
 	left, right, bottom := l.sides(s.page, p.section)
 	if next != nil && next.found.Parts[0].Page == s.page {
 		to := next.found.Parts[0].Box.Y
-		y = math.Min(y, (y+to-h)/2) // a drawing fills the room between the two
+		y = math.Max(math.Min(y, (y+to-h)/2), 0) // a drawing fills the room between the two
 	} else if y+math.Max(h, lineHeight) > bottom && s.page < end {
 		s.page++
 		y = l.top(p.section)
@@ -822,7 +900,7 @@ func (l *docxLaid) guess(a, told *docxAnchor, last flowEnd, next *docxPara, empt
 	host := p.spot
 	if a.inline {
 		if len(p.found.Parts) == 0 && p.holder == nil {
-			host = l.between(p, last, next, empties, a.h)
+			host = l.between(p, a.breaks, last, next, empties, a.h)
 		}
 		if a.half == nil {
 			a.page = host.page
