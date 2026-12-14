@@ -19,6 +19,7 @@ it("takes the smallest box under the point", () => {
 it("takes the smallest area where no box is", () => {
   expect(targetAt(0.8, 0.8, boxes, areas)?.to).toBe(2);
   expect(targetAt(0.95, 0.05, boxes, areas)?.to).toBe(1);
+  expect(targetAt(0.25, 0.65, boxes, areas)?.to).toBe(1);
 });
 
 it("takes nothing where there is neither", () => {

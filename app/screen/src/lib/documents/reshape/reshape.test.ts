@@ -24,6 +24,7 @@ it("stops a side on the picture's edge, and at the smallest size from the other 
   expect(reshape(at, "se", 1, 1, smallest)).toEqual([0.2, 0.3, 0.8, 0.7]);
   expect(reshape(at, "w", 0.9, 0, smallest)).toEqual([0.55, 0.3, 0.05, 0.2]);
   expect(reshape(at, "s", 0, -0.9, smallest)).toEqual([0.2, 0.3, 0.4, 0.05]);
+  expect(reshape(at, "n", 0, 0.9, smallest)).toEqual([0.2, 0.45, 0.4, 0.05]);
 });
 
 it("keeps the side a handle doesn't hold where it was, and the box on the picture", () => {

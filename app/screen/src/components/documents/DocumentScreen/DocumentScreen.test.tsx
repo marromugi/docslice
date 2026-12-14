@@ -742,8 +742,17 @@ it("takes out only the selected box with Delete, not with another box's or an ar
 it("changes nothing on the page while another change is on its way", async () => {
   await openWith([drawnAt(0.5, 0.5, { as: "on", to: 2 }), drawnAt(0.1, 0.1)]);
   drag([110, 55], [130, 65], screen.getByRole("button", { name: "Box A, note" }));
+  expect(window.document.querySelector("[data-grip='se'], [data-grip='link']")).toBeNull();
+  expect(within(screen.getByRole("group", { name: "Box A" })).getByRole("button", { name: "Take it out" }).hasAttribute("disabled")).toBe(true);
   fireEvent.keyDown(screen.getByRole("button", { name: "Link from Box A to Area 2: a note on it" }), { key: "Delete" });
+  fireEvent.keyDown(stage(), { key: "Delete" });
+  const other = screen.getByRole("button", { name: "Box B, note" });
+  fireEvent.pointerDown(other, { button: 0, pointerId: 1, clientX: 30, clientY: 15 });
+  fireEvent.pointerMove(other, { pointerId: 1, clientX: 60, clientY: 30 });
+  expect(placeOf("Box B, note")).toEqual(["10%", "10%", "20%", "20%"]);
+  fireEvent.pointerUp(other, { pointerId: 1, clientX: 60, clientY: 30 });
   await settled();
+  expect(window.document.querySelectorAll("[data-grip='link']")).toHaveLength(1);
   expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.6, 0.6, { as: "on", to: 2 }), drawnAt(0.1, 0.1)] }]]);
 });
 
@@ -759,4 +768,78 @@ it("saves a box moved by the keys when the focus leaves the picture before the k
   await waitFor(() => {
     expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.505, 0.5)] }]]);
   });
+});
+
+it("selects no area with the click that ends a box drawn over it", async () => {
+  await openWith();
+  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
+  drag([30, 45], [70, 80], area);
+  fireEvent.click(area);
+  expect(area.getAttribute("aria-pressed")).toBe("false");
+  expect(await screen.findByRole("button", { name: "Box A, ?" })).toBeDefined();
+});
+
+it("moves a box up with ArrowUp and takes it out with Backspace, takes no key during a drag, and leaves Escape to the page when nothing is selected", async () => {
+  await openWith([drawnAt(0.5, 0.5), drawnAt(0.1, 0.1)]);
+  const picture = stage();
+  const escapes = vi.fn();
+  const listen = (event: KeyboardEvent) => {
+    if (event.key === "Escape") escapes();
+  };
+  window.document.addEventListener("keydown", listen);
+  fireEvent.keyDown(picture, { key: "Escape" });
+  expect(escapes).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(picture, { key: "Escape" });
+  window.document.removeEventListener("keydown", listen);
+  expect(escapes).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("group", { name: "Box A" })).toBeNull();
+
+  const tag = screen.getByRole("button", { name: "Box A, note" });
+  fireEvent.pointerDown(tag, { button: 0, pointerId: 1, clientX: 110, clientY: 55 });
+  fireEvent.pointerMove(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  fireEvent.keyDown(picture, { key: "ArrowRight" });
+  fireEvent.keyUp(picture, { key: "ArrowRight" });
+  fireEvent.pointerUp(tag, { pointerId: 1, clientX: 130, clientY: 65 });
+  await settled();
+  fireEvent.keyDown(picture, { key: "ArrowUp" });
+  fireEvent.keyUp(picture, { key: "ArrowUp" });
+  await settled();
+  fireEvent.keyDown(picture, { key: "Backspace" });
+  await waitFor(() => {
+    expect(changes()).toHaveLength(3);
+  });
+
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [drawnAt(0.6, 0.6), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.6, 0.595), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.1, 0.1)] }],
+  ]);
+});
+
+it("starts each box's note from its own, keeps it on leaving the field but not on Shift+Enter or an Enter that ends composing, and keeps how a box is linked when its link is dragged elsewhere", async () => {
+  await openWith([drawnAt(0.5, 0.5, { as: "refer", to: 2 }), drawnAt(0.1, 0.1)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  const barB = within(screen.getByRole("group", { name: "Box B" }));
+  expect(barB.queryByRole("combobox", { name: "What box B is to what it is linked to" })).toBeNull();
+  const noteB = barB.getByRole("textbox", { name: "Note on box B" });
+  fireEvent.change(noteB, { target: { value: "途中" } });
+  fireEvent.keyDown(noteB, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(noteB, { key: "Enter", isComposing: true });
+
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const barA = within(screen.getByRole("group", { name: "Box A" }));
+  const noteA = barA.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on box A" });
+  expect(noteA.value).toBe("");
+  expect(barA.getByRole<HTMLSelectElement>("combobox", { name: "What box A is to what it is linked to" }).value).toBe("refer");
+  drag([150, 60], [100, 20], grip(0, "link"));
+  await settled();
+  fireEvent.change(noteA, { target: { value: "見出し" } });
+  fireEvent.blur(noteA);
+  await settled();
+
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1 }), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
+  ]);
 });
