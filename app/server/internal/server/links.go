@@ -86,13 +86,13 @@ func linksHold(folder *work.Folder, replies []json.RawMessage, last sentLinks) (
 			}
 			area, there := areaNumbered(page.Report.Areas, l.Area)
 			if !there {
-				return nil, cannotSend{fmt.Sprintf("on page %d, box %s is linked to area %d, which the page no longer has: link it to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
+				return nil, cannotSend{fmt.Sprintf("on page %d, box %s is linked to area %d, which the page no longer has. Reload the page to see its areas as they are, then link it to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
 			}
 			if was, sent := last[linkOf(l)]; sent {
 				if now := areaAt(page.Report.Areas, was); now == nil {
-					return nil, cannotSend{fmt.Sprintf("the areas of page %d were cut again since box %s was sent, and none is now where area %d was: link the box to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
+					return nil, cannotSend{fmt.Sprintf("the areas of page %d were cut again since box %s was sent, and none is now where area %d was. Reload the page to see them, then link the box to something else, or take the link or the box out, and send again", l.Page, l.Box, l.Area)}
 				} else if alike(area.Box, was) < alike(now.Box, was) {
-					return nil, cannotSend{fmt.Sprintf("the areas of page %d were cut again since box %s was sent, and area %d is now where area %d was: link the box to area %d, or take the link or the box out, and send again", l.Page, l.Box, now.N, l.Area, now.N)}
+					return nil, cannotSend{fmt.Sprintf("the areas of page %d were cut again since box %s was sent, and area %d is now where area %d was. Reload the page to see them, then link the box to area %d, or take the link or the box out, and send again", l.Page, l.Box, now.N, l.Area, now.N)}
 				}
 			}
 			if area.Box != nil {

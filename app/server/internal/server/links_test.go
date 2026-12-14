@@ -73,7 +73,7 @@ func (a feedbackApp) held(t *testing.T, why string) {
 func TestALinkToAnAreaThePageNoLongerHasIsNotSent(t *testing.T) {
 	a := newFeedbackApp(t)
 	gone := func(page, area int) string {
-		return fmt.Sprintf("on page %d, box B is linked to area %d, which the page no longer has: link it to something else, or take the link or the box out, and send again", page, area)
+		return fmt.Sprintf("on page %d, box B is linked to area %d, which the page no longer has. Reload the page to see its areas as they are, then link it to something else, or take the link or the box out, and send again", page, area)
 	}
 	a.link(t, 3, "99", "") // not in WORK, so nothing to hold it to; the pages after it are held to theirs
 	a.link(t, 2, "99", "") // not built
@@ -111,9 +111,9 @@ func TestALinkSentAgainIsToTheAreaItWasSentFor(t *testing.T) {
 
 	a.cut(t, 1, map[int]string{1: left, 2: right, 3: middle, 4: "[0,0,50,10]"})
 	a.link(t, 1, "2", "third")
-	a.held(t, "the areas of page 1 were cut again since box B was sent, and area 3 is now where area 2 was: link the box to area 3, or take the link or the box out, and send again")
+	a.held(t, "the areas of page 1 were cut again since box B was sent, and area 3 is now where area 2 was. Reload the page to see them, then link the box to area 3, or take the link or the box out, and send again")
 	a.cut(t, 1, map[int]string{1: left, 2: right})
-	a.held(t, "the areas of page 1 were cut again since box B was sent, and none is now where area 2 was: link the box to something else, or take the link or the box out, and send again")
+	a.held(t, "the areas of page 1 were cut again since box B was sent, and none is now where area 2 was. Reload the page to see them, then link the box to something else, or take the link or the box out, and send again")
 
 	a.link(t, 1, "1", "third") // linked anew, to an area as it is now
 	a.sends(t)
