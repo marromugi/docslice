@@ -12,7 +12,8 @@ import (
 
 // A sheet is built, then answered step by step, as the first implementation builds and answers it: an answer that
 // does not fit is refused and not kept, one that is not taken is refused, answering again takes the earlier answer
-// back, and what is written freely is a note that is settled with the doubt. This draws the sheet.
+// back, and what is written freely is a note that is settled with the doubt. G1 is under its number format, which the
+// first implementation leaves out. This draws the sheet.
 func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 	if testing.Short() {
 		t.Skip("draws a sheet")

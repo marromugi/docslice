@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/numfmt"
 	"github.com/marromugi/docslice/internal/ooxml"
 	"github.com/marromugi/docslice/internal/pynum"
 )
@@ -21,7 +21,7 @@ type cell struct {
 	row, col, style int
 	value           string
 	number          bool
-	formula         bool
+	holds           bool // a value or a formula, whether or not it shows anything
 }
 
 // at returns item i of a list the styles hold, or fails saying what is missing.
@@ -125,6 +125,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		digit = 7
 	}
 	s.digit, s.digitSize = digit, sizeOf(first)
+	formats := numfmt.Codes(st)
 	var shared []string
 	if z.Has("xl/sharedStrings.xml") {
 		for _, si := range z.Tree("xl/sharedStrings.xml").Children {
@@ -181,6 +182,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 			v := k.Find(ooxml.X, "v")
 			t, typed := k.Attr("t")
 			number := !typed || t == "n"
+			style := ooxml.Int(k.AttrOr("s", "0"))
 			val := ""
 			switch {
 			case t == "s" && v != nil:
@@ -196,10 +198,15 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 			case v != nil && v.Text != "":
 				val = v.Text
 				if number {
-					val = shownNumber(val)
+					if shown, ok := numfmt.Shown(val, ooxml.Int(s.format(style).AttrOr("numFmtId", "0")), formats); ok {
+						val = shown
+					} else {
+						val = shownNumber(val)
+					}
 				}
 			}
-			s.cells = append(s.cells, cell{r, ci, ooxml.Int(k.AttrOr("s", "0")), val, number, k.Find(ooxml.X, "f") != nil})
+			holds := val != "" || number && v != nil && v.Text != "" || k.Find(ooxml.X, "f") != nil
+			s.cells = append(s.cells, cell{r, ci, style, val, number, holds})
 			if val != "" || has(k, "s") {
 				s.lastRow, s.lastCol = max(s.lastRow, r), max(s.lastCol, ci)
 			}
@@ -251,6 +258,14 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	return s
 }
 
+// format returns cell format i, the first for a number past the last.
+func (s *sheet) format(i int) *ooxml.Node {
+	if i >= len(s.xfs) {
+		i = 0
+	}
+	return at(s.xfs, i, "cell format")
+}
+
 // drawCells draws the fills, the grid, the borders and the text, in that order.
 func (s *sheet) drawCells(c *context) {
 	W, H := s.xs[s.lastCol+1], s.ys[s.lastRow+1]
@@ -266,7 +281,7 @@ func (s *sheet) drawCells(c *context) {
 	grid := path.String()
 	filled := map[model.Cell]bool{}
 	for _, k := range s.cells {
-		if k.value != "" || k.formula {
+		if k.holds {
 			filled[model.Cell{Row: k.row, Col: k.col}] = true
 		}
 	}
@@ -281,11 +296,7 @@ func (s *sheet) drawCells(c *context) {
 		if k.row > s.lastRow || k.col > s.lastCol {
 			continue
 		}
-		style := k.style
-		if style >= len(s.xfs) {
-			style = 0
-		}
-		xf := at(s.xfs, style, "cell format")
+		xf := s.format(k.style)
 		x0, y0, x1, y1 := s.xs[k.col], s.ys[k.row], s.xs[k.col+1], s.ys[k.row+1]
 		if fill := at(s.fills, ooxml.Int(xf.AttrOr("fillId", "0")), "fill").Find(ooxml.X, "patternFill"); fill != nil {
 			if pattern, _ := fill.Attr("patternType"); pattern != "" && pattern != "none" {
@@ -373,6 +384,19 @@ func sizeOf(font *ooxml.Node) float64 {
 	return 11 * pt
 }
 
+// digitsWide returns how wide a number is written, in digits: a comma, a point and a space take about half of one.
+func digitsWide(number string) float64 {
+	wide := 0.0
+	for _, ch := range number {
+		if strings.ContainsRune(",. ", ch) {
+			wide += 0.5
+		} else {
+			wide += advance(ch) / advance('0')
+		}
+	}
+	return wide
+}
+
 // cellText draws a cell's value into the place from (x0, y0) to (x1, y1), cut at its edges as Excel cuts it. Text
 // that may run on past the place sideways is cut where spill says, given the alignment; spill is nil when it may not.
 func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 float64, spill func(align string) (left, right float64)) []string {
@@ -398,9 +422,9 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	wrap, _ := al.Attr("wrapText")
 	value := k.value
 	if k.number && !turned && !vertical {
-		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number with
-		// more is shown as #s filling the cell.
-		if float64(utf8.RuneCountInString(value))*s.digit*size/s.digitSize > x1-x0-5 {
+		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number wider
+		// than that is shown as #s filling the cell.
+		if digitsWide(value)*s.digit*size/s.digitSize > x1-x0-5 {
 			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
 		}
 	}
@@ -413,7 +437,7 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 		pieces := []string{seg}
 		if vertical {
 			pieces = wrapped(seg, size, y1-y0-4)
-		} else if wrap == "1" {
+		} else if wrap == "1" && !k.number { // a number is never broken
 			pieces = wrapped(seg, size, x1-x0-6)
 		}
 		for _, piece := range pieces {

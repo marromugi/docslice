@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/numfmt"
 	"github.com/marromugi/docslice/internal/ooxml"
 	"github.com/marromugi/docslice/internal/pytext"
 )
@@ -71,10 +72,7 @@ type book struct {
 func (x *xlsx) book() *book {
 	st := x.z.Tree("xl/styles.xml")
 	fonts := st.Find(ooxml.X, "fonts").Kids()
-	b := &book{borders: st.Find(ooxml.X, "borders").Kids(), xfs: st.Find(ooxml.X, "cellXfs").Kids(), formats: map[int]string{}, digitWidth: 8}
-	for _, n := range st.All(ooxml.X, "numFmt") {
-		b.formats[ooxml.Int(n.Must("numFmtId"))] = n.AttrOr("formatCode", "")
-	}
+	b := &book{borders: st.Find(ooxml.X, "borders").Kids(), xfs: st.Find(ooxml.X, "cellXfs").Kids(), formats: numfmt.Codes(st), digitWidth: 8}
 	if len(fonts) == 0 {
 		ooxml.Fail("the workbook's styles list no font")
 	}
@@ -229,7 +227,14 @@ func (b *book) cell(c *model.Cells, el *ooxml.Node, row int) (col int, used bool
 	if text := pytext.Strip(val); text != "" {
 		c.Text.Set(key, text)
 	}
-	return col, val != "" || sides != (model.Sides{})
+	return col, val != "" || holdsNumber(el) || sides != (model.Sides{})
+}
+
+// holdsNumber reports whether a cell holds a number, which its format may show nothing of.
+func holdsNumber(el *ooxml.Node) bool {
+	t := el.AttrOr("t", "n")
+	v := el.Find(ooxml.X, "v")
+	return t == "n" && v != nil && v.Text != ""
 }
 
 // value returns a cell's value as the sheet shows it, with the marks of its font and its runs.
@@ -262,9 +267,12 @@ func (b *book) value(el, xf *ooxml.Node) string {
 	return ""
 }
 
-// number returns a number as the sheet shows it: a date as a date, a long fraction to 15 digits.
+// number returns a number as the sheet shows it: under its format, a date as a date, a long fraction to 15 digits.
 func (b *book) number(val string, xf *ooxml.Node) string {
 	format := ooxml.Int(xf.AttrOr("numFmtId", "0"))
+	if shown, ok := numfmt.Shown(val, format, b.formats); ok {
+		return shown
+	}
 	code, coded := b.formats[format]
 	if shown, ok := date(val, format, code, coded, b.epoch); ok && shown != "" {
 		return shown

@@ -1,0 +1,292 @@
+// Package numfmt writes a number as a sheet shows it under its number format (ECMA-376 18.8.30, 18.8.31).
+package numfmt
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/marromugi/docslice/internal/ooxml"
+)
+
+// builtIn are the number formats a workbook uses by id without writing their code, as the Japanese Excel has them.
+// Those with a currency sign are left out: the id does not say which.
+var builtIn = map[int]string{
+	1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%",
+	37: "#,##0;-#,##0", 38: "#,##0;[Red]-#,##0", 39: "#,##0.00;-#,##0.00", 40: "#,##0.00;[Red]-#,##0.00",
+	41: `_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ `, 43: `_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ `,
+}
+
+var (
+	color = regexp.MustCompile(`(?i)^(black|blue|cyan|green|magenta|red|white|yellow|color ?\d+)$`)
+	// currency is a sign and a locale, either of which may be missing. A longer locale number also asks for other digits.
+	currency  = regexp.MustCompile(`^\$([^-]*)(-([0-9A-Fa-f]{1,4}|[A-Za-z]{2,3}(-[A-Za-z]+)*))?$`)
+	condition = regexp.MustCompile(`^[<>=]`)
+)
+
+// Codes returns the number formats a workbook's styles define, by id.
+func Codes(styles *ooxml.Node) map[int]string {
+	out := map[int]string{}
+	for _, n := range styles.All(ooxml.X, "numFmt") {
+		out[ooxml.Int(n.Must("numFmtId"))] = n.AttrOr("formatCode", "")
+	}
+	return out
+}
+
+// Shown returns a number of the file as the sheet shows it under format id, which codes may define. It is not ok for
+// a format that is not written here: General, a date or time, an exponent, a fraction, a condition, digits of another script.
+func Shown(value string, id int, codes map[int]string) (text string, ok bool) {
+	code, coded := codes[id]
+	if !coded {
+		code = builtIn[id]
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if code == "" || err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", false
+	}
+	sections, ok := parse(code)
+	if !ok {
+		return "", false
+	}
+	sign, s := "", sections[0]
+	switch {
+	case f < 0 && len(sections) > 1:
+		s = sections[1]
+	case f < 0:
+		sign = "-"
+	case f == 0 && len(sections) > 2:
+		s = sections[2]
+	}
+	if !s.known {
+		return "", false
+	}
+	return sign + s.write(math.Abs(f)), true
+}
+
+// token is a literal, or the place of a digit: '0', '#' or '?'.
+type token struct {
+	digit   rune
+	literal string
+}
+
+// section is the part of a code for the positive, the negative or the zero.
+type section struct {
+	whole, fraction []token // before the decimal point and after it
+	point           bool
+	grouped         bool // thousands are set off by commas
+	shift           int  // how many places the decimal point moves right before writing
+	text            bool // the section is for text
+	known           bool // everything in the section is written here
+}
+
+// parse returns the sections of a code that are for numbers, at least one.
+func parse(code string) ([]section, bool) {
+	var out []section
+	s := section{known: true}
+	commas := 0 // since the last digit: they group the digits when another follows, else each divides by a thousand
+	in := []rune(code)
+	literal := func(text string) {
+		if s.point {
+			s.fraction = append(s.fraction, token{literal: text})
+		} else {
+			s.whole = append(s.whole, token{literal: text})
+		}
+	}
+	end := func() {
+		s.shift -= 3 * commas
+		out = append(out, s)
+		s, commas = section{known: true}, 0
+	}
+	for i := 0; i < len(in); i++ {
+		switch ch := in[i]; {
+		case ch == ';':
+			end()
+		case ch == '0' || ch == '#' || ch == '?':
+			if s.point {
+				s.fraction = append(s.fraction, token{digit: ch})
+				break
+			}
+			s.grouped = s.grouped || commas > 0
+			commas = 0
+			s.whole = append(s.whole, token{digit: ch})
+		case ch == ',':
+			s.known = s.known && s.hasDigit()
+			commas++
+		case ch == '.':
+			s.known = s.known && !s.point
+			s.point = true
+			s.shift -= 3 * commas
+			commas = 0
+		case ch == '%':
+			s.shift += 2
+			literal("%")
+		case ch == '@':
+			s.text = true
+		case ch == '"' || ch == '[':
+			until := map[rune]rune{'"': '"', '[': ']'}[ch]
+			n := strings.IndexRune(string(in[i+1:]), until)
+			if n < 0 {
+				return nil, false
+			}
+			inside := string(in[i+1:])[:n]
+			i += len([]rune(inside)) + 1
+			if ch == '"' {
+				literal(inside)
+				break
+			}
+			if condition.MatchString(inside) {
+				return nil, false
+			}
+			if m := currency.FindStringSubmatch(inside); m != nil {
+				literal(m[1])
+			} else if !color.MatchString(inside) {
+				s.known = false
+			}
+		case ch == '\\' || ch == '_' || ch == '*':
+			i++
+			if i == len(in) {
+				return nil, false
+			}
+			switch ch {
+			case '\\':
+				literal(string(in[i]))
+			case '_': // a space as wide as the character
+				literal(" ")
+			}
+		case ch >= 0x80 || strings.ContainsRune(" $-+():!^&'~{}<>=", ch):
+			literal(string(ch))
+		default:
+			s.known = false
+		}
+	}
+	end()
+	if last := len(out) - 1; last == 3 || out[last].text {
+		out = out[:last]
+	} else if last == 1 && strings.HasSuffix(code, ";") {
+		out[1].known = false // a section left open, not one that shows nothing
+	}
+	for i := range out {
+		out[i].known = out[i].known && !out[i].text
+	}
+	return out, 1 <= len(out) && len(out) <= 3
+}
+
+func (s section) hasDigit() bool {
+	for _, t := range append(append([]token{}, s.whole...), s.fraction...) {
+		if t.digit != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// write writes a number that is not negative.
+func (s section) write(f float64) string {
+	if !s.hasDigit() {
+		text := ""
+		for _, t := range append(append([]token{}, s.whole...), s.fraction...) {
+			text += t.literal
+		}
+		return text
+	}
+	places := 0
+	for _, t := range s.fraction {
+		if t.digit != 0 {
+			places++
+		}
+	}
+	whole, fraction := rounded(f, s.shift, places)
+	out := s.writeWhole(whole)
+	if s.point {
+		out += "."
+	}
+	for _, t := range s.fraction {
+		if t.digit == 0 {
+			out += t.literal
+			continue
+		}
+		switch significant := strings.Trim(fraction, "0") != ""; {
+		case significant || t.digit == '0':
+			out += fraction[:1]
+		case t.digit == '?':
+			out += " "
+		}
+		fraction = fraction[1:]
+	}
+	return out
+}
+
+// writeWhole lays the digits over their places from the right; the leftmost place takes those left over.
+func (s section) writeWhole(digits string) string {
+	out, written := "", 0
+	put := func(ch string) {
+		if s.grouped && written > 0 && written%3 == 0 {
+			if ch == " " {
+				ch = "  "
+			} else {
+				ch += ","
+			}
+		}
+		out = ch + out
+		written++
+	}
+	take := func() {
+		put(digits[len(digits)-1:])
+		digits = digits[:len(digits)-1]
+	}
+	first := -1
+	for i, t := range s.whole {
+		if t.digit != 0 {
+			first = i
+			break
+		}
+	}
+	for i := len(s.whole) - 1; i >= 0; i-- {
+		switch t := s.whole[i]; {
+		case t.digit == 0:
+			out = t.literal + out
+		case digits != "":
+			take()
+		case t.digit == '0':
+			put("0")
+		case t.digit == '?':
+			put(" ")
+		}
+		for i == first && digits != "" {
+			take()
+		}
+	}
+	if first < 0 { // ".00" has no place for them
+		out += digits
+	}
+	return out
+}
+
+// rounded returns the digits of f, its decimal point moved shift places right, before the point and after it, with
+// that many places after it. f is taken to the 15 digits Excel keeps, and a half is rounded up. Zero has no digits
+// before the point.
+func rounded(f float64, shift, places int) (whole, fraction string) {
+	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(f, 'e', 14, 64), "e")
+	digits := strings.Replace(mantissa, ".", "", 1)
+	e, _ := strconv.Atoi(exponent)
+	point := e + 1 + shift
+	if point < 0 {
+		digits, point = strings.Repeat("0", -point)+digits, 0
+	}
+	if keep := point + places; keep < len(digits) {
+		up := digits[keep] >= '5'
+		kept := []byte("0" + digits[:keep])
+		for i := len(kept) - 1; up; i-- {
+			if up = kept[i] == '9'; up {
+				kept[i] = '0'
+			} else {
+				kept[i]++
+			}
+		}
+		digits, point = string(kept), point+1
+	} else {
+		digits += strings.Repeat("0", keep-len(digits))
+	}
+	return strings.TrimLeft(digits[:point], "0"), digits[point:]
+}

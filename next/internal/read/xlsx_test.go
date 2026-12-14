@@ -76,7 +76,7 @@ func TestXlsxCells(t *testing.T) {
 	}
 	want := []cellText{
 		{0, 0, "見出し"}, {0, 1, "inline"}, {0, 2, "2.28"}, {0, 3, "2023-03-15"}, {0, 4, "令和5年3月15日"}, {0, 5, "昭和62年8月11日"},
-		{0, 6, "5"}, {0, 7, "formula text"}, {0, 8, "1"}, {0, 9, "#DIV/0!"},
+		{0, 6, "5.00 days"}, {0, 7, "formula text"}, {0, 8, "1"}, {0, 9, "#DIV/0!"},
 		{1, 1, "Rich text"}, {1, 2, "padded & spaced"}, {1, 4, "昭和62年8月11日"}, {1, 5, "1927-05-18"}, {1, 6, "平成29年9月22日"},
 		{2, 0, "7"}, {3, 1, "-0.1"}, {3, 2, "0.125"},
 	}
@@ -190,6 +190,27 @@ func TestXlsxWithoutSharedStrings(t *testing.T) {
 	}
 	if !slices.Equal(pg.Cells.Xs, []float64{0, 64, 128, 192, 256}) || !slices.Equal(pg.Cells.Ys, []float64{0, 18, 36, 54}) {
 		t.Errorf("Xs %v, Ys %v", pg.Cells.Xs, pg.Cells.Ys)
+	}
+}
+
+func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
+	styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts><numFmt numFmtId="176" formatCode="#,##0;&quot;△&quot;#,##0"/>` +
+		`<numFmt numFmtId="177" formatCode="#,##0.0_ "/><numFmt numFmtId="178" formatCode=";;;"/></numFmts>` +
+		`<fonts><font><sz val="11"/><name val="Calibri"/></font></fonts><borders><border/></borders><cellXfs><xf numFmtId="0"/><xf numFmtId="176"/><xf numFmtId="177"/>` +
+		`<xf numFmtId="178"/><xf numFmtId="3"/><xf numFmtId="20"/></cellXfs></styleSheet>`
+	sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"><v>205349</v></c><c r="B1" s="1" t="n"><v>-1234</v></c>` +
+		`<c r="C1" s="2"><v>90</v></c><c r="D1" s="4"><f>1+1</f><v>1980</v></c><c r="E1" s="1" t="str"><v>1234</v></c><c r="F1"><v>205349</v></c><c r="G1" s="5"><v>0.25</v></c>` +
+		`<c r="H1" s="3"><v>7</v></c></row></sheetData></worksheet>`
+	pg, err := openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}}
+	if got := texts(pg.Cells); !slices.Equal(got, want) {
+		t.Errorf("text:\n got %v\nwant %v", got, want)
+	}
+	if want := (model.Cell{Row: 1, Col: 8}); pg.Cells.Used != want {
+		t.Errorf("Used = %v, want %v: the last cell holds a number its format does not show", pg.Cells.Used, want)
 	}
 }
 
