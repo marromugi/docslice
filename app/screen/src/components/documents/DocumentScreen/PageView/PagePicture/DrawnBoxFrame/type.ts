@@ -1,4 +1,4 @@
-import type { Placed } from "../usePictureGestures";
+import type { Placed } from "@/lib/documents/linkLines";
 
 export type DrawnBoxFrameProps = {
   /** The box, where it is shown now. */

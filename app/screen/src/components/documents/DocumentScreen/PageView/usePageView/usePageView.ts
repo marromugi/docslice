@@ -1,26 +1,36 @@
 import { useState } from "react";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
-import { relinked } from "./relinked";
+import { relinked } from "@/lib/documents/relinked";
+import { sameBox } from "@/lib/documents/sameBox";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
   draw: "Drag over the page to draw a box; click an area to select it.",
-  selected: "Drag the box to move it, a handle to resize it, the dot on its right to link it. Arrow keys move it, Delete takes it out, Escape lets go.",
+  selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
 };
 
 /** The boxes drawn on the page, as the person draws, selects and changes them. boxes are the page's boxes in the
- * draft, notes on areas among them. The selected box is kept by its place in the reply and how many boxes there were
- * when it was selected: a box taken out or added meanwhile moves places, so the selection is dropped then rather than
- * moved onto another box. Boxes are drawn and changed only on a page with a picture, once the draft is read, and
- * not while a change is on its way. */
-export function usePageView({ boxes, drafts, pictured, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
-  const [chosen, setChosen] = useState<{ index: number; count: number } | null>(null);
-  const selected = chosen === null || chosen.count !== boxes.length ? null : (boxes.find((b) => b.index === chosen.index && b.area === null) ?? null);
+ * draft, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
+ * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
+ * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
+ * is read, and not while a change is on its way: one made then is dropped. */
+export function usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewBoxes): UsePageView {
+  const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
+  const at = chosen === null ? undefined : boxes[chosen.index];
+  const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
+  const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
+  const pictured = built?.picture === true;
   const change = (index: number, edit: (box: DrawnBox) => DrawnBox) => {
+    if (!drafts.ready) return Promise.resolve(false);
     const box = boxes[index]?.box;
-    return box === undefined ? Promise.resolve(false) : onChange(index, edit(box));
+    if (box === undefined) throw new Error(`the page has no box ${String(index)} to change`);
+    const changed = edit(box);
+    return onChange(index, changed).then((taken) => {
+      if (taken) setChosen((now) => (now?.index === index ? { index, box: changed } : now));
+      return taken;
+    });
   };
   const changeSelected = (edit: (box: DrawnBox) => DrawnBox) => {
     if (selected !== null) void change(selected.index, edit);
@@ -28,17 +38,21 @@ export function usePageView({ boxes, drafts, pictured, onDraw, onChange, onTakeO
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
   return {
+    built,
     canDraw,
     canEdit: pictured && drafts.ready,
     hint: !pictured || !drafts.loaded ? null : selected !== null ? hints.selected : full ? hints.full : hints.draw,
     selected,
     select: (index) => {
-      setChosen(index === null ? null : { index, count: boxes.length });
+      const box = index === null ? undefined : boxes[index]?.box;
+      setChosen(index === null || box === undefined ? null : { index, box });
     },
-    draw: (at) => {
+    draw: (place) => {
+      if (!canDraw) return;
       const index = boxes.length;
-      void onDraw({ kind: "?", at, said: "" }).then((taken) => {
-        if (taken) setChosen({ index, count: index + 1 });
+      const box = { kind: "?", at: place, said: "" };
+      void onDraw(box).then((taken) => {
+        if (taken) setChosen({ index, box });
       });
     },
     reshape: (index, at) => change(index, (box) => ({ ...box, at })),

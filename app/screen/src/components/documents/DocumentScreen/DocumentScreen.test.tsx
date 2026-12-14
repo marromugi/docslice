@@ -443,7 +443,7 @@ async function settled() {
     expect(feedback.asked.length).toBeGreaterThan(0);
   });
   await waitFor(() => {
-    expect(within(screen.getByRole("group", { name: /^Box / })).getByRole("button", { name: "Take it out of the draft" }).hasAttribute("disabled")).toBe(false);
+    expect(within(screen.getByRole("group", { name: /^Box / })).getByRole("button", { name: "Take it out" }).hasAttribute("disabled")).toBe(false);
   });
 }
 
@@ -623,7 +623,7 @@ it("names a box linked to by its new letter when a box before it is taken out, a
   expect(screen.getByRole("button", { name: "Link from Box B to Box A: referred to from it" })).toBeDefined();
 
   fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
-  fireEvent.click(within(screen.getByRole("group", { name: "Box B" })).getByRole("button", { name: "Take it out of the draft" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Box B" })).getByRole("button", { name: "Take it out" }));
   await waitFor(() => {
     expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
   });
@@ -680,4 +680,83 @@ it("draws no more boxes on a page that holds as many as the draft takes", async 
   drag([195, 95], [199, 99]);
   drag([2, 98], [60, 99]);
   expect(changes()).toEqual([]);
+});
+
+it("links nothing when a box's dot is dropped back on the box, even over an area", async () => {
+  await openWith([drawnAt(0.1, 0.4)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  drag([70, 50], [40, 50], grip(0, "link"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(changes()).toEqual([]);
+});
+
+it("drops the selection when the place it was at holds another box, after the panel takes one out and adds one", async () => {
+  await openWith([area2Note, drawnAt(0, 0.8), drawnAt(0.4, 0.8), drawnAt(0.7, 0.8)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box C, note" }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Box D, note" })).toBeNull();
+  });
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Box A, note" }).hasAttribute("disabled")).toBe(false);
+  });
+  // A box added from elsewhere puts the count back where it was when C was selected.
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  const note = await screen.findByRole("textbox", { name: "Note on p1 · Area 1 title" });
+  fireEvent.change(note, { target: { value: "見出し" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  await waitFor(() => {
+    expect(changes()).toHaveLength(2);
+  });
+  await waitFor(() => {
+    expect(screen.getAllByRole("button", { name: /^Box / }).filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([]);
+  });
+});
+
+it("selects no area with the click that ends a draw stopped by Escape", async () => {
+  await openWith();
+  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
+  fireEvent.pointerDown(area, { button: 0, pointerId: 1, clientX: 30, clientY: 45 });
+  fireEvent.pointerMove(area, { pointerId: 1, clientX: 70, clientY: 80 });
+  fireEvent.keyDown(stage(), { key: "Escape" });
+  fireEvent.pointerUp(area, { pointerId: 1, clientX: 70, clientY: 80 });
+  fireEvent.click(area);
+  expect(area.getAttribute("aria-pressed")).toBe("false");
+  expect(changes()).toEqual([]);
+});
+
+it("takes out only the selected box with Delete, not with another box's or an area's tag focused", async () => {
+  await openWith([drawnAt(0.5, 0.5), drawnAt(0.1, 0.1)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Box B, note" }), { key: "Delete" });
+  fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Backspace" });
+  expect(changes()).toEqual([]);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Box A, note" }), { key: "Delete" });
+  await waitFor(() => {
+    expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.1, 0.1)] }]]);
+  });
+});
+
+it("changes nothing on the page while another change is on its way", async () => {
+  await openWith([drawnAt(0.5, 0.5, { as: "on", to: 2 }), drawnAt(0.1, 0.1)]);
+  drag([110, 55], [130, 65], screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Link from Box A to Area 2: a note on it" }), { key: "Delete" });
+  await settled();
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.6, 0.6, { as: "on", to: 2 }), drawnAt(0.1, 0.1)] }]]);
+});
+
+it("saves a box moved by the keys when the focus leaves the picture before the key is let go, and ignores Cmd or Ctrl with an arrow", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  const picture = stage();
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.keyDown(picture, { key: "ArrowRight", metaKey: true });
+  fireEvent.keyDown(picture, { key: "ArrowRight", ctrlKey: true });
+  expect(placeOf("Box A, note")).toEqual(["50%", "50%", "20%", "20%"]);
+  fireEvent.keyDown(picture, { key: "ArrowRight" });
+  fireEvent.blur(picture);
+  await waitFor(() => {
+    expect(changes()).toEqual([["POST", { page: 1, boxes: [drawnAt(0.505, 0.5)] }]]);
+  });
 });

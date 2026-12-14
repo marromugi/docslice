@@ -14,10 +14,29 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLi
   const id = useId();
   const { letter } = box;
   return (
-    <div role="group" aria-label={`Box ${letter}`} className="flex shrink-0 items-center gap-2">
-      <span className={clsx("shrink-0 text-xs font-semibold", areaKind(box.box.kind))}>Box {letter}</span>
+    <div
+      role="group"
+      aria-label={`Box ${letter}`}
+      className={clsx(
+        // layout: the note field gives way first, so every control stays in the bar
+        "flex min-w-0 flex-1 items-center gap-2",
+      )}
+    >
+      <span
+        className={clsx(
+          // layout
+          "shrink-0",
+          // typography
+          "text-xs font-semibold",
+          // color
+          areaKind(box.box.kind),
+        )}
+      >
+        Box {letter}
+      </span>
       <Select
         aria-label={`Kind of box ${letter}`}
+        className="max-w-36 shrink-0"
         value={box.box.kind}
         disabled={disabled}
         onChange={(event) => {
@@ -36,21 +55,18 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLi
       <TextArea
         id={id}
         rows={1}
-        className="w-56 resize-none"
+        className="min-w-24 flex-1 resize-none"
         placeholder="What is wrong here (may be left empty)"
         value={inspector.said}
         onChange={(event) => {
           inspector.write(event.target.value);
         }}
         onBlur={inspector.keep}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          inspector.keep();
-        }}
+        onKeyDown={inspector.onNoteKeyDown}
       />
       <Select
         aria-label={`What box ${letter} is linked to`}
+        className="max-w-44 shrink-0"
         value={inspector.link}
         disabled={disabled}
         onChange={(event) => {
@@ -67,6 +83,7 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLi
       {inspector.link === "" ? null : (
         <Select
           aria-label={`What box ${letter} is to what it is linked to`}
+          className="max-w-40 shrink-0"
           value={inspector.as}
           disabled={disabled}
           onChange={(event) => {
@@ -78,7 +95,7 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLi
         </Select>
       )}
       <Button tone="outline" className="shrink-0 text-xs/4" disabled={disabled} onClick={onTakeOut}>
-        Take it out of the draft
+        Take it out
       </Button>
     </div>
   );

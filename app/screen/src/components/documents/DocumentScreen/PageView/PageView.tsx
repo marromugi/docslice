@@ -12,8 +12,8 @@ import { usePageView } from "./usePageView";
  * drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it. */
 export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewProps) {
   const read = page.status === "loaded" ? page.value : undefined;
-  const built = read?.state === "built" ? read : undefined;
-  const view = usePageView({ boxes, drafts, pictured: built?.picture === true, onDraw, onChange, onTakeOut });
+  const view = usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut });
+  const { built } = view;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
       <PageToolbar title={title} areas={areas} doubts={doubts} />
@@ -45,7 +45,7 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
           // layout
           "min-h-0 flex-1 overflow-auto",
           // spacing: room above for the tags over the frames at the top of the page, and right for a box's link knob
-          "px-6 pt-8 pb-6",
+          "pt-8 pr-10 pb-6 pl-6",
         )}
       >
         {page.status === "loading" ? <Note className="text-sm">Loading the page…</Note> : null}

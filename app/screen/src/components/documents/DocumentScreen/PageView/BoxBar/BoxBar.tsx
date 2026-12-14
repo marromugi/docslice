@@ -8,8 +8,8 @@ export function BoxBar({ hint, children }: BoxBarProps) {
   return (
     <div
       className={clsx(
-        // layout: one line; what doesn't fit scrolls inside the bar
-        "flex h-11 shrink-0 items-center gap-2 overflow-x-auto",
+        // layout: one line, whose controls shrink to fit it
+        "flex h-11 shrink-0 items-center gap-2 overflow-hidden",
         // spacing
         "px-4",
         // shape and color
@@ -17,7 +17,16 @@ export function BoxBar({ hint, children }: BoxBarProps) {
       )}
     >
       {children}
-      <span role="status" title={hint} className="min-w-24 flex-1 truncate text-right text-xs text-muted">
+      <span
+        role="status"
+        title={hint}
+        className={clsx(
+          // layout: it gives way to the box's controls
+          "min-w-0 flex-1 truncate text-right",
+          // typography and color
+          "text-xs text-muted",
+        )}
+      >
         {hint}
       </span>
     </div>

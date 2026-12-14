@@ -1,14 +1,16 @@
-import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At } from "@/lib/documents/reply";
-import type { Link, Placed } from "./linkLines";
-import type { Target } from "./targetAt";
+import type { Link, Linking, Placed } from "@/lib/documents/linkLines";
+import type { Target } from "@/lib/documents/targetAt";
 
 export type PictureGestures = {
   /** The page's boxes in the draft: notes on areas, and boxes a person drew. */
   boxes: readonly PageBox[];
   /** The page's areas that have a place on it, as fractions of the picture. */
   areas: readonly Target[];
+  /** The picture has loaded, so its boxes and areas are placed on it. */
+  loaded: boolean;
   /** The drawn box selected, by its place in the page's areas reply; null when none is. */
   selected: number | null;
   /** A new box can be drawn. */
@@ -35,7 +37,7 @@ export type UsePictureGestures = {
   /** The box being drawn; null when none is. */
   drawing: At | null;
   /** The link being dragged out of a box: from its centre to the pointer, and what it would go to there. */
-  linking: { from: [number, number]; end: [number, number]; target: Target | null } | null;
+  linking: Linking | null;
   /** The handlers of the picture with its frames and boxes, which every drag and key on it goes through. */
   stage: {
     onPointerDown: (event: PointerEvent<HTMLElement>) => void;
@@ -45,5 +47,7 @@ export type UsePictureGestures = {
     onClickCapture: (event: MouseEvent<HTMLElement>) => void;
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
     onKeyUp: (event: KeyboardEvent<HTMLElement>) => void;
+    /** Focus leaving the picture saves a box moved by the keys whose key-up it won't see. */
+    onBlur: (event: FocusEvent<HTMLElement>) => void;
   };
 };

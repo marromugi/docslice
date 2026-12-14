@@ -1,4 +1,6 @@
+import type { ReadState } from "@/hooks/documents/useRead";
 import type { PageBox } from "@/lib/documents/pageBoxes";
+import type { Page } from "@/lib/documents/readPage";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 
 export type PageViewBoxes = {
@@ -10,14 +12,19 @@ export type PageViewBoxes = {
     /** It can be changed now. */
     ready: boolean;
   };
-  /** The page is built and has a picture to draw on. */
-  pictured: boolean;
+  /** The page, as it is read. */
+  page: ReadState<Page>;
   onDraw: (box: DrawnBox) => Promise<boolean>;
   onChange: (index: number, box: DrawnBox) => Promise<boolean>;
   onTakeOut: (index: number) => void;
 };
 
+/** A page build has run on. */
+export type BuiltPage = Extract<Page, { state: "built" }>;
+
 export type UsePageView = {
+  /** The page once it is read and built; undefined before, and for a page that isn't. */
+  built: BuiltPage | undefined;
   /** A new box can be drawn: the page has fewer boxes than a reply takes. */
   canDraw: boolean;
   /** The page's boxes can be changed now. */

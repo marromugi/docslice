@@ -11,7 +11,7 @@ it("puts the box in place of the one at index, keeping the others and the page's
   expect(withBox(reply, 1, moved)).toEqual({ ...reply, boxes: [a, moved] });
 });
 
-it("changes nothing for an index the reply has no box at", () => {
-  expect(withBox(reply, 2, a)).toBe(reply);
-  expect(withBox(reply, -1, a)).toBe(reply);
+it("stops on an index the reply has no box at", () => {
+  expect(() => withBox(reply, 2, a)).toThrow("the areas reply of page 2 has no box 2");
+  expect(() => withBox(reply, -1, a)).toThrow();
 });

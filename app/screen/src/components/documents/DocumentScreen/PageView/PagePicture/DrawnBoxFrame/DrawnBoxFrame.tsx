@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { areaKind } from "@/lib/documents/areaKind";
-import { type Handle, handles } from "../usePictureGestures";
+import { type Handle, handles } from "@/lib/documents/reshape";
 import type { DrawnBoxFrameProps } from "./type";
 
 /** Where each handle sits on the frame, and the pointer over it. */
@@ -43,7 +43,16 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
           className={clsx("stroke-current stroke-4", kind === "omit" || selected ? "fill-current/20" : "fill-current/5")}
         />
       </svg>
-      <div data-grip="move" aria-hidden="true" className={clsx("absolute inset-0", canEdit ? "cursor-move" : "cursor-pointer")} />
+      <div
+        data-grip="move"
+        aria-hidden="true"
+        className={clsx(
+          // place
+          "absolute inset-0",
+          // pointer
+          canEdit ? "cursor-move" : "cursor-pointer",
+        )}
+      />
       <button
         type="button"
         data-grip="move"

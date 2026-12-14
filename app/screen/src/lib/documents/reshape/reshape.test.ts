@@ -26,6 +26,11 @@ it("stops a side on the picture's edge, and at the smallest size from the other 
   expect(reshape(at, "s", 0, -0.9, smallest)).toEqual([0.2, 0.3, 0.4, 0.05]);
 });
 
+it("keeps the side a handle doesn't hold where it was, and the box on the picture", () => {
+  const [left, , width] = reshape([0.5, 0.5, 0.5, 0.2], "w", -0.00005, 0, { width: 0.01, height: 0.01 });
+  expect(left + width).toBeCloseTo(1, 10);
+});
+
 it("lets a box already smaller than the smallest size keep it, and not shrink further", () => {
   expect(reshape([0.5, 0.5, 0.01, 0.01], "e", -0.5, 0, smallest)).toEqual([0.5, 0.5, 0.01, 0.01]);
 });

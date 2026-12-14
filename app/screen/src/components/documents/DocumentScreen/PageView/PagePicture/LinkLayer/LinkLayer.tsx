@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import { useId } from "react";
 import { areaKind } from "@/lib/documents/areaKind";
+import { shownLinks } from "./shownLinks";
 import type { LinkLayerProps } from "./type";
 
 const percent = (v: number) => `${String(v * 100)}%`;
@@ -10,12 +11,12 @@ const percent = (v: number) => `${String(v * 100)}%`;
  * button that selects its box; Delete takes the link off. The link being dragged out is a line to the pointer, with
  * what it would go to framed. */
 export function LinkLayer({ links, selected, linking, onSelect, onUnlink }: LinkLayerProps) {
-  const id = useId();
+  const shown = shownLinks(links, selected, useId(), onSelect, onUnlink);
   return (
     <svg aria-label="Links" role="group" className="pointer-events-none absolute inset-0 size-full overflow-visible">
-      {links.map((link) => (
+      {shown.map((link) => (
         <g key={link.index} className={areaKind(link.kind)}>
-          <marker id={`${id}-${String(link.index)}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <marker id={link.marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="fill-current" />
           </marker>
           <line
@@ -23,30 +24,27 @@ export function LinkLayer({ links, selected, linking, onSelect, onUnlink }: Link
             y1={percent(link.from[1])}
             x2={percent(link.end[0])}
             y2={percent(link.end[1])}
-            markerEnd={`url(#${id}-${String(link.index)})`}
+            markerEnd={`url(#${link.marker})`}
             strokeDasharray={link.as === "refer" ? "7 5" : undefined}
-            className={clsx("stroke-current", selected === link.index ? "stroke-4" : "stroke-[2.5]")}
+            className={clsx(
+              // color
+              "stroke-current",
+              // width: thicker for the selected box's link
+              link.selected ? "stroke-4" : "stroke-[2.5]",
+            )}
           />
           <line
             data-line
             role="button"
             tabIndex={0}
-            aria-pressed={selected === link.index}
-            aria-label={`Link from Box ${link.letter} to ${link.to}: ${link.as === "on" ? "a note on it" : "referred to from it"}`}
+            aria-pressed={link.selected}
+            aria-label={link.label}
             x1={percent(link.from[0])}
             y1={percent(link.from[1])}
             x2={percent(link.end[0])}
             y2={percent(link.end[1])}
-            onClick={() => {
-              onSelect(link.index);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") onSelect(link.index);
-              else if (event.key === "Delete" || event.key === "Backspace") onUnlink(link.index);
-              else return;
-              event.preventDefault();
-              event.stopPropagation();
-            }}
+            onClick={link.onClick}
+            onKeyDown={link.onKeyDown}
             className={clsx(
               // the pointer takes it along a band wider than the line
               "[pointer-events:stroke] cursor-pointer stroke-transparent stroke-[12]",
@@ -72,7 +70,12 @@ export function LinkLayer({ links, selected, linking, onSelect, onUnlink }: Link
               y={percent(linking.target.at[1])}
               width={percent(linking.target.at[2])}
               height={percent(linking.target.at[3])}
-              className="fill-current/10 stroke-current stroke-3"
+              className={clsx(
+                // color
+                "fill-current/10 stroke-current",
+                // width
+                "stroke-3",
+              )}
             />
           )}
         </g>

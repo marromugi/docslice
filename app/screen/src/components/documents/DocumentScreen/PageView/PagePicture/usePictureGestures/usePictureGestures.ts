@@ -1,9 +1,11 @@
-import type { PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent } from "react";
 import { useRef, useState } from "react";
-import type { At } from "@/lib/documents/reply";
-import { linkLines } from "./linkLines";
-import { type Grip, handles, reshape } from "./reshape";
-import { targetAt } from "./targetAt";
+import { linkLines } from "@/lib/documents/linkLines";
+import type { PageBox } from "@/lib/documents/pageBoxes";
+import type { At, DrawnBox } from "@/lib/documents/reply";
+import { type Grip, handles, reshape } from "@/lib/documents/reshape";
+import { sameBox } from "@/lib/documents/sameBox";
+import { targetAt } from "@/lib/documents/targetAt";
 import { bigEnough, type Point, type Rect, toAt } from "./toAt";
 import type { PictureGestures, UsePictureGestures } from "./type";
 
@@ -13,9 +15,11 @@ const dragFrom = 4;
 const smallestPixels = 8;
 /** How far an arrow key moves a box, as a fraction of the picture; with Shift, ten times as far. */
 const step = 0.005;
+const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-/** What a drag on the stage does: draw a box, move or resize one, or link one to something. */
-type What = { draw: true } | { index: number; grip: Grip; start: At } | { index: number; link: true };
+/** What a drag on the stage does: draw a box, or move, resize or link the box at index, which was `was` when the drag
+ * began. */
+type What = { draw: true } | { index: number; was: DrawnBox; grip: Grip; start: At } | { index: number; was: DrawnBox; link: true };
 /** from and to are on the stage, to place what is drawn; pressed is where the press was on the screen, to tell a drag
  * from a click even when the picture moves under a pointer that doesn't. */
 type Drag = { pointer: number; pressed: Point; from: Point; to: Point; size: Rect; moved: boolean; what: What };
@@ -27,31 +31,42 @@ function onStage(event: PointerEvent<HTMLElement>) {
   return { point: { x: event.clientX - left, y: event.clientY - top }, size: { left: 0, top: 0, width, height } };
 }
 
-/** What the press at event took hold of, by the data marks on the stage's elements: a box's link knob, a box's body
- * or handle, or the picture itself. */
-function heldBy(event: PointerEvent<HTMLElement>): { index: number; grip: Grip | "link" } | null {
+/** What the press at event took hold of, by the data marks on the stage's elements: a link's line, a box's link knob,
+ * a box's body or handle, or the picture itself (null). A mark the stage didn't write is a bug. */
+function heldBy(event: PointerEvent<HTMLElement>): "line" | { index: number; grip: Grip | "link" } | null {
   if (!(event.target instanceof Element)) return null;
-  const box = event.target.closest<HTMLElement>("[data-box]");
+  if (event.target.closest("[data-line]") !== null) return "line";
+  const box = event.target.closest<HTMLElement>("[data-box]")?.dataset.box;
   const grip = event.target.closest<HTMLElement>("[data-grip]")?.dataset.grip;
-  if (box?.dataset.box === undefined) return null;
-  const index = Number(box.dataset.box);
+  if (box === undefined) return null;
+  const index = Number(box);
   if (grip === "link" || grip === "move") return { index, grip };
-  return { index, grip: handles.find((h) => h === grip) ?? "move" };
+  const handle = handles.find((h) => h === grip);
+  if (handle === undefined) throw new Error(`box ${box} has a grip the stage doesn't know: ${String(grip)}`);
+  return { index, grip: handle };
+}
+
+/** Whether a key went to the picture itself or to the box at index, not to an area's tag, a link or another box. */
+function forBox(event: KeyboardEvent<HTMLElement>, index: number) {
+  if (event.target === event.currentTarget) return true;
+  return event.target instanceof Element && event.target.closest<HTMLElement>("[data-box]")?.dataset.box === String(index);
 }
 
 /** Whether the pointer at event has gone far enough on the screen from where it was pressed for the drag to be one. */
 const farEnough = (drag: Drag, event: PointerEvent<HTMLElement>) => drag.moved || Math.hypot(event.clientX - drag.pressed.x, event.clientY - drag.pressed.y) >= dragFrom;
 const smallest = (size: Rect) => ({ width: size.width <= 0 ? 0 : smallestPixels / size.width, height: size.height <= 0 ? 0 : smallestPixels / size.height });
 const centre = ([left, top, width, height]: At): [number, number] => [left + width / 2, top + height / 2];
+const holds = ([left, top, width, height]: At, [x, y]: [number, number]) => x >= left && x <= left + width && y >= top && y <= top + height;
 
 /** Every drag and key on the page's picture. A drag over the picture draws a box, and a click there still selects
  * the area under it; a drag on a drawn box moves it, on one of its handles resizes it, and on its link knob links it
- * to the box or area it is dropped on. Arrow keys move the selected box (with Alt, its bottom right corner), Delete
- * takes it out, and Escape stops a drag or lets the box go. A box moved stays where it was put until the draft has
- * it or refused it. */
-export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, onDraw, onReshape, onLink, onSelect, onTakeOut }: PictureGestures): UsePictureGestures {
+ * to the box or area it is dropped on (on the box itself, to nothing). Arrow keys move the selected box (with Alt,
+ * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go. A box moved stays where
+ * it was put until the draft has it or refused it. A drag or key whose box changed in the draft meanwhile, or was
+ * taken out, changes nothing. */
+export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, canEdit, onDraw, onReshape, onLink, onSelect, onTakeOut }: PictureGestures): UsePictureGestures {
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [settling, setSettling] = useState<{ index: number; at: At; saving: boolean } | null>(null);
+  const [settling, setSettling] = useState<{ index: number; was: DrawnBox; at: At; saving: boolean } | null>(null);
   // Set when a press ended a drag, or was taken by a box, so the click that follows selects no area beneath.
   const taken = useRef(false);
 
@@ -64,30 +79,44 @@ export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, o
   const live = drag === null ? null : reshaped(drag);
   const shownAt = live ?? settling;
 
-  const drawnBoxes = boxes.filter((b) => b.area === null);
-  const placed = drawnBoxes.map(({ index, letter, box }) => ({
-    index,
-    letter,
-    kind: box.kind,
-    said: box.said,
-    at: shownAt?.index === index ? shownAt.at : box.at,
-    ...(box.as === undefined || box.to === undefined ? {} : { as: box.as, to: box.to }),
-  }));
+  const still = (index: number, was: DrawnBox) => {
+    const now: PageBox | undefined = boxes[index];
+    return now !== undefined && now.area === null && sameBox(now.box, was);
+  };
+  const placed = boxes
+    .filter((b) => b.area === null)
+    .map(({ index, letter, box }) => ({
+      index,
+      letter,
+      kind: box.kind,
+      said: box.said,
+      at: shownAt?.index === index ? shownAt.at : box.at,
+      ...(box.as === undefined || box.to === undefined ? {} : { as: box.as, to: box.to }),
+    }));
   const atOf = (index: number) => placed.find((p) => p.index === index)?.at ?? null;
   const fractionOf = (d: Drag): [number, number] => [d.size.width <= 0 ? 0 : d.to.x / d.size.width, d.size.height <= 0 ? 0 : d.to.y / d.size.height];
   const linkFrom = drag !== null && "link" in drag.what ? atOf(drag.what.index) : null;
   const linkTarget = (d: Drag, index: number) => {
-    const [x, y] = fractionOf(d);
+    const point = fractionOf(d);
+    const own = atOf(index);
+    if (own === null || holds(own, point)) return null;
     const others = placed.filter((p) => p.index !== index).map((p) => ({ to: p.letter, at: p.at }));
-    return targetAt(x, y, others, areas);
+    return targetAt(point[0], point[1], others, areas);
   };
 
-  const save = (index: number, at: At) => {
-    const one = { index, at, saving: true };
+  const save = (index: number, was: DrawnBox, at: At) => {
+    const one = { index, was, at, saving: true };
     setSettling(one);
     void onReshape(index, at).then(() => {
       setSettling((now) => (now === one ? null : now));
     });
+  };
+
+  /** Saves a box moved by the keys, or drops it when the box isn't the one selected and as it was any more. */
+  const settle = () => {
+    if (settling === null || settling.saving) return;
+    if (settling.index === selected && still(settling.index, settling.was)) save(settling.index, settling.was, settling.at);
+    else setSettling(null);
   };
 
   const stop = (event: { currentTarget: HTMLElement }, d: Drag) => {
@@ -108,12 +137,14 @@ export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, o
     stage: {
       onPointerDown: (event) => {
         taken.current = false;
-        if (event.button !== 0 || drag !== null) return;
+        if (event.button !== 0 || drag !== null || !loaded) return;
         const held = heldBy(event);
+        if (held === "line") return;
         const { point, size } = onStage(event);
         const pressed = { x: event.clientX, y: event.clientY };
         const start = held === null ? null : atOf(held.index);
-        if (held === null || start === null) {
+        const was = held === null ? undefined : boxes[held.index]?.box;
+        if (held === null || start === null || was === undefined) {
           if (canDraw) setDrag({ pointer: event.pointerId, pressed, from: point, to: point, size, moved: false, what: { draw: true } });
           return;
         }
@@ -123,7 +154,7 @@ export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, o
         // Not let the browser drag the box's tag or select text under it; that also keeps it from focusing the stage.
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
-        const what: What = held.grip === "link" ? { index: held.index, link: true } : { index: held.index, grip: held.grip, start };
+        const what: What = held.grip === "link" ? { index: held.index, was, link: true } : { index: held.index, was, grip: held.grip, start };
         setDrag({ pointer: event.pointerId, pressed, from: point, to: point, size, moved: false, what });
       },
       onPointerMove: (event) => {
@@ -147,16 +178,20 @@ export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, o
           return;
         }
         taken.current = true;
-        if ("draw" in done.what) {
+        const { what } = done;
+        if ("draw" in what) {
           const at = toAt(done.from, done.to, done.size);
           if (bigEnough(at, done.size)) onDraw(at);
-        } else if ("link" in done.what) {
-          const target = linkTarget(done, done.what.index);
-          if (target !== null) onLink(done.what.index, target.to);
-        } else {
-          const result = reshaped(done);
-          if (result !== null) save(result.index, result.at);
+          return;
         }
+        if (!still(what.index, what.was)) return;
+        if ("link" in what) {
+          const target = linkTarget(done, what.index);
+          if (target !== null) onLink(what.index, target.to);
+          return;
+        }
+        const result = reshaped(done);
+        if (result !== null) save(result.index, what.was, result.at);
       },
       onPointerCancel: (event) => {
         if (drag?.pointer === event.pointerId) setDrag(null);
@@ -169,32 +204,40 @@ export function usePictureGestures({ boxes, areas, selected, canDraw, canEdit, o
       },
       onKeyDown: (event) => {
         if (event.key === "Escape") {
-          if (drag !== null) stop(event, drag);
+          if (drag !== null) {
+            stop(event, drag);
+            // The click that ends the press stopped here selects nothing.
+            taken.current = true;
+          }
           else if (selected !== null) onSelect(null);
           else return;
           event.preventDefault();
           event.stopPropagation();
           return;
         }
-        if (selected === null || drag !== null) return;
+        if (selected === null || drag !== null || !forBox(event, selected)) return;
         if (event.key === "Delete" || event.key === "Backspace") {
           event.preventDefault();
           if (canEdit) onTakeOut();
           return;
         }
-        const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
         const arrow = arrows[event.key];
-        if (arrow === undefined) return;
+        if (arrow === undefined || event.metaKey || event.ctrlKey) return;
         event.preventDefault();
         const at = atOf(selected);
-        if (!canEdit || at === null || settling?.saving === true) return;
+        const was = boxes[selected]?.box;
+        if (!canEdit || at === null || was === undefined || settling?.saving === true) return;
         const { width, height } = event.currentTarget.getBoundingClientRect();
         const by = event.shiftKey ? step * 10 : step;
-        setSettling({ index: selected, at: reshape(at, event.altKey ? "se" : "move", arrow[0] * by, arrow[1] * by, smallest({ left: 0, top: 0, width, height })), saving: false });
+        const next = reshape(at, event.altKey ? "se" : "move", arrow[0] * by, arrow[1] * by, smallest({ left: 0, top: 0, width, height }));
+        setSettling({ index: selected, was: settling?.index === selected ? settling.was : was, at: next, saving: false });
       },
       onKeyUp: (event) => {
-        if (!event.key.startsWith("Arrow") || settling === null || settling.saving) return;
-        save(settling.index, settling.at);
+        if (arrows[event.key] !== undefined) settle();
+      },
+      onBlur: (event) => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        settle();
       },
     },
   };

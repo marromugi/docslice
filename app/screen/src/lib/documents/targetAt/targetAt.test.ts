@@ -1,13 +1,14 @@
 import { expect, it } from "vitest";
 import { targetAt } from "./targetAt";
+import type { Target } from "./type";
 
-const boxes = [
-  { to: "A", at: [0.1, 0.1, 0.5, 0.5] as [number, number, number, number] },
-  { to: "B", at: [0.2, 0.2, 0.1, 0.1] as [number, number, number, number] },
+const boxes: Target[] = [
+  { to: "A", at: [0.1, 0.1, 0.5, 0.5] },
+  { to: "B", at: [0.2, 0.2, 0.1, 0.1] },
 ];
-const areas = [
-  { to: 1, at: [0, 0, 1, 1] as [number, number, number, number] },
-  { to: 2, at: [0.7, 0.7, 0.2, 0.2] as [number, number, number, number] },
+const areas: Target[] = [
+  { to: 1, at: [0, 0, 1, 1] },
+  { to: 2, at: [0.7, 0.7, 0.2, 0.2] },
 ];
 
 it("takes the smallest box under the point", () => {

@@ -1,5 +1,5 @@
 import type { At } from "@/lib/documents/reply";
-import type { Target } from "../targetAt";
+import type { Target } from "@/lib/documents/targetAt";
 import type { Link, Placed } from "./type";
 
 const centre = ([left, top, width, height]: At): [number, number] => [left + width / 2, top + height / 2];

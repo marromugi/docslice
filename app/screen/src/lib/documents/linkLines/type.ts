@@ -1,4 +1,5 @@
 import type { At } from "@/lib/documents/reply";
+import type { Target } from "@/lib/documents/targetAt";
 
 /** A line from a box to what it is linked to, between their centres in fractions of the picture. */
 export type Link = {
@@ -12,6 +13,9 @@ export type Link = {
   from: [x: number, y: number];
   end: [x: number, y: number];
 };
+
+/** A link being dragged out of a box: from its centre to the pointer, and what it would go to there. */
+export type Linking = { from: [x: number, y: number]; end: [x: number, y: number]; target: Target | null };
 
 /** A box as the picture shows it now: where it is being moved to, or where the draft has it. */
 export type Placed = { index: number; letter: string; kind: string; said: string; at: At; as?: "on" | "refer"; to?: string | number };

@@ -20,12 +20,18 @@ export function useBoxInspector(
 ): UseBoxInspector {
   const [said, setSaid] = useState(box.box.said);
   const { to } = box.box;
+  const keep = () => {
+    if (said.trim() !== box.box.said) onSaid(said);
+  };
   return {
     kinds: boxKinds.map((value) => ({ value, label: kindLabels[value] ?? value })),
     said,
     write: setSaid,
-    keep: () => {
-      if (said.trim() !== box.box.said) onSaid(said);
+    keep,
+    onNoteKeyDown: (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      keep();
     },
     link: to === undefined ? "" : typeof to === "string" ? `box ${to}` : `area ${String(to)}`,
     targets: [
@@ -39,13 +45,15 @@ export function useBoxInspector(
     ],
     chooseLink: (value) => {
       const [what, name] = value.split(" ");
-      if (what === "box" && name !== undefined) onLink(name);
+      if (value === "") onLink(null);
+      else if (what === "box" && name !== undefined) onLink(name);
       else if (what === "area" && name !== undefined) onLink(Number(name));
-      else onLink(null);
+      else throw new Error(`no box or area is offered as ${value}`);
     },
     as: box.box.as ?? "on",
     chooseAs: (value) => {
-      onAs(value === "refer" ? "refer" : "on");
+      if (value !== "on" && value !== "refer") throw new Error(`a box is linked as on or refer, not ${value}`);
+      onAs(value);
     },
   };
 }
