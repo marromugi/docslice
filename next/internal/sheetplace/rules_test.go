@@ -150,8 +150,8 @@ func TestACalloutsTailOnAShapePointsAtTheShape(t *testing.T) {
 	note := model.Shape{ID: "4", Box: model.Box{X: 70, Y: 0, W: 50, H: 15}, Kind: model.KindShape, Text: "注", Geometry: "wedgeRectCallout", Tip: &model.Point{X: 80, Y: 50}}
 	stamp := model.Shape{ID: "6", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindShape, Text: "再交付", Geometry: "rect"}
 	picture := model.Shape{ID: "9", Box: model.Box{X: 84, Y: 42, W: 30, H: 15}, Kind: model.KindPicture}
-	ring := model.Shape{ID: "8", Box: model.Box{X: 66, Y: 42, W: 60, H: 16}, Kind: model.KindShape, Geometry: "rect"}
-	frame := model.Shape{ID: "7", Box: model.Box{X: 0, Y: 0, W: 128, H: 60}, Kind: model.KindShape, Geometry: "rect"}
+	ring := model.Shape{ID: "8", Box: model.Box{X: 66, Y: 42, W: 60, H: 16}, Kind: model.KindShape, Text: "\n", Geometry: "rect"} // two empty paragraphs
+	frame := model.Shape{ID: "7", Box: model.Box{X: 0, Y: 0, W: 128, H: 60}, Kind: model.KindShape, Text: "表1", Geometry: "rect"}
 	for _, c := range []struct {
 		name   string
 		shapes []model.Shape
