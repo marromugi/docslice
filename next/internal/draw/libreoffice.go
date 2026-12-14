@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -63,6 +64,24 @@ func (l LibreOffice) TextLines(path string, number int) ([]TextLine, error) {
 		return nil, err
 	}
 	return pdfTextLines(pdf, number)
+}
+
+// Mark is taken of the size of each page and each word with where it is drawn, not of the PDF's bytes: those change
+// each time the PDF is made, while the words move only when the fonts at hand or the file change.
+func (l LibreOffice) Mark(path string) (Mark, error) {
+	pdf, err := l.pdf(path)
+	if err != nil {
+		return Mark{}, err
+	}
+	o, err := run("pdftotext", "-bbox", pdf, "-")
+	if err != nil {
+		return Mark{}, err
+	}
+	start := bytes.Index(o, []byte("<doc>"))
+	if start < 0 {
+		return Mark{}, fmt.Errorf("pdftotext -bbox %s wrote no pages", pdf)
+	}
+	return Mark{"libreoffice", "the pages and the words drawn on them", "other fonts are at hand or the file is changed", sum(o[start:])}, nil
 }
 
 // Undrawn is always 0: LibreOffice draws a slide's charts.

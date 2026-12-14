@@ -49,6 +49,13 @@ func isWorkbook(file string) bool {
 // Grid keeps, for each page asked for, the pictures and facts an agent decides the page's areas from. chosen is
 // called once the pages are known, made after each page.
 func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
+	d, err := draw.New(ask.Draw, ask.File)
+	if err != nil {
+		return err
+	}
+	if err := keepDrawn(d, ask.File, ask.Work); err != nil {
+		return err
+	}
 	if ask.Hidden != "" {
 		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
 			return err
@@ -59,10 +66,6 @@ func Grid(ask GridAsk, chosen func(Chosen), made func(GridPage)) error {
 		return err
 	}
 	defer r.Close()
-	d, err := draw.New(ask.Draw, ask.File)
-	if err != nil {
-		return err
-	}
 	pages, err := choose(r, ask.Work, ask.Pages)
 	if err != nil {
 		return err

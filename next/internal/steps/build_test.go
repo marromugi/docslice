@@ -219,3 +219,7 @@ func pngSize(t *testing.T, path string) [2]int {
 	}
 	return [2]int{c.Width, c.Height}
 }
+
+func (plainDrawer) Mark(string) (draw.Mark, error) {
+	return draw.Mark{Drawer: "plain", Sum: "plain"}, nil
+}

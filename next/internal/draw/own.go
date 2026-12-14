@@ -77,6 +77,15 @@ func NewOwn() (*Own, error) {
 	return &Own{browser}, nil
 }
 
+// Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
+func (*Own) Mark(path string) (Mark, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Mark{}, err
+	}
+	return Mark{"own", "the file", "the file is changed", sum(data)}, nil
+}
+
 // SheetSVG draws a sheet in the page's own size, so the row and column names laid over the picture fall on the
 // rows and columns drawn. A linked picture whose saved image is not drawn shows the range it is linked to, drawn
 // here. metafile gives the PNG of an EMF image by its part, or nil.

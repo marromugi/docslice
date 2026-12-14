@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/doubt"
-	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
@@ -84,7 +83,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := draw.New(ask.Draw, ask.File)
+	d, err := drawer(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +218,7 @@ type Noted struct {
 	Said    string
 }
 
-func keepSaid(file string, folder work.Folder, drawer string, page int, id, said string) (*Noted, error) {
+func keepSaid(file string, folder work.Folder, drawerName string, page int, id, said string) (*Noted, error) {
 	out := folder.Page(page)
 	open, err := openDoubts(out)
 	if err != nil {
@@ -249,16 +248,16 @@ func keepSaid(file string, folder work.Folder, drawer string, page int, id, said
 	} else {
 		notes[at].Said = said
 	}
-	if err := work.Save(out, answers, notes); err != nil {
-		return nil, err
-	}
 	r, err := read.Open(file)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	d, err := draw.New(drawer, file)
+	d, err := drawer(drawerName, file, folder)
 	if err != nil {
+		return nil, err
+	}
+	if err := work.Save(out, answers, notes); err != nil {
 		return nil, err
 	}
 	if _, err := buildPage(r, d, file, page, folder); err != nil {

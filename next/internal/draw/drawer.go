@@ -2,6 +2,8 @@
 package draw
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +29,22 @@ type Drawer interface {
 	Undrawn(path string, number int) (int, error)
 	// ChartPicture returns the file of a picture of a page that is a chart and nothing else; "" when there is none.
 	ChartPicture(path string, number int) (string, error)
+	// Mark returns the mark of the drawing of the file: two drawings with the same mark give the same pages.
+	Mark(path string) (Mark, error)
+}
+
+// Mark tells one drawing of a file from another.
+type Mark struct {
+	Drawer string // the drawer's name
+	Of     string // what Sum is taken of, and
+	When   string // when it changes: both in words for the person told the drawing changed
+	Sum    string
+}
+
+// sum is the SHA-256 of data, in hex.
+func sum(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
 }
 
 // drawers are the drawers by the names they are asked for.
