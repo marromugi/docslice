@@ -12,7 +12,7 @@ import (
 // a doubt's text, Markdown, or what a person wrote as feedback (#53). A failed run's error is the text it prints on
 // stderr, which can quote an answer typed on the command line.
 
-// logged returns the log of a command whose runs are recorded, and nil for any other.
+// logged returns the log of a command whose runs are recorded, and nil for any other or for a run given no work folder.
 func logged(a args) *events.Log {
 	cmd := a.command
 	switch a.command {
@@ -26,7 +26,11 @@ func logged(a args) *events.Log {
 	default:
 		return nil
 	}
-	return events.For(work.Folder(a.said["work"]), cmd)
+	folder := a.said["work"]
+	if folder == "" {
+		return nil
+	}
+	return events.For(work.Folder(folder), cmd)
 }
 
 // list writes no list as [], not null.
