@@ -27,6 +27,7 @@ type Item struct {
 	Level  int
 	Marker string // a list marker drawn before a paragraph
 	Rows   [][]string
+	From   []*Item // of a table of shapes: the paragraphs its cells are written from
 	Drawn  bool    // false: the picture has no lines that spell it; it is placed by its frame
 	Source *Source // of a paragraph
 	Seq    *[2]int // of an item of a named part: where the part stands in its area, then where the item stands in the part

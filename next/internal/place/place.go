@@ -294,6 +294,7 @@ func Put(page *model.Page, drawn []draw.TextLine, hint Hint, answers doubt.Answe
 	if p.takeLoose(said.looseTo) && said.looseKey != "" {
 		p.applied[said.looseKey] = true
 	}
+	p.tableOfShapes()
 	p.check(answers, pageNumbers)
 	if (len(p.loose) > 0 || len(p.looseParts) > 0) && !said.looseOmitted {
 		var boxes []model.Box
@@ -815,6 +816,7 @@ func (p *Placement) Close(gone []Missing) {
 			if it.Kind == Paragraph {
 				n++
 			}
+			n += len(it.From)
 		}
 		return n
 	}

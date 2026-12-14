@@ -11,6 +11,7 @@ var All = []Kind{{"title", "タイトル"}, {"text", "文章"}, {"table", "表"}
 // The kinds the code tells apart.
 const (
 	Title  = "title"
+	Table  = "table"
 	Figure = "figure"
 	Flow   = "flow"
 	Image  = "image"
