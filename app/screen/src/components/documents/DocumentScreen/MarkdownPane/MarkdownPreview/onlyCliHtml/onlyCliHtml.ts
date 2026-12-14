@@ -1,9 +1,8 @@
-type Node = { type: string; value?: string; children?: Node[] };
+import { footnotedTable, wholeTable } from "../htmlTableFootnotes";
+
+type Node = { type: string; tagName?: string; value?: string; children?: Node[] };
 
 const lineBreak = /^<br\s*\/?>\s*$/i;
-
-/** A whole table written as HTML, as build writes a table with merged cells. */
-const table = /^<table[\s>][\s\S]*<\/table>\s*$/i;
 
 function raw(node: Node): string | null {
   return node.type === "raw" ? (node.value?.trim() ?? "") : null;
@@ -33,10 +32,10 @@ function shiftPairs(root: Node): Set<Node> {
 }
 
 function prune(node: Node, pairs: Set<Node>): void {
-  if (node.children === undefined) return;
+  if (node.children === undefined || node.tagName === footnotedTable) return;
   node.children = node.children.filter((child) => {
     const html = raw(child);
-    return html === null || pairs.has(child) || lineBreak.test(html) || table.test(html);
+    return html === null || pairs.has(child) || lineBreak.test(html) || wholeTable.test(html);
   });
   for (const child of node.children) prune(child, pairs);
 }
