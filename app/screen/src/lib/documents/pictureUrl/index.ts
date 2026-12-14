@@ -1,1 +1,1 @@
-export { pictureUrl } from "./pictureUrl";
+export { pageFileUrl, pictureUrl } from "./pictureUrl";
