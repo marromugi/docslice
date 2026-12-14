@@ -3,7 +3,7 @@ import type { Area } from "@/lib/documents/readPage";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { pageBoxes } from "./pageBoxes";
 
-const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null };
+const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null, flow: false };
 const placed: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "" };
 const note: DrawnBox = { ...placed, said: "線が抜けている" };
 const drawn: DrawnBox = { kind: "omit", at: [0.9, 0.95, 0.1, 0.05], said: "" };

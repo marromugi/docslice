@@ -36,7 +36,7 @@ export type UseFeedbackDrafts = {
   /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
   answer: (reply: Reply) => void;
   /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area. A note on a flow
-   * is of what was read from the flow; one on any other area is of how the page is divided. */
+   * that was read is of what was read from the flow; one on any other area is of how the page is divided. */
   note: (on: Shown["areas"][number], said: string) => void;
   /** Puts a note on the shown page as a whole in the draft, in place of the one it held. */
   notePage: (said: string) => void;

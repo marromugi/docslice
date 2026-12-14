@@ -121,6 +121,8 @@ type Area struct {
 	// Lines is the first and last line of page.md written from the area, counted from 1; nil when nothing is
 	// written from it, or when the page was built before build kept the lines.
 	Lines *[2]int
+	// Flow says build read the area as a flow with boxes and lines, so the CLI takes a reply on it as a flow.
+	Flow bool
 }
 
 // An Option is one answer a question offers.
@@ -196,6 +198,20 @@ func (f *Folder) Page(n int) (PageRead, error) {
 		return PageRead{}, err
 	}
 	out := PageRead{Report: r}
+	if r != nil {
+		for i := range r.Areas {
+			a := &r.Areas[i]
+			if a.Kind != "flow" {
+				continue
+			}
+			switch _, err := f.root.Stat(fmt.Sprintf("%s/flow_%d.json", pageDir(n), a.N)); {
+			case err == nil:
+				a.Flow = true
+			case !errors.Is(err, fs.ErrNotExist):
+				return PageRead{}, fmt.Errorf("look up page %d's flow %d in %s: %w", n, a.N, f.root.Name(), err)
+			}
+		}
+	}
 	md, err := fs.ReadFile(f.root.FS(), pageDir(n)+"/"+PageFile)
 	switch {
 	case err == nil:
