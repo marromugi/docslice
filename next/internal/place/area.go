@@ -41,24 +41,24 @@ type Source struct {
 
 // Area is an area an agent drew, with what landed in it.
 type Area struct {
-	N        int
-	Hint     model.Box // where areas.json puts it
-	Kind     string
-	Label    string
-	Items    []*Item
-	Boxes    []model.Box // of everything that landed here
-	Shapes   int
-	Pictures int
-	Links    int
-	Box      *model.Box     // what it covers; nil when nothing landed here
-	Flow     *flow.Flow     // of a flow: the steps read from the file
-	Form     string         // of a flow: "steps" or "mermaid", when the agent says which
-	Forms    []string       // the parts to write it as, when said for the area or its kind
-	LeftOut  bool           // drawn round a page number or a layout's decoration
-	Omitted  bool           // what is here need not be written
-	Cut      []model.Box    // the ranges areas.json leaves out of the area's picture
-	Members  []*model.Shape // the shapes and pictures that landed here
-	Blanked  [][]model.Box  // what a cut paints out of the area's picture: for each thing, the boxes of its parts
+	N         int
+	Hint      model.Box // where areas.json puts it
+	Kind      string
+	Label     string
+	Items     []*Item
+	Boxes     []model.Box // of everything that landed here
+	Shapes    int
+	Pictures  int
+	Links     int
+	Box       *model.Box     // what it covers; nil when nothing landed here
+	Flow      *flow.Flow     // of a flow: the steps read from the file
+	FlowForms []string       // of a flow: "steps", "mermaid" or both, when said for the area or its kind
+	Forms     []string       // the parts to write it as, when said for the area or its kind
+	LeftOut   bool           // drawn round a page number or a layout's decoration
+	Omitted   bool           // what is here need not be written
+	Cut       []model.Box    // the ranges areas.json leaves out of the area's picture
+	Members   []*model.Shape // the shapes and pictures that landed here
+	Blanked   [][]model.Box  // what a cut paints out of the area's picture: for each thing, the boxes of its parts
 }
 
 // Parts returns the parts the area is written as, in order: as said for the area or its kind, else by what it holds.

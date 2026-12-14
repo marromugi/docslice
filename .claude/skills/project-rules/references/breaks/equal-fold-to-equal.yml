@@ -1,0 +1,5 @@
+id: equal-fold-to-equal
+language: Go
+rule:
+  pattern: 'strings.EqualFold($A, $B)'
+fix: ($A == $B)

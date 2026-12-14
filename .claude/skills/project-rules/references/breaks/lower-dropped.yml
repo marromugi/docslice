@@ -1,0 +1,10 @@
+id: lower-dropped
+language: Go
+rule:
+  kind: call_expression
+  regex: '^strings\.ToLower\('
+  has:
+    field: arguments
+    has:
+      pattern: $S
+fix: $S

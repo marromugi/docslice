@@ -1,0 +1,5 @@
+id: lenient-xml-to-strict
+language: Go
+rule:
+  pattern: '$D.Strict = false'
+fix: $D.Strict = true

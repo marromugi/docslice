@@ -79,7 +79,7 @@ func openable(t *testing.T, name string, replace map[string]string) string {
 // cachedPDF returns the PDF LibreOffice made of the file in the cache.
 func cachedPDF(t *testing.T, cache, name string) string {
 	t.Helper()
-	found, err := filepath.Glob(filepath.Join(cache, name+"-*", name+".pdf"))
+	found, err := filepath.Glob(filepath.Join(cache, name+".pptx-*", name+".pdf"))
 	if err != nil || len(found) != 1 {
 		t.Fatalf("the PDF of %s in the cache: %v %v", name, found, err)
 	}

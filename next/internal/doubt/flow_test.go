@@ -108,7 +108,7 @@ func TestReadFlowAsksAndUsesAsTheFirstImplementationDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		applied, refused := map[string]bool{}, map[string]string{}
-		f, doubts := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), c.Form, answers, map[string]bool{}, map[string]bool{}, applied, refused)
+		f, doubts := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), []string{c.Form}, answers, map[string]bool{}, map[string]bool{}, applied, refused)
 		if c.Want == nil {
 			if f != nil {
 				t.Errorf("case %d: read a flow, want none", n)

@@ -228,12 +228,25 @@ func labelOf(e *edge) string {
 	return "（" + e.label + e.labelMark + "）"
 }
 
-// write writes the flow in a form, and returns it with its counts, questions and structure.
-func (b *building) write(form string) *Flow {
-	if form == "" || form == kinds.Mermaid {
-		return b.asMermaid()
+// write writes the flow in each of the forms, in order, and returns it with the counts of the first. The texts left
+// over stand beside the first alone: every form leaves out the same lines, those with an end at no box.
+func (b *building) write(forms []string) *Flow {
+	if len(forms) == 0 {
+		forms = []string{kinds.Mermaid}
 	}
-	return b.asSteps()
+	var f *Flow
+	for i, form := range forms {
+		as := b.asMermaid
+		if form == kinds.Steps {
+			as = b.asSteps
+		}
+		if g := as(i == 0); i == 0 {
+			f = g
+		} else {
+			f.Texts = append(f.Texts, g.Texts...)
+		}
+	}
+	return f
 }
 
 func (b *building) onStep(n *node) bool { _, ok := b.number[n]; return n != nil && ok }
@@ -250,7 +263,7 @@ func (b *building) leftOver(aside []string) []string {
 	return []string{"", strings.Join(texts, "  \n")}
 }
 
-func (b *building) asMermaid() *Flow {
+func (b *building) asMermaid(leftOver bool) *Flow {
 	drawn := append([]*node(nil), b.order...)
 	for _, n := range b.nodes {
 		if !b.onStep(n) && b.reached[n] {
@@ -260,7 +273,9 @@ func (b *building) asMermaid() *Flow {
 	drawn = append(drawn, b.unlinked...)
 	md, aside, unseen := b.mermaid(drawn)
 	md = append(md, b.images(drawn)...)
-	md = append(md, b.leftOver(aside)...)
+	if leftOver {
+		md = append(md, b.leftOver(aside)...)
+	}
 	return b.done(md, strings.Join(append(append([]string(nil), md...), unseen...), "\n"))
 }
 
@@ -338,7 +353,7 @@ func (w *steps) beyond(x *node, depth int, seen []*edge) {
 	}
 }
 
-func (b *building) asSteps() *Flow {
+func (b *building) asSteps(leftOver bool) *Flow {
 	inSeq := func(e *edge) bool {
 		return !e.line.Dashed && e.hasArrow() && e.ends[0].n != nil && e.ends[1].n != nil
 	}
@@ -414,7 +429,10 @@ func (b *building) asSteps() *Flow {
 		}
 		w.md = append(w.md, "", "線につながっていない箱: "+strings.Join(names, "、"))
 	}
-	md := append(w.md, b.leftOver(w.aside)...)
+	md := w.md
+	if leftOver {
+		md = append(md, b.leftOver(w.aside)...)
+	}
 	body := strings.Join(append(append([]string(nil), md...), w.unseen...), "\n")
 	md = append(md, "", "→ ← は実線の矢印、⇢ ⇠ は点線の矢印の向き、… は矢印のない線。")
 	return b.done(md, body)
@@ -424,9 +442,11 @@ func (b *building) done(md []string, body string) *Flow {
 	open := strings.Count(body, unsettled)
 	f := &Flow{Steps: len(b.order), ByPosition: strings.Count(body, byPosition), Unsettled: open, Applied: b.applied, Refused: b.refused,
 		OtherUnsettled: max(0, open-b.asked), NotInFile: b.written, Structure: b.structure(), Asks: b.questions()}
-	for _, line := range md {
-		f.Lines = append(f.Lines, clean(line, ""))
+	lines := make([]string, len(md))
+	for i, line := range md {
+		lines[i] = clean(line, "")
 	}
+	f.Texts = [][]string{lines}
 	for _, s := range b.spots {
 		f.Boxes = append(f.Boxes, s.box)
 		if !s.asked {

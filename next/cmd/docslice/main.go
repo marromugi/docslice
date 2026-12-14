@@ -429,6 +429,20 @@ func doctor(args) error {
 		sheets += " (charts and EMF images are not drawn without soffice)"
 	}
 	fmt.Println(sheets)
+	documents := "documents (.docx): not ready"
+	switch {
+	case h.Documents:
+		documents = "documents (.docx): can be drawn; docslice does not read them yet"
+	case errors.Is(h.Docx, draw.ErrNoWriter):
+		documents += " (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"
+	case errors.Is(h.Docx, steps.ErrNoPdftohtml):
+		documents += " (pdftohtml (poppler) is not on PATH)"
+	case errors.Is(h.Docx, draw.ErrNotTried):
+		documents += " (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"
+	case h.Docx != nil:
+		documents += " (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"
+	}
+	fmt.Println(documents)
 	if lacking {
 		return missing{}
 	}
