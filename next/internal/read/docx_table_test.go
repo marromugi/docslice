@@ -341,3 +341,30 @@ func TestDocxRowsWithWrappedLabelsStayOnTheirPages(t *testing.T) {
 		})
 	}
 }
+
+func TestDocxRowBeginsWhereMostOfItStands(t *testing.T) {
+	const town = "住所"
+	one, two, three := "氏名と生年月日が異なる者", "再転入の入力時に番号を見る", "転居届に印字をしない場合"
+	r := openDocx(t, grid(row(cell(pars(one)), cell(pars(town))), row(cell(pars(one)), cell(pars(town))), row(cell(pars(two)), cell(pars(town))))+pars(three), drawnAs{
+		{words: []model.BoxText{w("氏名と生年月", 60, 600), w(town, 260, 600), w("日が異なる者", 60, 620), w("氏名と生年月日", 60, 640), w(town, 260, 640)}},
+		{words: []model.BoxText{w("が異なる者", 60, 50), w("再転入の入力時に", 60, 70), w(town, 260, 70), w("番号を見る", 60, 90), w(three, 50, 130)}}}, nil)
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{one, town}, {"氏名と生年月日", town}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"が異なる者", ""}, {two, town}})
+}
+
+func TestDocxCellGoesOnToTheNextPageAboveTheSameText(t *testing.T) {
+	const town, house = "○○市△△町", "□□□マンション"
+	address := cell(par(run(town + "　" + house)))
+	first, second := "届書の標準様式に定めたとおりに、届出をする人の欄は番地と棟の間を改行とする。", "ただし、ほかの様式で郵便の番号を番地に付けて書く場合はその様式の「書き方の決まりなど」にそのことを書いておく。"
+	form := `<w:tbl><w:tblGrid><w:gridCol w:w="1555"/><w:gridCol w:w="2126"/><w:gridCol w:w="1904"/><w:gridCol w:w="3482"/></w:tblGrid>` +
+		row(cell(pars("住所", "（宛名）")), cell(pars("住所＋改行＋方書")), address, cell(pars(first, second))) +
+		row(cell(pars("住所", "（宛名以外）")), cell(pars("住所＋全角スペース＋方書")), address, cell(par())) + `</w:tbl>`
+	r := openDocx(t, pars("前の頁にある段落の文章")+form, drawnAs{
+		{words: []model.BoxText{w("前の頁にある段落の文章", 95, 900), w("住所", 102, 979), w("住所＋改行＋方書", 206, 979), w(town, 348, 979),
+			w("62", 386, 1020), w("/", 410, 1020), w("1042", 423, 1020), w("届書の標準様式に定めたとおり", 475, 979)}},
+		{words: []model.BoxText{w("（宛名）", 102, 134), w("□□□マンショ", 348, 120), w("に、届出をする人の欄は番地と", 475, 120), w("ン", 348, 148), w("棟の間を改行とする。", 475, 148),
+			w("ただし、ほかの様式で郵便の番", 475, 176), w("住所", 102, 218), w("住所＋全角スペー", 206, 218), w("（宛名以外）", 102, 246), w("ス＋方書", 206, 246),
+			w(town, 348, 204), w("号を番地に付けて書く場合はそ", 475, 204), w("□□□マンショ", 348, 232), w("の様式の「書き方の決まりなど", 475, 232), w("ン", 348, 260), w("」にそのことを書いておく。", 475, 260)}}}, nil)
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"住所", "住所＋改行＋方書", town, "届書の標準様式に定めたとおり"}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"（宛名）", "", house, "に、届出をする人の欄は番地と棟の間を改行とする。 " + second}, {"住所 （宛名以外）", "住所＋全角スペース＋方書", town + "　" + house, ""}})
+}
