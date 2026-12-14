@@ -21,6 +21,7 @@ type cell struct {
 	row, col, style int
 	value           string
 	number          bool
+	formula         bool
 }
 
 // at returns item i of a list the styles hold, or fails saying what is missing.
@@ -198,7 +199,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 					val = shownNumber(val)
 				}
 			}
-			s.cells = append(s.cells, cell{r, ci, ooxml.Int(k.AttrOr("s", "0")), val, number})
+			s.cells = append(s.cells, cell{r, ci, ooxml.Int(k.AttrOr("s", "0")), val, number, k.Find(ooxml.X, "f") != nil})
 			if val != "" || has(k, "s") {
 				s.lastRow, s.lastCol = max(s.lastRow, r), max(s.lastCol, ci)
 			}
@@ -265,7 +266,7 @@ func (s *sheet) drawCells(c *context) {
 	grid := path.String()
 	filled := map[model.Cell]bool{}
 	for _, k := range s.cells {
-		if k.value != "" {
+		if k.value != "" || k.formula {
 			filled[model.Cell{Row: k.row, Col: k.col}] = true
 		}
 	}
@@ -397,9 +398,9 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	wrap, _ := al.Attr("wrapText")
 	value := k.value
 	if k.number && !turned && !vertical {
-		// A column's width is the count of digits it holds (ECMA-376 18.3.1.13); a number with more is shown as #s
-		// filling the cell.
-		if float64(utf8.RuneCountInString(value))*s.digit*size/s.digitSize > x1-x0 {
+		// A column holds as many digits as fit in its width less 5 px of padding (ECMA-376 18.3.1.13); a number with
+		// more is shown as #s filling the cell.
+		if float64(utf8.RuneCountInString(value))*s.digit*size/s.digitSize > x1-x0-5 {
 			value = strings.Repeat("#", max(0, int((x1-x0-6)/(advance('#')*size))))
 		}
 	}
