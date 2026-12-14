@@ -72,6 +72,10 @@ func TestPdfPages(t *testing.T) {
 	if _, err := pdfPages("x.pdf"); err == nil {
 		t.Error("no page count gave no error")
 	}
+	fakePrograms(t, map[string]string{"pdfinfo": "Pages:           many\n"})
+	if n, err := pdfPages("x.pdf"); err == nil {
+		t.Errorf("a page count that is no number gave %d and no error", n)
+	}
 }
 
 // A page's size is read for its own number only, and a page turned a quarter swaps its width and height.
@@ -82,7 +86,14 @@ func TestPdfSize(t *testing.T) {
 		fails      bool
 	}{
 		{"upright", "Pages:           72\nPage    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   0\n", 595.304, 841.89, false},
-		{"turned", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   270\n", 841.89, 595.304, false},
+		{"turned by 90", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   90\n", 841.89, 595.304, false},
+		{"turned by 270", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   270\n", 841.89, 595.304, false},
+		{"a title like a size", "Title:   2 size: 1 x 2 pts\nPage    2 size:  595.304 x 841.89 pts (A4)\n", 595.304, 841.89, false},
+		{"only a title like a size", "Title:   2 size: 1 x 2 pts\n", 0, 0, true},
+		{"nothing after size", "Page    2 size:\n", 0, 0, true},
+		{"no x", "Page    2 size:  595.304 by 841.89 pts\n", 0, 0, true},
+		{"a width that is no number", "Page    2 size:  wide x 841.89 pts\n", 0, 0, true},
+		{"a height that is no number", "Page    2 size:  595.304 x tall pts\n", 0, 0, true},
 		{"upside down", "Page    2 size:  595.304 x 841.89 pts (A4)\nPage    2 rot:   180\n", 595.304, 841.89, false},
 		{"another page", "Page   12 size:  100 x 200 pts\n", 0, 0, true},
 		{"no size", "Pages:           1\n", 0, 0, true},
@@ -343,6 +354,14 @@ func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "made no PDF of "+path) || !strings.Contains(err.Error(), "docslice doctor") {
 			t.Errorf("%s: %v", name, err)
 		}
+		_, _, sizeErr := LibreOffice{}.Size(path, 1)
+		_, wordsErr := LibreOffice{}.Words(path, 1)
+		_, picturesErr := LibreOffice{}.Pictures(path, 1)
+		for what, e := range map[string]error{"Size": sizeErr, "Words": wordsErr, "Pictures": picturesErr} {
+			if e == nil || err == nil || e.Error() != err.Error() {
+				t.Errorf("%s: %s says %v, Pages says %v", name, what, e, err)
+			}
+		}
 	}
 }
 
@@ -409,5 +428,108 @@ func TestADocxAndAPptxAreKeptApart(t *testing.T) {
 	}
 	if folders[0] == folders[1] {
 		t.Errorf("both in %s", folders[0])
+	}
+}
+
+// A picture is cut at every edge of the page, and one that only touches an edge or lies past it is left out.
+func TestHtmlPicturesAtTheEdges(t *testing.T) {
+	for _, c := range []struct {
+		name, image string
+		want        []model.Box
+	}{
+		{"past the right and bottom edges", `top="80" left="90" width="50" height="50"`, []model.Box{pt(90, 80, 100, 100)}},
+		{"past the left and top edges", `top="-10" left="-20" width="50" height="50"`, []model.Box{pt(0, 0, 30, 40)}},
+		{"left of the page", `top="10" left="-60" width="50" height="50"`, nil},
+		{"right of the page", `top="10" left="110" width="50" height="50"`, nil},
+		{"above the page", `top="-60" left="10" width="50" height="50"`, nil},
+		{"below the page", `top="110" left="10" width="50" height="50"`, nil},
+		{"touching the left edge", `top="10" left="-50" width="50" height="50"`, nil},
+		{"touching the right edge", `top="10" left="100" width="50" height="50"`, nil},
+		{"touching the top edge", `top="-50" left="10" width="50" height="50"`, nil},
+		{"touching the bottom edge", `top="100" left="10" width="50" height="50"`, nil},
+	} {
+		got, err := htmlPictures([]byte(`<pdf2xml><page number="1" top="0" left="0" height="100" width="100"><image `+c.image+`/></page></pdf2xml>`), 1, 100, 100)
+		if err != nil || !near(got, c.want) {
+			t.Errorf("%s: %+v, %v; want %+v", c.name, got, err, c.want)
+		}
+	}
+}
+
+// What pdftohtml writes is read past bytes that are not UTF-8 and a tag left open; what is cut short, or has no size
+// or no number where one belongs, is an error and not a guess.
+func TestHtmlPicturesOfOddOutput(t *testing.T) {
+	const page, image = `<pdf2xml><page number="1" top="0" left="0" height="100" width="100">`, `<image top="10" left="10" width="20" height="20"/>`
+	got, err := htmlPictures([]byte(page+"<text><b><i>\xff&nbsp;</b></text>"+image+`</page></pdf2xml>`), 1, 100, 100)
+	if want := []model.Box{pt(10, 10, 30, 30)}; err != nil || !near(got, want) {
+		t.Errorf("odd text: %+v, %v", got, err)
+	}
+	for name, data := range map[string]string{
+		"cut short":          page + image + `<image top="1`,
+		"a page of no width": `<pdf2xml><page number="1" top="0" left="0" height="100" width="0">` + image + `</page></pdf2xml>`,
+		"no page number":     `<pdf2xml><page top="0" left="0" height="100" width="100">` + image + `</page></pdf2xml>`,
+		"not a number":       page + `<image top="x" left="10" width="20" height="20"/></page></pdf2xml>`,
+	} {
+		if got, err := htmlPictures([]byte(data), 1, 100, 100); err == nil {
+			t.Errorf("%s: %+v and no error", name, got)
+		}
+	}
+}
+
+// Signs of a symbol font are dropped from a word that holds text too, a word outside a line is passed over, and
+// a word with an edge that is no number is an error.
+func TestPdfWordsOfOddOutput(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdftotext": `<doc><page><word>out</word><line xMin="1" yMin="2" xMax="3" yMax="4">` +
+		`<word xMin=" 1 " yMin="2" xMax="3" yMax="4">&#xF0B7;売上</word></line></page></doc>`})
+	got, err := pdfWords("x.pdf", 1)
+	if err != nil || len(got) != 1 || got[0].Text != "売上" || !near([]model.Box{got[0].Box}, []model.Box{pt(1, 2, 3, 4)}) {
+		t.Errorf("pdfWords = %+v, %v", got, err)
+	}
+	fakePrograms(t, map[string]string{"pdftotext": `<doc><page><line xMin="1" yMin="2" xMax="3" yMax="4"><word xMin="x" yMin="2" xMax="3" yMax="4">a</word></line></page></doc>`})
+	if got, err := pdfWords("x.pdf", 1); err == nil {
+		t.Errorf("%+v and no error", got)
+	}
+}
+
+// A picture's page is asked of pdfinfo and pdftohtml, and either failing is an error.
+func TestPdfPicturesNeedsItsPrograms(t *testing.T) {
+	pdf := filepath.Join(t.TempDir(), "x.pdf")
+	fakePrograms(t, map[string]string{"pdfinfo": "Page    1 size:  200 x 200 pts\n"})
+	if _, err := pdfPictures(pdf, 1); err == nil || !strings.HasPrefix(err.Error(), "pdftohtml ") {
+		t.Errorf("without pdftohtml: %v", err)
+	}
+	fakePrograms(t, map[string]string{"pdftohtml": ""})
+	if _, err := pdfPictures(pdf, 1); err == nil || !strings.HasPrefix(err.Error(), "pdfinfo ") {
+		t.Errorf("without pdfinfo: %v", err)
+	}
+}
+
+// Each part of the layout is read from the PDF of the file, on the page asked for; an extension in capitals is the
+// same format.
+func TestLibreOfficeReadsThePageAskedFor(t *testing.T) {
+	fakePrograms(t, map[string]string{"pdftotext": "<doc></doc>", "pdftohtml": "", "pdfinfo": "Page    3 size:  200 x 100 pts\n"})
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	path := filepath.Join(t.TempDir(), "letter.DOCX")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := fileCache(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(folder, "letter.pdf")
+	if err := os.WriteFile(pdf, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w, h, err := (LibreOffice{}).Size(path, 3); w != 200 || h != 100 || err != nil {
+		t.Errorf("Size = %v x %v, %v", w, h, err)
+	}
+	if _, err := (LibreOffice{}).Words(path, 3); err != nil {
+		t.Errorf("Words: %v", err)
+	}
+	(LibreOffice{}).Pictures(path, 3) // the pdftohtml here writes no file; what it was asked is seen below
+	for program, want := range map[string]string{"pdfinfo": "-f 3 -l 3 " + pdf, "pdftotext": "-f 3 -l 3 " + pdf, "pdftohtml": "-f 3 -l 3 -zoom 3 " + pdf} {
+		if a := argsOf(t, program); !strings.Contains(a, want) {
+			t.Errorf("%s was run with %q, want %q in it", program, a, want)
+		}
 	}
 }

@@ -1,0 +1,5 @@
+id: map-dropped
+language: Go
+rule:
+  pattern: 'strings.Map($F, $S)'
+fix: $S

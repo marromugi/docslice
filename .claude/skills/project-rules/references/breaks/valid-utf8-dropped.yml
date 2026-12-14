@@ -1,0 +1,5 @@
+id: valid-utf8-dropped
+language: Go
+rule:
+  pattern: 'bytes.ToValidUTF8($S, $R)'
+fix: $S

@@ -1,0 +1,7 @@
+id: append-restarts
+language: Go
+rule:
+  pattern: 'append($S, $E)'
+fix: 'append($S[:0], $E)'
+ignores:
+  - "**/*_test.go"

@@ -326,7 +326,7 @@ func TestOwnHandlesSheetsOnly(t *testing.T) {
 	if n, err := (LibreOffice{}).Undrawn("deck.pptx", 1); n != 0 || err != nil {
 		t.Error("LibreOffice leaves charts undrawn")
 	}
-	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil {
+	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil || !strings.Contains(err.Error(), "handles .pptx and .docx only") {
 		t.Error("LibreOffice drew a sheet")
 	}
 }

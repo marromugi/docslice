@@ -8,21 +8,24 @@ import (
 )
 
 // Doctor's last line says whether a docx can be drawn and, when not, why in words; neither soffice without Writer
-// nor a missing pdftohtml is a missing program, so neither makes it fail.
+// nor a missing pdftohtml is a missing program, so neither makes it fail. Without a program slides need, the line
+// above that says it is missing is the why.
 func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 	const writer = "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --outdir ] && out=$2; in=$1; shift; done\n" +
 		"name=${in##*/}; : > \"$out/${name%.*}.pdf\"\n"
 	for _, c := range []struct {
 		name, soffice string
 		pdftohtml     bool
+		noPdfinfo     bool   // a program slides need
 		tmp           string // the temporary folder; "" for the usual one
 		last          string
 	}{
-		{"ready", writer, true, "", "documents (.docx): can be drawn; docslice does not read them yet"},
-		{"no writer", "#!/bin/sh\n", true, "", "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
-		{"soffice fails", "#!/bin/sh\nexit 3\n", true, "", "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
-		{"no temporary folder", writer, true, "/nonexistent", "documents (.docx): not ready (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"},
-		{"no pdftohtml", writer, false, "", "documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"},
+		{"ready", writer, true, false, "", "documents (.docx): can be drawn; docslice does not read them yet"},
+		{"no writer", "#!/bin/sh\n", true, false, "", "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
+		{"soffice fails", "#!/bin/sh\nexit 3\n", true, false, "", "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
+		{"no temporary folder", writer, true, false, "/nonexistent", "documents (.docx): not ready (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"},
+		{"no pdfinfo", writer, true, true, "", "documents (.docx): not ready"},
+		{"no pdftohtml", writer, false, false, "", "documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"},
 	} {
 		bin := t.TempDir()
 		tmp := c.tmp
@@ -30,6 +33,9 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 			tmp = t.TempDir()
 		}
 		programs := map[string]string{"soffice": c.soffice, "pdftoppm": "#!/bin/sh\n", "pdftotext": "#!/bin/sh\n", "pdfinfo": "#!/bin/sh\n"}
+		if c.noPdfinfo {
+			delete(programs, "pdfinfo")
+		}
 		if c.pdftohtml {
 			programs["pdftohtml"] = "#!/bin/sh\n"
 		}
@@ -46,7 +52,7 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 			t.Errorf("%s: left %v in the temporary folder", c.name, left)
 		}
 		out := strings.Split(strings.TrimSpace(r.stdout), "\n")
-		if r.code != 0 || out[len(out)-1] != c.last || strings.Contains("\n"+r.stdout, "\nmissing") {
+		if (r.code != 0) != c.noPdfinfo || out[len(out)-1] != c.last || strings.Contains("\n"+r.stdout, "\nmissing") != c.noPdfinfo {
 			t.Errorf("%s: exit %d, printed\n%s", c.name, r.code, r.stdout)
 		}
 	}

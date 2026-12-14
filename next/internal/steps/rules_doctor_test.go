@@ -80,6 +80,7 @@ func TestDoctorSaysWhatCanBeDrawn(t *testing.T) {
 		{"no writer", all, false, "/x/chromium", true, true, true, false},
 		{"no pdftohtml", []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo"}, true, "/x/chromium", true, true, true, false},
 		{"no office", []string{"pdftoppm", "pdftotext", "pdftohtml"}, false, "/x/chromium", false, true, false, false},
+		{"no pdfinfo and no writer", []string{"soffice", "pdftoppm", "pdftotext", "pdftohtml"}, false, "/x/chromium", false, true, true, false},
 		{"no pdfinfo", []string{"soffice", "pdftoppm", "pdftotext", "pdftohtml"}, true, "/x/chromium", false, true, true, false},
 		{"no pdftotext", []string{"soffice", "pdftoppm", "pdfinfo", "pdftohtml"}, true, "/x/chromium", false, false, true, false},
 		{"nothing on PATH", nil, false, "/x/chromium", false, false, false, false},

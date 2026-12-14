@@ -1,0 +1,8 @@
+id: continue-for-break
+language: Go
+rule:
+  kind: continue_statement
+  not:
+    has:
+      kind: label_name
+fix: break
