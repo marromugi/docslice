@@ -605,7 +605,7 @@ func (p *placing) conditional() {
 	var boxes []model.Box
 	listed := []any{}
 	for _, f := range p.s.Conditional {
-		if at, err := sheetfacts.CellRange(f.Range); err == nil && at.R1 < p.nr && at.C1 < p.nc {
+		if at, err := sheetfacts.CellRange(f.Range); err == nil && at.R1 < p.nr && 0 <= at.C1 && at.C1 < p.nc { // a column name too long to count comes out below 0
 			if box := p.s.Box(at); !slices.Contains(boxes, box) {
 				boxes = append(boxes, box)
 			}
