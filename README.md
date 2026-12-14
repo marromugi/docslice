@@ -45,9 +45,9 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで資料の一覧と、CLI が作業フォルダに残したものを見る画面。CLI とは別のプログラムで、プラグインには入らない。
+`docslice-app` は、手元のブラウザで使う画面。資料を取り込んで一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには入らない。
 
-[Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app` という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
+[Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
 ```bash
 docslice-app
@@ -64,7 +64,7 @@ claude plugin marketplace add marromugi/docslice
 claude plugin install docslice@docslice
 ```
 
-Claude Code の中では `/plugin install docslice --marketplace marromugi/docslice`。手元の clone を試すなら、リリースと同じ形に組み立ててから読み込む（組み立てには Go と pnpm が要る）。
+Claude Code の中では `/plugin install docslice --marketplace marromugi/docslice`。手元の clone を試すなら、リリースと同じ形に組み立ててから読み込む（組み立てには Go と Node.js と pnpm が要る）。
 
 ```bash
 next/release/assemble.sh /tmp/docslice-release

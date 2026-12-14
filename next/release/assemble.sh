@@ -5,7 +5,7 @@
 #
 # OUT/plugin is the plugin as the release branch holds it: the skills, the agents, the manifest, bin/docslice and a
 # docslice for each system under libexec. OUT/assets is what the GitHub Release carries: the same programs, a
-# docslice-app for each system, and their checksums. Needs Go and pnpm.
+# docslice-app for each system, and their checksums. Needs Go, Node.js and pnpm.
 set -eu
 out=$1
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
