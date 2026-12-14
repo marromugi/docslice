@@ -75,3 +75,20 @@ export function replyBody(reply: Reply): unknown {
     }
   }
 }
+
+/** What the reply is on, as the app names it: the draft keeps one reply per target. */
+export function targetOf(reply: Reply): string {
+  switch (reply.on) {
+    case "answer":
+    case "said":
+      return `p${String(reply.page)} doubt ${reply.id}`;
+    case "flow":
+      return `p${String(reply.page)} flow ${String(reply.flow)}`;
+    case "areas":
+      return `p${String(reply.page)} areas`;
+    default: {
+      const unknown: never = reply;
+      throw new Error(`no target for reply ${JSON.stringify(unknown)}`);
+    }
+  }
+}

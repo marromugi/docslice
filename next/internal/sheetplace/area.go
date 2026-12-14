@@ -13,7 +13,9 @@
 // merged cells the table is an HTML table, so the spans are exact. An area with one cell in every row and no cell
 // ruled on all four sides is written as lines, whatever its kind. A shape's text is written apart from the cells, as
 // a quote at the end of the sheet; where a line runs from the shape to a cell, or the shape is a callout whose tail
-// ends on a cell, the cell gets a footnote mark and the text is the footnote. An area called 図 or 画像, and any area a picture lies in, is shown as a picture; the text of
+// ends on a cell, the cell gets a footnote mark and the text is the footnote. areas.json can say so itself, in place
+// of the line or the tail: {"range": "H4:J6", "on": "D6"} in its "notes" makes each shape with text and each picture
+// whose centre is in the range a footnote of the first cell with text in "on". A picture's footnote is the picture. An area called 図 or 画像, and any area a picture lies in, is shown as a picture; the text of
 // its shapes is then not written out. Cells and shapes in no area are written at the end.
 package sheetplace
 
@@ -101,6 +103,12 @@ type Tally struct {
 // Block is the Markdown of one area under its number, of one note, or of what lies in no area under "loose".
 type Block struct{ Key, Markdown string }
 
+// NotePicture is a picture that is the footnote of a cell: the name its file has in the Markdown, and where it lies.
+type NotePicture struct {
+	Name string
+	Box  model.Box
+}
+
 // Placement is a sheet's cells and parts in its areas, and the sheet written from them.
 type Placement struct {
 	Areas             []*Area
@@ -111,6 +119,7 @@ type Placement struct {
 	AnswersNotApplied []string
 	Text              Tally
 	Refusals          map[string]string
+	NotePictures      []NotePicture
 }
 
 // AreaHint is an area as areas.json says it.
@@ -122,9 +131,16 @@ type AreaHint struct {
 	As    []string
 }
 
+// NoteHint ties what lies over a range of cells to the cell it is a note on, as areas.json says it.
+type NoteHint struct {
+	Range string `json:"range"`
+	On    string `json:"on"`
+}
+
 // Hint is a sheet's areas.json.
 type Hint struct {
 	Areas []AreaHint `json:"areas"`
+	Notes []NoteHint `json:"notes"`
 }
 
 func (a *AreaHint) UnmarshalJSON(data []byte) error {
