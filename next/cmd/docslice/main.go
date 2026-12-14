@@ -435,6 +435,11 @@ func doctor(args) error {
 		sheets += " (charts and EMF images are not drawn without soffice)"
 	}
 	fmt.Println(sheets)
+	documents := "documents (.docx): " + ready[h.Documents]
+	if h.Docx != nil {
+		documents += " (" + h.Docx.Error() + ")"
+	}
+	fmt.Println(documents)
 	if lacking {
 		return missing{}
 	}
