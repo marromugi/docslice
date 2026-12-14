@@ -25,7 +25,7 @@ export type UseFeedbackDrafts = {
   /** Why the last change to the draft made in the panel under the page failed, in words for people; null when it
    * didn't. */
   saveProblem: string | null;
-  /** Why the last change made on the page, a box drawn or taken out, failed; null when it didn't. */
+  /** Why the last change made on the page, a box drawn, changed or taken out, failed; null when it didn't. */
   pageSaveProblem: string | null;
   /** The last send, while it is shown. */
   sent: Send | null;
@@ -37,6 +37,9 @@ export type UseFeedbackDrafts = {
   note: (box: DrawnBox) => void;
   /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
   draw: (box: DrawnBox) => Promise<boolean>;
+  /** Puts box in place of the shown page's box at index, as it was moved, resized, relinked or rewritten; resolves to
+   * whether the app took it. */
+  changeBox: (index: number, box: DrawnBox) => Promise<boolean>;
   /** Takes one item out of the draft. */
   remove: (removal: DraftRemoval) => void;
   /** Takes the shown page's box at index out of the draft. */
