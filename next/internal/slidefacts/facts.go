@@ -208,7 +208,13 @@ func listing(page *model.Page, cols int, keep func(box model.Box, text string) b
 			}
 		}
 		text := or(strings.Join(texts, "\n"), p.Starts)
-		if !keep(p.Box, text) {
+		held := text
+		if page.Document && p.Type == model.PartTable { // a slide's table is kept by its first words alone: #169
+			for _, row := range tables[p.ID].Rows {
+				held += " | " + strings.Join(row, " | ")
+			}
+		}
+		if !keep(p.Box, held) {
 			continue
 		}
 		line := "- 部品 " + strconv.Itoa(p.N) + " " + p.Type
