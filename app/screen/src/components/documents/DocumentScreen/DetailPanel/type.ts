@@ -23,6 +23,8 @@ export type DetailPanelProps = {
     /** Why it couldn't be read; null when it was or is still being read. */
     readProblem: string | null;
     items: DraftItem[];
+    /** What was sent and still stands, which the draft doesn't repeat. */
+    sentItems: DraftItem[];
     onDoubts: ReadonlyMap<string, KeptReply>;
     onAreas: ReadonlyMap<number, string>;
     saveProblem: string | null;

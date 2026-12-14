@@ -8,8 +8,8 @@ import { PageToolbar } from "./PageToolbar";
 import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 
-/** The page's picture with its areas framed on it and the boxes drawn in the draft, or why it can't be shown; boxes
- * drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it. */
+/** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
+ * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it. */
 export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, onDraw, onChange, onTakeOut }: PageViewProps) {
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView({ page, boxes, drafts, onDraw, onChange, onTakeOut });

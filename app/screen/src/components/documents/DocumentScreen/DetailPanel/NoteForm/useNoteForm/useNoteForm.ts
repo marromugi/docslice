@@ -7,7 +7,8 @@ import type { UseNoteForm } from "./type";
  * the form holds words of its own: any the person writes, the draft's own words typed back included, and words the draft no
  * longer holds, as the note was taken out or a box without words is the one on the area. Those leave the form only as the
  * person changes them or the draft takes them, and replaces says the words that adding them would put them in place of.
- * notes are the draft's notes on the page's areas, by the area's number; onNote resolves to whether the draft took it. */
+ * The draft stands here for what was last sent where it says nothing of the page.
+ * notes are those notes on the page's areas, by the area's number; onNote resolves to whether the draft took it. */
 export function useNoteForm(selected: Shown["areas"][number] | null, notes: ReadonlyMap<number, string>, onNote: (box: DrawnBox) => Promise<boolean>): UseNoteForm {
   const kept = selected === null ? undefined : notes.get(selected.area.n);
   const words = kept ?? "";

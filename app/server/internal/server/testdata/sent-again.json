@@ -1,0 +1,50 @@
+[
+  {
+    "does": "sends boxes on a page",
+    "reply": {
+      "page": 1,
+      "boxes": [
+        { "kind": "flow", "at": [0.1, 0.4, 0.4, 0.5], "said": "線が抜けている" },
+        { "kind": "note", "at": [0.5, 0.5, 0.2, 0.2], "said": "", "as": "refer", "to": "C" },
+        { "kind": "omit", "at": [0.75, 0.75, 0.2, 0.2], "said": "要らない" }
+      ],
+      "said": "全体",
+      "ordered": true
+    }
+  },
+  {
+    "does": "draws one more and links it to area 1",
+    "reply": {
+      "page": 1,
+      "boxes": [
+        { "kind": "flow", "at": [0.1, 0.4, 0.4, 0.5], "said": "線が抜けている" },
+        { "kind": "note", "at": [0.5, 0.5, 0.2, 0.2], "said": "", "as": "refer", "to": "C" },
+        { "kind": "omit", "at": [0.75, 0.75, 0.2, 0.2], "said": "要らない" },
+        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1, "toArea": { "kind": "title", "box": [10, 5, 80, 10] } }
+      ],
+      "said": "全体",
+      "ordered": true
+    }
+  },
+  {
+    "does": "takes back the first box",
+    "reply": {
+      "page": 1,
+      "boxes": [
+        { "kind": "note", "at": [0.5, 0.5, 0.2, 0.2], "said": "", "as": "refer", "to": "B" },
+        { "kind": "omit", "at": [0.75, 0.75, 0.2, 0.2], "said": "要らない" },
+        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "", "as": "on", "to": 1, "toArea": { "kind": "title", "box": [10, 5, 80, 10] } }
+      ],
+      "said": "全体",
+      "ordered": true
+    }
+  },
+  {
+    "does": "takes back all that is left",
+    "reply": { "page": 1, "boxes": [], "said": "前に送ったこのページの領域への指摘は、すべて取り消す" }
+  },
+  {
+    "does": "draws a box again",
+    "reply": { "page": 1, "boxes": [{ "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "" }] }
+  }
+]

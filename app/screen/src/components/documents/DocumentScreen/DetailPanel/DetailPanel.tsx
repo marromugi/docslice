@@ -52,7 +52,7 @@ export function DetailPanel({ progress, doubts, page, areas, selected, drafts, o
         <div className="@container">
           <div className="flex flex-col gap-4 px-4 py-3 @2xl:flex-row">
             <div className="min-w-0 flex-1">
-              <NoteList items={drafts.items} disabled={!drafts.ready} onRemove={onRemove} />
+              <NoteList items={drafts.items} sent={drafts.sentItems} disabled={!drafts.ready} onRemove={onRemove} />
             </div>
             <div className="shrink-0 @2xl:w-[360px]">
               {drafts.loaded ? (

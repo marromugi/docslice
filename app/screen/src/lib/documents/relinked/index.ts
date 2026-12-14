@@ -1,1 +1,1 @@
-export { relinked } from "./relinked";
+export { type LinkTo, relinked } from "./relinked";

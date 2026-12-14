@@ -4,7 +4,7 @@ import type { Page } from "@/lib/documents/readPage";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 
 export type PageViewBoxes = {
-  /** The page's boxes in the draft, notes on areas among them. */
+  /** The page's boxes, in the draft or last sent, notes on areas among them. */
   boxes: readonly PageBox[];
   drafts: {
     /** The draft is read. */

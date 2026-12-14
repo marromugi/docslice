@@ -12,11 +12,14 @@ export type UseFeedbackDrafts = {
   readProblem: string | null;
   /** Everything in the draft, one item per thing it will send. */
   items: DraftItem[];
+  /** The notes and boxes of the last send that still stand, on the pages whose areas the draft says nothing of. */
+  sentItems: DraftItem[];
   /** The draft's answers and notes on the shown page's doubts, by the doubt's id. */
   onDoubts: ReadonlyMap<string, KeptReply>;
-  /** What the draft says of each of the shown page's areas, by the area's number. */
+  /** The note that stands on each of the shown page's areas, by the area's number: the draft's, else the last sent. */
   onAreas: ReadonlyMap<number, string>;
-  /** The shown page's boxes in the draft, each with its letter: notes on its areas, and boxes a person drew. */
+  /** The shown page's boxes that stand, each with its letter: notes on its areas, and boxes a person drew. They are the
+   * draft's, or the last sent while the draft says nothing of the page's areas. */
   boxes: PageBox[];
   /** The draft can be sent: it can be changed, and holds something. */
   canSend: boolean;
@@ -41,9 +44,9 @@ export type UseFeedbackDrafts = {
   /** Puts box in place of the shown page's box at index, as it was moved, resized, relinked or rewritten; resolves to
    * whether the app took it. */
   changeBox: (index: number, box: DrawnBox) => Promise<boolean>;
-  /** Takes one item out of the draft. */
+  /** Takes one item out of the draft, or takes back one sent: the draft then holds the rest of its page. */
   remove: (removal: DraftRemoval) => void;
-  /** Takes the shown page's box at index out of the draft. */
+  /** Takes the shown page's box at index out, as remove does. */
   takeOutBox: (index: number) => void;
   /** Writes the draft into WORK. */
   send: () => void;

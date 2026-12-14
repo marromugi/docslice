@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import sentAgain from "../../../../../server/internal/server/testdata/sent-again.json";
 
 const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", createdAt: "2026-12-12T10:00:00Z" };
 const summary = { hidden: false, chartOnly: false, built: true, unreadable: false };
@@ -74,6 +75,10 @@ const answers: Record<string, [number, unknown]> = {
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
 };
 
+/** Areas 1 and 2 of page 1, as a box linked to them keeps them. */
+const area1 = { kind: "title", box: [10, 5, 80, 10] };
+const area2 = { kind: "flow", box: [10, 20, 40, 25] };
+
 type Kept = { id: number; target: string; reply: Record<string, unknown>; updatedAt: string; sent: { n: number; at: string } | null };
 
 /** The app's feedback routes for document 7, as PR #80 says they answer: what the draft holds, and what was asked. */
@@ -84,6 +89,7 @@ const feedback = {
   /** What the app says when it refuses to save, or to send; null to do it. */
   refuseSave: null as string | null,
   refuseSend: null as string | null,
+  refuseRead: false,
   asked: [] as { method: string; url: string; body: unknown }[],
 };
 
@@ -97,6 +103,7 @@ function targetOf(reply: Record<string, unknown>): string {
 function answerFeedback(url: string, method: string, body: unknown): [number, unknown] {
   feedback.asked.push({ method, url, body });
   const draft = feedback.kept.filter((k) => k.sent === null);
+  if (method === "GET" && feedback.refuseRead) return [500, "the disk is full"];
   if (method === "GET") return [200, { replies: feedback.kept, sends: feedback.sends }];
   if (method === "DELETE") {
     const id = Number(url.split("/").at(-1));
@@ -129,7 +136,7 @@ function answerFeedback(url: string, method: string, body: unknown): [number, un
 const scrolled = vi.fn();
 
 beforeEach(() => {
-  Object.assign(feedback, { kept: [], sends: [], next: 1, refuseSave: null, refuseSend: null, asked: [] });
+  Object.assign(feedback, { kept: [], sends: [], next: 1, refuseSave: null, refuseSend: null, refuseRead: false, asked: [] });
   vi.stubGlobal("fetch", (url: string, init: RequestInit | undefined) => {
     const signal = init?.signal;
     const method = init?.method ?? "GET";
@@ -605,7 +612,7 @@ it("links a box to the area its knob is dropped on, shows the link as an arrow, 
   expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["A note", "B note"]);
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: 2 }), drawnAt(0.75, 0.75)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: 2, toArea: area2 }), drawnAt(0.75, 0.75)] }],
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: "B" }), drawnAt(0.75, 0.75)] }],
     ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5), drawnAt(0.75, 0.75)] }],
   ]);
@@ -1103,8 +1110,8 @@ it("starts each box's note from its own, keeps it on leaving the field but not o
   await settled();
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1 }), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, toArea: area1 }), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.5, 0.5, { as: "refer", to: 1, toArea: area1, said: "見出し" }), drawnAt(0.1, 0.1)] }],
   ]);
 });
 
@@ -1169,4 +1176,286 @@ it("keeps the box selected when Escape is pressed on an area's tag", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
   fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Escape" });
   expect(screen.getByRole("group", { name: "Box A" })).toBeDefined();
+});
+
+/** What the app was asked to put in the draft right before its last send. */
+function lastSent() {
+  const asked = feedback.asked.filter((a) => a.method === "POST");
+  expect(asked.at(-1)?.url).toBe("api/documents/7/feedback/send");
+  return asked.at(-2)?.body;
+}
+
+async function send(count: number) {
+  const button = await screen.findByRole("button", { name: `Send feedback (${String(count)})` });
+  await waitFor(() => {
+    expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(button);
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+}
+
+async function takeOut(where: string) {
+  const button = await screen.findByRole("button", { name: `Take out ${where}` });
+  await waitFor(() => {
+    expect(button.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(button);
+}
+
+/** Opens page 1 after an earlier send of the first of sentAgain, as an app that carried nothing over left it. */
+async function openSent() {
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: sentAgain[0]?.reply ?? {}, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+}
+
+// The Go server's test hands the same replies, sent-again.json, to the real CLI, one send after another.
+it("sends a page's boxes sent before along with a new one, and leaves out those taken back", async () => {
+  const [, drawnMore, oneBack, allBack, again] = sentAgain.map((step) => step.reply);
+  await openSent();
+  expect(screen.getAllByRole("button", { name: /^Box / }).map((b) => b.textContent)).toEqual(["B note", "C omit"]);
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box D" });
+  await settled();
+  fireEvent.change(screen.getByRole("combobox", { name: "What box D is linked to" }), { target: { value: "area 1" } });
+  await settled();
+  await send(5);
+  expect(lastSent()).toEqual(drawnMore);
+
+  await takeOut("p1 · Area 2 flow");
+  await send(4);
+  expect(lastSent()).toEqual(oneBack);
+
+  for (const where of ["p1 · Box A note, referred to from Box B", "p1 · Box A omit", "p1 · Box A ?, a note on Area 1", "p1 · the whole page"]) await takeOut(where);
+  expect(await screen.findByText("Takes back every note and box sent before")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
+  await send(1);
+  expect(lastSent()).toEqual(allBack);
+  expect(screen.getByText(/Nothing is in the draft yet/)).toBeDefined();
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box A" });
+  await send(1);
+  expect(lastSent()).toEqual(again);
+});
+
+it("lists what was sent and still stands, counts it nowhere, and sends nothing while it stays as it was sent", async () => {
+  await openSent();
+  const sent = within(screen.getByRole("list", { name: "Sent before" }));
+  expect(sent.getAllByRole("listitem")).toHaveLength(4);
+  expect(sent.getAllByText("Sent")).toHaveLength(4);
+  expect(screen.queryByRole("list", { name: "The draft" })).toBeNull();
+  expect(screen.getByRole("tab", { name: /^Notes/ }).textContent).toBe("Notes0");
+  expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
+
+  // Drawn and taken out again: the page is as the last send left it, so the draft says nothing of it.
+  drag([180, 90], [20, 80]);
+  const bar = within(await screen.findByRole("group", { name: "Box D" }));
+  expect(screen.queryByRole("list", { name: "Sent before" })).toBeNull();
+  await settled();
+  fireEvent.click(bar.getByRole("button", { name: "Take it out" }));
+  expect(await screen.findByRole("list", { name: "Sent before" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Send feedback (0)" })).toBeDefined();
+  expect(changes().at(-1)).toBe("DELETE api/documents/7/feedback/2");
+});
+
+it("puts back what was sent when the taking back of all of it is taken out of the draft", async () => {
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes: [area2Note] }, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  await takeOut("p1 · Area 2 flow");
+  await screen.findByRole("button", { name: "Take out p1 · the whole page" });
+  await takeOut("p1 · the whole page");
+  expect(within(await screen.findByRole("list", { name: "Sent before" })).getByText("線が抜けている")).toBeDefined();
+  expect(feedback.kept).toHaveLength(1);
+});
+
+it("takes back what was sent on a page that isn't the one shown", async () => {
+  feedback.kept.push({ id: 1, target: "p3 areas", reply: { page: 3, boxes: [drawnAt(0, 0), drawnAt(0.5, 0.5)] }, updatedAt: "2026-12-12T12:00:00Z", sent: { n: 1, at: "2026-12-12T12:00:00Z" } });
+  feedback.next = 2;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  await takeOut("p3 · Box A note");
+  await screen.findByRole("list", { name: "The draft" });
+  await takeOut("p3 · Box A note");
+  await screen.findByText("Takes back every note and box sent before");
+  expect(changes()).toEqual([
+    ["POST", { page: 3, boxes: [drawnAt(0.5, 0.5)] }],
+    ["POST", sentAgain[3] && { ...sentAgain[3].reply, page: 3 }],
+  ]);
+});
+
+/** Opens page 1 with boxes sent on it, and the panel on the notes. */
+async function openWithSent(boxes: object[], others: Kept[] = []) {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  feedback.kept.push({ id: 1, target: "p1 areas", reply: { page: 1, boxes }, updatedAt: sent.at, sent }, ...others);
+  feedback.next = 10;
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+}
+
+it("takes back the last box sent with Take it out on the page, and says there why it couldn't", async () => {
+  await openWithSent([drawnAt(0.5, 0.5)]);
+  const takeItOut = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+    fireEvent.click(within(await screen.findByRole("group", { name: "Box A" })).getByRole("button", { name: "Take it out" }));
+  };
+  feedback.refuseSave = "the disk is full";
+  await takeItOut();
+  const said = await screen.findByText(/the disk is full/);
+  expect(screen.getByRole("region", { name: "Page" }).contains(said)).toBe(true);
+
+  await takeOut("p1 · Box A note");
+  expect(screen.getByRole("region", { name: "Page" }).contains(await screen.findByRole("alert"))).toBe(false);
+
+  feedback.refuseSave = null;
+  await takeItOut();
+  expect(await screen.findByText("Takes back every note and box sent before")).toBeDefined();
+});
+
+it("starts the note on an area from the one sent, and shows no answer sent to a doubt as in the draft", async () => {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  await openWithSent([area2Note], [{ id: 2, target: "p1 doubt flow-2-n2", reply: { page: 1, id: "flow-2-n2", answer: "2" }, updatedAt: sent.at, sent }]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" })).value).toBe("線が抜けている");
+  fireEvent.click(screen.getByRole("tab", { name: /^Doubts/ }));
+  expect(screen.getByText("Nothing for this doubt is in the draft.")).toBeDefined();
+});
+
+it("lists the draft over what was sent on other pages, each by its own tag", async () => {
+  const sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  await openWithSent([area2Note], [{ id: 2, target: "p3 areas", reply: { page: 3, boxes: [drawnAt(0, 0)] }, updatedAt: sent.at, sent }]);
+  await takeOut("p1 · Area 2 flow");
+  await screen.findByRole("list", { name: "The draft" });
+  const tags = screen.getAllByRole("list").filter((list) => ["The draft", "Sent before"].includes(list.getAttribute("aria-label") ?? ""));
+  expect(tags.map((list) => [list.getAttribute("aria-label"), within(list).getByText(/^(Draft|Sent)$/).textContent])).toEqual([
+    ["The draft", "Draft"],
+    ["Sent before", "Sent"],
+  ]);
+});
+
+it("shows a link to an area numbered anew by the number it has now, and one to an area that is gone as gone, and keeps the area through a change", async () => {
+  const moved = drawnAt(0.5, 0.5, { as: "on", to: 1, toArea: area2 });
+  const gone = drawnAt(0.1, 0.1, { as: "refer", to: 2, toArea: { kind: "text", box: [60, 20, 30, 25] } });
+  await openWithSent([moved, gone]);
+  expect(screen.getAllByRole("button", { name: /^Link from/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Link from Box A to Area 2: a note on it"]);
+  expect(screen.getByRole("button", { name: "Take out p1 · Box A note, a note on Area 2" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Take out p1 · Box B note, referred to from Area 2, not on the page now" })).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Box B, note" }));
+  const links = screen.getByRole<HTMLSelectElement>("combobox", { name: "What box B is linked to" });
+  expect(links.selectedOptions[0]?.text).toBe("Linked to Area 2, not on the page now");
+  fireEvent.change(screen.getByRole("combobox", { name: "What box B is to what it is linked to" }), { target: { value: "on" } });
+  await settled();
+  fireEvent.change(links, { target: { value: "area 2" } });
+  await settled();
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [moved, { ...gone, as: "on" }] }],
+    ["POST", { page: 1, boxes: [moved, { ...gone, as: "on", toArea: area2 }] }],
+  ]);
+});
+
+it("takes out only the box asked for after a send whose answer was lost", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  // The app records the send; the screen isn't told.
+  for (const kept of feedback.kept) kept.sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box B" });
+  await settled();
+  expect(screen.getAllByRole("button", { name: /^Take out p1/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Take out p1 · Box A note", "Take out p1 · Box B ?"]);
+  await takeOut("p1 · Box A note");
+  await send(1);
+  expect(lastSent()).toEqual({ page: 1, boxes: [{ kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] });
+});
+
+it("carries a box that gives an area another kind through a send, a link to it, a change and its taking back", async () => {
+  const titled = { ...area2Note, kind: "title" };
+  await openWithSent([drawnAt(0.5, 0.5), titled]);
+  expect(screen.getByRole("button", { name: "Take out p1 · Area 2 as title" })).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "What box A is linked to" }), { target: { value: "box B" } });
+  await settled();
+  expect(screen.getByRole("button", { name: "Link from Box A to Area 2 as title: a note on it" })).toBeDefined();
+  await send(2);
+  expect(lastSent()).toEqual({ page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: "B" }), titled] });
+
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "見出しにする" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await send(2);
+  expect(lastSent()).toEqual({ page: 1, boxes: [drawnAt(0.5, 0.5, { as: "on", to: "B" }), { ...titled, said: "見出しにする" }] });
+
+  await takeOut("p1 · Area 2 as title");
+  await send(1);
+  expect(lastSent()).toEqual({ page: 1, boxes: [drawnAt(0.5, 0.5)] });
+});
+
+it("keeps the words being written of an area through a send, a save refused, and the page going back to what was sent", async () => {
+  await openWith([area2Note]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const form = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  const write = (text: string) => {
+    fireEvent.change(form(), { target: { value: text } });
+  };
+  const change = async () => {
+    const button = screen.getByRole("button", { name: "Change it in the draft" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBe(false);
+    });
+    fireEvent.click(button);
+  };
+  write("書きかけ");
+  await send(1);
+  expect(form().value).toBe("書きかけ");
+
+  feedback.refuseSave = "the disk is full";
+  await change();
+  await screen.findByText(/the disk is full/);
+  expect(form().value).toBe("書きかけ");
+
+  feedback.refuseSave = null;
+  await change();
+  await screen.findByRole("button", { name: "Send feedback (1)" });
+  // Back to the words last sent, which takes the page out of the draft.
+  write(area2Note.said);
+  await change();
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+  expect(feedback.kept.map((k) => k.sent?.n)).toEqual([1]);
+  expect(form().value).toBe(area2Note.said);
+  expect(screen.queryByText(/another note on this area/)).toBeNull();
+});
+
+it("lets nothing be changed or sent when what was sent can't be read again after a send whose answer was lost, and keeps the words being written", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  for (const kept of feedback.kept) kept.sent = { n: 1, at: "2026-12-12T12:00:00Z" };
+  feedback.refuseRead = true;
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "書きかけ" } });
+  drag([180, 90], [20, 80]);
+  expect(await screen.findByText(/The app couldn't read this document/)).toBeDefined();
+  expect(feedback.kept.at(-1)?.reply.boxes).toHaveLength(2);
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" }).value).toBe("書きかけ");
+  expect(screen.getByRole("button", { name: /^Send feedback/ }).hasAttribute("disabled")).toBe(true);
+});
+
+it("says beside a box sent before that no area is there now, apart from an area it is linked to that is gone, and carries it on", async () => {
+  // Over where an area was when it was sent, as the area it is linked to was elsewhere: neither is on the page now.
+  const onNone = { kind: "note", at: [0.6, 0.6, 0.3, 0.3], said: "消えた表", as: "on", to: 3, toArea: { kind: "table", box: [60, 30, 30, 15] } };
+  await openWithSent([area2Note, onNone]);
+  const texts = (list: string) => within(screen.getByRole("list", { name: list })).getAllByRole("listitem").map((item) => item.textContent);
+  const gone = "p1 · Box B note, a note on Area 3, not on the page now消えた表No area here now";
+  expect(texts("Sent before")).toEqual(["p1 · Area 2 flow線が抜けているSentTake out", `${gone}SentTake out`]);
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box C" });
+  await settled();
+  expect(texts("The draft")).toEqual(["p1 · Area 2 flow線が抜けているDraftTake out", `${gone}DraftTake out`, "p1 · Box C ?DraftTake out"]);
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [area2Note, onNone, { kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] }]]);
 });

@@ -12,7 +12,7 @@ export type PagePictureProps = {
   doubted: ReadonlySet<number>;
   selected: number | null;
   onSelect: (area: number) => void;
-  /** The page's boxes in the draft: notes on areas, and boxes a person drew. */
+  /** The page's boxes, in the draft or last sent: notes on areas, and boxes a person drew. */
   boxes: PageBox[];
   /** The selected drawn box, by its place in the page's areas reply; null when none is. */
   selectedBox: number | null;
