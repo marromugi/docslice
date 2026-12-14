@@ -391,6 +391,18 @@ func TestLookingWritesNothing(t *testing.T) {
 	}
 }
 
+// A run given no work folder writes no events, in the folder it runs in or anywhere.
+func TestNoWorkWritesNothing(t *testing.T) {
+	for _, argv := range [][]string{{"grid", "", ""}, {"build", "", ""}, {"document", "", ""}, {"answer", "", ""}, {"arrange", "list", "", ""}} {
+		if got := run(t, argv...); got.code == 0 {
+			t.Errorf("%v: exit 0", argv)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(here, "events.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Error(err)
+	}
+}
+
 // A work folder that is not there is not made for the events: the commands fail as they did.
 func TestNoWorkFolderIsMade(t *testing.T) {
 	dir := t.TempDir()

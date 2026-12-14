@@ -125,7 +125,7 @@ func (o *Own) charts(path string) (found map[int][]chart, err error) {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			return nil, err
 		}
-		cache, err := cacheDir()
+		cache, err := CacheDir()
 		if err != nil {
 			return nil, err
 		}

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+
+	"github.com/marromugi/docslice/internal/draw"
 )
 
 // With DOCSLICE_IMAGE set, a command runs inside a container of that image, with no network. The folders the command
@@ -66,12 +68,10 @@ func inContainer(argv []string, a args) int {
 	if replies != "" && replies != "-" {
 		mount(folderOf(replies), readOnly)
 	}
-	cache := os.Getenv("DOCSLICE_CACHE")
-	if cache == "" {
-		cache = filepath.Join(".docslice", "cache")
-	}
-	if abs, err := filepath.Abs(cache); err == nil {
-		cache = abs
+	cache, err := draw.CacheDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, err)

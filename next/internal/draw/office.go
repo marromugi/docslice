@@ -22,11 +22,15 @@ var standIns = [][2]string{{"メイリオ", "Hiragino Sans"}, {"Meiryo", "Hiragi
 // elsewhere: what to draw with where a stand-in is not installed either.
 var elsewhere = map[string]string{"Hiragino Sans": "Noto Sans CJK JP", "Hiragino Mincho ProN": "Noto Serif CJK JP"}
 
-// cacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else .docslice/cache.
-func cacheDir() (string, error) {
+// CacheDir returns the folder that keeps what was made from files: $DOCSLICE_CACHE, else ~/.docslice/cache.
+func CacheDir() (string, error) {
 	dir := os.Getenv("DOCSLICE_CACHE")
 	if dir == "" {
-		dir = filepath.Join(".docslice", "cache")
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find where to keep the cache (give one with DOCSLICE_CACHE): %w", err)
+		}
+		dir = filepath.Join(home, ".docslice", "cache")
 	}
 	return filepath.Abs(dir)
 }
@@ -37,7 +41,7 @@ func fileCache(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cache, err := cacheDir()
+	cache, err := CacheDir()
 	if err != nil {
 		return "", err
 	}
