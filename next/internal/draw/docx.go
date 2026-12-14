@@ -23,17 +23,20 @@ var blankDocx = map[string]string{
 		`<w:body><w:p><w:r><w:t>docslice</w:t></w:r></w:p></w:body></w:document>`,
 }
 
+// ErrNotTried is a docx that LibreOffice was never given, for want of a place to write one.
+var ErrNotTried = errors.New("no .docx could be written to try")
+
 // DrawsDocx draws a docx of one line with LibreOffice, in a folder of its own that is removed after, and says why
 // it could not.
 func DrawsDocx() error {
 	dir, err := os.MkdirTemp("", "docslice-doctor-")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "blank.docx")
 	if err := writeZip(path, blankDocx); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
 	if err := office(filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
 		return err

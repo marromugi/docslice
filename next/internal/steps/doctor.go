@@ -36,7 +36,7 @@ func onPath(tool string) string {
 	return path
 }
 
-// Doctor looks for the outside programs, and has LibreOffice draw a docx when it is here.
+// Doctor looks for the outside programs, and has LibreOffice draw a docx when every program a document needs is here.
 func Doctor() Health {
 	office, toppm, totext, info, html, browser := onPath("soffice"), onPath("pdftoppm"), onPath("pdftotext"), onPath("pdfinfo"), onPath("pdftohtml"), draw.Browser()
 	h := Health{

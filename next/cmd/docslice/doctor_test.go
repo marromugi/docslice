@@ -15,14 +15,20 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 	for _, c := range []struct {
 		name, soffice string
 		pdftohtml     bool
+		tmp           string // the temporary folder; "" for the usual one
 		last          string
 	}{
-		{"ready", writer, true, "documents (.docx): can be drawn; docslice does not read them yet"},
-		{"no writer", "#!/bin/sh\n", true, "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
-		{"soffice fails", "#!/bin/sh\nexit 3\n", true, "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
-		{"no pdftohtml", writer, false, "documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"},
+		{"ready", writer, true, "", "documents (.docx): can be drawn; docslice does not read them yet"},
+		{"no writer", "#!/bin/sh\n", true, "", "documents (.docx): not ready (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"},
+		{"soffice fails", "#!/bin/sh\nexit 3\n", true, "", "documents (.docx): not ready (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"},
+		{"no temporary folder", writer, true, "/nonexistent", "documents (.docx): not ready (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"},
+		{"no pdftohtml", writer, false, "", "documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"},
 	} {
 		bin := t.TempDir()
+		tmp := c.tmp
+		if tmp == "" {
+			tmp = t.TempDir()
+		}
 		programs := map[string]string{"soffice": c.soffice, "pdftoppm": "#!/bin/sh\n", "pdftotext": "#!/bin/sh\n", "pdfinfo": "#!/bin/sh\n"}
 		if c.pdftohtml {
 			programs["pdftohtml"] = "#!/bin/sh\n"
@@ -34,7 +40,11 @@ func TestDoctorSaysWhetherADocxCanBeDrawn(t *testing.T) {
 		}
 		t.Setenv("PATH", bin)
 		t.Setenv("DOCSLICE_BROWSER", "/x/chromium")
+		t.Setenv("TMPDIR", tmp)
 		r := run(t, "doctor")
+		if left, _ := os.ReadDir(tmp); len(left) != 0 {
+			t.Errorf("%s: left %v in the temporary folder", c.name, left)
+		}
 		out := strings.Split(strings.TrimSpace(r.stdout), "\n")
 		if r.code != 0 || out[len(out)-1] != c.last || strings.Contains("\n"+r.stdout, "\nmissing") {
 			t.Errorf("%s: exit %d, printed\n%s", c.name, r.code, r.stdout)

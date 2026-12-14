@@ -437,6 +437,8 @@ func doctor(args) error {
 		documents += " (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"
 	case errors.Is(h.Docx, steps.ErrNoPdftohtml):
 		documents += " (pdftohtml (poppler) is not on PATH)"
+	case errors.Is(h.Docx, draw.ErrNotTried):
+		documents += " (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"
 	case h.Docx != nil:
 		documents += " (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"
 	}

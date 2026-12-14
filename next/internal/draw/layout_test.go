@@ -325,7 +325,7 @@ func TestPdfWordsOfNoPage(t *testing.T) {
 	}
 }
 
-// soffice that exits well and makes no PDF, as it does for a docx without Writer, is an error naming the file.
+// soffice that exits well and makes no PDF is an error naming the file and where to look next.
 func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 	fakePrograms(t, map[string]string{"soffice": ""})
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
@@ -336,7 +336,7 @@ func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := LibreOffice{}.Pages(path)
-		if err == nil || !strings.Contains(err.Error(), path) || errors.Is(err, ErrNoWriter) != (name == "letter.docx") {
+		if err == nil || !strings.Contains(err.Error(), "made no PDF of "+path) || !strings.Contains(err.Error(), "docslice doctor") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
