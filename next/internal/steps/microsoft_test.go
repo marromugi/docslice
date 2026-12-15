@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ func fakeOsascript(installed, answer string) string {
 
 const (
 	bothApps  = "com.microsoft.Word|com.microsoft.Powerpoint"
+	allApps   = bothApps + "|com.microsoft.Excel"
 	savesPDF  = `printf pdf > "$3"`
 	notLet    = `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)" >&2; exit 1`
 	fewWords  = `<doc><page width="10" height="10"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></page></doc>`
@@ -26,8 +28,8 @@ const (
 	doNothing = "#!/bin/sh\n"
 )
 
-// With Microsoft Office chosen, Doctor lists what it needs: osascript and the two apps, each for its own format, and
-// LibreOffice for a sheet's charts and EMF images only. A docx is tried with Word.
+// With Microsoft Office chosen, Doctor lists what it needs: osascript and the three apps, each for its own format, and
+// LibreOffice for a sheet's EMF images only. A docx is tried with Word.
 func TestDoctorWithMicrosoftOffice(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Microsoft Office is chosen on a Mac only")
@@ -39,18 +41,20 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 		osascript                         string // "" for none
 		slides, sheets, office, documents bool
 		why                               string // "" when nothing says why a docx is not drawn
+		charts                            bool
 	}{
-		{"everything", append([]string{"soffice"}, poppler...), fakeOsascript(bothApps, savesPDF), true, true, true, true, ""},
-		{"no LibreOffice", poppler, fakeOsascript(bothApps, savesPDF), true, true, false, true, ""},
-		{"no Word", poppler, fakeOsascript("com.microsoft.Powerpoint", savesPDF), true, true, false, false, ""},
-		{"no PowerPoint", poppler, fakeOsascript("com.microsoft.Word", savesPDF), false, true, false, true, ""},
-		{"no Office", append([]string{"soffice"}, poppler...), fakeOsascript("none", savesPDF), false, true, true, false, ""},
-		{"no osascript", append([]string{"soffice"}, poppler...), "", false, true, true, false, ""},
-		{"no pdfinfo", []string{"pdftoppm", "pdftotext", "pdftohtml"}, fakeOsascript(bothApps, savesPDF), false, true, false, false, ""},
-		{"no pdftohtml", []string{"pdftoppm", "pdftotext", "pdfinfo"}, fakeOsascript(bothApps, savesPDF), true, true, false, false, ErrNoPdftohtml.Error()},
-		{"osascript fails", poppler, "#!/bin/sh\necho broken >&2; exit 1\n", false, true, false, false, ""},
-		{"not let", poppler, fakeOsascript(bothApps, notLet), true, true, false, false, "macOS has not let this terminal control Microsoft Word"},
-		{"Word saves nothing", poppler, fakeOsascript(bothApps, ""), true, true, false, false, "Microsoft Word made no PDF"},
+		{"everything", append([]string{"soffice"}, poppler...), fakeOsascript(allApps, savesPDF), true, true, true, true, "", true},
+		{"no Excel", append([]string{"soffice"}, poppler...), fakeOsascript(bothApps, savesPDF), true, true, true, true, "", false},
+		{"no LibreOffice", poppler, fakeOsascript(allApps, savesPDF), true, true, false, true, "", true},
+		{"no Word", poppler, fakeOsascript("com.microsoft.Powerpoint", savesPDF), true, true, false, false, "", false},
+		{"no PowerPoint", poppler, fakeOsascript("com.microsoft.Word", savesPDF), false, true, false, true, "", false},
+		{"no Office", append([]string{"soffice"}, poppler...), fakeOsascript("none", savesPDF), false, true, true, false, "", false},
+		{"no osascript", append([]string{"soffice"}, poppler...), "", false, true, true, false, "", false},
+		{"no pdfinfo", []string{"pdftoppm", "pdftotext", "pdftohtml"}, fakeOsascript(allApps, savesPDF), false, true, false, false, "", false},
+		{"no pdftohtml", []string{"pdftoppm", "pdftotext", "pdfinfo"}, fakeOsascript(bothApps, savesPDF), true, true, false, false, ErrNoPdftohtml.Error(), false},
+		{"osascript fails", poppler, "#!/bin/sh\necho broken >&2; exit 1\n", false, true, false, false, "", false},
+		{"not let", poppler, fakeOsascript(bothApps, notLet), true, true, false, false, "macOS has not let this terminal control Microsoft Word", false},
+		{"Word saves nothing", poppler, fakeOsascript(bothApps, ""), true, true, false, false, "Microsoft Word made no PDF", false},
 	} {
 		bin := t.TempDir()
 		for _, tool := range c.tools {
@@ -63,9 +67,9 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 		t.Setenv("DOCSLICE_BROWSER", "/x/chromium")
 		t.Setenv("DOCSLICE_OFFICE", "microsoft")
 		h := Doctor()
-		if h.Slides != c.slides || h.Sheets != c.sheets || h.Office != c.office || h.Documents != c.documents {
-			t.Errorf("%s: slides %v sheets %v office %v documents %v; want %v %v %v %v", c.name, h.Slides, h.Sheets, h.Office, h.Documents,
-				c.slides, c.sheets, c.office, c.documents)
+		if h.Slides != c.slides || h.Sheets != c.sheets || h.Office != c.office || h.Documents != c.documents || h.Charts != c.charts {
+			t.Errorf("%s: slides %v sheets %v office %v documents %v charts %v; want %v %v %v %v %v", c.name, h.Slides, h.Sheets, h.Office, h.Documents, h.Charts,
+				c.slides, c.sheets, c.office, c.documents, c.charts)
 		}
 		if (h.Docx == nil) != (c.why == "") || h.Docx != nil && !strings.Contains(h.Docx.Error(), c.why) {
 			t.Errorf("%s: a docx cannot be drawn for %v, want %q", c.name, h.Docx, c.why)
@@ -76,10 +80,10 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 			names = append(names, p.Name)
 			found[p.Name] = p.Found
 		}
-		if got := strings.Join(names, ", "); got != "osascript (macOS), Microsoft PowerPoint, Microsoft Word, soffice (LibreOffice), pdftoppm (poppler), pdftotext (poppler), pdfinfo (poppler), a Chromium browser" {
+		if got := strings.Join(names, ", "); got != "osascript (macOS), Microsoft PowerPoint, Microsoft Word, Microsoft Excel, soffice (LibreOffice), pdftoppm (poppler), pdftotext (poppler), pdfinfo (poppler), a Chromium browser" {
 			t.Errorf("%s: lists %s", c.name, got)
 		}
-		want := map[string]string{"osascript (macOS)": "", draw.PowerPoint: "", draw.Word: ""}
+		want := map[string]string{"osascript (macOS)": "", draw.PowerPoint: "", draw.Word: "", draw.Excel: ""}
 		if c.osascript != "" {
 			want["osascript (macOS)"] = filepath.Join(bin, "osascript")
 			if strings.Contains(c.osascript, "com.microsoft.Powerpoint") {
@@ -87,6 +91,9 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 			}
 			if strings.Contains(c.osascript, "com.microsoft.Word") {
 				want[draw.Word] = "/Applications/com.microsoft.Word.app"
+			}
+			if strings.Contains(c.osascript, "com.microsoft.Excel") {
+				want[draw.Excel] = "/Applications/com.microsoft.Excel.app"
 			}
 		}
 		for name, where := range want {
@@ -117,6 +124,40 @@ func TestPagesOfTheOtherOfficeProgramAreRefused(t *testing.T) {
 		"were drawn by microsoft and are now drawn by libreoffice", true)
 }
 
+// The pages of a sheet drawn with one office program's charts are not taken for the other's, nor those drawn with
+// nobody's: every step on the folder stops and says who draws them now.
+func TestSheetsOfTheOtherOfficeProgramAreRefused(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Microsoft Office is chosen on a Mac only")
+	}
+	nothingDraws(t)
+	book := testFile(t, "book.xlsx")
+	markWith := func(office string) string {
+		t.Helper()
+		t.Setenv("DOCSLICE_OFFICE", office)
+		d, err := draw.New("", book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := d.Mark(book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"drawer": "` + m.Drawer + `", "sum": "` + m.Sum + `"}`
+	}
+	libreoffice, microsoft := markWith(""), markWith("microsoft")
+	stopsUnchanged(t, book, builtFolder(t, libreoffice), "",
+		"no longer fit the drawing: the file, or the programs that draw its charts (microsoft) and its EMF images (libreoffice), changed since they were drawn by own", true)
+	t.Setenv("DOCSLICE_OFFICE", "")
+	stopsUnchanged(t, book, builtFolder(t, microsoft), "",
+		"no longer fit the drawing: the file, or the programs that draw its charts (libreoffice) and its EMF images (libreoffice), changed since they were drawn by own", true)
+	if err := os.Remove(filepath.Join(os.Getenv("PATH"), "soffice")); err != nil { // nobody draws them
+		t.Fatal(err)
+	}
+	stopsUnchanged(t, book, builtFolder(t, libreoffice), "",
+		"no longer fit the drawing: the file, or the programs that draw its charts (none) and its EMF images (none), changed since they were drawn by own", true)
+}
+
 // With nothing chosen, slides and documents need LibreOffice and all of poppler, and LibreOffice's line says all it
 // is for.
 func TestDoctorWithLibreOfficeNeedsItAndPoppler(t *testing.T) {
@@ -142,6 +183,9 @@ func TestDoctorWithLibreOfficeNeedsItAndPoppler(t *testing.T) {
 		h := Doctor()
 		if h.Slides != c.slides || h.Documents != c.documents || h.Docx != nil {
 			t.Errorf("%s: slides %v documents %v, %v; want %v %v", c.name, h.Slides, h.Documents, h.Docx, c.slides, c.documents)
+		}
+		if want := slices.Contains(c.tools, "soffice"); h.Charts != want || h.Office != want {
+			t.Errorf("%s: charts %v office %v, want both %v", c.name, h.Charts, h.Office, want)
 		}
 		if p := h.Programs[0]; p.Name != "soffice (LibreOffice)" || p.Use != "pictures of slides and documents; pictures of a sheet's charts and EMF images" {
 			t.Errorf("%s: the first program is %+v", c.name, p)

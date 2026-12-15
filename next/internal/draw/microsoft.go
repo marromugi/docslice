@@ -14,23 +14,28 @@ import (
 	"time"
 )
 
-// Microsoft is Microsoft Office on a Mac, asked through AppleScript. It makes PDFs only.
+// Microsoft is Microsoft Office on a Mac, asked through AppleScript. It makes PDFs only: a sheet's charts are cut from
+// the pages of the PDF Excel makes of the workbook.
 type Microsoft struct {
 	// osascript runs `osascript` with the arguments and the script on its standard input, and returns what the script
 	// returned, or with an error what osascript said of it. nil is the program itself.
 	osascript func(ctx context.Context, script string, args ...string) ([]byte, error)
 }
 
-var _ PDFMaker = Microsoft{}
+var (
+	_ PDFMaker     = Microsoft{}
+	_ ChartPrinter = Microsoft{}
+)
 
 // The apps of Microsoft Office, by the names AppleScript and a person know them by.
 const (
 	Word       = "Microsoft Word"
 	PowerPoint = "Microsoft PowerPoint"
+	Excel      = "Microsoft Excel"
 )
 
 // bundles are the apps' names to macOS.
-var bundles = map[string]string{Word: "com.microsoft.Word", PowerPoint: "com.microsoft.Powerpoint"}
+var bundles = map[string]string{Word: "com.microsoft.Word", PowerPoint: "com.microsoft.Powerpoint", Excel: "com.microsoft.Excel"}
 
 // system is the kind of machine this runs on.
 var system = runtime.GOOS
@@ -111,6 +116,27 @@ const slidesToPDF = `on run {src, made}
 end run
 `
 
+// workbookToPDF has Excel save the workbook at src, every sheet of it, as a PDF at made.
+const workbookToPDF = `on run {src, made}
+	set srcFile to POSIX file src
+	tell application "Microsoft Excel"
+		try
+			open srcFile
+		on error
+			open workbook workbook file name src
+		end try
+		set book to active workbook
+		try
+			save workbook as book filename made file format PDF file format
+		on error what number n
+			close book saving no
+			error what number n
+		end try
+		close book saving no
+	end tell
+end run
+`
+
 // untilWritten waits until the file at made holds something: PowerPoint's save returns before the PDF is written,
 // and a deck closed by then leaves none.
 const untilWritten = `	repeat 120 times
@@ -138,8 +164,7 @@ func (m Microsoft) Installed(app string) (string, error) {
 	return strings.TrimSpace(string(said)), nil
 }
 
-// PDF has Word or PowerPoint open a copy of the file and save it as a PDF. A copy, so that closing it without saving
-// never closes the file itself, open in the app with changes not yet saved. The app is left running.
+// PDF has Word or PowerPoint save the file as a PDF.
 func (m Microsoft) PDF(src, out string) error {
 	app, script := Word, documentToPDF
 	switch strings.ToLower(filepath.Ext(src)) {
@@ -152,10 +177,68 @@ func (m Microsoft) PDF(src, out string) error {
 	if err := onAMac("have LibreOffice make it here"); err != nil {
 		return err
 	}
+	return m.saved(app, script, src, filepath.Base(src), filepath.Base(src)+" needs it", out) // of the same name, for a FILENAME field
+}
+
+// askedCharts returns the name Excel is given the workbook of the charts by. Excel opens no second workbook of a
+// name, so it is one no workbook a person has open is likely to have, and another for another workbook.
+func askedCharts(book string) (string, error) {
+	data, err := os.ReadFile(book)
+	if err != nil {
+		return "", err
+	}
+	return "docslice-charts-" + sum(data)[:12] + ".xlsx", nil
+}
+
+func (Microsoft) printsCharts() {}
+
+// ChartPictures has Excel save the workbook as a PDF, and cuts the charts from its last pages. When they cannot be
+// cut, the PDF is left in the folder with why in notCut, for a person to look at.
+func (m Microsoft) ChartPictures(book, folder string) ([]string, error) {
+	if err := onAMac("choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)"); err != nil {
+		return nil, err
+	}
+	sizes, err := framedSizes(book)
+	if err != nil {
+		return nil, err
+	}
+	if len(sizes) == 0 {
+		return []string{}, nil
+	}
+	for _, tool := range []string{"pdfinfo", "pdftoppm"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			return nil, fmt.Errorf("the charts of a sheet need `%s` on PATH (poppler) to be cut from Microsoft Excel's PDF; `docslice doctor` says what can be drawn here", tool)
+		}
+	}
+	as, err := askedCharts(book)
+	if err != nil {
+		return nil, err
+	}
+	pdf := filepath.Join(folder, "charts.pdf")
+	if err := m.saved(Excel, workbookToPDF, book, as, "the charts of a sheet need it", pdf); errors.Is(err, ErrNoPDF) {
+		return nil, fmt.Errorf("%w of the workbook to cut a sheet's charts from", err)
+	} else if err != nil {
+		return nil, err
+	}
+	files, why, err := chartsOfPages(pdf, sizes, folder)
+	if err != nil || why == "" {
+		os.Remove(pdf)
+		return files, err
+	}
+	return files, os.WriteFile(filepath.Join(folder, notCut), []byte(why+"\n"), 0o644)
+}
+
+// notCut is the file that says why no chart was cut from Excel's PDF, left beside that PDF.
+const notCut = "charts-not-cut.txt"
+
+// saved has the app open a copy of the file, named as, and save it as a PDF at out; needing says what needs the app,
+// for when it is not installed. A copy, so that closing it without saving never closes the file itself, open in the
+// app with changes not yet saved. The app is left running.
+func (m Microsoft) saved(app, script, src, as, needing, out string) error {
 	if where, err := m.Installed(app); err != nil {
 		return err
 	} else if where == "" {
-		return fmt.Errorf("%s is not installed on this Mac, and %s needs it; `docslice doctor` says what can be drawn here", app, filepath.Base(src))
+		return fmt.Errorf("%s is not installed on this Mac, and %s; `docslice doctor` says what can be drawn here", app, needing)
 	}
 	dir := filepath.Join(filepath.Dir(out), "asked") // always the same: a FILENAME field can show it
 	if err := os.RemoveAll(dir); err != nil {        // what a run that was stopped left
@@ -165,7 +248,7 @@ func (m Microsoft) PDF(src, out string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	copied := filepath.Join(dir, filepath.Base(src)) // of the same name, for a FILENAME field
+	copied := filepath.Join(dir, as)
 	if err := copyFile(src, copied); err != nil {
 		return err
 	}

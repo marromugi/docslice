@@ -83,23 +83,32 @@ func NewOwn(chart ChartDrawer, emf EMFDrawer) (*Own, error) {
 // cache is the folder for what is made from the file as it is now. A sheet's picture holds the pictures the chart
 // drawer and the EMF drawer made, so the folder is theirs.
 func (o *Own) cache(path string) (string, error) {
-	chart, emf := "none", "none"
+	chart, emf := o.offices()
+	return fileCache(path, chart+"-"+emf)
+}
+
+// offices returns the names of what draws the charts and the EMF images, "none" for nothing.
+func (o *Own) offices() (chart, emf string) {
+	chart, emf = "none", "none"
 	if o.chart != nil {
 		chart = o.chart.Name()
 	}
 	if o.emf != nil {
 		emf = o.emf.Name()
 	}
-	return fileCache(path, chart+"-"+emf)
+	return chart, emf
 }
 
-// Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
-func (*Own) Mark(path string) (Mark, error) {
+// Mark is taken of the file, and of the names of what draws its charts and its EMF images, whose pictures a sheet's
+// picture holds. A sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
+func (o *Own) Mark(path string) (Mark, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Mark{}, err
 	}
-	return Mark{"own", "the file", sum(data)}, nil
+	chart, emf := o.offices()
+	of := "the file, or the programs that draw its charts (" + chart + ") and its EMF images (" + emf + "),"
+	return Mark{"own", of, sum([]byte(sum(data) + " " + chart + " " + emf))}, nil
 }
 
 // SheetSVG draws a sheet in the page's own size, so the row and column names laid over the picture fall on the

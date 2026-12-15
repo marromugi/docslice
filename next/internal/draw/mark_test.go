@@ -105,3 +105,33 @@ func TestOwnMarkIsOfTheFile(t *testing.T) {
 		t.Errorf("a file that is not there: %+v, %v", m, err)
 	}
 }
+
+// The own drawer's mark is also of who draws the charts and the EMF images: the same file drawn with another program,
+// or with none, is another drawing, and the words say who draws them now.
+func TestOwnMarkIsOfWhoDrawsChartsAndEMFImages(t *testing.T) {
+	book := filepath.Join(t.TempDir(), "book.xlsx")
+	if err := os.WriteFile(book, []byte("a book"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for who, own := range map[string]*Own{
+		"none, none":               {},
+		"libreoffice, libreoffice": {chart: LibreOffice{}, emf: LibreOffice{}},
+		"microsoft, libreoffice":   {chart: Microsoft{}, emf: LibreOffice{}},
+		"microsoft, none":          {chart: Microsoft{}},
+		"none, libreoffice":        {emf: LibreOffice{}},
+	} {
+		m, err := own.Mark(book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chart, emf, _ := strings.Cut(who, ", ")
+		if want := "the file, or the programs that draw its charts (" + chart + ") and its EMF images (" + emf + "),"; m.Drawer != "own" || m.Of != want {
+			t.Errorf("%s: the mark is by %q of %q, want %q", who, m.Drawer, m.Of, want)
+		}
+		if other, ok := seen[m.Sum]; ok {
+			t.Errorf("%s gives the mark of %s", who, other)
+		}
+		seen[m.Sum] = who
+	}
+}

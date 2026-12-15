@@ -444,25 +444,27 @@ func TestMicrosoftIsRefusedOffAMac(t *testing.T) {
 }
 
 // $DOCSLICE_OFFICE chooses who makes the PDF of slides and of a document when no drawer is named; a sheet is Own's,
-// whose charts and EMF images stay LibreOffice's.
+// whose charts are the office program's chosen and whose EMF images stay LibreOffice's.
 func TestTheOfficeChosenDraws(t *testing.T) {
 	fakePrograms(t, map[string]string{"soffice": "", "pdftoppm": "", "pdftotext": "", "pdfinfo": "", "osascript": ""})
 	t.Setenv("DOCSLICE_BROWSER", "/a/browser")
 	was := system
 	system = "darwin"
 	defer func() { system = was }()
-	sheets := &Own{"/a/browser", LibreOffice{}, LibreOffice{}}
+	sheets, withExcel := &Own{"/a/browser", LibreOffice{}, LibreOffice{}}, &Own{"/a/browser", Microsoft{}, LibreOffice{}}
 	for _, c := range []struct {
 		office, env, name, path string
 		want                    Drawer
 	}{
 		{"microsoft", "", "", "deck.pptx", &Printed{Microsoft{}}},
 		{"microsoft", "", "", "letter.DOCX", &Printed{Microsoft{}}},
-		{"microsoft", "", "", "book.xlsx", sheets},
-		{"microsoft", "", "", "book.xlsm", sheets},
+		{"microsoft", "", "", "book.xlsx", withExcel},
+		{"microsoft", "", "", "book.xlsm", withExcel},
+		{"libreoffice", "", "", "book.xlsx", sheets},
+		{"", "microsoft", "own", "book.xlsx", sheets},
 		{"microsoft", "libreoffice", "", "deck.pptx", &Printed{LibreOffice{}}},
 		{"microsoft", "", "libreoffice", "letter.docx", &Printed{LibreOffice{}}},
-		{"microsoft", "", "own", "deck.pptx", sheets},
+		{"microsoft", "", "own", "deck.pptx", withExcel},
 		{"libreoffice", "", "", "deck.pptx", &Printed{LibreOffice{}}},
 		{"libreoffice", "", "microsoft", "deck.pptx", &Printed{Microsoft{}}},
 		{"", "microsoft", "", "letter.docx", &Printed{Microsoft{}}},

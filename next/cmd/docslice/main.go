@@ -468,8 +468,16 @@ func doctor(args) error {
 	ready := map[bool]string{true: "ready", false: "not ready"}
 	fmt.Println("slides (.pptx): " + ready[h.Slides])
 	sheets := "sheets (.xlsx): " + ready[h.Sheets]
-	if !h.Office {
+	switch {
+	case office != "microsoft" && !h.Office:
 		sheets += " (charts and EMF images are not drawn without soffice)"
+	case office != "microsoft":
+	case !h.Charts && !h.Office:
+		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo; EMF images are not drawn without soffice)"
+	case !h.Charts:
+		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo)"
+	case !h.Office:
+		sheets += " (EMF images are not drawn without soffice)"
 	}
 	fmt.Println(sheets)
 	documents := "documents (.docx): not ready"

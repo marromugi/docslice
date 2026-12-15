@@ -58,12 +58,17 @@ func (o *Own) charts(path string) (found map[string]chart, err error) {
 }
 
 // makeCharts has the chart drawer draw the charts into the folder. It is given a copy of the workbook where each chart
-// has a sheet of its own, whose order its pictures keep. When the pictures are not as many as the charts, which
-// picture is whose is not known, and none is given.
+// has a sheet of its own, whose order its pictures keep; a ChartPrinter, the copy made to print. When the pictures
+// are not as many as the charts, which picture is whose is not known, and none is given.
 func makeCharts(by ChartDrawer, path string, z *ooxml.Zip, folder string) (map[string]chart, error) {
 	changed, parts, err := chartsAlone(path, z)
 	if err != nil {
 		return nil, err
+	}
+	if _, prints := by.(ChartPrinter); prints {
+		if changed, err = chartsToPrint(z, changed, parts); err != nil {
+			return nil, err
+		}
 	}
 	alone := filepath.Join(folder, "charts"+filepath.Ext(path))
 	if err := writeCopy(alone, z, changed); err != nil {
