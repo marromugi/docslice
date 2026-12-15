@@ -13,7 +13,8 @@ func TestABoxOnAnAreaInItsOwnKindAsksForNoKind(t *testing.T) {
 	table := builtArea{n: 1, kind: "table", box: &model.Box{X: 10, Y: 20, W: 300, H: 100}}
 	left := builtArea{n: 2, kind: "text", box: &model.Box{X: 10, Y: 200, W: 300, H: 40}, omitted: true}
 	past := builtArea{n: 3, kind: "figure", box: &model.Box{X: -5, Y: 300, W: 700, H: 50}} // past the page's left and right edges
-	areas := []builtArea{table, left, past}
+	low := builtArea{n: 4, kind: "image", box: &model.Box{X: 0, Y: 100, W: 50, H: 450}} // past the page's bottom edge
+	areas := []builtArea{table, left, past, low}
 	for _, c := range []struct {
 		does string
 		box  model.Box
@@ -28,6 +29,7 @@ func TestABoxOnAnAreaInItsOwnKindAsksForNoKind(t *testing.T) {
 		{"a note on the omitted area", model.Box{X: 10, Y: 200, W: 300, H: 40}, "omit", false},
 		{"the omitted area asked back in its built kind", model.Box{X: 10, Y: 200, W: 300, H: 40}, "text", true},
 		{"a note on an area past the page's edges, kept within the page as the screen keeps it", model.Box{X: 0, Y: 300, W: 600, H: 50}, "figure", false},
+		{"a note on an area past the page's bottom edge, its height kept within the page's", model.Box{X: 0, Y: 100, W: 50, H: 400}, "image", false},
 	} {
 		b := Box{Kind: c.kind, OwnKind: onAreaAsItIs(c.box, c.kind, areas, 600, 400)}
 		_, asks := b.asked().Get("kind")
