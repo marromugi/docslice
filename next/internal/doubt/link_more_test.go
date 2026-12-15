@@ -1,6 +1,7 @@
 package doubt_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/doubt"
@@ -62,17 +63,61 @@ func TestNoLinkDoubtForTheBoxesAQuestionAsksAbout(t *testing.T) {
 	}
 }
 
-func TestNoLinkDoubtOnceTheFlowIsAnsweredAll(t *testing.T) {
-	page := &model.Page{Number: 1, Width: 600, Height: 300,
+func TestAllOnTheFlowLeavesTheLinkDoubt(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 800, Height: 300,
 		Shapes: []model.Shape{shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)),
-			shape("c", "保管", box(420, 20, 100, 40)), shape("d", "廃棄", box(420, 64, 100, 40))},
+			shape("c", "保管", box(420, 20, 100, 40)), shape("d", "廃棄", box(420, 64, 100, 40)), shape("e", "確認", box(420, 110, 100, 40)),
+			shape("x", "差戻し", box(650, 240, 100, 40))},
 		Lines: []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"}),
 			arrow("m", model.Point{X: 320, Y: 40}, model.Point{X: 418, Y: 62}, [2]string{"b", ""})}}
 	var answers doubt.Answers
 	answers.Add("flow-3", doubt.Answer{Choice: kinds.AcceptAll})
 	for _, d := range doubtsOf(t, page, answers, nil, nil) {
-		t.Errorf("open after all: %s", d.ID)
+		if d.Kind() == "link" {
+			for _, b := range d.Boxes {
+				if b == box(650, 240, 100, 40) {
+					return
+				}
+			}
+		}
 	}
+	t.Errorf("差戻し, which no line reaches and no question asks about, is said nowhere after all")
+}
+
+func TestALinkDoubtMarksAFreeformRunningOverABox(t *testing.T) {
+	ff := model.Shape{ID: "f", Box: box(70, 60, 400, 120), Kind: model.KindShape, Geometry: "custom"}
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)),
+			shape("m", "審査", box(220, 130, 100, 40)), shape("c", "保管", box(420, 240, 100, 40)), ff},
+		Lines: []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+	if !marked(doubtsOf(t, page, doubt.Answers{}, nil, nil), ff.Box) {
+		t.Errorf("the freeform line is in no link doubt")
+	}
+}
+
+func TestALinkDoubtMarksAPictureOverTheWholeFlow(t *testing.T) {
+	pic := model.Shape{ID: "p", Box: box(10, 10, 580, 280), Kind: model.KindPicture}
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{pic, shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)),
+			shape("c", "保管", box(420, 200, 100, 40))},
+		Lines: []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+	if !marked(doubtsOf(t, page, doubt.Answers{}, nil, nil), pic.Box) {
+		t.Errorf("the picture over the flow is in no link doubt")
+	}
+}
+
+// marked reports whether a link doubt marks the box.
+func marked(doubts []doubt.Doubt, b model.Box) bool {
+	for _, d := range doubts {
+		if d.Kind() == "link" {
+			for _, m := range d.Boxes {
+				if m == b {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func TestNoLinkDoubtForANamelessPanelBehindTheFlow(t *testing.T) {
@@ -84,4 +129,55 @@ func TestNoLinkDoubtForANamelessPanelBehindTheFlow(t *testing.T) {
 			t.Errorf("link doubt for a flow whose every box a line reaches, over a panel: %v", d.Boxes)
 		}
 	}
+}
+
+func TestNoLinkDoubtForAShapeAnotherAreaHoldsOrHidden(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		others, hidden map[string]bool
+	}{{"another area's nameless shape", map[string]bool{"n": true}, nil}, {"a hidden named box", nil, map[string]bool{"n": true}}} {
+		page := &model.Page{Number: 1, Width: 600, Height: 300,
+			Shapes: []model.Shape{shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)), shape("n", "", box(420, 200, 100, 40))},
+			Lines:  []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+		if c.hidden != nil {
+			page.Shapes[2].Text = "保管"
+		}
+		if marked(doubtsOf(t, page, doubt.Answers{}, c.others, c.hidden), box(420, 200, 100, 40)) {
+			t.Errorf("%s: marked", c.name)
+		}
+	}
+}
+
+func TestNoLinkDoubtForABoxNamedByAnotherArea(t *testing.T) {
+	text := shape("t", "保管", box(420, 200, 100, 40))
+	text.Geometry = "" // a text laid exactly over the box "r", named from another area
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)), shape("r", "", box(420, 200, 100, 40)), text},
+		Lines:  []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+	if marked(doubtsOf(t, page, doubt.Answers{}, map[string]bool{"t": true}, nil), box(420, 200, 100, 40)) {
+		t.Errorf("a box whose name another area holds is marked")
+	}
+}
+
+func TestALinkDoubtListsTheShapesNoLineReachesThenTheTexts(t *testing.T) {
+	label := func(id, text string, b model.Box) model.Shape {
+		s := shape(id, text, b)
+		s.FrameOnly = true
+		return s
+	}
+	page := &model.Page{Number: 1, Width: 800, Height: 300,
+		Shapes: []model.Shape{shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40)), shape("c", "保管", box(20, 240, 100, 40)),
+			label("t", "可", box(400, 30, 30, 20)), label("u", "否", box(250, 180, 30, 20))},
+		Lines: []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"}),
+			arrow("k", model.Point{X: 265, Y: 60}, model.Point{X: 265, Y: 176}, [2]string{"b", ""}),
+			arrow("m", model.Point{X: 320, Y: 40}, model.Point{X: 395, Y: 40}, [2]string{"b", ""})}}
+	for _, d := range doubtsOf(t, page, doubt.Answers{}, nil, nil) {
+		if d.Kind() == "link" {
+			if want := []model.Box{box(20, 240, 100, 40), box(400, 30, 30, 20), box(250, 180, 30, 20)}; !reflect.DeepEqual(d.Boxes, want) {
+				t.Errorf("boxes %v, want %v", d.Boxes, want)
+			}
+			return
+		}
+	}
+	t.Errorf("no link doubt")
 }

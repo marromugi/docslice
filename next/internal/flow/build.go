@@ -153,14 +153,23 @@ type building struct {
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
 }
 
-// holdsAnother reports whether another box's middle lies inside a box: a nameless one is then a panel behind the flow.
-func (b *building) holdsAnother(n *node) bool {
-	for _, o := range b.nodes {
-		if o != n && n.box.Holds(o.box.Centre()) {
-			return true
+// panel reports whether a box is a panel behind the whole flow: nameless, a preset shape (not a picture, not a
+// freeform), and holding the middle of every other box.
+func (b *building) panel(n *node) bool {
+	if n.name != "" {
+		return false
+	}
+	for i := range b.page.Shapes {
+		if s := &b.page.Shapes[i]; n.ids[s.ID] && (s.Kind == model.KindPicture || s.Geometry == "custom") {
+			return false
 		}
 	}
-	return false
+	for _, o := range b.nodes {
+		if o != n && !n.box.Holds(o.box.Centre()) {
+			return false
+		}
+	}
+	return len(b.nodes) > 1
 }
 
 func set(ids ...string) map[string]bool {
@@ -1186,10 +1195,11 @@ func (b *building) walk() {
 		if n.guess {
 			b.guessed = append(b.guessed, n)
 		}
-		if !b.reached[n] && !(n.name == "" && b.holdsAnother(n)) {
+		if !b.reached[n] && !b.panel(n) {
 			b.alone = append(b.alone, n)
 		}
 	}
 	sort.SliceStable(b.unlinked, func(i, j int) bool { return byPlace(b.unlinked[i].box, b.unlinked[j].box) })
 	sort.SliceStable(b.alone, func(i, j int) bool { return byPlace(b.alone[i].box, b.alone[j].box) })
+	sort.SliceStable(b.guessed, func(i, j int) bool { return byPlace(b.guessed[i].box, b.guessed[j].box) })
 }
