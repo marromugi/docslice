@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -50,7 +51,16 @@ func sum(data []byte) string {
 // drawers are the drawers by the names they are asked for.
 var drawers = map[string]func() (Drawer, error){
 	"libreoffice": func() (Drawer, error) { return NewLibreOffice() },
-	"own":         func() (Drawer, error) { return NewOwn() },
+	"own":         func() (Drawer, error) { return NewOwn(forSheets()) },
+}
+
+// forSheets returns what draws a sheet's charts and its EMF images: LibreOffice where `soffice` is on PATH, else
+// nothing.
+func forSheets() (ChartDrawer, EMFDrawer) {
+	if _, err := exec.LookPath("soffice"); err != nil {
+		return nil, nil
+	}
+	return LibreOffice{}, LibreOffice{}
 }
 
 // Names are the names a drawer can be asked for by, in the order they are listed.

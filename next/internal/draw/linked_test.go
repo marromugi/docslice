@@ -206,7 +206,7 @@ func TestTheDrawnPageHoldsTheTextOfTheRangeAndOfNoOtherRow(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs a browser")
 	}
-	own, err := NewOwn()
+	own, err := NewOwn(forSheets())
 	if err != nil {
 		t.Skip(err)
 	}

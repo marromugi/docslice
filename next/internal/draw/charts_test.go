@@ -156,6 +156,9 @@ func officeWriting(t *testing.T, web string, pictures ...string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 }
 
+// withLibreOffice is the own drawer with its charts and EMF images drawn by LibreOffice.
+var withLibreOffice = &Own{chart: LibreOffice{}, emf: LibreOffice{}}
+
 func sheetOf(t *testing.T, path string, number int) *model.Page {
 	t.Helper()
 	page, err := sheet(path, number)
@@ -167,7 +170,7 @@ func sheetOf(t *testing.T, path string, number int) *model.Page {
 
 func webPageOf(t *testing.T, path string, number int) (string, int) {
 	t.Helper()
-	web, holes, err := (&Own{}).webPage(path, sheetOf(t, path, number))
+	web, holes, err := withLibreOffice.webPage(path, sheetOf(t, path, number))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +204,7 @@ func TestEachChartTakesItsOwnPicture(t *testing.T) {
 	if got, want := picturesIn(web), [][3]string{{blue, blue, "2.png"}, {"", red, "3.png"}}; !reflect.DeepEqual(got, want) || holes != 0 {
 		t.Errorf("the sheet has\n%v and %d holes; want\n%v", got, holes, want)
 	}
-	file, err := (&Own{}).ChartPicture(path, 1)
+	file, err := withLibreOffice.ChartPicture(path, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +243,7 @@ func TestTheChartsAreDrawnOnce(t *testing.T) {
 		if _, holes := webPageOf(t, path, 3); holes != run.holes {
 			t.Errorf("when LibreOffice %s, %d holes; want %d", run.what, holes, run.holes)
 		}
-		kept, err := fileCache(path)
+		kept, err := withLibreOffice.cache(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -434,7 +437,7 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 	} {
 		t.Run(what, func(t *testing.T) {
 			t.Setenv("DOCSLICE_CACHE", t.TempDir())
-			found, err := charts(chartBook(t, change))
+			found, err := withLibreOffice.charts(chartBook(t, change))
 			if err != nil {
 				t.Fatal(err)
 			}

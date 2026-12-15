@@ -41,7 +41,7 @@ func emfFrame(data []byte) (w, h float64, ok bool) {
 // EMFPictures draws EMFs: {name: PNG file} for {name: the bytes of an EMF}. Each is laid at the corner of a page,
 // shrunk to fit it, and cut out of the PDF of that page. One without a size, smaller than a pixel, or that
 // LibreOffice makes no PDF of, is left out. LibreOffice or poppler failing is an error.
-func EMFPictures(emfs map[string][]byte, folder string, dpi float64) (map[string]string, error) {
+func (LibreOffice) EMFPictures(emfs map[string][]byte, folder string, dpi float64) (map[string]string, error) {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return nil, err
 	}

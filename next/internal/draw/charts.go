@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,25 +17,25 @@ import (
 	"github.com/marromugi/docslice/internal/read"
 )
 
-// chart is LibreOffice's picture of a chart.
+// chart is an office program's picture of a chart.
 type chart struct {
 	File  string
 	Clear bool // the chart has no fill, so the cells under it show
 }
 
-// charts returns LibreOffice's pictures of the workbook's charts by the chart's part of the file, made once for the
-// file as it is now. None without LibreOffice or a chart, or when LibreOffice makes no page of it.
-func charts(path string) (found map[string]chart, err error) {
+// charts returns the chart drawer's pictures of the workbook's charts by the chart's part of the file, made once for
+// the file as it is now. None without a chart drawer or a chart, or when the drawer makes nothing of the workbook.
+func (o *Own) charts(path string) (found map[string]chart, err error) {
 	defer ooxml.Caught(&err)
 	z, err := ooxml.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer z.Close()
-	if _, err := exec.LookPath("soffice"); err != nil || !slices.ContainsFunc(z.Names(), func(n string) bool { return strings.HasPrefix(n, "xl/charts/") }) {
+	if o.chart == nil || !slices.ContainsFunc(z.Names(), func(n string) bool { return strings.HasPrefix(n, "xl/charts/") }) {
 		return nil, nil
 	}
-	kept, err := fileCache(path)
+	kept, err := o.cache(path)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +47,7 @@ func charts(path string) (found map[string]chart, err error) {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return nil, err
 	}
-	if found, err = makeCharts(path, z, folder); err != nil || found == nil {
+	if found, err = makeCharts(o.chart, path, z, folder); err != nil || found == nil {
 		return nil, err
 	}
 	data, err := json.Marshal(found)
@@ -58,15 +57,11 @@ func charts(path string) (found map[string]chart, err error) {
 	return found, os.WriteFile(list, data, 0o644)
 }
 
-// makeCharts has LibreOffice draw the charts into the folder. LibreOffice names no chart in what it writes, so it is
-// given a copy of the workbook where each chart has a sheet of its own, whose order the page keeps. When the pictures are not as
-// many as the charts, which picture is whose is not known, and none is given.
-func makeCharts(path string, z *ooxml.Zip, folder string) (map[string]chart, error) {
+// makeCharts has the chart drawer draw the charts into the folder. It is given a copy of the workbook where each chart
+// has a sheet of its own, whose order its pictures keep. When the pictures are not as many as the charts, which
+// picture is whose is not known, and none is given.
+func makeCharts(by ChartDrawer, path string, z *ooxml.Zip, folder string) (map[string]chart, error) {
 	changed, parts, err := chartsAlone(path, z)
-	if err != nil {
-		return nil, err
-	}
-	cache, err := CacheDir()
 	if err != nil {
 		return nil, err
 	}
@@ -75,18 +70,16 @@ func makeCharts(path string, z *ooxml.Zip, folder string) (map[string]chart, err
 		return nil, err
 	}
 	defer os.Remove(alone)
-	office(cache, "--convert-to", "html", "--outdir", folder, alone) // no page made is no chart drawn, seen just below
-	text, err := os.ReadFile(filepath.Join(folder, "charts.html"))
-	if err != nil {
-		return nil, nil
+	pictures, err := by.ChartPictures(alone, folder)
+	if err != nil || pictures == nil {
+		return nil, err
 	}
 	found := map[string]chart{}
-	pictures := webPictures(strings.ToValidUTF8(string(text), ""))
 	if len(pictures) != len(parts) {
 		return found, nil
 	}
 	for i, part := range parts {
-		found[part] = chart{filepath.Join(folder, pictures[i]), hasNoFill(z, part)}
+		found[part] = chart{pictures[i], hasNoFill(z, part)}
 	}
 	return found, nil
 }
