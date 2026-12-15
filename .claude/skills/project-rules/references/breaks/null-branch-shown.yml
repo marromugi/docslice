@@ -1,4 +1,12 @@
 id: null-branch-shown
+language: TypeScript
+rule:
+  pattern: "$C ? null : $E"
+fix: "$E"
+ignores:
+  - "**/*.test.ts"
+---
+id: null-branch-shown-tsx
 language: Tsx
 rule:
   pattern: "$C ? null : $E"

@@ -138,6 +138,15 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     if (reply !== undefined) return save(reply, from);
     return draft === undefined ? Promise.resolve(true) : deleteReply(draft.id, from);
   };
+  /** Has the next send leave the flow with said; words the last send left it with are not sent again, so the draft's
+   * reply on the flow comes out. Resolves to whether the app took it. */
+  const keepFlow = (page: number, flow: number, said: string): Promise<boolean> => {
+    const reply: Reply = { on: "flow", page, flow, said };
+    const sent = all.findLast((r) => r.sent !== null && targetOf(r.reply) === targetOf(reply));
+    if (sent?.reply.on !== "flow" || sent.reply.said !== said) return save(reply, "panel");
+    const draft = replies.find((r) => targetOf(r.reply) === targetOf(reply));
+    return draft === undefined ? Promise.resolve(true) : deleteReply(draft.id, "panel");
+  };
 
   const items = draftItems(replies, shown);
   const standing = [...new Set(all.map((r) => r.reply.page))].flatMap((page) => {
@@ -194,7 +203,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     },
     note: ({ area, box }, said) => {
       if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
-      if (area.flow) return save({ on: "flow", page: shown.page, flow: area.n, said }, "panel");
+      if (area.flow) return keepFlow(shown.page, area.n, said);
       if (box === null) throw new Error("a note was put on an area with no place on the page");
       return keepAreas(shown.page, withNote(areasOf(shown.page), shown, { ...box, said }), "panel");
     },

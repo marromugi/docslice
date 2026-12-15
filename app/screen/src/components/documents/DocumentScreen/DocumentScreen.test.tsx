@@ -1697,6 +1697,27 @@ it("keeps a note on a flow that was read in a reply of its own, apart from the b
   expect(changes().filter((c) => JSON.stringify(c).includes("矢印が逆"))).toHaveLength(1);
 });
 
+it("shows the later of two notes sent on a flow, the draft's over them, and takes the draft's out when the words sent are written back", async () => {
+  readFlow();
+  const flowSent = (id: number, said: string, n: number): Kept => ({ id, target: "p1 flow 2", reply: { page: 1, flow: 2, said }, updatedAt: "2026-12-12T12:00:00Z", sent: { n, at: "2026-12-12T12:00:00Z" } });
+  await openWithSent([area2Note], [flowSent(2, "最初", 1), flowSent(3, "A", 2)]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect(note.value).toBe("A");
+  for (const words of ["B", "A"]) {
+    fireEvent.change(note, { target: { value: words } });
+    const change = screen.getByRole("button", { name: "Change it in the draft" });
+    await waitFor(() => {
+      expect(change.hasAttribute("disabled")).toBe(false);
+    });
+    fireEvent.click(change);
+    await answered();
+    expect(note.value).toBe(words);
+  }
+  expect(feedback.kept.filter((k) => k.sent === null)).toEqual([]);
+  expect(changes()).toEqual([["POST", { page: 1, flow: 2, said: "B" }], "DELETE api/documents/7/feedback/10"]);
+});
+
 it("offers reading in the order of the boxes on a built page only, unticked until it is said, and only with two boxes", async () => {
   await openWith();
   fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
