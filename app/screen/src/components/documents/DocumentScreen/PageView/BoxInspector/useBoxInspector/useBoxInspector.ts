@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { boxKinds } from "@/lib/documents/areaKind";
 import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
@@ -11,6 +11,15 @@ const kindLabels: Record<string, string> = { omit: "omit: leave it out of the do
 function targetLabel({ name, box, area }: PageBox & { name: string }): string {
   if (area === null) return `${name} ${box.kind}`;
   return box.kind === area.kind ? `${name}, the note on Area ${String(area.n)}` : name;
+}
+
+/** Enter, unless with Shift or while composing, keeps what is written instead of starting a line. */
+function keepOnEnter(keep: () => void) {
+  return (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    keep();
+  };
 }
 
 /** The selected box's kind, note and link as the bar over the page edits them. The note is kept here while it is
@@ -40,11 +49,7 @@ export function useBoxInspector(
     said,
     write: setSaid,
     keep,
-    onNoteKeyDown: (event) => {
-      if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-      event.preventDefault();
-      keep();
-    },
+    onNoteKeyDown: keepOnEnter(keep),
     link,
     targets: [
       ...namedBoxes(boxes)
