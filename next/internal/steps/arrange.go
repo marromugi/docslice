@@ -9,8 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
+	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -31,6 +33,11 @@ func pieces(file string, folder work.Folder) ([]Piece, []string, error) {
 		return nil, nil, err
 	}
 	defer r.Close()
+	return piecesOf(r, d, file, folder)
+}
+
+// piecesOf is pieces of a file that is open, placed with what d reads of its pages.
+func piecesOf(r read.Reader, d draw.Drawer, file string, folder work.Folder) ([]Piece, []string, error) {
 	titles, err := r.Titles()
 	if err != nil {
 		return nil, nil, err
@@ -158,6 +165,10 @@ func Arrange(file string, folder work.Folder) (*Arranged, error) {
 	if err != nil {
 		return nil, err
 	}
+	return arrangePieces(found, folder)
+}
+
+func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	byID := map[string]Piece{}
 	for _, b := range found {
 		byID[b.ID] = b

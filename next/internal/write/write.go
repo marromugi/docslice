@@ -124,6 +124,9 @@ func tidy(md []string) string {
 	return strings.Trim(blankLines.ReplaceAllString(strings.Join(md, "\n"), "\n\n"), "\n")
 }
 
+// Picture is the line that places an area's picture.
+func Picture(a *place.Area) string { return fmt.Sprintf("![%s](area_%d.png)", a.Label, a.N) }
+
 // Blocks returns each area's text, then what lies in no area.
 func Blocks(p *place.Placement) []Block {
 	var out []Block
@@ -148,7 +151,7 @@ func Blocks(p *place.Placement) []Block {
 			switch {
 			case a.Box == nil:
 			case part == kinds.Picture:
-				md = append(md, "", fmt.Sprintf("![%s](area_%d.png)", a.Label, a.N))
+				md = append(md, "", Picture(a))
 			case part == kinds.Redraw && a.Flow != nil:
 				md = append(md, "", fmt.Sprintf("![%s（読み取った構造から描いた図）](flow_%d.svg)", a.Label, a.N))
 			case part == kinds.FlowAsRead || part == kinds.Steps || part == kinds.Mermaid:
