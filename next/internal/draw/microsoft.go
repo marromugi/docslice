@@ -180,13 +180,20 @@ func (m Microsoft) PDF(src, out string) error {
 	return m.saved(app, script, src, filepath.Base(src), filepath.Base(src)+" needs it", out) // of the same name, for a FILENAME field
 }
 
-// askedCharts is the name Excel is given the workbook of the charts by. Excel opens no second workbook of a name, so
-// it is one no workbook a person has open is likely to have.
-const askedCharts = "docslice-charts.xlsx"
+// askedCharts returns the name Excel is given the workbook of the charts by. Excel opens no second workbook of a
+// name, so it is one no workbook a person has open is likely to have, and another for another workbook.
+func askedCharts(book string) (string, error) {
+	data, err := os.ReadFile(book)
+	if err != nil {
+		return "", err
+	}
+	return "docslice-charts-" + sum(data)[:12] + ".xlsx", nil
+}
 
 func (Microsoft) printsCharts() {}
 
-// ChartPictures has Excel save the workbook as a PDF, and cuts the charts from its last pages.
+// ChartPictures has Excel save the workbook as a PDF, and cuts the charts from its last pages. When they cannot be
+// cut, the PDF is left in the folder with why in notCut, for a person to look at.
 func (m Microsoft) ChartPictures(book, folder string) ([]string, error) {
 	if err := onAMac("choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)"); err != nil {
 		return nil, err
@@ -198,13 +205,26 @@ func (m Microsoft) ChartPictures(book, folder string) ([]string, error) {
 	if len(sizes) == 0 {
 		return []string{}, nil
 	}
-	pdf := filepath.Join(folder, "charts.pdf")
-	if err := m.saved(Excel, workbookToPDF, book, askedCharts, "the charts of a sheet need it", pdf); err != nil {
+	as, err := askedCharts(book)
+	if err != nil {
 		return nil, err
 	}
-	defer os.Remove(pdf)
-	return chartsOfPages(pdf, sizes, folder)
+	pdf := filepath.Join(folder, "charts.pdf")
+	if err := m.saved(Excel, workbookToPDF, book, as, "the charts of a sheet need it", pdf); errors.Is(err, ErrNoPDF) {
+		return nil, fmt.Errorf("%w of the workbook to cut a sheet's charts from", err)
+	} else if err != nil {
+		return nil, err
+	}
+	files, why, err := chartsOfPages(pdf, sizes, folder)
+	if err != nil || why == "" {
+		os.Remove(pdf)
+		return files, err
+	}
+	return files, os.WriteFile(filepath.Join(folder, notCut), []byte(why+"\n"), 0o644)
 }
+
+// notCut is the file that says why no chart was cut from Excel's PDF, left beside that PDF.
+const notCut = "charts-not-cut.txt"
 
 // saved has the app open a copy of the file, named as, and save it as a PDF at out; needing says what needs the app,
 // for when it is not installed. A copy, so that closing it without saving never closes the file itself, open in the

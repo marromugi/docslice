@@ -67,7 +67,8 @@ func aloneParts(number int) (sheet, drawing string) {
 // chartsToPrint returns the parts to change or add for the copy a program prints, from those of chartsAlone. The
 // workbook's own sheets stay as the file has them, with what lies over them. After them each chart has a sheet that
 // prints on one page, where a copy of the chart's part lies framed by the mark. Every added part is in the list of
-// types, and the workbook holds no macros: a program that opens it asks nobody whether they may run.
+// types, and the workbook is one without macros, which leads to none: the part that holds them stays, led to by
+// nothing.
 func chartsToPrint(z *ooxml.Zip, alone map[string]string, parts []string) (map[string]string, error) {
 	const book = "xl/workbook.xml"
 	changed := map[string]string{book: alone[book], relsPart(book): macroLink.ReplaceAllString(alone[relsPart(book)], "")}
@@ -165,37 +166,38 @@ func framedSizes(book string) (sizes [][2]int, err error) {
 // chartsOfPages cuts the charts of the sizes from the PDF of a copy made to print, and returns the files of their
 // pictures, written into the folder, in the charts' order. The charts' sheets are the last pages, one each. None when
 // the PDF has fewer pages than charts, or a page does not frame a chart of its size whole: whose picture a page holds
-// is then not known.
-func chartsOfPages(pdf string, sizes [][2]int, folder string) ([]string, error) {
+// is then not known, and why says which it was.
+func chartsOfPages(pdf string, sizes [][2]int, folder string) (files []string, why string, err error) {
 	pages, err := pdfPages(pdf)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	files := []string{}
-	none := func() ([]string, error) {
+	files = []string{}
+	none := func(why string) ([]string, string, error) {
 		for _, file := range files {
 			os.Remove(file)
 		}
-		return []string{}, nil
+		return []string{}, why, nil
 	}
 	if pages < len(sizes) {
-		return none()
+		return none(fmt.Sprintf("the PDF has fewer pages (%d) than the workbook has charts (%d)", pages, len(sizes)))
 	}
 	for i, size := range sizes {
-		picture, err := chartOfPage(pdf, pages-len(sizes)+i+1, size[0], size[1])
+		number := pages - len(sizes) + i + 1
+		picture, err := chartOfPage(pdf, number, size[0], size[1])
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if picture == nil {
-			return none()
+			return none(fmt.Sprintf("page %d of %d does not frame chart %d of %d whole, %d by %d EMU", number, pages, i+1, len(sizes), size[0], size[1]))
 		}
 		file := filepath.Join(folder, "chart"+strconv.Itoa(i+1)+".png")
 		if err := picture.Save(file); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		files = append(files, file)
 	}
-	return files, nil
+	return files, "", nil
 }
 
 // chartOfPage cuts the chart, cx by cy, from a page of the PDF: what the mark frames. The page is drawn once to find
@@ -206,19 +208,22 @@ func chartOfPage(pdf string, number, cx, cy int) (*canvas.Canvas, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, ok := framed(page)
-	if !ok || !found.fits(cx, cy) {
+	outer, ok := framed(page)
+	if !ok {
+		return nil, nil
+	}
+	found, ok := outer.chart(page, cx, cy)
+	if !ok {
 		return nil, nil
 	}
 	w, h := float64(cx)/ooxml.EMU*pageDPI/96, float64(cy)/ooxml.EMU*pageDPI/96
 	if most := max(w, h); most > mostChartSide {
 		w, h = w*mostChartSide/most, h*mostChartSide/most
 	}
-	finer := min(max(w/float64(found.w), h/float64(found.h)), mostChartDPI/pageDPI)
-	around := float64(found.line + 2)
-	x0, y0 := int(max(0, (float64(found.x)-around)*finer)), int(max(0, (float64(found.y)-around)*finer))
-	x1 := int(math.Ceil(min(float64(page.W), float64(found.x+found.w)+around) * finer))
-	y1 := int(math.Ceil(min(float64(page.H), float64(found.y+found.h)+around) * finer))
+	finer := min(w/found.W, h/found.H, mostChartDPI/pageDPI)
+	x0, y0 := int(max(0, float64(outer.x-2)*finer)), int(max(0, float64(outer.y-2)*finer))
+	x1 := int(math.Ceil(float64(min(page.W, outer.x+outer.w+2)) * finer))
+	y1 := int(math.Ceil(float64(min(page.H, outer.y+outer.h+2)) * finer))
 	n := strconv.Itoa(number)
 	ppm, err := run("pdftoppm", "-f", n, "-l", n, "-r", strconv.FormatFloat(pageDPI*finer, 'f', 4, 64),
 		"-x", strconv.Itoa(x0), "-y", strconv.Itoa(y0), "-W", strconv.Itoa(x1-x0), "-H", strconv.Itoa(y1-y0), pdf)
@@ -229,20 +234,19 @@ func chartOfPage(pdf string, number, cx, cy int) (*canvas.Canvas, error) {
 	if err != nil {
 		return nil, err
 	}
-	if found, ok = framed(near); !ok || !found.fits(cx, cy) {
+	if outer, ok = framed(near); !ok {
 		return nil, nil
 	}
-	return near.Crop(model.Box{X: float64(found.x), Y: float64(found.y), W: float64(found.w), H: float64(found.h)}), nil
+	if found, ok = outer.chart(near, cx, cy); !ok {
+		return nil, nil
+	}
+	// Only pixels that lie wholly inside the frame: one the frame's edge runs through is of the mark's color in part.
+	x, y := math.Ceil(found.X), math.Ceil(found.Y)
+	return near.Crop(model.Box{X: x, Y: y, W: math.Floor(found.X+found.W) - x, H: math.Floor(found.Y+found.H) - y}), nil
 }
 
-// frame is what the mark frames on a picture, in the picture's pixels, and how wide the frame's line is.
-type frame struct{ x, y, w, h, line int }
-
-// fits reports whether what is framed has the proportions of a chart cx by cy.
-func (f frame) fits(cx, cy int) bool {
-	h := float64(f.w) * float64(cy) / float64(cx)
-	return math.Abs(float64(f.h)-h) <= max(2, h/100)
-}
+// frame is the mark's frame on a picture by its outer edge, in the picture's pixels.
+type frame struct{ x, y, w, h int }
 
 // isMark reports whether a pixel is of the mark's color, or mostly so, as at the frame's edge.
 func isMark(c *canvas.Canvas, x, y int) bool {
@@ -250,10 +254,10 @@ func isMark(c *canvas.Canvas, x, y int) bool {
 	return c.Px[i] >= 160 && c.Px[i+1] <= 96 && c.Px[i+2] >= 160
 }
 
-// framed finds the mark's frame on a picture and returns what it frames. The frame is looked for from outside in, so
-// what the chart holds in the mark's color is not taken for it; false when no frame is whole on the picture.
+// framed finds the outer edge of what a picture holds in the mark's color; false when it holds nothing in it. Outside
+// the frame a chart's sheet is empty, so the edge is the frame's, whatever the chart holds.
 func framed(c *canvas.Canvas) (frame, bool) {
-	x0, y0, x1, y1 := c.W, c.H, -1, -1 // the frame's outer edge
+	x0, y0, x1, y1 := c.W, c.H, -1, -1
 	for y := 0; y < c.H; y++ {
 		for x := 0; x < c.W; x++ {
 			if isMark(c, x, y) {
@@ -264,26 +268,45 @@ func framed(c *canvas.Canvas) (frame, bool) {
 	if x1 < 0 {
 		return frame{}, false
 	}
-	// line returns how many pixels of the frame lie from its outer edge inward along a row or a column: the fewest of
-	// those met at five places along the side. 0 when the side is not there at one of them.
-	line := func(mark func(along, in int) bool, length, depth int) int {
-		least := depth
+	return frame{x0, y0, x1 - x0 + 1, y1 - y0 + 1}, true
+}
+
+// chart returns where on the picture the chart cx by cy lies inside the frame, in the picture's pixels: the frame
+// drawn around a chart of that size is as much larger as its line is wide, so the chart's place follows from the
+// frame's outer edge alone, and a chart that is of the mark's color at its own edge is not taken for the frame.
+// False when the frame's shorter side is more than two and a half pixels from what its longer side gives a frame of
+// that chart, or its line is not there
+// at five places along each side: the frame is another chart's, or not whole on the picture.
+func (f frame) chart(c *canvas.Canvas, cx, cy int) (model.Box, bool) {
+	if cx <= 0 || cy <= 0 {
+		return model.Box{}, false
+	}
+	w, h := float64(cx+2*markWidth), float64(cy+2*markWidth) // of the frame, in EMU
+	long, short, wantLong, wantShort := float64(f.w), float64(f.h), w, h
+	if h > w {
+		long, short, wantLong, wantShort = short, long, h, w
+	}
+	if math.Abs(short-long*wantShort/wantLong) > 2.5 {
+		return model.Box{}, false
+	}
+	lineX, lineY := float64(markWidth)*float64(f.w)/w, float64(markWidth)*float64(f.h)/h
+	// held reports whether a side holds the frame's line at five places along it, from the outer edge inward for
+	// at least half the line's width.
+	held := func(mark func(along, in int) bool, length int, line float64) bool {
 		for k := 1; k <= 5; k++ {
-			in := 0
-			for in < depth && mark(k*length/6, in) {
-				in++
+			for in := 0; in < max(1, int(line/2)); in++ {
+				if !mark(k*length/6, in) {
+					return false
+				}
 			}
-			least = min(least, in)
 		}
-		return least
+		return true
 	}
-	w, h := x1-x0+1, y1-y0+1
-	left := line(func(along, in int) bool { return isMark(c, x0+in, y0+along) }, h, w)
-	right := line(func(along, in int) bool { return isMark(c, x1-in, y0+along) }, h, w)
-	top := line(func(along, in int) bool { return isMark(c, x0+along, y0+in) }, w, h)
-	bottom := line(func(along, in int) bool { return isMark(c, x0+along, y1-in) }, w, h)
-	if min(left, right, top, bottom) == 0 || left+right >= w || top+bottom >= h {
-		return frame{}, false
+	if !held(func(along, in int) bool { return isMark(c, f.x+in, f.y+along) }, f.h, lineX) ||
+		!held(func(along, in int) bool { return isMark(c, f.x+f.w-1-in, f.y+along) }, f.h, lineX) ||
+		!held(func(along, in int) bool { return isMark(c, f.x+along, f.y+in) }, f.w, lineY) ||
+		!held(func(along, in int) bool { return isMark(c, f.x+along, f.y+f.h-1-in) }, f.w, lineY) {
+		return model.Box{}, false
 	}
-	return frame{x0 + left, y0 + top, w - left - right, h - top - bottom, max(left, right, top, bottom)}, true
+	return model.Box{X: float64(f.x) + lineX, Y: float64(f.y) + lineY, W: float64(f.w) - 2*lineX, H: float64(f.h) - 2*lineY}, true
 }

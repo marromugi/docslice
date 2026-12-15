@@ -18,7 +18,7 @@ type Program struct {
 // Health says which outside programs are here. Nothing is installed or changed.
 type Health struct {
 	Programs       []Program
-	Slides, Sheets bool  // every program their pictures need is here
+	Slides, Sheets bool  // every program their pictures need is here; for sheets, but for what draws charts and EMF images
 	Office         bool  // LibreOffice is here: without it a sheet's EMF images are not drawn, nor its charts where LibreOffice draws them
 	Charts         bool  // what the office program chosen draws a sheet's charts with is here
 	Documents      bool  // every program a document's pages need is here, and the office program chosen drew a docx
@@ -58,7 +58,7 @@ func Doctor() Health {
 		deck, doc := installed(draw.PowerPoint, "pictures of slides"), installed(draw.Word, "pictures of documents")
 		book := installed(draw.Excel, "pictures of a sheet's charts")
 		slides, documents = script != "" && deck.Found != "", script != "" && doc.Found != ""
-		charts, pages = script != "" && book.Found != "", pages+"; pictures of a sheet's charts"
+		charts, pages = script != "" && book.Found != "" && info != "", pages+"; pictures of a sheet's charts"
 		programs = []Program{
 			{"osascript (macOS)", script, "on PATH", "asking Microsoft Office"},
 			deck,

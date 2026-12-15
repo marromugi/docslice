@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 		{"no PowerPoint", poppler, fakeOsascript("com.microsoft.Word", savesPDF), false, true, false, true, "", false},
 		{"no Office", append([]string{"soffice"}, poppler...), fakeOsascript("none", savesPDF), false, true, true, false, "", false},
 		{"no osascript", append([]string{"soffice"}, poppler...), "", false, true, true, false, "", false},
-		{"no pdfinfo", []string{"pdftoppm", "pdftotext", "pdftohtml"}, fakeOsascript(allApps, savesPDF), false, true, false, false, "", true},
+		{"no pdfinfo", []string{"pdftoppm", "pdftotext", "pdftohtml"}, fakeOsascript(allApps, savesPDF), false, true, false, false, "", false},
 		{"no pdftohtml", []string{"pdftoppm", "pdftotext", "pdfinfo"}, fakeOsascript(bothApps, savesPDF), true, true, false, false, ErrNoPdftohtml.Error(), false},
 		{"osascript fails", poppler, "#!/bin/sh\necho broken >&2; exit 1\n", false, true, false, false, "", false},
 		{"not let", poppler, fakeOsascript(bothApps, notLet), true, true, false, false, "macOS has not let this terminal control Microsoft Word", false},
@@ -182,6 +183,9 @@ func TestDoctorWithLibreOfficeNeedsItAndPoppler(t *testing.T) {
 		h := Doctor()
 		if h.Slides != c.slides || h.Documents != c.documents || h.Docx != nil {
 			t.Errorf("%s: slides %v documents %v, %v; want %v %v", c.name, h.Slides, h.Documents, h.Docx, c.slides, c.documents)
+		}
+		if want := slices.Contains(c.tools, "soffice"); h.Charts != want || h.Office != want {
+			t.Errorf("%s: charts %v office %v, want both %v", c.name, h.Charts, h.Office, want)
 		}
 		if p := h.Programs[0]; p.Name != "soffice (LibreOffice)" || p.Use != "pictures of slides and documents; pictures of a sheet's charts and EMF images" {
 			t.Errorf("%s: the first program is %+v", c.name, p)

@@ -434,9 +434,9 @@ func doctor(args) error {
 		sheets += " (charts and EMF images are not drawn without soffice)"
 	case office != "microsoft":
 	case !h.Charts && !h.Office:
-		sheets += " (a sheet with charts is not drawn without Microsoft Excel; EMF images are not drawn without soffice)"
+		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo; EMF images are not drawn without soffice)"
 	case !h.Charts:
-		sheets += " (a sheet with charts is not drawn without Microsoft Excel)"
+		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo)"
 	case !h.Office:
 		sheets += " (EMF images are not drawn without soffice)"
 	}

@@ -3,6 +3,7 @@ package draw
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/png"
 	"math"
@@ -207,48 +208,75 @@ func framedPage(w, h int, box model.Box, line float64) *canvas.Canvas {
 	return c
 }
 
-// What the mark frames is found by the frame's inner edge, wherever on the picture it lies and whatever it holds; a
-// frame that is not whole on the picture frames nothing.
-func TestTheFrameIsFoundFromOutsideIn(t *testing.T) {
+// chartIn returns where the chart cx by cy pixels lies on a picture, by the mark's frame found on it.
+func chartIn(c *canvas.Canvas, cx, cy float64) (model.Box, bool) {
+	outer, ok := framed(c)
+	if !ok {
+		return model.Box{}, false
+	}
+	return outer.chart(c, int(cx*ooxml.EMU), int(cy*ooxml.EMU))
+}
+
+// Where the chart lies is worked out from the frame's outer edge and the chart's size, wherever on the picture the
+// frame lies, however the sheet was shrunk, and whatever the chart holds, the mark's color at its own edge too. A
+// frame of other proportions, or one that is not whole on the picture, gives nothing.
+func TestTheChartIsFoundByItsFrame(t *testing.T) {
+	magenta := canvas.Color{255, 0, 255}
 	box := model.Box{X: 40, Y: 30, W: 200, H: 100}
-	want := frame{40, 30, 200, 100, 6}
-	c := framedPage(400, 300, box, 6)
-	if got, ok := framed(c); !ok || got != want {
-		t.Errorf("framed = %+v, %v; want %+v", got, ok, want)
-	}
-	c.Fill(model.Box{X: 60, Y: 50, W: 100, H: 50}, canvas.Color{255, 0, 255}) // the mark's color inside the chart
-	if got, ok := framed(c); !ok || got != want {
-		t.Errorf("with the mark's color inside the chart: %+v, %v; want %+v", got, ok, want)
-	}
-	// The frame's innermost pixels are drawn of the frame's color and the chart's both: mostly the frame's is the
-	// frame, mostly the chart's is the chart.
-	for green, want := range map[uint8]frame{60: want, 200: {39, 30, 201, 100, 6}} {
-		mixed := framedPage(400, 300, box, 6)
-		for y := 24; y < 136; y++ {
-			mixed.Px[(y*mixed.W+39)*3+1] = green
+	for what, paint := range map[string]func(c *canvas.Canvas){
+		"a chart that holds nothing":                func(*canvas.Canvas) {},
+		"the mark's color inside the chart":         func(c *canvas.Canvas) { c.Fill(model.Box{X: 60, Y: 50, W: 100, H: 50}, magenta) },
+		"a chart all of the mark's color":           func(c *canvas.Canvas) { c.Fill(box, magenta) },
+		"a chart of a color near the mark's":        func(c *canvas.Canvas) { c.Fill(box, canvas.Color{204, 51, 204}) },
+		"a chart with a border of the mark's color": func(c *canvas.Canvas) { c.Frame(model.Box{X: 43, Y: 33, W: 194, H: 94}, magenta, 3, false) },
+	} {
+		c := framedPage(400, 300, box, 8)
+		paint(c)
+		if got, ok := chartIn(c, 200, 100); !ok || got != box {
+			t.Errorf("%s: %+v, %v; want %+v", what, got, ok, box)
 		}
-		if got, ok := framed(mixed); !ok || got != want {
-			t.Errorf("with an edge of green %d: %+v, %v; want %+v", green, got, ok, want)
+	}
+	// A sheet shrunk to its page: the chart 400 by 200 at half its size, and one 10 by 1000 at 1.66 of it, whose frame
+	// is 43 pixels wide where 43.2 would be exact.
+	if got, ok := chartIn(framedPage(400, 300, model.Box{X: 40, Y: 30, W: 200, H: 100}, 4), 400, 200); !ok || got != box {
+		t.Errorf("a chart at half its size: %+v, %v; want %+v", got, ok, box)
+	}
+	got, ok := chartIn(framedPage(100, 1800, model.Box{X: 23, Y: 33, W: 17, H: 1660}, 13), 10, 1000)
+	if want := (model.Box{X: 23, Y: 33, W: 17, H: 1660}); !ok || math.Abs(got.X-want.X) > 0.5 || math.Abs(got.Y-want.Y) > 0.5 || math.Abs(got.W-want.W) > 1 || math.Abs(got.H-want.H) > 1 {
+		t.Errorf("a narrow chart taller than its page: %+v, %v; want about %+v", got, ok, want)
+	}
+	for what, size := range map[string][2]float64{"lower": {200, 94}, "taller": {200, 106}, "narrower": {190, 100}, "turned": {100, 200}, "of no size": {0, 100}, "of no height": {200, 0}} {
+		if got, ok := chartIn(framedPage(400, 300, box, 8), size[0], size[1]); ok {
+			t.Errorf("the frame of a chart 200 by 100 is taken for one %s, %v: %+v", what, size, got)
 		}
+	}
+	if _, ok := chartIn(framedPage(400, 300, box, 8), 200, 101); !ok {
+		t.Error("a frame a pixel off is not taken for the chart's")
 	}
 	if got, ok := framed(&canvas.Canvas{W: 40, H: 30, Px: bytes.Repeat([]byte{255}, 40*30*3), Scale: 1}); ok {
 		t.Errorf("a page with no mark frames %+v", got)
 	}
 	for what, cut := range map[string]model.Box{
-		"its right side":   {X: 240, Y: 0, W: 160, H: 300},
-		"its bottom side":  {X: 0, Y: 130, W: 400, H: 170},
-		"its left side":    {X: 0, Y: 0, W: 40, H: 300},
-		"its top side":     {X: 0, Y: 0, W: 400, H: 30},
-		"a part of a side": {X: 34, Y: 90, W: 6, H: 20},
+		"its right side":           {X: 240, Y: 0, W: 160, H: 300},
+		"its bottom side":          {X: 0, Y: 130, W: 400, H: 170},
+		"its left side":            {X: 0, Y: 0, W: 40, H: 300},
+		"its top side":             {X: 0, Y: 0, W: 400, H: 30},
+		"a part of its left side":  {X: 32, Y: 90, W: 8, H: 20},
+		"a part of its right side": {X: 240, Y: 50, W: 8, H: 20},
+		"a part of its top":        {X: 130, Y: 22, W: 20, H: 8},
+		"a part of its bottom":     {X: 130, Y: 130, W: 20, H: 8},
+		"the outer half of a side": {X: 32, Y: 90, W: 4, H: 20},
 	} {
-		c := framedPage(400, 300, box, 6)
+		c := framedPage(400, 300, box, 8)
 		c.Fill(cut, canvas.White)
-		if got, ok := framed(c); ok {
+		if got, ok := chartIn(c, 200, 100); ok {
 			t.Errorf("a frame without %s frames %+v", what, got)
 		}
 	}
-	if (frame{0, 0, 200, 100, 6}).fits(200, 150) || !(frame{0, 0, 200, 100, 6}).fits(4000, 2001) || (frame{0, 0, 2000, 1000, 6}).fits(4000, 2030) {
-		t.Error("a frame fits a chart of other proportions, or not one of its own")
+	c := framedPage(400, 300, box, 8)
+	c.Fill(model.Box{X: 37, Y: 90, W: 3, H: 20}, canvas.White) // the line's inner part is the chart's to paint over
+	if got, ok := chartIn(c, 200, 100); !ok || got != box {
+		t.Errorf("a frame whose line is thinner at a place: %+v, %v", got, ok)
 	}
 }
 
@@ -310,14 +338,23 @@ func isChart(t *testing.T, what, file string, cx, cy int, bar [3]uint8) {
 	if most := max(wantW, wantH); most > mostChartSide {
 		wantW, wantH = wantW*mostChartSide/most, wantH*mostChartSide/most
 	}
-	if math.Abs(float64(w)-wantW) > 2 || math.Abs(float64(h)-wantH) > 2 {
+	if near := max(2, wantW/250); math.Abs(float64(w)-wantW) > near || math.Abs(float64(h)-wantH) > max(2, wantH/250) || math.Abs(float64(h)-float64(w)*wantH/wantW) > 3 && math.Abs(float64(w)-float64(h)*wantW/wantH) > 3 {
 		t.Errorf("%s: the picture is %d by %d, want %.0f by %.0f", what, w, h, wantW, wantH)
 	}
 	data, _ := os.ReadFile(file)
 	pic, _ := png.Decode(bytes.NewReader(data))
-	for _, at := range [][2]int{{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}, {w / 2, 0}, {w / 2, h - 1}, {0, h / 2}, {w - 1, h / 2}} {
-		if r, g, b, _ := pic.At(at[0], at[1]).RGBA(); r>>8 >= 160 && g>>8 <= 96 && b>>8 >= 160 {
-			t.Errorf("%s: the frame is left on the picture at %v", what, at)
+	marked := func(x, y int) bool {
+		r, g, b, _ := pic.At(x, y).RGBA()
+		return r>>8 >= 160 && g>>8 <= 96 && b>>8 >= 160
+	}
+	for x := 0; x < w; x++ {
+		if marked(x, 0) || marked(x, h-1) {
+			t.Fatalf("%s: the frame is left on the picture at its top or bottom, %d along", what, x)
+		}
+	}
+	for y := 0; y < h; y++ {
+		if marked(0, y) || marked(w-1, y) {
+			t.Fatalf("%s: the frame is left on the picture at its left or right, %d down", what, y)
 		}
 	}
 }
@@ -350,25 +387,26 @@ func TestChartsAreCutFromThePagesOfAPDF(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := chartsOfPages(pdf, sizes, folder)
-			if err != nil || len(files) != 3 {
-				t.Fatalf("the pictures are %v, %v", files, err)
+			files, why, err := chartsOfPages(pdf, sizes, folder)
+			if err != nil || len(files) != 3 || why != "" {
+				t.Fatalf("the pictures are %v, %q, %v", files, why, err)
 			}
 			for i, file := range files {
 				isChart(t, parts[i], file, sizes[i][0], sizes[i][1], bars[i])
 			}
 			many := slices.Repeat(sizes[:1], pages+1)
 			none := t.TempDir()
-			if got, err := chartsOfPages(pdf, many, none); err != nil || got == nil || len(got) != 0 {
-				t.Errorf("more charts than pages give %v, %v", got, err)
+			if got, why, err := chartsOfPages(pdf, many, none); err != nil || got == nil || len(got) != 0 || why != fmt.Sprintf("the PDF has fewer pages (%d) than the workbook has charts (%d)", pages, pages+1) {
+				t.Errorf("more charts than pages give %v, %q, %v", got, why, err)
 			}
-			if got, err := chartsOfPages(pdf, [][2]int{sizes[0], {sizes[1][0], sizes[1][1] * 2}, sizes[2]}, none); err != nil || got == nil || len(got) != 0 {
-				t.Errorf("a page that frames a chart of another size gives %v, %v", got, err)
+			want := fmt.Sprintf("page %d of %d does not frame chart 2 of 3 whole, %d by %d EMU", pages-1, pages, sizes[1][0], sizes[1][1]*2)
+			if got, why, err := chartsOfPages(pdf, [][2]int{sizes[0], {sizes[1][0], sizes[1][1] * 2}, sizes[2]}, none); err != nil || got == nil || len(got) != 0 || why != want {
+				t.Errorf("a page that frames a chart of another size gives %v, %q, %v; want %q", got, why, err, want)
 			}
 			if left, _ := filepath.Glob(filepath.Join(none, "*")); len(left) != 0 {
 				t.Errorf("the pictures of a PDF that gave none are left: %v", left)
 			}
-			if got, err := chartsOfPages(pdf, sizes[1:], t.TempDir()); err != nil || len(got) != 2 {
+			if got, _, err := chartsOfPages(pdf, sizes[1:], t.TempDir()); err != nil || len(got) != 2 {
 				t.Errorf("the last two pages give %v, %v", got, err)
 			} else {
 				isChart(t, "the last page but one", got[0], sizes[1][0], sizes[1][1], bars[1])
@@ -381,10 +419,20 @@ func TestChartsAreCutFromThePagesOfAPDF(t *testing.T) {
 		z, alone, _ := aloneOf(t, book)
 		pdf := filepath.Join(t.TempDir(), "charts.pdf")
 		madeByLibreOffice(t, writtenCopy(t, z, alone), pdf)
-		if got, err := chartsOfPages(pdf, [][2]int{{2438400, 1714500}}, t.TempDir()); err != nil || got == nil || len(got) != 0 {
-			t.Errorf("pages with no frame give %v, %v", got, err)
+		if got, why, err := chartsOfPages(pdf, [][2]int{{2438400, 1714500}}, t.TempDir()); err != nil || got == nil || len(got) != 0 || !strings.Contains(why, "does not frame chart 1 of 1 whole") {
+			t.Errorf("pages with no frame give %v, %q, %v", got, why, err)
 		}
 	})
+}
+
+// givenToExcel returns the workbook Excel was given to open, by the place it was given to save at.
+func givenToExcel(t *testing.T, made string) string {
+	t.Helper()
+	given, _ := filepath.Glob(filepath.Join(filepath.Dir(made), "docslice-charts-*.xlsx"))
+	if len(given) != 1 {
+		t.Fatalf("Excel was given %v", given)
+	}
+	return given[0]
 }
 
 // excelScript is the script as it was written from the spike's, whole: a change to it is a change here too, and is
@@ -416,7 +464,7 @@ func TestExcelIsAskedForTheChartsOfASheet(t *testing.T) {
 	needsLibreOfficeAndPoppler(t)
 	book := chartBook(t)
 	m, all := aMac(t, []string{Excel}, "", func(_ context.Context, made string) ([]byte, error) {
-		return nil, (LibreOffice{}).PDF(filepath.Join(filepath.Dir(made), askedCharts), made)
+		return nil, (LibreOffice{}).PDF(givenToExcel(t, made), made)
 	})
 	own := &Own{chart: m}
 	found, err := own.charts(book)
@@ -435,7 +483,8 @@ func TestExcelIsAskedForTheChartsOfASheet(t *testing.T) {
 	if a.script != excelScript {
 		t.Errorf("Excel was given\n%s", a.script)
 	}
-	if want := []string{"-", filepath.Join(folder, "asked", "docslice-charts.xlsx"), filepath.Join(folder, "asked", "charts.pdf")}; !reflect.DeepEqual(a.args, want) || a.made != "none" {
+	if want := []string{"-", filepath.Join(folder, "asked", "docslice-charts-"), filepath.Join(folder, "asked", "charts.pdf")}; len(a.args) != 3 || a.args[0] != want[0] ||
+		!regexp.MustCompile("^"+regexp.QuoteMeta(want[1])+`[0-9a-f]{12}\.xlsx$`).MatchString(a.args[1]) || a.args[2] != want[2] || a.made != "none" {
 		t.Errorf("osascript was run with %q, and at the place to save lay %s; want %q and none", a.args, a.made, want)
 	}
 	if !strings.HasSuffix(kept, "-microsoft-none") {
@@ -466,13 +515,13 @@ func TestExcelIsGivenTheCopyToPrint(t *testing.T) {
 	var wasLoose []string
 	var sizes [][2]int
 	m, all := aMac(t, []string{Excel}, "", func(_ context.Context, made string) ([]byte, error) {
-		given := filepath.Join(filepath.Dir(made), askedCharts)
+		given := givenToExcel(t, made)
 		wasLoose = loose(t, given)
 		sizes, _ = framedSizes(given)
 		return nil, nil
 	})
 	_, err := (&Own{chart: m}).charts(book)
-	if err == nil || err.Error() != "Microsoft Excel made no PDF" || len(*all) != 1 {
+	if err == nil || err.Error() != "Microsoft Excel made no PDF of the workbook to cut a sheet's charts from" || !errors.Is(err, ErrNoPDF) || len(*all) != 1 {
 		t.Fatalf("asked %d times: %v", len(*all), err)
 	}
 	if wasLoose != nil || len(sizes) != 3 {
@@ -521,5 +570,51 @@ func TestExcelThatCannotBeAsked(t *testing.T) {
 	defer func() { system = was }()
 	if _, err := (Microsoft{}).ChartPictures(book, t.TempDir()); err == nil || err.Error() != macOnly+"; choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)" {
 		t.Errorf("off a Mac: %v", err)
+	}
+}
+
+// When no chart can be cut from Excel's PDF, the charts stay holes, and the PDF is left with why beside it for a
+// person to look at. The PDF is LibreOffice's, of the workbook as it is, standing in for an Excel that printed no frame.
+func TestWhyNoChartWasCutIsLeftWithThePDF(t *testing.T) {
+	needsLibreOfficeAndPoppler(t)
+	book := chartBook(t)
+	m, _ := aMac(t, []string{Excel}, "", func(_ context.Context, made string) ([]byte, error) {
+		return nil, (LibreOffice{}).PDF(book, made)
+	})
+	own := &Own{chart: m}
+	found, err := own.charts(book)
+	if err != nil || found == nil || len(found) != 0 {
+		t.Fatalf("found %v, %v", found, err)
+	}
+	kept, _ := own.cache(book)
+	why, err := os.ReadFile(filepath.Join(kept, "charts", "charts-not-cut.txt"))
+	if err != nil || string(why) != "the PDF has fewer pages (1) than the workbook has charts (3)\n" {
+		t.Errorf("why says %q, %v", why, err)
+	}
+	if st, err := os.Stat(filepath.Join(kept, "charts", "charts.pdf")); err != nil || st.Size() == 0 {
+		t.Errorf("the PDF is not left: %v", err)
+	}
+}
+
+// The name Excel is given a workbook by is another for another workbook: Excel opens no second one of a name.
+func TestExcelIsGivenEachWorkbookByItsOwnName(t *testing.T) {
+	name := func(content string) string {
+		t.Helper()
+		book := filepath.Join(t.TempDir(), "charts.xlsx")
+		if err := os.WriteFile(book, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		as, err := askedCharts(book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return as
+	}
+	one := name("a book")
+	if !regexp.MustCompile(`^docslice-charts-[0-9a-f]{12}\.xlsx$`).MatchString(one) || one != name("a book") || one == name("another book") {
+		t.Errorf("the names are %s, %s and %s", one, name("a book"), name("another book"))
+	}
+	if _, err := askedCharts(filepath.Join(t.TempDir(), "none.xlsx")); err == nil {
+		t.Error("a workbook that is not there has a name")
 	}
 }
