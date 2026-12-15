@@ -23,7 +23,7 @@ On the Mac with Office:
 
     office-spike/try.sh
 
-That tries the files in `office-spike/samples`; other files are tried by naming them. Only the `office-spike` folder
+That tries the files in `office-spike/files`; other files are tried by naming them. Only the `office-spike` folder
 is needed; it uses nothing else of this repository.
 
 The samples: `deck.pptx` (3 slides: a title, a table and a text box in メイリオ, a chart), `letter.docx` (2 pages: a

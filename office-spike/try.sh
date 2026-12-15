@@ -1,6 +1,6 @@
 #!/bin/bash
 # Asks Microsoft Office, through AppleScript, for what docslice asks LibreOffice for, and writes what happened.
-#   ./try.sh                                     the files in samples/
+#   ./try.sh                                     the files in files/
 #   ./try.sh deck.pptx letter.docx book.xlsx [picture.emf]
 # Everything it makes is in ~/docslice-office-spike and in Office's own folder (see SPIKE.md).
 set -u
@@ -149,7 +149,7 @@ end run
 EOF
 }
 
-[ $# -eq 0 ] && set -- "$(dirname "$0")"/samples/*
+[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/*
 for file in "$@"; do
 	[ -f "$file" ] || { say "$file: no such file"; continue; }
 	name="$(basename "$file")"
