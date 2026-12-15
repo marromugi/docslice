@@ -521,6 +521,7 @@ func TestExcelIsAskedForTheChartsOfASheet(t *testing.T) {
 func TestExcelIsGivenTheCopyToPrint(t *testing.T) {
 	book := chartBook(t)
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	fakePrograms(t, map[string]string{"pdfinfo": "", "pdftoppm": ""})
 	var wasLoose []string
 	var sizes [][2]int
 	m, all := aMac(t, []string{Excel}, "", func(_ context.Context, made string) ([]byte, error) {
@@ -542,6 +543,7 @@ func TestExcelIsGivenTheCopyToPrint(t *testing.T) {
 // of whose charts lies on a sheet asks nobody.
 func TestExcelThatCannotBeAsked(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	fakePrograms(t, map[string]string{"pdfinfo": "", "pdftoppm": ""})
 	book := chartBook(t)
 	for what, c := range map[string]struct {
 		installed []string
