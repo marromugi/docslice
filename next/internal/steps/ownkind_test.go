@@ -13,7 +13,7 @@ func TestABoxOnAnAreaInItsOwnKindAsksForNoKind(t *testing.T) {
 	table := builtArea{n: 1, kind: "table", box: &model.Box{X: 10, Y: 20, W: 300, H: 100}}
 	left := builtArea{n: 2, kind: "text", box: &model.Box{X: 10, Y: 200, W: 300, H: 40}, omitted: true}
 	past := builtArea{n: 3, kind: "figure", box: &model.Box{X: -5, Y: 300, W: 700, H: 50}} // past the page's left and right edges
-	low := builtArea{n: 4, kind: "image", box: &model.Box{X: 0, Y: 100, W: 50, H: 450}} // past the page's bottom edge
+	low := builtArea{n: 4, kind: "image", box: &model.Box{X: 0, Y: 100, W: 50, H: 450}}    // past the page's bottom edge
 	areas := []builtArea{table, left, past, low}
 	for _, c := range []struct {
 		does string
