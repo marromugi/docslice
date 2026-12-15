@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDocumentPages, readDocument } from "./readDocument";
 
-const document = { id: 1, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", createdAt: "2026-12-12T10:01:31.874883Z" };
+const document = { id: 1, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", createdAt: "2026-12-12T10:01:31.874883Z" };
 const page = { n: 1, name: "Data", hidden: false, chartOnly: false, built: true, unreadable: false, doubts: 2 };
 
 describe("parseDocumentPages", () => {

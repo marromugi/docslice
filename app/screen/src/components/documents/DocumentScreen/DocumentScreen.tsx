@@ -48,7 +48,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         <DocumentHeader
           name={screen.name}
           progress={progress}
-          back={screen.back}
+          trail={screen.trail}
           drafts={drafts.items.length}
           canSend={drafts.canSend}
           sending={drafts.sending}

@@ -29,17 +29,19 @@ function plainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 export function useRoute(): UseRoute {
   const url = new URL(useSyncExternalStore(subscribe, currentUrl));
   const { root, view } = parseRoute(url.pathname, url.search);
-  const link = (to: View): LinkProps => {
+  const go = (to: View, replace = false) => {
     const href = pathOf(root, to);
-    return {
-      href,
-      onClick: (event) => {
-        if (!plainClick(event)) return;
-        event.preventDefault();
-        window.history.pushState(null, "", href);
-        window.dispatchEvent(new Event(moved));
-      },
-    };
+    if (replace) window.history.replaceState(null, "", href);
+    else window.history.pushState(null, "", href);
+    window.dispatchEvent(new Event(moved));
   };
-  return { view, link };
+  const link = (to: View): LinkProps => ({
+    href: pathOf(root, to),
+    onClick: (event) => {
+      if (!plainClick(event)) return;
+      event.preventDefault();
+      go(to);
+    },
+  });
+  return { view, link, go };
 }

@@ -12,6 +12,7 @@ export const fileIcon = tv({
       sheet: "text-green-700",
       slide: "text-orange-600",
       page: "text-muted",
+      folder: "text-amber-600",
     },
   },
 });

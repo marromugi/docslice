@@ -65,3 +65,42 @@ it("follows the browser's back button", () => {
   });
   expect(screen.getByText('{"screen":"documents"}')).toBeDefined();
 });
+
+function Going() {
+  const route = useRoute();
+  return (
+    <>
+      <p>{JSON.stringify(route.view)}</p>
+      <button
+        type="button"
+        onClick={() => {
+          route.go({ screen: "folder", folder: "a" });
+        }}
+      >
+        push
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          route.go({ screen: "folder", folder: "b" }, true);
+        }}
+      >
+        replace
+      </button>
+    </>
+  );
+}
+
+it("goes to a view, adding to the history or taking the current URL's place", () => {
+  window.history.replaceState(null, "", "/TOKEN/");
+  render(<Going />);
+  const before = window.history.length;
+  fireEvent.click(screen.getByRole("button", { name: "push" }));
+  expect(window.location.pathname + window.location.search).toBe("/TOKEN/folder?name=a");
+  expect(window.history.length).toBe(before + 1);
+  expect(screen.getByText('{"screen":"folder","folder":"a"}')).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "replace" }));
+  expect(window.location.pathname + window.location.search).toBe("/TOKEN/folder?name=b");
+  expect(window.history.length).toBe(before + 1);
+  expect(screen.getByText('{"screen":"folder","folder":"b"}')).toBeDefined();
+});

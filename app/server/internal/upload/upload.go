@@ -1,5 +1,5 @@
-// Package upload takes in a source file the person gives the app: it puts a copy of it in a folder of its own, beside
-// an empty WORK folder, and records the document.
+// Package upload takes in a source file the person gives the app: it puts a copy of it in a folder of its own, named
+// for the day it was added and the file, beside an empty WORK folder, and records the document.
 package upload
 
 import (
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -69,7 +70,8 @@ func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (stor
 	if err := os.MkdirAll(u.dir, 0o700); err != nil {
 		return store.Document{}, false, fmt.Errorf("make the folder for documents: %w", err)
 	}
-	folder, err := os.MkdirTemp(u.dir, "doc-")
+	now := u.now()
+	folder, err := newFolder(u.dir, folderName(name, now))
 	if err != nil {
 		return store.Document{}, false, fmt.Errorf("make a folder for %s: %w", name, err)
 	}
@@ -95,12 +97,56 @@ func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (stor
 	if err := os.Mkdir(work, 0o700); err != nil {
 		return store.Document{}, false, fmt.Errorf("make the WORK folder for %s: %w", name, err)
 	}
-	doc, created, err := u.docs.Add(ctx, store.NewDocument{Name: name, File: file, Work: work, SHA256: sum, CreatedAt: u.now()})
+	doc, created, err := u.docs.Add(ctx, store.NewDocument{Name: name, File: file, Work: work, SHA256: sum, CreatedAt: now})
 	if err != nil {
 		return store.Document{}, false, err
 	}
 	keep = created
 	return doc, created, nil
+}
+
+// maxStemRunes is the most of the file's name, less its extension, a folder's name takes.
+const maxStemRunes = 60
+
+// folderName returns the name of the folder a file named name, added at, is kept in: the date it was added and the
+// name less its extension, such as 2026-12-15_見積書. Characters that some systems refuse in a file name become '_'.
+func folderName(name string, at time.Time) string {
+	stem := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || unicode.IsControl(r) {
+			return '_'
+		}
+		return r
+	}, strings.TrimSuffix(name, filepath.Ext(name)))
+	if runes := []rune(stem); len(runes) > maxStemRunes {
+		stem = string(runes[:maxStemRunes])
+	}
+	stem = strings.Trim(stem, " .")
+	if stem == "" {
+		stem = "document"
+	}
+	return at.Format("2006-01-02") + "_" + stem
+}
+
+// maxSameName is how many folders of one name newFolder tries: name, then name-2 up to name-maxSameName.
+const maxSameName = 1000
+
+// newFolder makes a new folder named name in dir, or name-2, name-3 and on when that is taken, and returns its path.
+func newFolder(dir, name string) (string, error) {
+	for n := 1; n <= maxSameName; n++ {
+		try := name
+		if n > 1 {
+			try = fmt.Sprintf("%s-%d", name, n)
+		}
+		path := filepath.Join(dir, try)
+		err := os.Mkdir(path, 0o700)
+		if err == nil {
+			return path, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("%d folders named %s are there already", maxSameName, name)
 }
 
 // baseName returns what follows the last path separator in name, as a client may send a path. Only this system's

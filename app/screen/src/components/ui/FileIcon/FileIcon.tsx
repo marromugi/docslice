@@ -18,6 +18,7 @@ export function FileIcon({ shape, className, ...props }: FileIconProps) {
         </>
       ) : null}
       {shape === "page" ? <path d="M5 2.5h6.5L15 6v11.5H5zM11.5 2.5V6H15" /> : null}
+      {shape === "folder" ? <path d="M2.5 5a1 1 0 0 1 1-1h4l1.5 2h7.5a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z" /> : null}
     </svg>
   );
 }
