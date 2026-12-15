@@ -21,6 +21,7 @@ type node struct {
 	shape string
 	ids   map[string]bool
 	told  map[string]bool // ids of the shapes its name was read from
+	guess bool            // a bare text that a line's end was put at by position, made a box
 }
 
 // end is what a line's end is at.
@@ -148,6 +149,7 @@ type building struct {
 	outOf    map[*node][]*edge
 	reached  map[*node]bool
 	unlinked []*node
+	alone    []*node // the boxes no line reaches, named or not, that are this area's
 }
 
 func set(ids ...string) map[string]bool {
@@ -241,6 +243,7 @@ func (b *building) endOf(ln *model.Line, k int) end {
 			f := texts[0]
 			b.removeFree(f)
 			n := textNode(f, true)
+			n.guess = true
 			b.nodes, b.nodeOf[f.ID] = append(b.nodes, n), n
 			return end{n: n, mark: byPosition}
 		}
@@ -1155,6 +1158,14 @@ func (b *building) walk() {
 		if n.name != "" && !b.reached[n] && !told {
 			b.unlinked = append(b.unlinked, n)
 		}
+		elsewhere := true
+		for id := range n.ids {
+			elsewhere = elsewhere && (b.others[id] || b.hidden[id])
+		}
+		if !b.reached[n] && !told && !elsewhere {
+			b.alone = append(b.alone, n)
+		}
 	}
 	sort.SliceStable(b.unlinked, func(i, j int) bool { return byPlace(b.unlinked[i].box, b.unlinked[j].box) })
+	sort.SliceStable(b.alone, func(i, j int) bool { return byPlace(b.alone[i].box, b.alone[j].box) })
 }
