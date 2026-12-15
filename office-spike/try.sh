@@ -1,6 +1,6 @@
 #!/bin/bash
 # Asks Microsoft Office, through AppleScript, for what docslice asks LibreOffice for, and writes what happened.
-#   ./try.sh                                     the files in files/
+#   ./try.sh                                     files/deck.pptx: what is still not answered
 #   ./try.sh deck.pptx letter.docx book.xlsx [picture.emf]
 # Everything it makes is in ~/docslice-office-spike and in Office's own folder (see SPIKE.md).
 set -u
@@ -72,34 +72,35 @@ version "Microsoft Word"
 version "Microsoft Excel"
 say ""
 
-# PowerPoint answers a save at once and writes the file later, if at all: the file is waited for before the deck is
-# closed, and what the script returns is how long that took.
-slides() { # src pdf saving
-	ask "PowerPoint, save to $3" "$2" "$1" "$2" "$3" <<'EOF'
-on run {src, made, saving}
-	set madeFile to POSIX file made
-	set madeText to madeFile as text
-	if saving is "an alias of an empty file" then do shell script "touch " & quoted form of made
+# PowerPoint answers a save without an error and no PDF is where it was asked for. Each way is tried, the file waited
+# for, and then anything PowerPoint wrote anywhere it can write is looked for.
+own="$HOME/Library/Containers/com.microsoft.Powerpoint"
+
+slides() { # label src made touching saving
+	touch "$out/mark"
+	sleep 1
+	ask "PowerPoint, $1" "$3" "$2" "$3" "$4" "$5" <<'EOF'
+on run {src, made, touching, saving}
+	if touching is "yes" then do shell script "touch " & quoted form of made
+	set target to made
+	if saving is "posix file" then set target to POSIX file made
+	if saving is "hfs text" then set target to (POSIX file made) as text
+	set nowAt to "not known"
 	tell application "Microsoft PowerPoint"
 		open src
 		set deck to active presentation
 		try
-			if saving is "posix path" then
-				save deck in made as save as PDF
-			else if saving is "posix file" then
-				save deck in madeFile as save as PDF
-			else if saving is "hfs text" then
-				save deck in madeText as save as PDF
-			else
-				save deck in (madeFile as alias) as save as PDF
-			end if
+			save deck in target as save as PDF
 		on error what number n
 			close deck saving no
 			error "SAVE: " & what & " (" & n & ")"
 		end try
+		try
+			set nowAt to (full name of deck) as text
+		end try
 	end tell
 	set waited to 0
-	repeat 30 times
+	repeat 15 times
 		try
 			do shell script "test -s " & quoted form of made
 			exit repeat
@@ -108,17 +109,23 @@ on run {src, made, saving}
 		set waited to waited + 1
 	end repeat
 	tell application "Microsoft PowerPoint" to close deck saving no
-	return "waited " & waited & "s for the file"
+	return "waited " & waited & "s; the deck is now " & nowAt
 end run
 EOF
+	local code=$? new
+	new="$(find "$own" "$(dirname "$inside")" "$out" -type f -size +0 -newer "$out/mark" \( -name '*.pdf' -o -name '*spike*' -o -name '*deck*' \) 2>/dev/null | head -4 | tr '\n' ' ')"
+	[ -n "$new" ] && say "      written since: $new"
+	return $code
 }
 
-slidesAnyWay() { # src pdf
-	local saving
-	for saving in "posix path" "hfs text" "posix file" "an alias of an empty file"; do
-		slides "$1" "$2" "$saving" && return 0
-	done
-	return 1
+slidesEveryWay() { # src stem
+	slides "an empty file there, posix file" "$1" "$out/$2-a.pdf" yes "posix file"
+	slides "an empty file there, hfs text" "$1" "$out/$2-b.pdf" yes "hfs text"
+	slides "an empty file there, posix path" "$1" "$out/$2-c.pdf" yes "posix path"
+	slides "a bare name" "$1" "docslice-spike-$2-d.pdf" no "posix path"
+	slides "PowerPoint's own folder, posix file" "$1" "$own/Data/Documents/docslice-spike-$2-e.pdf" no "posix file"
+	slides "PowerPoint's own folder, hfs text" "$1" "$own/Data/Documents/docslice-spike-$2-f.pdf" no "hfs text"
+	slides "Office's folder, an empty file there, posix file" "$1" "$inside/$2-g.pdf" yes "posix file"
 }
 
 document() { # src pdf
@@ -204,7 +211,7 @@ end run
 EOF
 }
 
-[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/*
+[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/deck.pptx # what is still not answered; name files to try others
 for file in "$@"; do
 	[ -f "$file" ] || { say "$file: no such file"; continue; }
 	name="$(basename "$file")"
@@ -216,11 +223,7 @@ for file in "$@"; do
 	say "$name"
 	case "$ext" in
 	pptx)
-		say " outside Office's folder:"
-		slidesAnyWay "$outside" "$out/outside-$stem.pdf" || {
-			say " inside Office's folder:"
-			slidesAnyWay "$copied" "$inside/$stem.pdf"
-		}
+		slidesEveryWay "$outside" "$stem"
 		;;
 	docx)
 		say " outside Office's folder:"

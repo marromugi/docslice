@@ -23,7 +23,7 @@ On the Mac with Office:
 
     office-spike/try.sh
 
-That tries the files in `office-spike/files`; other files are tried by naming them. Only the `office-spike` folder
+That tries `office-spike/files/deck.pptx`, the one question not answered yet; other files are tried by naming them. Only the `office-spike` folder
 is needed; it uses nothing else of this repository.
 
 The samples: `deck.pptx` (3 slides: a title, a table and a text box in メイリオ, a chart), `letter.docx` (2 pages: a
@@ -67,6 +67,20 @@ Second run, the same Mac:
   as a PDF works on a file outside Office's folder with no dialog; all three PDFs were the same size, so what each
   holds is not known yet. `try.sh` now says the pages of each PDF and the first words of each page.
 - Nothing differed between outside and inside Office's folder, so inside is now tried only when outside fails.
+
+Third run, the same Mac:
+
+- Excel saves the whole workbook as a PDF whichever sheet is named: 5 pages for `book.xlsx`, in sheet order. A
+  worksheet's cells and its charts fall on pages as it prints (the two charts of the first sheet on a page of their
+  own, after the cells); the sheet that is a chart and nothing else is one page. Saving a chart itself makes nothing.
+  So a chart's picture can come from a page of a PDF, of a copy of the workbook where each chart is a chart sheet.
+- Word: 2 pages, as LibreOffice lays the same file out.
+- PowerPoint puts an EMF on a slide (the slide then counts 3 shapes).
+- PowerPoint, saving: with no file at the place, three ways failed with "cannot make the file into an alias" (-1700),
+  so it wants a file that is there; with an empty file there and an alias given, no error, and the file was still
+  empty 30 s later. The run before, the same requests gave no error at all. Where, if anywhere, it writes is the open
+  question: `try.sh` now tries seven ways and then looks for anything written under PowerPoint's own folder, Office's
+  folder and its own.
 
 The Mac this is written on has no Microsoft Office, so each change to the AppleScript in `try.sh` is first run on the
 other Mac. A failure that says the script could not be understood is a mistake in the script, not an answer.
