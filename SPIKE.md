@@ -56,5 +56,17 @@ First run, 2026-12-15, macOS 26.6.2, Office 16.115.3:
   saving the workbook as a PDF is tried too.
 - The EMF script did not compile: `left` is not what PowerPoint calls a picture's place. The place is now left out.
 
+Second run, the same Mac:
+
+- Word again, 0 to 1 s.
+- PowerPoint opens a deck given as a POSIX path, an alias or HFS text, and from the shell: the -9074 was `POSIX file`
+  inside the tell block. Every save returned without an error and no PDF was there when the script, which closed the
+  deck right after, ended. `try.sh` now waits for the file before closing.
+- Excel counts: 3 sheets, 2 worksheets, and the charts on each. `save as picture` fails with -50 on a chart object
+  and on its chart, with or without a type, outside and inside Office's folder. Saving the workbook, or a worksheet,
+  as a PDF works on a file outside Office's folder with no dialog; all three PDFs were the same size, so what each
+  holds is not known yet. `try.sh` now says the pages of each PDF and the first words of each page.
+- Nothing differed between outside and inside Office's folder, so inside is now tried only when outside fails.
+
 The Mac this is written on has no Microsoft Office, so each change to the AppleScript in `try.sh` is first run on the
 other Mac. A failure that says the script could not be understood is a mistake in the script, not an answer.
