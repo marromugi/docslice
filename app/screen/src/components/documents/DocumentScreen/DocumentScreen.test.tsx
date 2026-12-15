@@ -78,6 +78,13 @@ const answers: Record<string, [number, unknown]> = {
 };
 
 const page1: [number, unknown] = answers["api/documents/7/pages/1"] ?? [404, null];
+const book: [number, unknown] = answers["api/documents/7"] ?? [404, null];
+
+/** Has the document be slides, until the test ends. */
+function readSlides() {
+  const deck = { ...document, name: "deck.pptx", file: "/d/deck.pptx" };
+  answers["api/documents/7"] = [200, { document: deck, pages: [{ ...summary, n: 1, name: null, doubts: 1 }] }];
+}
 
 /** Page 1 as build reports it once it read boxes and lines from the flow in area 2, until the test ends. */
 function readFlow() {
@@ -179,6 +186,7 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   window.history.replaceState(null, "", "/");
   answers["api/documents/7/pages/1"] = page1;
+  answers["api/documents/7"] = book;
 });
 
 function open(url: string) {
@@ -1167,6 +1175,54 @@ it("moves a box up with ArrowUp and takes it out with Backspace, takes no key du
     ["POST", { page: 1, boxes: [drawnAt(0.6, 0.595), drawnAt(0.1, 0.1)] }],
     ["POST", { page: 1, boxes: [drawnAt(0.1, 0.1)] }],
   ]);
+});
+
+it("keeps how a slide's box is to be laid out apart from its note, through a move and a link, shows it in the draft, and lets it go when emptied", async () => {
+  readSlides();
+  await openWith([drawnAt(0.1, 0.1, { said: "表です", reshape: "行が月" }), drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note: 表です" }));
+  const bar = within(screen.getByRole("group", { name: "Box A" }));
+  const layout = bar.getByRole<HTMLTextAreaElement>("textbox", { name: "Layout of box A" });
+  expect(layout.value).toBe("行が月");
+  expect(bar.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on box A" }).value).toBe("表です");
+
+  fireEvent.change(layout, { target: { value: " 行が月、 列が店 " } });
+  fireEvent.keyDown(layout, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(layout, { key: "Enter" });
+  await settled();
+  fireEvent.keyDown(stage(), { key: "ArrowRight" });
+  fireEvent.keyUp(stage(), { key: "ArrowRight" });
+  await settled();
+  fireEvent.change(bar.getByRole("combobox", { name: "What box A is linked to" }), { target: { value: "box B" } });
+  await settled();
+  fireEvent.change(bar.getByRole("combobox", { name: "What box A is linked to" }), { target: { value: "" } });
+  await settled();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(within(screen.getByRole("list", { name: "The draft" })).getByText("Layout: 行が月、 列が店")).toBeDefined();
+  fireEvent.change(layout, { target: { value: "  " } });
+  fireEvent.blur(layout);
+  await settled();
+  expect(within(screen.getByRole("list", { name: "The draft" })).queryByText(/^Layout:/)).toBeNull();
+
+  const laid = drawnAt(0.1, 0.1, { said: "表です", reshape: "行が月、 列が店" });
+  const moved = { ...laid, at: [0.105, 0.1, 0.2, 0.2] };
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [laid, drawnAt(0.5, 0.5)] }],
+    ["POST", { page: 1, boxes: [moved, drawnAt(0.5, 0.5)] }],
+    ["POST", { page: 1, boxes: [{ ...moved, as: "on", to: "B" }, drawnAt(0.5, 0.5)] }],
+    ["POST", { page: 1, boxes: [moved, drawnAt(0.5, 0.5)] }],
+    ["POST", { page: 1, boxes: [drawnAt(0.105, 0.1, { said: "表です" }), drawnAt(0.5, 0.5)] }],
+  ]);
+});
+
+it("asks no layout of a box on a document that isn't slides, and sends on the one a box holds", async () => {
+  await openWith([drawnAt(0.1, 0.1, { reshape: "行が月" })]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  const bar = within(screen.getByRole("group", { name: "Box A" }));
+  expect(bar.queryByRole("textbox", { name: "Layout of box A" })).toBeNull();
+  fireEvent.change(bar.getByRole("combobox", { name: "Kind of box A" }), { target: { value: "table" } });
+  await settled();
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "table", at: [0.1, 0.1, 0.2, 0.2], said: "", reshape: "行が月" }] }]]);
 });
 
 it("starts each box's note from its own, keeps it on leaving the field but not on Shift+Enter or an Enter that ends composing, and keeps how a box is linked when its link is dragged elsewhere", async () => {

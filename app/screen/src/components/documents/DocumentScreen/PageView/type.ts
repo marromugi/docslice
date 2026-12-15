@@ -12,6 +12,8 @@ export type PageViewProps = {
   doubts: number | null;
   /** The page's picture. */
   picture: string;
+  /** The document is slides: the one whose areas a box can ask a layout of. */
+  slides: boolean;
   /** The areas some doubt is about. */
   doubted: ReadonlySet<number>;
   selected: number | null;

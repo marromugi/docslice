@@ -11,6 +11,8 @@ export type DraftItem = {
   /** The kind its box says, or flow for words on a flow, for its color; null for the rest. */
   kind: string | null;
   text: string;
+  /** How its box's text is to be laid out; left out when it is no box, or its box asks none. */
+  layout?: string;
   /** Whether its box overlaps none of the areas its page has now; undefined when it is no box, or those areas aren't
    * known. */
   overNoArea?: boolean;

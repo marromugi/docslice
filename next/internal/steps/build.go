@@ -50,6 +50,9 @@ type area struct {
 	leftOut  bool
 	omitted  bool
 	facts    pyjson.Object
+	reshape  string       // of a slide's: how it reads, as areas.json says
+	texts    []place.Text // of a slide's: every text that landed in it
+	picture  string       // of a slide's shown as a picture: the line that places the picture
 }
 
 // spot returns where the area is marked: what it covers, else where areas.json puts it.
@@ -79,8 +82,12 @@ type block struct{ key, markdown string }
 func slidePlaced(p *place.Placement) placed {
 	out := placed{doubts: p.Doubts, markdown: write.Markdown(p), settled: p.Settled, answersNotApplied: p.AnswersNotApplied, refusals: p.Refusals}
 	for _, a := range p.Areas {
+		picture := ""
+		if a.Box != nil && a.Has(kinds.Picture) {
+			picture = write.Picture(a)
+		}
 		out.areas = append(out.areas, area{n: a.N, kind: a.Kind, label: a.Label, box: a.Box, hint: a.Hint, pictured: a.Has(kinds.Picture), flow: a.Flow,
-			blanked: a.Blanked, leftOut: a.LeftOut, omitted: a.Omitted,
+			blanked: a.Blanked, leftOut: a.LeftOut, omitted: a.Omitted, reshape: a.Reshape, texts: a.Texts(), picture: picture,
 			facts: pyjson.Object{{Key: "items", Value: len(a.Items)}, {Key: "shapes", Value: a.Shapes}, {Key: "pictures", Value: a.Pictures}, {Key: "links", Value: a.Links}}})
 	}
 	for _, b := range write.Blocks(p) {

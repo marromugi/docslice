@@ -14,6 +14,9 @@ export type DrawnBox = {
   kind: string;
   at: At;
   said: string;
+  /** How the text in the box is to be laid out, in a person's words, for the `reshape` of the area the box becomes; left
+   * out when nothing is asked. */
+  reshape?: string;
   /** What the box is to another box (its letter) or area (its number); both or neither. */
   as?: "on" | "refer";
   to?: string | number;

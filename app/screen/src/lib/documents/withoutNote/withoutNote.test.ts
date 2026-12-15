@@ -40,6 +40,8 @@ it("names a box pointed at by its new letter once a box before it is gone, and l
 it("takes the relation off a box that pointed at the box gone", () => {
   const d: DrawnBox = { kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "x", as: "refer", to: "B" };
   expect(withoutNote({ on: "areas", page: 1, boxes: [a, b, d], said: "", ordered: false }, 1)?.boxes).toEqual([a, { kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "x" }]);
+  const laid: DrawnBox = { ...d, reshape: "表にする" };
+  expect(withoutNote({ on: "areas", page: 1, boxes: [a, b, laid], said: "", ordered: false }, 1)?.boxes[1]).toEqual({ kind: "omit", at: [0, 0.9, 0.1, 0.1], said: "x", reshape: "表にする" });
 });
 
 it("leaves nothing when the last note goes", () => {

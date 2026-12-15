@@ -8,6 +8,8 @@ import type { PageItem } from "./pageItems";
 export type UseDocumentScreen = {
   /** The document's name; null until it is read. */
   name: string | null;
+  /** The document is slides (.pptx); false until it is read. */
+  slides: boolean;
   /** Back to the document list. */
   back: LinkProps;
   pages: ReadState<PageItem[]>;

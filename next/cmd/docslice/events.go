@@ -213,10 +213,16 @@ type arranged struct {
 	PiecesChanged      []string `json:"pieces_changed"`
 	Problems           []string `json:"problems"`
 	Moved              int      `json:"moved"`
+	Shaped             []string `json:"shaped,omitempty"`          // with the next, only of a run that read a shape
+	ShapesNotUsed      []string `json:"shapes_not_used,omitempty"` // the pieces; why each was not used can quote the document
 }
 
 func arrangedOf(r *steps.Arranged) arranged {
-	return arranged{r.Pieces, r.Placed, list(r.Omitted), list(r.NotInTheOutline), r.HeadingsAdded, r.HeadingsFromPieces, list(r.PiecesChanged), list(r.Problems), r.Moved}
+	notUsed := make([]string, len(r.ShapesNotUsed))
+	for i, n := range r.ShapesNotUsed {
+		notUsed[i] = n.Piece
+	}
+	return arranged{r.Pieces, r.Placed, list(r.Omitted), list(r.NotInTheOutline), r.HeadingsAdded, r.HeadingsFromPieces, list(r.PiecesChanged), list(r.Problems), r.Moved, r.Shaped, notUsed}
 }
 
 type failure struct {

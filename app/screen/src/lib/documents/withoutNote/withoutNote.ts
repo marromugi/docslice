@@ -1,4 +1,5 @@
 import { boxLetter } from "@/lib/documents/boxLetter";
+import { relinked } from "@/lib/documents/relinked";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
 
 /** box as it reads once the box at index is gone: the boxes after it move up a letter, so a box it points at by
@@ -7,7 +8,7 @@ function relettered(box: DrawnBox, index: number, boxes: readonly DrawnBox[]): D
   if (typeof box.to !== "string") return box;
   const named = box.to;
   const to = boxes.findIndex((_, i) => boxLetter(i) === named);
-  if (to === index) return { kind: box.kind, at: box.at, said: box.said };
+  if (to === index) return relinked(box, null);
   return to > index ? { ...box, to: boxLetter(to - 1) } : box;
 }
 
