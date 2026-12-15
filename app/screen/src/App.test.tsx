@@ -54,9 +54,14 @@ it("lists each document with the line that slices it in Claude Code", async () =
   renderApp();
   expect(await screen.findByText("deck.pptx")).toBeDefined();
   expect(screen.getByRole("link", { name: "deck.pptx" }).getAttribute("href")).toBe("/documents/2?page=1");
-  expect(screen.getByText("/docslice:slice /d/2/deck.pptx /d/2/work")).toBeDefined();
-  expect(screen.getByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
+  expect(screen.queryByText(/docslice:slice/)).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Copy" }).map((b) => b.getAttribute("title"))).toEqual([
+    "/docslice:slice /d/2/deck.pptx /d/2/work",
+    "/docslice:slice /d/1/book.xlsx /d/1/work",
+  ]);
   expect(screen.getByText("book.xlsx")).toBeDefined();
+  expect(screen.getAllByText(/^Added /)).toHaveLength(2);
+  expect(screen.queryByRole("columnheader", { name: "Added" })).toBeNull();
   expect(screen.getAllByRole("row")).toHaveLength(3);
   expect(screen.queryByText("No documents yet.")).toBeNull();
 });
@@ -75,7 +80,7 @@ it("starts each name with the picture of its kind, read from the file or, with n
   await screen.findByText("deck.xlsx");
   const firstCells = screen.getAllByRole("row").slice(1).map((row) => row.querySelector("td"));
   const label = (node: ChildNode | null | undefined) => (node instanceof Element ? node.getAttribute("aria-label") : null);
-  expect(firstCells.map((cell) => [label(cell?.firstElementChild?.firstChild), cell?.textContent])).toEqual([
+  expect(firstCells.map((cell) => [label(cell?.firstElementChild?.firstChild), cell?.querySelector("a")?.textContent])).toEqual([
     ["Slides (.pptx)", "deck.xlsx"],
     ["Spreadsheet (.xlsx)", "old.xlsx"],
     ["Other file", "notes.txt"],
@@ -110,7 +115,7 @@ it("lists the document added once the upload is done", async () => {
   expect(await screen.findByText("No documents yet.")).toBeDefined();
   const chooser = screen.getByLabelText("choose one");
   fireEvent.change(chooser, { target: { files: [new File(["PK"], "book.xlsx")] } });
-  expect(await screen.findByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
+  expect(await screen.findByTitle("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   expect(screen.queryByText("No documents yet.")).toBeNull();
 });
 
@@ -132,7 +137,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   const first = answers.at(-2);
   if (reloaded === undefined || first === undefined) throw new Error(`expected two list requests, got ${String(answers.length)}`);
   reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" }] })));
-  expect(await screen.findByText("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
+  expect(await screen.findByTitle("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   first(new Response('{"documents":[]}'));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByText("No documents yet.")).toBeNull();

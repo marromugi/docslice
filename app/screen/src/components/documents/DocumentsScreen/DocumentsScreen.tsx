@@ -45,28 +45,27 @@ export function DocumentsScreen() {
           >
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Added</th>
+                <th className="w-3/5">Name</th>
                 <th>Progress</th>
-                <th>To slice it, paste into Claude Code</th>
+                <th className="whitespace-nowrap">Slice in Claude Code</th>
               </tr>
             </thead>
             <tbody>
               {documents.documents.map((d) => (
                 <tr key={d.id}>
                   <td>
-                    <div className="flex items-center gap-1.5">
+                    <div className="grid grid-cols-[auto_1fr] items-center gap-x-1.5">
                       <FileKindIcon kind={fileKind(d)} />
                       <a {...link({ screen: "document", id: d.id, page: 1 })} className="text-accent hover:underline">
                         {d.name}
                       </a>
+                      <span className={clsx("col-start-2", "text-xs text-muted")}>Added {d.createdAt.toLocaleString()}</span>
                     </div>
                   </td>
-                  <td>{d.createdAt.toLocaleString()}</td>
                   <td>
                     <DocumentProgress id={d.id} />
                   </td>
-                  <td>{d.file === "" ? <span className="text-muted">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} />}</td>
+                  <td>{d.file === "" ? <span className="text-muted">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} hideCommand />}</td>
                 </tr>
               ))}
             </tbody>

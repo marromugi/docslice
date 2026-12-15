@@ -3,8 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { CommandLineProps } from "./type";
 
-/** Shows a command line with a button that copies it. */
-export function CommandLine({ command }: CommandLineProps) {
+/** A button that copies a command line, shown beside it unless hidden. */
+export function CommandLine({ command, hideCommand = false }: CommandLineProps) {
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const copy = () => {
     navigator.clipboard.writeText(command).then(
@@ -18,17 +18,19 @@ export function CommandLine({ command }: CommandLineProps) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code
-        className={clsx(
-          // typography
-          "text-[0.8125rem]",
-          // wrapping
-          "break-all",
-        )}
-      >
-        {command}
-      </code>
-      <Button type="button" onClick={copy}>
+      {hideCommand && copied !== "failed" ? null : (
+        <code
+            className={clsx(
+            // typography
+            "text-[0.8125rem]",
+            // wrapping
+            "break-all",
+          )}
+        >
+          {command}
+        </code>
+      )}
+      <Button type="button" onClick={copy} title={hideCommand ? command : undefined}>
         {copied === "yes" ? "Copied" : "Copy"}
       </Button>
       {copied === "failed" ? <span className="text-error">The browser didn't allow copying: select the line and copy it.</span> : null}
