@@ -413,6 +413,10 @@ type missing struct{}
 func (missing) Error() string { return "" }
 
 func doctor(args) error {
+	office, err := draw.Office()
+	if err != nil {
+		return err
+	}
 	h := steps.Doctor()
 	lacking := false
 	for _, p := range h.Programs {
@@ -439,6 +443,8 @@ func doctor(args) error {
 		documents += " (pdftohtml (poppler) is not on PATH)"
 	case errors.Is(h.Docx, draw.ErrNotTried):
 		documents += " (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"
+	case h.Docx != nil && office == "microsoft":
+		documents += " (" + h.Docx.Error() + ")"
 	case h.Docx != nil:
 		documents += " (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"
 	}

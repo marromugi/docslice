@@ -19,9 +19,9 @@ type Program struct {
 type Health struct {
 	Programs       []Program
 	Slides, Sheets bool  // every program their pictures need is here
-	Office         bool  // without it a sheet's charts and EMF images are not drawn
-	Documents      bool  // every program a document's pages need is here, and LibreOffice drew a docx
-	Docx           error // why a docx cannot be drawn when the programs slides need are here; nil otherwise
+	Office         bool  // LibreOffice is here: without it a sheet's charts and EMF images are not drawn
+	Documents      bool  // every program a document's pages need is here, and the office program chosen drew a docx
+	Docx           error // why a docx cannot be drawn when the programs its PDF and pages need are here; nil otherwise
 }
 
 // ErrNoPdftohtml is a docx that cannot be drawn for want of pdftohtml. It is not one of the programs listed, so that
@@ -36,28 +36,42 @@ func onPath(tool string) string {
 	return path
 }
 
-// Doctor looks for the outside programs, and has LibreOffice draw a docx when every program a document needs is here.
+// Doctor looks for the outside programs the office program chosen needs, and has it draw a docx when every program
+// a document needs is here. One that cannot be chosen here is taken for LibreOffice: draw.Office says why it cannot.
 func Doctor() Health {
-	office, toppm, totext, info, html, browser := onPath("soffice"), onPath("pdftoppm"), onPath("pdftotext"), onPath("pdfinfo"), onPath("pdftohtml"), draw.Browser()
+	soffice, toppm, totext, info, html, browser := onPath("soffice"), onPath("pdftoppm"), onPath("pdftotext"), onPath("pdfinfo"), onPath("pdftohtml"), draw.Browser()
+	poppler := toppm != "" && totext != "" && info != ""
+	slides, documents := soffice != "", soffice != "" // what makes their PDF is here
+	programs := []Program{{"soffice (LibreOffice)", soffice, "on PATH", "pictures of slides and documents; pictures of a sheet's charts and EMF images"}}
+	if office, _ := draw.Office(); office == "microsoft" {
+		m := draw.Microsoft{}
+		script, deck, doc := onPath("osascript"), m.Installed(draw.PowerPoint), m.Installed(draw.Word)
+		slides, documents = script != "" && deck != "", script != "" && doc != ""
+		programs = []Program{
+			{"osascript (macOS)", script, "on PATH", "asking Microsoft Office"},
+			{draw.PowerPoint, deck, "installed on this Mac", "pictures of slides"},
+			{draw.Word, doc, "installed on this Mac", "pictures of documents"},
+			{"soffice (LibreOffice)", soffice, "on PATH", "pictures of a sheet's charts and EMF images"},
+		}
+	}
 	h := Health{
-		Programs: []Program{
-			{"soffice (LibreOffice)", office, "on PATH", "pictures of slides and documents; pictures of a sheet's charts and EMF images"},
-			{"pdftoppm (poppler)", toppm, "on PATH", "every picture"},
-			{"pdftotext (poppler)", totext, "on PATH", "where the drawn text lies"},
-			{"pdfinfo (poppler)", info, "on PATH", "pictures of slides; pages of documents"},
-			{"a Chromium browser", browser, "Chrome or Chromium, or DOCSLICE_BROWSER set to its program", "pictures of sheets"},
-		},
-		Slides: office != "" && toppm != "" && totext != "" && info != "",
+		Programs: append(programs,
+			Program{"pdftoppm (poppler)", toppm, "on PATH", "every picture"},
+			Program{"pdftotext (poppler)", totext, "on PATH", "where the drawn text lies"},
+			Program{"pdfinfo (poppler)", info, "on PATH", "pictures of slides; pages of documents"},
+			Program{"a Chromium browser", browser, "Chrome or Chromium, or DOCSLICE_BROWSER set to its program", "pictures of sheets"},
+		),
+		Slides: slides && poppler,
 		Sheets: toppm != "" && totext != "" && browser != "",
-		Office: office != "",
+		Office: soffice != "",
 	}
 	switch {
-	case !h.Slides:
+	case !documents || !poppler:
 	case html == "":
 		h.Docx = ErrNoPdftohtml
 	default:
 		h.Docx = draw.DrawsDocx()
 	}
-	h.Documents = h.Slides && h.Docx == nil
+	h.Documents = documents && poppler && h.Docx == nil
 	return h
 }

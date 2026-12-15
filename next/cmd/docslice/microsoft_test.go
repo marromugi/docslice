@@ -1,0 +1,110 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// With Microsoft Office chosen, doctor says which of its apps are here, and why Word drew no docx in words that say
+// what to do. An app that is not installed is a missing program; Word that is not let is not.
+func TestDoctorWithMicrosoftOffice(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Microsoft Office is chosen on a Mac only")
+	}
+	osascript := func(installed, answer string) string {
+		return "#!/bin/sh\nif [ \"$1\" = -l ]; then case \"$4\" in " + installed + ") echo \"/Applications/$4.app\";; esac; exit 0; fi\n" +
+			"cat > /dev/null\n" + answer + "\n"
+	}
+	const both = "com.microsoft.Word|com.microsoft.Powerpoint"
+	for _, c := range []struct {
+		name, osascript string
+		code            int
+		want            []string
+	}{
+		{"ready", osascript(both, `printf pdf > "$3"`), 0, []string{
+			"ok       osascript (macOS): BIN/osascript  - for asking Microsoft Office",
+			"ok       Microsoft PowerPoint: /Applications/com.microsoft.Powerpoint.app  - for pictures of slides",
+			"ok       Microsoft Word: /Applications/com.microsoft.Word.app  - for pictures of documents",
+			"ok       soffice (LibreOffice): BIN/soffice  - for pictures of a sheet's charts and EMF images",
+			"slides (.pptx): ready", "sheets (.xlsx): ready", "documents (.docx): ready"}},
+		{"no Office", osascript("none", ""), 1, []string{
+			"missing  Microsoft PowerPoint: not found (installed on this Mac)  - for pictures of slides",
+			"missing  Microsoft Word: not found (installed on this Mac)  - for pictures of documents",
+			"slides (.pptx): not ready", "sheets (.xlsx): ready", "documents (.docx): not ready"}},
+		{"not let", osascript(both, `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)"; exit 1`), 0, []string{
+			"slides (.pptx): ready",
+			"documents (.docx): not ready (macOS has not let this terminal control Microsoft Word: allow it in System Settings > Privacy & Security > Automation, under the terminal or the app docslice runs in, and run this again)"}},
+	} {
+		bin := t.TempDir()
+		programs := map[string]string{"osascript": c.osascript}
+		for _, name := range []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"} {
+			programs[name] = "#!/bin/sh\n"
+		}
+		for name, script := range programs {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("PATH", bin+":/bin") // the stand-in for osascript runs cat
+		t.Setenv("DOCSLICE_BROWSER", "/x/chromium")
+		t.Setenv("DOCSLICE_OFFICE", "microsoft")
+		tmp := t.TempDir()
+		t.Setenv("TMPDIR", tmp)
+		r := run(t, "doctor")
+		if left, _ := os.ReadDir(tmp); len(left) != 0 {
+			t.Errorf("%s: left %v in the temporary folder", c.name, left)
+		}
+		if r.code != c.code {
+			t.Errorf("%s: exit %d, %q", c.name, r.code, r.stderr)
+		}
+		for _, line := range c.want {
+			if line = strings.ReplaceAll(line, "BIN", bin); !strings.Contains("\n"+r.stdout, "\n"+line+"\n") {
+				t.Errorf("%s: no line %q in\n%s", c.name, line, r.stdout)
+			}
+		}
+	}
+}
+
+// An office program that is none is refused by doctor and by a command that draws; microsoft is a drawer --draw takes.
+func TestTheOfficeProgramIsChosen(t *testing.T) {
+	t.Setenv("DOCSLICE_OFFICE", "excel")
+	for _, argv := range [][]string{{"doctor"}, {"grid", testFile(t, "slides.pptx"), t.TempDir()}, {"grid", testFile(t, "book.xlsx"), t.TempDir()}} {
+		if r := run(t, argv...); r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "DOCSLICE_OFFICE is 'excel'; one of: libreoffice, microsoft") {
+			t.Errorf("%v: exit %d, %q, %q", argv, r.code, r.stdout, r.stderr)
+		}
+	}
+	t.Setenv("DOCSLICE_OFFICE", "")
+	t.Setenv("PATH", t.TempDir())
+	want := "the microsoft drawer needs `osascript` on PATH (macOS)"
+	if runtime.GOOS != "darwin" {
+		want = "works on a Mac only"
+	}
+	if r := run(t, "--draw", "microsoft", "grid", testFile(t, "slides.pptx"), t.TempDir()); r.code != 1 || !strings.Contains(r.stderr, want) {
+		t.Errorf("--draw microsoft: exit %d, %q", r.code, r.stderr)
+	}
+}
+
+// The container is told which drawer and which office program were chosen outside, so that one it cannot run is
+// refused there in words, and not replaced.
+func TestTheContainerIsToldWhatWasChosen(t *testing.T) {
+	fake := filepath.Join(t.TempDir(), "fake")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(program, "pages", testFile(t, "slides.pptx"))
+	cmd.Dir = here
+	cmd.Env = append(os.Environ(), "DOCSLICE_CACHE="+t.TempDir(), "DOCSLICE_IMAGE=image", "DOCSLICE_CONTAINER="+fake, "DOCSLICE_DRAW=own", "DOCSLICE_OFFICE=microsoft")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"-e\nDOCSLICE_DRAW=own\n", "-e\nDOCSLICE_OFFICE=microsoft\n"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the container is not given %q:\n%s", want, out)
+		}
+	}
+}

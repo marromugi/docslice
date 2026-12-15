@@ -51,6 +51,7 @@ func sum(data []byte) string {
 // drawers are the drawers by the names they are asked for.
 var drawers = map[string]func() (Drawer, error){
 	"libreoffice": func() (Drawer, error) { return NewLibreOffice() },
+	"microsoft":   func() (Drawer, error) { return NewMicrosoft() },
 	"own":         func() (Drawer, error) { return NewOwn(forSheets()) },
 }
 
@@ -64,26 +65,52 @@ func forSheets() (ChartDrawer, EMFDrawer) {
 }
 
 // Names are the names a drawer can be asked for by, in the order they are listed.
-var Names = []string{"libreoffice", "own"}
+var Names = []string{"libreoffice", "microsoft", "own"}
 
-// NameFor returns the name; for an empty one, the one $DOCSLICE_DRAW says, else the one for the file's format.
-// LibreOffice's pages of a sheet do not map to the sheet's cells, so a sheet is drawn by Own.
-func NameFor(name, path string) string {
+// Offices are the names an office program is chosen by.
+var Offices = []string{"libreoffice", "microsoft"}
+
+// Office returns the office program $DOCSLICE_OFFICE chooses, LibreOffice when it says nothing. It is the one asked
+// wherever an office program is.
+func Office() (string, error) {
+	switch name := os.Getenv("DOCSLICE_OFFICE"); name {
+	case "":
+		return "libreoffice", nil
+	case "libreoffice":
+		return name, nil
+	case "microsoft":
+		return name, onAMac()
+	default:
+		return "", fmt.Errorf("DOCSLICE_OFFICE is '%s'; one of: %s", name, strings.Join(Offices, ", "))
+	}
+}
+
+// NameFor returns the name; for an empty one, the one $DOCSLICE_DRAW says, else the one for the file's format: Own
+// for a sheet, since an office program's pages of a sheet do not map to the sheet's cells, and else the office
+// program chosen.
+func NameFor(name, path string) (string, error) {
+	office, err := Office()
+	if err != nil {
+		return "", err
+	}
 	if name == "" {
 		name = os.Getenv("DOCSLICE_DRAW")
 	}
 	if name == "" {
-		name = "libreoffice"
+		name = office
 		if ext := strings.ToLower(filepath.Ext(path)); ext == ".xlsx" || ext == ".xlsm" {
 			name = "own"
 		}
 	}
-	return name
+	return name, nil
 }
 
 // New returns the drawer NameFor names.
 func New(name, path string) (Drawer, error) {
-	name = NameFor(name, path)
+	name, err := NameFor(name, path)
+	if err != nil {
+		return nil, err
+	}
 	make, ok := drawers[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown drawer '%s'; one of: %s", name, strings.Join(Names, ", "))

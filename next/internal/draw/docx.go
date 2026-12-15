@@ -26,12 +26,16 @@ var blankDocx = map[string]string{
 		`<w:body><w:p><w:r><w:t>docslice</w:t></w:r></w:p></w:body></w:document>`,
 }
 
-// ErrNotTried is a docx that LibreOffice was never given, for want of a place to write one.
+// ErrNotTried is a docx that no office program was given, for want of a place to write one.
 var ErrNotTried = errors.New("no .docx could be written to try")
 
-// DrawsDocx has LibreOffice make the PDF of a docx of one line, with a profile of its own, in a folder of its own that
-// is removed after, and says why it could not.
+// DrawsDocx has the office program chosen make the PDF of a docx of one line, in a folder of its own that is removed
+// after, and says why it could not. LibreOffice does it with a profile of its own in that folder.
 func DrawsDocx() error {
+	name, err := Office()
+	if err != nil {
+		return err
+	}
 	dir, err := os.MkdirTemp("", "docslice-doctor-")
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTried, err)
@@ -44,8 +48,12 @@ func DrawsDocx() error {
 	if err := writeZip(path, blankDocx); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
-	err = LibreOffice{profile: filepath.Join(dir, "cache"), limit: trying}.PDF(path, filepath.Join(dir, "blank.pdf"))
-	if errors.Is(err, ErrNoPDF) {
+	var maker PDFMaker = LibreOffice{profile: filepath.Join(dir, "cache"), limit: trying}
+	if name == "microsoft" {
+		maker = Microsoft{}
+	}
+	err = maker.PDF(path, filepath.Join(dir, "blank.pdf"))
+	if errors.Is(err, ErrNoPDF) && name == "libreoffice" {
 		return ErrNoWriter
 	}
 	return err
