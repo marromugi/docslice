@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/flow"
@@ -188,5 +189,18 @@ func TestALineOfNoLengthIsNoFlow(t *testing.T) {
 		Lines:  []model.Line{stroke("l", true, pt(170, 40), pt(170, 40))}}
 	if f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, nil, nil, nil); f != nil {
 		t.Errorf("read a flow from a line of no length: %v", f.Texts)
+	}
+}
+
+func TestAFlowWithNoLineTiedFindsTheLanesDrawnOnThePage(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("ha", "部署A", 0, 0, 60, 100), rect("hb", "部署B", 0, 100, 60, 100),
+			rect("a", "申請", 100, 30, 100, 40), rect("b", "受付", 300, 30, 100, 40), rect("c", "承認", 300, 130, 100, 40)},
+		Lines: []model.Line{stroke("lane", false, pt(0, 100), pt(600, 100)),
+			stroke("l", true, pt(200, 50), pt(300, 50)), stroke("m", true, pt(350, 70), pt(350, 130))}}
+	want(t, edges(t, page), "受付>承認", "申請>受付")
+	f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, nil, nil, nil)
+	if text := strings.Join(f.Texts[0], "\n"); !strings.Contains(text, "subgraph") || !strings.Contains(text, "部署B") {
+		t.Errorf("no lanes:\n%s", text)
 	}
 }
