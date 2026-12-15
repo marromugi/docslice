@@ -2,6 +2,7 @@ package flow
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,9 +56,9 @@ func (b *building) numbered() []pick {
 
 // written is one line of an answer that writes the lines out.
 type written struct {
-	from, to int // 1-based, into numbered
-	arrow    bool
-	label    string
+	from, to      int // 1-based, into numbered
+	arrow, dashed bool
+	label         string
 }
 
 // readLines reads an answer that writes every line out, against how many things are numbered.
@@ -79,20 +80,28 @@ func readLines(value string, count int) ([]written, string) {
 		if strings.HasPrefix(label, `"`) {
 			label, _ = strconv.Unquote(label)
 		}
-		sep, arrow := "-", false
-		if strings.Contains(pair, ">") {
+		sep, arrow, dashed := "-", false, false
+		switch {
+		case strings.Contains(pair, "~>"):
+			sep, arrow, dashed = "~>", true, true
+		case strings.Contains(pair, ">"):
 			sep, arrow = ">", true
+		case strings.Contains(pair, "~"):
+			sep, dashed = "~", true
 		}
 		a, z, ok := strings.Cut(pair, sep)
 		from, errA := strconv.Atoi(a)
 		to, errZ := strconv.Atoi(z)
 		if !ok || errA != nil || errZ != nil {
-			return nil, pytext.Repr(token) + " is not a>b, a-b, or either with :label"
+			return nil, pytext.Repr(token) + " is not a>b, a-b, a~>b, a~b, or one of them with :label"
 		}
-		if from < 1 || to < 1 || from > count || to > count || from == to {
-			return nil, fmt.Sprintf("%s names a number not from 1 to %d, or the same one twice", pytext.Repr(token), count)
+		if from < 1 || to < 1 || from > count || to > count {
+			return nil, fmt.Sprintf("%s names a number not from 1 to %d", pytext.Repr(token), count)
 		}
-		out = append(out, written{from, to, arrow, label})
+		w := written{from, to, arrow, dashed, label}
+		if !slices.Contains(out, w) {
+			out = append(out, w)
+		}
 	}
 	if len(out) == 0 {
 		return nil, "an answer to the lines question writes at least one line, or lines=-"
@@ -144,6 +153,11 @@ func (b *building) redraw(picks []pick) bool {
 	}
 	b.applied = append(b.applied, LinesKey)
 	b.linesSaid, b.redrawn = true, true
+	for key := range b.answers { // what an end or a label of the page's lines was answered is replaced by the lines written
+		if key != LinesKey && (strings.HasPrefix(key, "e") || strings.HasPrefix(key, "t")) {
+			b.refused[key] = "the lines written out replace it"
+		}
+	}
 	boxOf := map[int]*node{}
 	at := func(k int) *node {
 		if n, ok := boxOf[k]; ok {
@@ -163,19 +177,29 @@ func (b *building) redraw(picks []pick) bool {
 		from, to := at(w.from), at(w.to)
 		a, z := from.box.Centre(), to.box.Centre()
 		ln := &model.Line{ID: "answer-" + strconv.Itoa(i+1), Box: model.Union([]model.Box{{X: a.X, Y: a.Y}, {X: z.X, Y: z.Y}}),
-			Ends: [2]model.Point{a, z}, Path: []model.Point{a, z}, Arrow: [2]bool{false, w.arrow}}
+			Ends: [2]model.Point{a, z}, Path: []model.Point{a, z}, Arrow: [2]bool{false, w.arrow}, Dashed: w.dashed}
 		e := &edge{line: ln, ends: [2]end{{n: from}, {n: to}}}
 		if w.label != "" {
 			e.label = w.label
 			if f := b.freeText(w.label); f != nil {
 				b.removeFree(f)
-			} else {
+			} else if !b.saidBy(picks, w.label) {
 				b.written++
 			}
 		}
 		b.edges, b.byLine[ln] = append(b.edges, e), e
 	}
 	return true
+}
+
+// saidBy reports whether a numbered text says a label.
+func (b *building) saidBy(picks []pick, label string) bool {
+	for _, p := range picks {
+		if p.text != nil && pytext.Bare(p.text.Text) == pytext.Bare(label) {
+			return true
+		}
+	}
+	return false
 }
 
 // freeText returns the free text that says a label, or nil.
@@ -234,6 +258,9 @@ func (b *building) linesQuestion(f *Flow) *Question {
 		sep := "-"
 		if e.hasArrow() {
 			sep = ">"
+		}
+		if e.line.Dashed {
+			sep = "~" + strings.TrimPrefix(sep, "-")
 		}
 		w := strconv.Itoa(number[from]) + sep + strconv.Itoa(number[to])
 		if label := strings.NewReplacer(byPosition, "", unsettled, "").Replace(e.label); label != "" {

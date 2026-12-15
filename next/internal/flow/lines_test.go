@@ -130,7 +130,7 @@ func TestAWrittenAnswerPutsItsLinesInPlaceOfThoseOfThePage(t *testing.T) {
 }
 
 func TestAnAnswerTheLinesQuestionCannotReadIsRefusedAndTheLinesStay(t *testing.T) {
-	for _, answer := range []string{"1>2", "lines=1>4", "lines=4>1", "lines=0>1", "lines=1>0", "lines=1>1", "lines=a>b", "lines=", "lines=1>2>3"} {
+	for _, answer := range []string{"1>2", "lines=1>4", "lines=4>1", "lines=0>1", "lines=1>0", "lines=a>b", "lines=", "lines=1>2>3"} {
 		f := build(t, linesPage(), map[string]string{flow.LinesKey: answer})
 		if lines, _ := linesOf(t, f); !reflect.DeepEqual(lines, []string{"申請>受付"}) {
 			t.Errorf("%s: lines %v, want them as read", answer, lines)
@@ -228,5 +228,49 @@ func TestAWrittenAnswerMayHaveBlanksAroundItAndALabelWrittenWithoutTheTextsBlank
 	lines, texts := linesOf(t, f)
 	if !reflect.DeepEqual(lines, []string{"申請>受付:戻す"}) || len(texts) != 0 {
 		t.Errorf("lines %v, texts %v; want the label to use up the text 戻 す", lines, texts)
+	}
+}
+
+func TestAWrittenAnswerTakesALineBackToItsBoxDashesAndOneLineForTwoTheSame(t *testing.T) {
+	f := build(t, linesPage(), map[string]string{flow.LinesKey: "lines=1>2 1>2 2>2:再試行 1~>2:戻す 2~1"})
+	lines, _ := linesOf(t, f)
+	if want := []string{"受付-申請", "受付>受付:再試行", "申請>受付", "申請>受付:戻す"}; !reflect.DeepEqual(lines, want) {
+		t.Errorf("lines %v, want %v", lines, want)
+	}
+	if body := strings.Join(f.Texts[0], "\n"); strings.Count(body, "-.->") != 1 || strings.Count(body, "-.-") != 2 {
+		t.Errorf("dashed lines not drawn dashed:\n%s", body)
+	}
+}
+
+func TestTheLinesAsReadWriteDashesAndAreTakenBack(t *testing.T) {
+	page := linesPage()
+	page.Lines[0].Dashed = true
+	page.Lines = append(page.Lines, stroke("loop", true, pt(320, 30), pt(360, 30), pt(360, 50), pt(320, 50)))
+	page.Lines[1].Connects = [2]string{"b", "b"}
+	q := linesQuestion(build(t, page, nil))
+	if q == nil {
+		t.Fatal("no lines question")
+	}
+	value := q.Options[1].Value
+	if !strings.Contains(value, "1~>2") || !strings.Contains(value, "2>2") {
+		t.Errorf("option %s, want 1~>2 and 2>2", value)
+	}
+	if f := build(t, page, map[string]string{flow.LinesKey: value}); f.Refused[flow.LinesKey] != "" {
+		t.Errorf("the option given back is refused: %s", f.Refused[flow.LinesKey])
+	}
+}
+
+func TestAnswersAboutTheEndsOfThePagesLinesAreRefusedOnceTheLinesAreWritten(t *testing.T) {
+	page := linesPage()
+	page.Lines = append(page.Lines, stroke("m", true, pt(320, 40), pt(400, 150)))
+	f := build(t, page, map[string]string{"ema": "A=1", flow.LinesKey: "lines=1>2"})
+	if f.Refused["ema"] == "" {
+		t.Errorf("an end answer is not refused after the lines are written: applied %v, refused %v", f.Applied, f.Refused)
+	}
+}
+
+func TestALabelSaidByATextTheAnswerMakesABoxIsInTheFile(t *testing.T) {
+	if f := build(t, linesPage(), map[string]string{flow.LinesKey: "lines=1>3:戻す"}); f.NotInFile != 0 {
+		t.Errorf("not in the file %d, want 0: the page says 戻す", f.NotInFile)
 	}
 }
