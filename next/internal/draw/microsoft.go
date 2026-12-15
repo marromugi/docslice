@@ -205,6 +205,11 @@ func (m Microsoft) ChartPictures(book, folder string) ([]string, error) {
 	if len(sizes) == 0 {
 		return []string{}, nil
 	}
+	for _, tool := range []string{"pdfinfo", "pdftoppm"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			return nil, fmt.Errorf("the charts of a sheet need `%s` on PATH (poppler) to be cut from Microsoft Excel's PDF; `docslice doctor` says what can be drawn here", tool)
+		}
+	}
 	as, err := askedCharts(book)
 	if err != nil {
 		return nil, err

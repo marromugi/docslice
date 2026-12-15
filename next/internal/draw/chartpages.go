@@ -134,7 +134,7 @@ func framedChart(cx, cy int) string {
 		`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="%s"><c:chart xmlns:c="%[1]s" xmlns:r="%s" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame>`,
 		ooxml.C, ooxml.R)
 	return `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="` + ooxml.A + `">` +
-		anchor(frameAt, cx+markWidth, cy+markWidth, frame) + anchor(chartAt, cx, cy, chart) + `</xdr:wsDr>`
+		anchor(chartAt, cx, cy, chart) + anchor(frameAt, cx+markWidth, cy+markWidth, frame) + `</xdr:wsDr>` // the mark above the chart: nothing the chart draws covers it
 }
 
 // framedSizes returns the sizes of the charts in a copy made to print, in the order of their sheets.
@@ -275,8 +275,8 @@ func framed(c *canvas.Canvas) (frame, bool) {
 // drawn around a chart of that size is as much larger as its line is wide, so the chart's place follows from the
 // frame's outer edge alone, and a chart that is of the mark's color at its own edge is not taken for the frame.
 // False when the frame's shorter side is more than two and a half pixels from what its longer side gives a frame of
-// that chart, or its line is not there
-// at five places along each side: the frame is another chart's, or not whole on the picture.
+// that chart, or its line is not there at five places along each side: the frame is another chart's, or not whole on
+// the picture.
 func (f frame) chart(c *canvas.Canvas, cx, cy int) (model.Box, bool) {
 	if cx <= 0 || cy <= 0 {
 		return model.Box{}, false

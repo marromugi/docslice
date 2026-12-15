@@ -128,11 +128,11 @@ func TestTheCopyToPrintIsWholeAndFramesEachChart(t *testing.T) {
 			t.Errorf("chart %d is %v in the copy to print and %d by %d in the other", i+1, sizes[i], cx, cy)
 		}
 		// The frame's line is 8 px wide and centred on its shape's edge, so the shape starts 4 px before the chart
-		// and is 8 px larger: the line's inner edge is the chart's edge.
+		// and is 8 px larger: the line's inner edge is the chart's edge. The frame comes after the chart, above it.
 		if !inOrder(changed[drawing],
+			`<xdr:colOff>114300</xdr:colOff>`, `<xdr:rowOff>114300</xdr:rowOff>`, fmt.Sprintf(`<xdr:ext cx="%d" cy="%d"/>`, cx, cy), `<c:chart `,
 			`<xdr:colOff>76200</xdr:colOff>`, `<xdr:rowOff>76200</xdr:rowOff>`, fmt.Sprintf(`<xdr:ext cx="%d" cy="%d"/>`, cx+76200, cy+76200),
-			`<a:noFill/><a:ln w="76200"><a:solidFill><a:srgbClr val="FF00FF"/>`,
-			`<xdr:colOff>114300</xdr:colOff>`, `<xdr:rowOff>114300</xdr:rowOff>`, fmt.Sprintf(`<xdr:ext cx="%d" cy="%d"/>`, cx, cy), `<c:chart `) {
+			`<a:noFill/><a:ln w="76200"><a:solidFill><a:srgbClr val="FF00FF"/>`) {
 			t.Errorf("drawing %d does not frame the chart: %s", i+1, changed[drawing])
 		}
 		if rels := z2(t, copied).RelsOf(drawing); len(rels) != 1 || rels[0].Target != copy {
@@ -250,8 +250,11 @@ func TestTheChartIsFoundByItsFrame(t *testing.T) {
 			t.Errorf("the frame of a chart 200 by 100 is taken for one %s, %v: %+v", what, size, got)
 		}
 	}
-	if _, ok := chartIn(framedPage(400, 300, box, 8), 200, 101); !ok {
-		t.Error("a frame a pixel off is not taken for the chart's")
+	if _, ok := chartIn(framedPage(400, 300, box, 8), 200, 102); !ok {
+		t.Error("a frame two pixels off is not taken for the chart's")
+	}
+	if got, ok := chartIn(framedPage(400, 300, box, 8), 200, 103); ok {
+		t.Errorf("a frame three pixels off is taken for the chart's: %+v", got)
 	}
 	if got, ok := framed(&canvas.Canvas{W: 40, H: 30, Px: bytes.Repeat([]byte{255}, 40*30*3), Scale: 1}); ok {
 		t.Errorf("a page with no mark frames %+v", got)
@@ -266,6 +269,12 @@ func TestTheChartIsFoundByItsFrame(t *testing.T) {
 		"a part of its top":        {X: 130, Y: 22, W: 20, H: 8},
 		"a part of its bottom":     {X: 130, Y: 130, W: 20, H: 8},
 		"the outer half of a side": {X: 32, Y: 90, W: 4, H: 20},
+		"its line near a corner":   {X: 32, Y: 36, W: 8, H: 10},
+		"its line near the other":  {X: 32, Y: 113, W: 8, H: 10},
+		"the middle of its left":   {X: 33, Y: 90, W: 3, H: 20},
+		"the middle of its right":  {X: 244, Y: 50, W: 3, H: 20},
+		"the middle of its top":    {X: 130, Y: 23, W: 20, H: 3},
+		"the middle of its bottom": {X: 130, Y: 134, W: 20, H: 3},
 	} {
 		c := framedPage(400, 300, box, 8)
 		c.Fill(cut, canvas.White)
@@ -616,5 +625,17 @@ func TestExcelIsGivenEachWorkbookByItsOwnName(t *testing.T) {
 	}
 	if _, err := askedCharts(filepath.Join(t.TempDir(), "none.xlsx")); err == nil {
 		t.Error("a workbook that is not there has a name")
+	}
+}
+
+// Excel is not asked for a PDF that poppler is not here to read.
+func TestExcelIsNotAskedWithoutPoppler(t *testing.T) {
+	needsLibreOfficeAndPoppler(t)
+	book := chartBook(t)
+	m, all := aMac(t, []string{Excel}, "", func(context.Context, string) ([]byte, error) { return nil, nil })
+	t.Setenv("PATH", t.TempDir())
+	_, err := (&Own{chart: m}).charts(book)
+	if want := "the charts of a sheet need `pdfinfo` on PATH (poppler) to be cut from Microsoft Excel's PDF; `docslice doctor` says what can be drawn here"; err == nil || err.Error() != want || len(*all) != 0 {
+		t.Errorf("the error is %v, and osascript ran %d times; want %s and none", err, len(*all), want)
 	}
 }

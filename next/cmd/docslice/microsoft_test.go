@@ -86,7 +86,7 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 }
 
 // doctor says after the sheets what a sheet's charts and EMF images are not drawn without: LibreOffice for both with
-// nothing chosen; with Microsoft Office chosen, Excel for the charts and LibreOffice for the EMF images.
+// nothing chosen; with Microsoft Office chosen, osascript, Excel and pdfinfo for the charts and LibreOffice for the EMF images.
 func TestDoctorSaysWhatASheetIsNotDrawnWithout(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Microsoft Office is chosen on a Mac only")
