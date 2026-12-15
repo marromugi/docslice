@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const note: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "sent" };
-const area: Shown["areas"][number]["area"] = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false };
+const area: Shown["areas"][number]["area"] = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false, omitted: false };
 const shown: Shown = { page: 1, size: [100, 50], areas: [{ area, box: { ...note, said: "" } }] };
 const kept = (id: number, said: string, sent: object | null) => ({ id, target: "p1 areas", reply: { page: 1, boxes: [{ ...note, said }] }, updatedAt: "2026-12-12T12:00:00Z", sent });
 

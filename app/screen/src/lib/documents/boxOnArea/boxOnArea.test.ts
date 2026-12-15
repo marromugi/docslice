@@ -8,7 +8,7 @@ const there: At = [0.5, 0.5, 0.5, 0.5];
 const text: DrawnBox = { kind: "text", at: here, said: "" };
 const table: DrawnBox = { kind: "table", at: there, said: "" };
 const title = (at: At): DrawnBox => ({ kind: "title", at, said: "x" });
-const over = (...boxes: DrawnBox[]): AreaPlace[] => boxes.map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: null, pageMdLines: null, flow: false }, box }));
+const over = (...boxes: DrawnBox[]): AreaPlace[] => boxes.map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: null, pageMdLines: null, flow: false, omitted: false }, box }));
 
 it("finds the first box of the area's own kind, before one whose kind was changed", () => {
   expect(boxOnArea([title(there), title(here), { ...text, said: "a" }, text], over(text, table), text)).toBe(2);

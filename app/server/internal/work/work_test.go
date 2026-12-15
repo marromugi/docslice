@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -171,6 +172,26 @@ func TestPageReadsANote(t *testing.T) {
 	}
 	if d := got.Report.Doubts[0]; d.Note == nil || *d.Note != "見た" || !reflect.DeepEqual(d.Areas, []int{2}) || d.Options != nil {
 		t.Errorf("Doubts[0] = %+v, want its note and areas, and no options", d)
+	}
+}
+
+// An area areas.json or an answer leaves out is read as omitted; one build wrote before it said so is not.
+func TestPageReadsWhichAreasAreOmitted(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{"p1/doubts.json": []byte(`{"doubts": [], "size": [1, 2], "areas": [
+		{"n": 1, "kind": "text", "label": "l", "box": [0, 0, 1, 1], "omitted": true},
+		{"n": 2, "kind": "text", "label": "l", "box": [0, 1, 1, 1], "omitted": false},
+		{"n": 3, "kind": "text", "label": "l", "box": [0, 1, 1, 1]}]}`)})
+	got, err := open(t, dir).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var omitted []bool
+	for _, a := range got.Report.Areas {
+		omitted = append(omitted, a.Omitted)
+	}
+	if want := []bool{true, false, false}; !slices.Equal(omitted, want) {
+		t.Errorf("areas omitted %v, want %v", omitted, want)
 	}
 }
 

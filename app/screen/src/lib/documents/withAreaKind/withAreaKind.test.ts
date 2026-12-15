@@ -10,7 +10,7 @@ const drawn: DrawnBox = { kind: "?", at: [0.6, 0.6, 0.2, 0.2], said: "ここ" };
 const shown: Shown = {
   page: 3,
   size: [100, 50],
-  areas: [text, flow].map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: [0, 0, 1, 1], pageMdLines: null, flow: false }, box })),
+  areas: [text, flow].map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: [0, 0, 1, 1], pageMdLines: null, flow: false, omitted: false }, box })),
 };
 const [area1, area2] = shown.areas.map(({ area, box }) => ({ area, box: box ?? text }));
 if (area1 === undefined || area2 === undefined) throw new Error("the page has two areas");

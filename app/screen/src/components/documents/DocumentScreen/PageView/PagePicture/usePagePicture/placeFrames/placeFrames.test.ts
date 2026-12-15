@@ -3,13 +3,13 @@ import type { Area } from "@/lib/documents/readPage";
 import { placeFrames } from "./placeFrames";
 
 function area(n: number, box: Area["box"]): Area {
-  return { n, kind: "text", label: `area ${String(n)}`, box, pageMdLines: null, flow: false };
+  return { n, kind: "text", label: `area ${String(n)}`, box, pageMdLines: null, flow: false, omitted: false };
 }
 
 it("scales each box by the picture's pixels to a page unit, across and down", () => {
   // book.xlsx page 1: size 637.5 x 411, page.png 1275 x 822.
   expect(placeFrames([area(1, [0, 0, 70, 60])], [637.5, 411], { width: 1275, height: 822 })).toEqual([
-    { n: 1, kind: "text", label: "area 1", x: 0, y: 0, width: (70 / 637.5) * 100, height: (60 / 411) * 100, stack: 0 },
+    { n: 1, kind: "text", label: "area 1", omitted: false, x: 0, y: 0, width: (70 / 637.5) * 100, height: (60 / 411) * 100, stack: 0 },
   ]);
 });
 
