@@ -17,7 +17,7 @@ afterEach(() => {
 type Body = { page: number; boxes: DrawnBox[]; said?: string; takenBack?: boolean };
 type Kept = { id: number; target: string; reply: Body; updatedAt: string; sent: { n: number; at: string } | null };
 
-const area = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false } satisfies Shown["areas"][number]["area"];
+const area = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false, omitted: false } satisfies Shown["areas"][number]["area"];
 const areaBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "" };
 const read: ReadState<Page> = { status: "loaded", value: { state: "built", n: 1, doubts: [], size: [100, 50], areas: [area], picture: true, markdown: "", linesKept: true } };
 const areas: Shown = { page: 1, size: [100, 50], areas: [{ area, box: areaBox }] };

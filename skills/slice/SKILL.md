@@ -118,7 +118,7 @@ docslice document FILE WORK
 2 で領域を決め直すと、前に人の指摘で直した所が消えるため。怪しい所への答えは領域を直すと消えるので、怪しい所を片づける前に行う。
 
 1. `area_feedback.json` にあるページのうち、2 で領域を決め直したページごとに worker を起こして直させる（手順は `${CLAUDE_SKILL_DIR}/areas-feedback.md`）。指摘を取り込み直さない。依頼に、指摘の言葉を書き写さない。
-2. `docslice document FILE WORK` で作り直す。取り入れなかった箱とその理由は、最後に利用者に伝える。
+2. `docslice document FILE WORK` で作り直す。取り入れなかった箱と、手順の「取り入れない時」のどれに当たったかは、最後に利用者に伝える。
 
 ### 4. 人が領域を見る（利用者が求めた時だけ）
 
@@ -192,13 +192,13 @@ docslice arrange apply FILE WORK
 docslice answer FILE WORK --from WORK/sent/replies-N.json
 ```
 
-このファイルには、怪しい所への答えと、怪しい所に自由に書いた言葉も入ることがある。答えはそのまま取り込まれる。自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る。そのページに worker を起こして確かめさせる。5 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
+このファイルには、怪しい所への答えと、怪しい所に自由に書いた言葉も入ることがある。答えはそのまま取り込まれる。自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る。そのページに worker を起こして、`note` のとおりに答えさせる。5 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
 
-フロー図への指摘は `WORK/feedback.json` に、領域への箱は `WORK/area_feedback.json` に残り、出力にも出る。取り込んだだけでは何も変わらない。指摘のあるページごとに worker を起こして確かめさせる。手順は、フロー図への指摘が `${CLAUDE_SKILL_DIR}/feedback.md`、領域への箱が `${CLAUDE_SKILL_DIR}/areas-feedback.md`。同じページに両方ある時は、領域を先に直し、終わってからフロー図の worker を起こす。依頼に、指摘の言葉を書き写さない。worker はファイルから読む。
+フロー図への指摘は `WORK/feedback.json` に、領域への箱は `WORK/area_feedback.json` に残り、出力にも出る。取り込んだだけでは何も変わらない。指摘のあるページごとに worker を起こして、指摘のとおりに直させる。手順は、フロー図への指摘が `${CLAUDE_SKILL_DIR}/feedback.md`、領域への箱が `${CLAUDE_SKILL_DIR}/areas-feedback.md`。同じページに両方ある時は、領域を先に直し、終わってからフロー図の worker を起こす。依頼に、指摘の言葉を書き写さない。worker はファイルから読む。
 
-領域を直したページでは、怪しい所への答えが消え、新しい怪しい所が出ることがある。5 の手順で、そのページだけ片づける。領域の数や順番が変わると、`outline.json` のかたまりの id（`p18-3` など）が指す中身も変わる。領域を直したページがある時は、6 の並べ方を `arrange list` からやり直す。箱に並べ方（`area_feedback.json` の箱の `reshape`）が書かれていたページは、領域の範囲や種類が変わらなくても、領域を直したページとして、6 の `shape list` からやり直す。
+領域を直したページでは、怪しい所への答えが消え、新しい怪しい所が出ることがある。5 の手順で、そのページだけ片づける。領域の数や順番が変わると、`outline.json` のかたまりの id（`p18-3` など）が指す中身も変わる。領域を直したページがある時は、6 の並べ方を `arrange list` からやり直す。箱に並べ方（`area_feedback.json` の箱の `asked` の `reshape`）が書かれていたページは、領域の範囲や種類が変わらなくても、領域を直したページとして、6 の `shape list` からやり直す。
 
-終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、絵と合わなかったもの、ほかの箱とぶつかって取り入れなかったものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
+終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、ほかの箱とぶつかって取り入れなかったもの、言葉のとおりにしたが絵と食い違って見えたものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
 
 ## 文書の読み方
 

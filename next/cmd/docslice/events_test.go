@@ -448,7 +448,7 @@ func TestABoxWithNoJSONFormLosesOnlyItsLine(t *testing.T) {
 	want := "pages 3 | not built 1 | doubts 3 on 2 pages\n" +
 		"text cells 18 | written 6 | hidden under a merged cell 0 | in no area 12 | omitted 0 | cells not found in the document 0 | shape texts 3 | shape texts only in a picture 0 | shape texts not found in the document 0 | shapes in no area 5\n" +
 		"answers 1 | taken 0 | written freely 0 | on flows 0 | on areas 1 | left open 0 | refused 0\n" +
-		"drawn over the areas, for the agent to check the areas against (kept in WORK/area_feedback.json; nothing was changed):\n" +
+		"drawn over the areas, for the agent to follow (kept in WORK/area_feedback.json; nothing was changed):\n" +
 		"  p1 (p1/drawn.png, areas built now in thin frames)\n" +
 		"    A table A1:M21 over areas 1\n"
 	if got.code != 0 || plain(got.stdout, w) != want || got.stderr != "" {

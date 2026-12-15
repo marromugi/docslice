@@ -380,13 +380,13 @@ func answer(a args) error {
 		fmt.Println("  " + line)
 	}
 	if len(t.OnFlows) > 0 {
-		fmt.Println("written under a flow, for the agent to check the flow against (kept in WORK/feedback.json; nothing was changed):")
+		fmt.Println("written under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):")
 		for _, f := range t.OnFlows {
 			fmt.Printf("  p%d flow %d (%s, flow_%d.json): %s\n", f.Page, f.Area, f.Picture, f.Area, pyjson.Dump(f.Said))
 		}
 	}
 	if len(t.OnAreas) > 0 {
-		fmt.Println("drawn over the areas, for the agent to check the areas against (kept in WORK/area_feedback.json; nothing was changed):")
+		fmt.Println("drawn over the areas, for the agent to follow (kept in WORK/area_feedback.json; nothing was changed):")
 		for _, k := range t.OnAreas {
 			line := fmt.Sprintf("  p%d (%s, areas built now in thin frames)", k.Page, k.Picture)
 			if k.Ordered {

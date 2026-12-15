@@ -9,7 +9,7 @@ const b: DrawnBox = { kind: "flow", at: [0, 0.1, 0.5, 0.5], said: "b" };
 const over = (...boxes: DrawnBox[]): Shown => ({
   page: 3,
   size: [100, 50],
-  areas: boxes.map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: null, pageMdLines: null, flow: false }, box })),
+  areas: boxes.map((box, i) => ({ area: { n: i + 1, kind: box.kind, label: "", box: null, pageMdLines: null, flow: false, omitted: false }, box })),
 });
 
 it("starts the page's areas reply with the first note", () => {

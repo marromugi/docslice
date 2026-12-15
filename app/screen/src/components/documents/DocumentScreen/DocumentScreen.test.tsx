@@ -35,8 +35,8 @@ const answers: Record<string, [number, unknown]> = {
       linesKept: true,
       size: [100, 50],
       areas: [
-        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false },
-        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: false },
+        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false, omitted: false },
+        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: false, omitted: false },
       ],
       doubts: [
         {
@@ -228,6 +228,24 @@ it("shows the document's pages, and the page's picture with a frame on each area
   // The flow box [10, 20, 40, 25] on a page 100 x 50, at 2 pixels to a unit on a picture 200 x 100.
   const frame = flow.parentElement;
   expect([frame?.style.left, frame?.style.top, frame?.style.width, frame?.style.height]).toEqual(["10%", "40%", "40%", "50%"]);
+});
+
+it("draws an area left out of the document dashed in omit's color, and says so on its tag", async () => {
+  const [status, page] = page1;
+  const { areas } = page as { areas: { n: number }[] };
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: areas.map((area) => (area.n === 1 ? { ...area, omitted: true, pageMdLines: null } : area)) }];
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  const omitted = screen.getByRole("button", { name: "Area 1, title: 見出し, omitted" });
+  expect(omitted.textContent).toBe("1 title omitted");
+  expect(omitted.parentElement?.className).toContain("text-kind-omit");
+  expect(omitted.parentElement?.querySelector("rect")?.getAttribute("stroke-dasharray")).toBe("6 4");
+  const kept = screen.getByRole("button", { name: "Area 2, flow: 業務フロー, doubted" });
+  expect(kept.parentElement?.className).toContain("text-kind-flow");
+  expect(kept.parentElement?.querySelector("rect")?.getAttribute("stroke-dasharray")).toBeNull();
+  fireEvent.click(omitted);
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).value).toBe("omit");
 });
 
 it("marks the lines of page.md an area wrote when the area is selected, and shows them as they read", async () => {
@@ -423,6 +441,47 @@ it("puts a note on a flow in a reply on the flow, and one on another area in the
     "DELETE api/documents/7/feedback/1",
     "DELETE api/documents/7/feedback/2",
   ]);
+});
+
+it("takes a note on the selected area in the bar over the page, and goes back to words about the whole page with × or Escape", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  expect(screen.getByRole("textbox", { name: "Words about the whole page" })).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1/ }));
+  expect(screen.queryByRole("textbox", { name: "Words about the whole page" })).toBeNull();
+  const note = screen.getByRole("textbox", { name: "Note on area 1" });
+  fireEvent.change(note, { target: { value: "見出し" } });
+  fireEvent.keyDown(note, { key: "Enter" });
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  const draft = within(await screen.findByRole("list", { name: "The draft" }));
+  expect(draft.getByText("p1 · Area 1 title")).toBeDefined();
+  expect(draft.getByText("見出し")).toBeDefined();
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 1 title" }).value).toBe("見出し");
+
+  fireEvent.click(screen.getByRole("button", { name: "Back to the whole page" }));
+  expect(screen.getByRole("button", { name: /^Area 1/ }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.queryByRole("textbox", { name: "Note on area 1" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Words about the whole page" })).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Note on area 2" }), { key: "Escape" });
+  expect(screen.getByRole("textbox", { name: "Words about the whole page" })).toBeDefined();
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" }] }]]);
+});
+
+it("says in the bar which note on the area its words would replace, once the draft holds another", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on area 1" }), { target: { value: "A" } });
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on p1 · Area 1 title" }), { target: { value: "B" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  expect((await screen.findByText(/^Replaces:/)).textContent).toBe("Replaces: B");
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on area 1" }).value).toBe("A");
 });
 
 it("puts a note on a flow build read nothing from in the page's areas reply, as the CLI takes none on it as a flow", async () => {
@@ -870,7 +929,7 @@ it("moves no other box when the one being dragged is taken out before it is drop
 it("moves no area's note that takes the dragged box's place, where areas share it", async () => {
   const [status, page1] = answers["api/documents/7/pages/1"] ?? [404, null];
   const box = [10, 20, 40, 25];
-  const areas = ["flow", "table"].map((kind, i) => ({ n: i + 1, kind, label: "", box, pageMdLines: null, flow: false }));
+  const areas = ["flow", "table"].map((kind, i) => ({ n: i + 1, kind, label: "", box, pageMdLines: null, flow: false, omitted: false }));
   answers["api/documents/7/pages/1"] = [status, { ...Object(page1), areas }];
   try {
     await openWith([{ ...area2Note, kind: "title" }, area2Note]);
@@ -2025,7 +2084,7 @@ it("gives a selected area another kind as one box over it, which carries, takes 
   const list = screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" });
   expect(list.value).toBe("flow");
   expect(list.selectedOptions[0]?.text).toBe("flow (as built)");
-  expect(pageField()).toBeDefined();
+  expect(screen.getByRole("textbox", { name: "Note on area 2" })).toBeDefined();
   await giveKind(2, "figure");
   await send(1);
   expect(lastSent()).toEqual(given);
@@ -2087,9 +2146,9 @@ function withAreas(...more: object[]) {
 }
 
 it("offers no kind for an area while a drawn box is selected, for one that shares its place with another, or for one with no size", async () => {
-  withAreas({ n: 3, kind: "text", label: "", box: [10, 5, 80, 10], pageMdLines: null, flow: false }, { n: 4, kind: "note", label: "", box: [10, 60, 0, 10], pageMdLines: null, flow: false });
+  withAreas({ n: 3, kind: "text", label: "", box: [10, 5, 80, 10], pageMdLines: null, flow: false, omitted: false }, { n: 4, kind: "note", label: "", box: [10, 60, 0, 10], pageMdLines: null, flow: false, omitted: false });
   await openWith([drawnAt(0.5, 0.5)]);
-  expect(screen.getByText("Drag over the page to draw a box; click an area to select it and change its kind.")).toBeDefined();
+  expect(screen.getByText("Drag over the page to draw a box; click an area to select it, change its kind or write a note on it.")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
   const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" }).options].map((o) => o.value);
   expect(offered).toContain("omit");

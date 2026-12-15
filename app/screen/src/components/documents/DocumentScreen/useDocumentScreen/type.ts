@@ -26,7 +26,8 @@ export type UseDocumentScreen = {
   doubted: ReadonlySet<number>;
   /** The selected area of the shown page, by its number; null when none is. */
   selected: number | null;
-  select: (area: number) => void;
+  /** Selects an area by its number, or lets the selected one go with null. */
+  select: (area: number | null) => void;
   lines: AreaLines;
   /** The shown page and its areas, once it is read and built; null otherwise. */
   shown: Shown | null;
