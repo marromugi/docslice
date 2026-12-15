@@ -59,6 +59,39 @@ type Area struct {
 	Cut       []model.Box    // the ranges areas.json leaves out of the area's picture
 	Members   []*model.Shape // the shapes and pictures that landed here
 	Blanked   [][]model.Box  // what a cut paints out of the area's picture: for each thing, the boxes of its parts
+	Reshape   string         // how the area reads, in the words areas.json keeps for whoever shapes it; no part of placing reads it
+}
+
+// Text is one text of an area: a paragraph, a drawn row, or a cell of a table.
+type Text struct {
+	Text     string
+	Box      model.Box // of a paragraph or a row: where it starts on the page
+	Row, Col int       // of a cell: where it stands in its table, from 1; 0 for a paragraph or a row
+}
+
+// Texts returns every text that landed in the area, written out or not: each paragraph and drawn row, and each cell
+// of a table of the file. A table of shapes gives the paragraphs its cells are written from.
+func (a *Area) Texts() []Text {
+	var out []Text
+	var add func(its []*Item)
+	add = func(its []*Item) {
+		for _, it := range its {
+			switch {
+			case it.Kind == Table && it.From != nil:
+				add(it.From)
+			case it.Kind == Table:
+				for r, row := range it.Rows {
+					for c, cell := range row {
+						out = append(out, Text{Text: cell, Row: r + 1, Col: c + 1})
+					}
+				}
+			default:
+				out = append(out, Text{Text: it.Text, Box: it.Box})
+			}
+		}
+	}
+	add(a.Items)
+	return out
 }
 
 // Parts returns the parts the area is written as, in order: as said for the area or its kind, else by what it holds.
@@ -136,6 +169,7 @@ type AreaHint struct {
 	Cut      []string // "omit": ["F2:G3"]
 	As       []string // "as": "picture,mermaid" or a list
 	AsWord   string   // "as" when it is one word
+	Reshape  string   // "reshape"
 }
 
 // Hint is a page's areas.json.
@@ -162,18 +196,19 @@ func (h *Hint) UnmarshalJSON(data []byte) error {
 
 func (a *AreaHint) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		From  *string         `json:"from"`
-		To    *string         `json:"to"`
-		Parts []int           `json:"parts"`
-		Kind  string          `json:"kind"`
-		Label string          `json:"label"`
-		Omit  json.RawMessage `json:"omit"`
-		As    json.RawMessage `json:"as"`
+		From    *string         `json:"from"`
+		To      *string         `json:"to"`
+		Parts   []int           `json:"parts"`
+		Kind    string          `json:"kind"`
+		Label   string          `json:"label"`
+		Omit    json.RawMessage `json:"omit"`
+		As      json.RawMessage `json:"as"`
+		Reshape string          `json:"reshape"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	*a = AreaHint{Ranged: raw.From != nil || raw.To != nil, Parts: raw.Parts, Kind: raw.Kind, Label: raw.Label}
+	*a = AreaHint{Ranged: raw.From != nil || raw.To != nil, Parts: raw.Parts, Kind: raw.Kind, Label: raw.Label, Reshape: raw.Reshape}
 	if raw.From != nil {
 		a.From = *raw.From
 	}
