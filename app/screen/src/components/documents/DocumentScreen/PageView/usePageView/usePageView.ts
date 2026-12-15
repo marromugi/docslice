@@ -75,7 +75,7 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
             area,
             kind: areaKinds.get(area.n) ?? area.kind,
             shared: sharesPlace(area, built?.areas ?? [], built?.size ?? [1, 1]),
-            disabled: !pictured || !drafts.ready || (full && !areaKinds.has(area.n)),
+            disabled: !drafts.ready || (full && !areaKinds.has(area.n)),
           },
     setAreaKind: (kind) => {
       if (area !== undefined) void onAreaKind(area.n, kind);
