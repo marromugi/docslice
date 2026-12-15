@@ -20,6 +20,7 @@ type Document struct {
 	Name      string // the source file's name, as shown to the person
 	File      string // absolute path of the source file: the app's copy, or the person's own when registered; empty for a row added before uploads
 	Work      string // absolute path of the WORK folder
+	Folder    string // the folder the person filed it in on the screen; empty for none. Nothing on disk moves with it.
 	CreatedAt time.Time
 }
 
@@ -64,7 +65,7 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-const documentColumns = "id, name, coalesce(file, ''), work, created_at"
+const documentColumns = "id, name, coalesce(file, ''), work, folder, created_at"
 
 // Documents lists every document, the most recently added first.
 func (s *Store) Documents(ctx context.Context) ([]Document, error) {
@@ -157,10 +158,34 @@ func (s *Store) Register(ctx context.Context, file, work string, at time.Time) (
 	return doc, added > 0, nil
 }
 
+// SetFolder files document id in folder, "" taking it out of any, and returns it; ErrNoDocument when there is none.
+func (s *Store) SetFolder(ctx context.Context, id int64, folder string) (Document, error) {
+	d, err := scanDocument(s.db.QueryRowContext(ctx,
+		"UPDATE documents SET folder = ? WHERE id = ? RETURNING "+documentColumns, folder, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Document{}, ErrNoDocument
+	}
+	return d, err
+}
+
+// RenameFolder files every document in folder from in folder to instead, and returns how many it moved. Renaming onto
+// a folder that holds documents already merges the two.
+func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE documents SET folder = ? WHERE folder = ?", to, from)
+	if err != nil {
+		return 0, fmt.Errorf("rename folder %q: %w", from, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("rename folder %q: %w", from, err)
+	}
+	return n, nil
+}
+
 func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var d Document
 	var created string
-	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &created); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &created); err != nil {
 		return Document{}, fmt.Errorf("read a document row: %w", err)
 	}
 	var err error

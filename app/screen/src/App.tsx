@@ -1,9 +1,17 @@
 import { DocumentScreen } from "@/components/documents/DocumentScreen";
 import { DocumentsScreen } from "@/components/documents/DocumentsScreen";
+import { FolderScreen } from "@/components/documents/FolderScreen";
 import { useRoute } from "@/hooks/common/useRoute";
 
-/** The screen the URL names: the document list, or one document. */
+/** The screen the URL names: the top of the document list, one folder, or one document. */
 export function App() {
   const { view } = useRoute();
-  return view.screen === "document" ? <DocumentScreen key={view.id} id={view.id} page={view.page} /> : <DocumentsScreen />;
+  switch (view.screen) {
+    case "document":
+      return <DocumentScreen key={view.id} id={view.id} page={view.page} />;
+    case "folder":
+      return <FolderScreen key={view.folder} folder={view.folder} />;
+    case "documents":
+      return <DocumentsScreen />;
+  }
 }

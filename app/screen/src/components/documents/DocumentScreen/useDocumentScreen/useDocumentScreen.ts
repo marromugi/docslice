@@ -28,6 +28,7 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
   const selected = selection !== null && selection.page === page ? selection.area : null;
   const read = shown.status === "loaded" ? shown.value : undefined;
   const doubts = read === undefined || read.state === "unbuilt" ? null : read.doubts;
+  const folder = document.status === "loaded" ? document.value.document.folder : "";
   const summary = document.status === "loaded" ? document.value.pages.find((p) => p.n === page) : undefined;
   const pages: ReadState<PageItem[]> =
     document.status === "loaded"
@@ -46,7 +47,10 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
   return {
     name: document.status === "loaded" ? document.value.document.name : null,
     slides: document.status === "loaded" && fileKind(document.value.document) === "pptx",
-    back: link({ screen: "documents" }),
+    trail: [
+      { label: "Documents", link: link({ screen: "documents" }) },
+      ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }]),
+    ],
     pages,
     title: pageTitle(page, summary?.name ?? null),
     areaCount: read?.state === "built" ? read.areas.length : null,

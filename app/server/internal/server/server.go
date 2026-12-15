@@ -44,6 +44,7 @@ type Config struct {
 	Documents Documents
 	Uploads   Uploads
 	Feedback  Feedback
+	Folders   Folders
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -84,6 +85,12 @@ func New(c Config) http.Handler {
 	})
 	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/feedback/send", func(w http.ResponseWriter, r *http.Request) {
 		sendDraft(w, r, c.Documents, c.Feedback)
+	})
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/folder", func(w http.ResponseWriter, r *http.Request) {
+		setFolder(w, r, c.Folders)
+	})
+	routes.HandleFunc("POST "+prefix+"/api/folders/rename", func(w http.ResponseWriter, r *http.Request) {
+		renameFolder(w, r, c.Folders)
 	})
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
@@ -181,11 +188,12 @@ type document struct {
 	Name      string    `json:"name"`
 	File      string    `json:"file"`
 	Work      string    `json:"work"`
+	Folder    string    `json:"folder"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func documentOf(d store.Document) document {
-	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, CreatedAt: d.CreatedAt}
+	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, CreatedAt: d.CreatedAt}
 }
 
 func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {

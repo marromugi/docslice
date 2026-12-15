@@ -7,9 +7,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,15 +139,17 @@ func TestAddKeepsABackslashInTheName(t *testing.T) {
 	}
 }
 
-func TestAddKeepsTheCopyPrivateInADocFolder(t *testing.T) {
+func TestAddKeepsTheCopyPrivateInAFolderNamedForIt(t *testing.T) {
 	u, dir, _ := uploads(t)
 	doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	folder := filepath.Base(filepath.Dir(doc.File))
-	if !strings.HasPrefix(folder, "doc-") || filepath.Dir(filepath.Dir(doc.File)) != dir {
-		t.Errorf("folder %s, want doc-<random> under %s", folder, dir)
+	if want := filepath.Join(dir, at.Format("2006-01-02")+"_book"); filepath.Dir(doc.File) != want {
+		t.Errorf("folder %s, want %s", filepath.Dir(doc.File), want)
+	}
+	if fi, err := os.Stat(filepath.Dir(doc.File)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("the folder: mode %v, %v; want 0700", fi.Mode().Perm(), err)
 	}
 	if fi, err := os.Stat(doc.File); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the copy: mode %v, %v; want 0600", fi.Mode().Perm(), err)
@@ -294,4 +298,63 @@ func TestNewRefusesARelativeFolder(t *testing.T) {
 		}
 	}()
 	New("documents", failing{})
+}
+
+func TestAddNumbersAFolderWhoseNameIsTaken(t *testing.T) {
+	u, dir, _ := uploads(t)
+	day := at.Format("2006-01-02")
+	var got []string
+	for _, part := range []string{"a", "b", "c"} {
+		doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml", part)))
+		if err != nil {
+			t.Fatalf("Add: %v", err)
+		}
+		got = append(got, filepath.Base(filepath.Dir(doc.File)))
+	}
+	want := []string{day + "_book", day + "_book-2", day + "_book-3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("folders = %v, want %v", got, want)
+	}
+	if es := entries(t, dir); len(es) != 3 {
+		t.Errorf("entries of %s = %v, want 3", dir, es)
+	}
+}
+
+func TestAddGivesUpAfterMaxSameNameFolders(t *testing.T) {
+	u, dir, _ := uploads(t)
+	name := folderName("book.xlsx", at)
+	for n := 1; n <= maxSameName; n++ {
+		f := name
+		if n > 1 {
+			f = fmt.Sprintf("%s-%d", name, n)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
+		t.Error("Add with every numbered folder taken succeeded")
+	}
+	if es := entries(t, dir); len(es) != maxSameName {
+		t.Errorf("Add left %d entries, want the %d made before", len(es), maxSameName)
+	}
+}
+
+func TestFolderName(t *testing.T) {
+	jst := time.Date(2026, 12, 15, 23, 30, 0, 0, time.FixedZone("JST", 9*60*60))
+	long := strings.Repeat("あ", maxStemRunes)
+	for _, c := range []struct{ name, want string }{
+		{"見積書.xlsx", "2026-12-15_見積書"},
+		{"report.v2.pptx", "2026-12-15_report.v2"},
+		{`a/b\c:d*e?f"g<h>i|j.xlsx`, "2026-12-15_a_b_c_d_e_f_g_h_i_j"},
+		{"  .hidden .xlsx", "2026-12-15_hidden"},
+		{".xlsx", "2026-12-15_document"},
+		{"...xlsx", "2026-12-15_document"},
+		{long + "い.xlsx", "2026-12-15_" + long},
+		{long[:len(long)-3] + " い.xlsx", "2026-12-15_" + long[:len(long)-3]},
+	} {
+		if got := folderName(c.name, jst); got != c.want {
+			t.Errorf("folderName(%q) = %q, want %q", c.name, got, c.want)
+		}
+	}
 }

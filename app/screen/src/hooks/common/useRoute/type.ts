@@ -8,4 +8,6 @@ export type UseRoute = {
   /** The view the current URL shows. */
   view: View;
   link: (view: View) => LinkProps;
+  /** Shows view, in place of the current URL in the history when replace is true. */
+  go: (view: View, replace?: boolean) => void;
 };

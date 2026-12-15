@@ -7,7 +7,7 @@ import areaKindSteps from "../../../../../server/internal/server/testdata/area-k
 import pageWords from "../../../../../server/internal/server/testdata/page-words.json";
 import sentAgain from "../../../../../server/internal/server/testdata/sent-again.json";
 
-const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", createdAt: "2026-12-12T10:00:00Z" };
+const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", createdAt: "2026-12-12T10:00:00Z" };
 const summary = { hidden: false, chartOnly: false, built: true, unreadable: false };
 const doubt = { areas: [], within: null, options: null, write: null, choices: ["accept"], note: null };
 const answers: Record<string, [number, unknown]> = {
@@ -327,9 +327,24 @@ it("moves to another page from the list, and back to the documents from the head
   expect(window.location.search).toBe("?page=2");
   expect(await screen.findByText(/This page isn't built yet/)).toBeDefined();
 
-  fireEvent.click(screen.getByRole("link", { name: "← Documents" }));
+  const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(within(trail).getAllByRole("link").map((a) => a.textContent)).toEqual(["Documents"]);
+  expect(within(trail).getByRole("heading", { level: 1 }).textContent).toBe("book.xlsx");
+  fireEvent.click(within(trail).getByRole("link", { name: "Documents" }));
   expect(window.location.pathname).toBe("/TOKEN/");
   expect(await screen.findByText("No documents yet.")).toBeDefined();
+});
+
+it("leads back through the document's folder when it is in one", async () => {
+  answers["api/documents/7"] = [200, { ...(book[1] as object), document: { ...document, folder: "見積 2026/12" } }];
+  open("/TOKEN/documents/7?page=1");
+  const trail = await screen.findByRole("navigation", { name: "Breadcrumb" });
+  const folder = await within(trail).findByRole("link", { name: "見積 2026/12" });
+  expect(within(trail).getAllByRole("link").map((a) => a.textContent)).toEqual(["Documents", "見積 2026/12"]);
+  fireEvent.click(folder);
+  expect(window.location.pathname).toBe("/TOKEN/folder");
+  expect(new URLSearchParams(window.location.search).get("name")).toBe("見積 2026/12");
+  expect(await screen.findByText("No documents in this folder.")).toBeDefined();
 });
 
 it("says so when the app has no such document", async () => {

@@ -1,12 +1,13 @@
 import { clsx } from "clsx";
 import { StateBadge } from "@/components/documents/StateBadge";
+import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Button } from "@/components/ui/Button";
 import { SentLine } from "./SentLine";
 import type { DocumentHeaderProps } from "./type";
 
-/** The detail screen's top bar: back to the list, the document's name, where its slicing stands, and sending the
+/** The detail screen's top bar: the trail back to the list through the document's folder, the document's name, where its slicing stands, and sending the
  * draft of feedback, with what the send gave to paste below it. */
-export function DocumentHeader({ name, progress, back, drafts, canSend, sending, onSend, sent, sendProblem, onClose }: DocumentHeaderProps) {
+export function DocumentHeader({ name, progress, trail, drafts, canSend, sending, onSend, sent, sendProblem, onClose }: DocumentHeaderProps) {
   return (
     <header
       className={clsx(
@@ -18,11 +19,7 @@ export function DocumentHeader({ name, progress, back, drafts, canSend, sending,
         "border-b border-line",
       )}
     >
-      <a {...back} className="shrink-0 text-[13px] text-accent hover:underline">
-        ← Documents
-      </a>
-      <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
-      <h1 className="min-w-0 truncate text-[15px] font-semibold">{name ?? "…"}</h1>
+      <Breadcrumbs trail={trail} current={name} heading className="shrink" />
       <StateBadge progress={progress} />
       <Button tone="accent" className="ml-auto shrink-0" disabled={!canSend} onClick={onSend}>
         {sending ? "Sending…" : `Send feedback (${String(drafts)})`}

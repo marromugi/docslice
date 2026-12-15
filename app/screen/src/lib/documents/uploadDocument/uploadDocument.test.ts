@@ -14,7 +14,7 @@ function answer(response: Response | Error) {
 }
 
 const book = new File(["PK"], "book.xlsx");
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", createdAt: "2026-12-11T08:00:00Z" };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
 const parsed = { ...sent, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) };
 
 it("posts the file's name, then the file, as form data to the relative URL api/documents", async () => {
