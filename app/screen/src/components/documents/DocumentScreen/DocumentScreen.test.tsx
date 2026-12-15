@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import areaKindSteps from "../../../../../server/internal/server/testdata/area-kind.json";
 import pageWords from "../../../../../server/internal/server/testdata/page-words.json";
 import sentAgain from "../../../../../server/internal/server/testdata/sent-again.json";
 
@@ -1932,4 +1933,91 @@ it("offers neither words nor taking back on a page without a picture", async () 
   } finally {
     answers["api/documents/7/pages/1"] = [status, page];
   }
+});
+
+/** Chooses the kind of area n in the bar over the page, once it can be changed. */
+async function giveKind(n: number, kind: string) {
+  const list = await screen.findByRole<HTMLSelectElement>("combobox", { name: `Kind of area ${String(n)}` });
+  await waitFor(() => {
+    expect(list.disabled).toBe(false);
+  });
+  fireEvent.change(list, { target: { value: kind } });
+}
+
+// The Go server's test hands the same replies, area-kind.json, to the real CLI, one send after another.
+it("gives a selected area another kind as one box over it, which carries, takes the area's note, goes back, and is taken back", async () => {
+  const [given, carried, noted, back, again, allBack] = areaKindSteps.map((step) => step.reply);
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(screen.queryByRole("combobox", { name: /^Kind of area/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const list = screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" });
+  expect(list.value).toBe("flow");
+  expect(list.selectedOptions[0]?.text).toBe("flow (as built)");
+  expect(pageField()).toBeDefined();
+  await giveKind(2, "figure");
+  await send(1);
+  expect(lastSent()).toEqual(given);
+  expect(within(screen.getByRole("list", { name: "Sent before" })).getByText("p1 · Area 2 as figure")).toBeDefined();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" }).value).toBe("figure");
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box B" });
+  await settled();
+  letGo();
+  await send(2);
+  expect(lastSent()).toEqual(carried);
+
+  fireEvent.change(await screen.findByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: noted?.boxes[0]?.said } });
+  fireEvent.click(screen.getByRole("button", { name: "Change it in the draft" }));
+  await send(2);
+  expect(lastSent()).toEqual(noted);
+
+  await giveKind(2, "flow");
+  await send(2);
+  expect(lastSent()).toEqual(back);
+  await giveKind(2, "table");
+  await send(2);
+  expect(lastSent()).toEqual(again);
+  expect(within(screen.getByRole("list", { name: "Sent before" })).getByText("p1 · Area 2 as table")).toBeDefined();
+
+  await takeBackAll("1 box and 1 note");
+  await send(1);
+  expect(lastSent()).toEqual(allBack);
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" }).value).toBe("flow");
+});
+
+it("takes the box out when the area is given its own kind back with nothing written, and from the list", async () => {
+  await openWith();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  await giveKind(1, "text");
+  await giveKind(1, "title");
+  await answered();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(screen.queryByText("p1 · Area 1 as text")).toBeNull();
+  await giveKind(1, "omit");
+  await screen.findByText("p1 · Area 1 as omit");
+  await takeOut("p1 · Area 1 as omit");
+  await answered();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).value).toBe("title");
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: [{ kind: "text", at: [0.1, 0.1, 0.8, 0.2], said: "" }] }],
+    "DELETE api/documents/7/feedback/1",
+    ["POST", { page: 1, boxes: [{ kind: "omit", at: [0.1, 0.1, 0.8, 0.2], said: "" }] }],
+    "DELETE api/documents/7/feedback/2",
+  ]);
+});
+
+it("offers no kind for an area while a drawn box is selected, and none of another area at the very place", async () => {
+  const [status, page] = page1;
+  const { areas } = page as { areas: object[] };
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: [...areas, { n: 3, kind: "text", label: "", box: [10, 5, 80, 10], pageMdLines: null, flow: false }] }];
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).options].map((o) => o.value);
+  expect(offered).toContain("omit");
+  expect(offered).not.toContain("text");
+  expect(offered).not.toContain("?");
+  fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
+  expect(screen.queryByRole("combobox", { name: /^Kind of area/ })).toBeNull();
 });

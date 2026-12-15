@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import { Note } from "@/components/ui/Note";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { AreaKind } from "./AreaKind";
 import { BoxBar } from "./BoxBar";
 import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
@@ -11,10 +12,11 @@ import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 
 /** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
- * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it, which otherwise takes words about the whole page. */
-export function PageView({ page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, words, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes }: PageViewProps) {
+ * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it, which otherwise takes words about the whole page, after the kind of the area selected. */
+export function PageView(props: PageViewProps) {
+  const { page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts } = props;
   const read = page.status === "loaded" ? page.value : undefined;
-  const view = usePageView({ page, boxes, words, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes });
+  const view = usePageView({ ...props, selectedArea: selected });
   const { built } = view;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
@@ -24,7 +26,12 @@ export function PageView({ page, title, areas, doubts, picture, doubted, selecte
       {view.hint === null ? null : (
         <BoxBar hint={view.hint}>
           {view.selected === null || built === undefined ? (
-            <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
+            <>
+              {view.area === null ? null : (
+                <AreaKind area={view.area.area} areas={built?.areas ?? []} kind={view.area.kind} disabled={view.area.disabled} onKind={view.setAreaKind} />
+              )}
+              <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
+            </>
           ) : (
             <BoxInspector
               key={view.selected.index}

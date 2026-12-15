@@ -1,7 +1,7 @@
 import type { UseWrittenWords } from "@/hooks/documents/useWrittenWords";
 import type { ReadState } from "@/hooks/documents/useRead";
 import type { PageBox } from "@/lib/documents/pageBoxes";
-import type { Page } from "@/lib/documents/readPage";
+import type { Area, Page } from "@/lib/documents/readPage";
 import type { At, DrawnBox } from "@/lib/documents/reply";
 
 export type PageViewBoxes = {
@@ -9,6 +9,10 @@ export type PageViewBoxes = {
   boxes: readonly PageBox[];
   /** What a person wrote of the whole page, in the draft or last sent; undefined when nothing is. */
   words: string | undefined;
+  /** The selected area, by its number; null when none is. */
+  selectedArea: number | null;
+  /** The kind the page's boxes give each area they are on, by the area's number. */
+  areaKinds: ReadonlyMap<number, string>;
   drafts: {
     /** The draft is read. */
     loaded: boolean;
@@ -21,6 +25,7 @@ export type PageViewBoxes = {
   onChange: (index: number, box: DrawnBox) => Promise<boolean>;
   onTakeOut: (index: number) => void;
   onWords: (said: string) => Promise<boolean>;
+  onAreaKind: (area: number, kind: string) => Promise<boolean>;
   onTakeBackBoxes: () => Promise<boolean>;
 };
 
@@ -38,6 +43,11 @@ export type UsePageView = {
   hint: string | null;
   /** The drawn box selected; null when none is. */
   selected: PageBox | null;
+  /** The selected area, to give another kind while no drawn box is selected: the kind the page's boxes give it, its own
+   * when none does, and whether it can be given one now; null when no area with a place on the page is selected. */
+  area: { area: Area; kind: string; disabled: boolean } | null;
+  /** Gives the selected area kind in the draft. */
+  setAreaKind: (kind: string) => void;
   /** Selects the drawn box at index in the page's areas reply, or none. */
   select: (index: number | null) => void;
   /** Puts a box drawn at at in the draft, its kind left open (?) and nothing written, and selects it once the app has

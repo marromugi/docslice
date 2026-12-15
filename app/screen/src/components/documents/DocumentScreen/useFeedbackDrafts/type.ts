@@ -18,6 +18,9 @@ export type UseFeedbackDrafts = {
   onDoubts: ReadonlyMap<string, KeptReply>;
   /** The note that stands on each of the shown page's areas, by the area's number: the draft's, else the last sent. */
   onAreas: ReadonlyMap<number, string>;
+  /** The kind each of the shown page's areas is given by the box that stands on it, by the area's number; an area with no
+   * box on it is left out. */
+  areaKinds: ReadonlyMap<number, string>;
   /** What a person wrote of the shown page as a whole, that stands: the draft's, else the last sent; undefined when
    * nothing is. */
   onPage: string | undefined;
@@ -46,6 +49,9 @@ export type UseFeedbackDrafts = {
    * whether the app took it. A note on a flow that was read is of what was read from the flow; one on any other area is
    * of how the page is divided. */
   note: (on: Shown["areas"][number], said: string) => Promise<boolean>;
+  /** Gives an area of the shown page, by its number, a kind in the draft: the box on it takes the kind, else one is put
+   * over it. Resolves to whether the app took it. */
+  setAreaKind: (area: number, kind: string) => Promise<boolean>;
   /** Says whether the shown page is to be read in the order of its boxes; for a page with two boxes or more. */
   order: (ordered: boolean) => void;
   /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */

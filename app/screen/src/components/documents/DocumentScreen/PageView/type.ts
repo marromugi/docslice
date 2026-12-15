@@ -20,6 +20,8 @@ export type PageViewProps = {
   boxes: PageBox[];
   /** What a person wrote of the whole page, in the draft or last sent; undefined when nothing is. */
   words: string | undefined;
+  /** The kind the page's boxes give each area they are on, by the area's number. */
+  areaKinds: ReadonlyMap<number, string>;
   /** The draft, as useFeedbackDrafts gives it. */
   drafts: {
     /** It is read. */
@@ -37,6 +39,8 @@ export type PageViewProps = {
   onTakeOut: (index: number) => void;
   /** Puts what is written of the whole page in the draft; resolves to whether the app took it. */
   onWords: (said: string) => Promise<boolean>;
+  /** Gives the area numbered area a kind in the draft; resolves to whether the app took it. */
+  onAreaKind: (area: number, kind: string) => Promise<boolean>;
   /** Takes back every one of the page's boxes; resolves to whether the app took it. */
   onTakeBackBoxes: () => Promise<boolean>;
 };

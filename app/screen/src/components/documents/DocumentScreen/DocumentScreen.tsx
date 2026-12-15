@@ -75,11 +75,13 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           onSelect={screen.select}
           boxes={drafts.boxes}
           words={drafts.onPage}
+          areaKinds={drafts.areaKinds}
           drafts={drafts}
           onDraw={drafts.draw}
           onChange={drafts.changeBox}
           onTakeOut={drafts.takeOutBox}
           onWords={drafts.sayOfPage}
+          onAreaKind={drafts.setAreaKind}
           onTakeBackBoxes={drafts.takeBackBoxes}
         />
       </div>

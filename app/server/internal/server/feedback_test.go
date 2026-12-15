@@ -250,11 +250,11 @@ func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 }
 
 // One page's boxes, sent again and again as the screen sends them: each time the CLI is left with the boxes of that send,
-// which hold those carried over from the sends before. The screen's DocumentScreen.test.tsx makes the same replies from
-// what a person does. Skips where the CLI can't draw sheets.
+// which hold those carried over from the sends before, and a box at the very place of area 2 is over area 2 alone. The
+// screen's DocumentScreen.test.tsx makes the same replies from what a person does. Skips where the CLI can't draw sheets.
 func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
 	built := clitest.Build(t).BuildBook(t)
-	for _, steps := range []string{"sent-again.json", "page-words.json"} {
+	for _, steps := range []string{"sent-again.json", "page-words.json", "area-kind.json"} {
 		t.Run(steps, func(t *testing.T) { sentInTurn(t, built, steps) })
 	}
 }
@@ -276,13 +276,20 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 		t.Fatal(err)
 	}
 	built.Work = a.doc.Work
-	place, err := json.Marshal(pageAreas(t, built, 1)[0].Box)
+	areas := pageAreas(t, built, 1)
+	place, err := json.Marshal(areas[0].Box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, box := built.PageSize(t, 1), *areas[1].Box
+	onArea2, err := json.Marshal([4]float64{box[0] / size[0], box[1] / size[1], box[2] / size[0], box[3] / size[1]})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, step := range steps {
-		// The screen's test has area 1 elsewhere than the book.
+		// The screen's test has areas 1 and 2 elsewhere than the book.
 		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
+		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[0.1, 0.4, 0.4, 0.5]"), onArea2)
 		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
 		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)["send"].(map[string]any)["file"].(string)
 		if written, err := os.ReadFile(sent); err != nil || bytes.Contains(written, []byte("takenBack")) || bytes.Contains(written, []byte("toArea")) {
@@ -303,8 +310,16 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 		if len(kept) != 1 {
 			t.Fatalf("%s: area_feedback.json holds %d pages, want 1", step.Does, len(kept))
 		}
-		for i := range kept[0].Boxes { // told apart by what was said and linked; where boxes land is reply's test
-			kept[0].Boxes[i].Box, kept[0].Boxes[i].Over = [4]float64{}, nil
+		var sentAt struct{ Boxes []struct{ At json.RawMessage } }
+		if err := json.Unmarshal(step.Reply, &sentAt); err != nil {
+			t.Fatal(err)
+		}
+		for i := range kept[0].Boxes { // told apart by what was said and linked; where other boxes land is reply's test
+			b := &kept[0].Boxes[i]
+			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) && (!reflect.DeepEqual(b.Over, []int{2}) || !near(b.Box, box)) {
+				t.Errorf("%s: box %s, sent at area 2 (%v), is at %v over %v", step.Does, b.Letter, box, b.Box, b.Over)
+			}
+			b.Box, b.Over = [4]float64{}, nil
 		}
 		if g, w := fmt.Sprintf("%+v", kept[0]), fmt.Sprintf("%+v", want); g != w {
 			t.Errorf("%s: area_feedback.json holds\n%s, want\n%s", step.Does, g, w)
@@ -440,4 +455,14 @@ func TestAReplyThatCanNotBeReadIsRefused(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "could not be read") {
 		t.Errorf("a body that fails: %d %q, want 400", w.Code, w.Body)
 	}
+}
+
+// near says whether two places on a page are the same but for rounding in turning one into fractions of the page and back.
+func near(a, b [4]float64) bool {
+	for i := range a {
+		if d := a[i] - b[i]; d > 1e-6 || d < -1e-6 {
+			return false
+		}
+	}
+	return true
 }
