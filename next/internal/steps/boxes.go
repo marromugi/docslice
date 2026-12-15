@@ -46,15 +46,38 @@ func (a builtArea) ownKind() string {
 }
 
 // onAreaAsItIs says the box lies where one of areas does, to within a page unit, in that area's own kind: the screen
-// puts a note on an area so, and a kind chosen for an area other than its own. Such a box asks for no kind.
-func onAreaAsItIs(box model.Box, kind string, areas []builtArea) bool {
+// puts a note on an area so, and a kind chosen for an area other than its own. Such a box asks for no kind. An area's
+// place is taken as the screen puts a note's box on a page w by h: each of x, y, width and height kept within the page.
+func onAreaAsItIs(box model.Box, kind string, areas []builtArea, w, h float64) bool {
 	near := func(a, b float64) bool { return math.Abs(a-b) <= 1 }
+	within := func(v, most float64) float64 { return min(most, max(0, v)) }
 	for _, a := range areas {
-		if b := a.box; b != nil && a.ownKind() == kind && near(b.X, box.X) && near(b.Y, box.Y) && near(b.W, box.W) && near(b.H, box.H) {
+		if b := a.box; b != nil && a.ownKind() == kind &&
+			near(within(b.X, w), box.X) && near(within(b.Y, h), box.Y) && near(within(b.W, w), box.W) && near(within(b.H, h), box.H) {
 			return true
 		}
 	}
 	return false
+}
+
+// readAreas reads the areas a page's doubts.json lists; open holds the numbers of those a doubt is about.
+func readAreas(list []any, open map[int]bool) []builtArea {
+	var areas []builtArea
+	for _, v := range list {
+		a, _ := v.(pyjson.Object)
+		n, _ := a.Int("n")
+		omitted, _ := a.Lookup("omitted").(bool)
+		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n], omitted: omitted}
+		if b := a.List("box"); len(b) == 4 {
+			var f [4]float64
+			for i := range f {
+				f[i], _ = number(b[i])
+			}
+			one.box = &model.Box{X: f[0], Y: f[1], W: f[2], H: f[3]}
+		}
+		areas = append(areas, one)
+	}
+	return areas
 }
 
 // Box is a box a person drew, with what it covers.
@@ -160,23 +183,8 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 	if !ok {
 		return nil, refuse("'areas'")
 	}
-	open := doubtful(rep)
-	var areas []builtArea
 	list, _ := built.([]any)
-	for _, v := range list {
-		a, _ := v.(pyjson.Object)
-		n, _ := a.Int("n")
-		omitted, _ := a.Lookup("omitted").(bool)
-		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n], omitted: omitted}
-		if b := a.List("box"); len(b) == 4 {
-			var f [4]float64
-			for i := range f {
-				f[i], _ = number(b[i])
-			}
-			one.box = &model.Box{X: f[0], Y: f[1], W: f[2], H: f[3]}
-		}
-		areas = append(areas, one)
-	}
+	areas := readAreas(list, doubtful(rep))
 	if len(drawn) == 0 && said == "" {
 		return nil, refuse("nothing was drawn or written")
 	}
@@ -224,7 +232,7 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 			words = shown(b.Lookup("said"))
 		}
 		layout, _ := b.Lookup("reshape").(string) // anything but words asks nothing
-		k := Box{Letter: slidefacts.ColName(i), Kind: kind, OwnKind: onAreaAsItIs(box, kind, areas), Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
+		k := Box{Letter: slidefacts.ColName(i), Kind: kind, OwnKind: onAreaAsItIs(box, kind, areas, w, h), Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
 		k.Range, k.Parts = covered(pg, box, cols)
 		one.Boxes = append(one.Boxes, k)
 	}
