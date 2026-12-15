@@ -19,11 +19,17 @@ clicking anything after the first run?
 
 ## How to run it
 
-On the Mac with Office, with a deck, a document, a workbook that has charts, and (if at hand) an EMF:
+On the Mac with Office:
 
-    office-spike/try.sh deck.pptx letter.docx book.xlsx picture.emf
+    office-spike/try.sh
 
-Only `try.sh` is needed; it uses nothing else of this repository. `pdfinfo` (poppler), when installed, adds page
+That tries the files in `office-spike/samples`; other files are tried by naming them. Only the `office-spike` folder
+is needed; it uses nothing else of this repository.
+
+The samples: `deck.pptx` (3 slides: a title, a table and a text box in メイリオ, a chart), `letter.docx` (2 pages: a
+table, a list, a paragraph in ＭＳ 明朝), `book.xlsx` (2 charts on the first sheet, 1 on the second, and a sheet that
+is a chart and nothing else), `picture.emf`. The first three were written by python-pptx, python-docx and openpyxl,
+the EMF by LibreOffice from an SVG; LibreOffice opens all of them, and no Microsoft Office has. `pdfinfo` (poppler), when installed, adds page
 counts to the report.
 
 ## What a run does outside its own folder
