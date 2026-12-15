@@ -13,6 +13,11 @@ export type UseBoxInspector = {
   keep: () => void;
   /** Enter, unless with Shift or while composing, keeps the note instead of starting a line. */
   onNoteKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** How the box's text is to be laid out, as it is being written, kept as the note is. */
+  layout: string;
+  writeLayout: (words: string) => void;
+  keepLayout: () => void;
+  onLayoutKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   /** What the box is linked to, as one of targets' values; "" when it is linked to nothing. */
   link: string;
   /** The page's other boxes and its areas, any of which the box can be linked to. */

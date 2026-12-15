@@ -113,7 +113,7 @@ func landed(t *testing.T, doc clitest.Document, sent overAreas) {
 	size := doc.PageSize(t, sent.Page)
 	for i, b := range sent.Boxes {
 		kb := k.Boxes[i]
-		if kb.Letter != letter(i) || kb.Kind != b.Kind || kb.Said != b.Said || kb.As != b.As || string(kb.To) != string(b.To) {
+		if kb.Letter != letter(i) || kb.Kind != b.Kind || kb.Said != b.Said || kb.Reshape != b.Reshape || kb.As != b.As || string(kb.To) != string(b.To) {
 			t.Errorf("box %d landed as %+v (to %s), sent as %+v (to %s)", i, kb, kb.To, b, b.To)
 		}
 		for j, at := range b.At {

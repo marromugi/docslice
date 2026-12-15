@@ -14,7 +14,7 @@ import { usePageView } from "./usePageView";
 /** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
  * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it, which otherwise takes words about the whole page, after the kind of the area selected. */
 export function PageView(props: PageViewProps) {
-  const { page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts } = props;
+  const { page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, slides } = props;
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView({ ...props, selectedArea: selected });
   const { built } = view;
@@ -41,6 +41,7 @@ export function PageView(props: PageViewProps) {
               disabled={!drafts.ready}
               onKind={view.setKind}
               onSaid={view.setSaid}
+              onLayout={slides ? view.setLayout : null}
               onLink={view.linkSelected}
               onAs={view.setAs}
               onTakeOut={view.takeOut}

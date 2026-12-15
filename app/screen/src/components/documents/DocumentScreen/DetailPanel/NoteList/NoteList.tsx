@@ -32,6 +32,7 @@ export function NoteList({ items, sent, disabled, onRemove }: NoteListProps) {
               <span className={clsx("max-w-[45%] shrink-0 text-[11px] font-semibold", item.kind === null ? "text-muted" : areaKind(item.kind))}>{item.where}</span>
               <span className="min-w-0 flex-1 whitespace-pre-wrap">
                 {item.text}
+                {item.layout === undefined ? null : <span className="block">Layout: {item.layout}</span>}
                 {item.overNoArea === true ? <span className="block text-[11px] text-faint">No area here now</span> : null}
               </span>
               <span className="shrink-0 text-[11px] text-faint">{list.tag}</span>

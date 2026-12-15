@@ -32,6 +32,13 @@ it("lists one item per answer, note, flow, area note and page note", () => {
   ]);
 });
 
+it("says the layout a box asks beside its words, and none for a box that asks none", () => {
+  const boxes: DrawnBox[] = [{ ...flowBox, reshape: "行が月、列が店" }, flowBox];
+  const items = draftItems([kept(5, { on: "areas", page: 2, boxes, said: "", ordered: false })], null);
+  expect(items.map((item) => [item.text, item.layout])).toEqual([["線が抜けている", "行が月、列が店"], ["線が抜けている", undefined]]);
+  expect(items[1]).not.toHaveProperty("layout");
+});
+
 it("names the area a note is on when its page is on screen", () => {
   const shown = { page: 2, size, areas: [{ area, box: { ...flowBox, said: "" } }] };
   expect(draftItems(replies, shown).find((item) => item.key === "4-0")?.where).toBe("p2 · Area 2 flow");

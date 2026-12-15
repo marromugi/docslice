@@ -38,7 +38,9 @@ it("takes out a box given back the area's own kind when nothing else is on it", 
   expect(withAreaKind({ ...reply({ ...text, kind: "title" }), said: "" }, shown, area1, "text")).toBeUndefined();
 });
 
-it("keeps a box given back the area's own kind as the note it holds, or for the link it holds", () => {
+it("keeps a box given back the area's own kind as the note it holds, or for the layout or the link it holds", () => {
+  const laid = { ...text, kind: "title", reshape: "表にする" };
+  expect(withAreaKind(reply(laid), shown, area1, "text")).toEqual(reply({ ...laid, kind: "text" }));
   const noted = { ...text, kind: "title", said: "見出し" };
   expect(withAreaKind(reply(noted), shown, area1, "text")).toEqual(reply({ ...noted, kind: "text" }));
   const linked = { ...text, kind: "title", as: "refer" as const, to: "B" };

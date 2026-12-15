@@ -29,6 +29,9 @@ var pagesWrote = []struct{ in, out, target string }{
 	{everyKind, everyKind, "p1 areas"},
 	{`{"page":1,"boxes":[{"kind":"text","at":[1e-7,0,0.5,0.5],"said":"\"A\" <b> & \\ 😀\n二行目"}],"said":""}`,
 		`{"page":1,"boxes":[{"kind":"text","at":[1e-7,0,0.5,0.5],"said":"\"A\" \u003cb\u003e \u0026 \\ 😀\n二行目"}],"said":""}`, "p1 areas"},
+	// how a box's text is to be laid out: kept as written but for its ends, and left out when nothing is
+	{`{"page":1,"boxes":[{"kind":"figure","at":[0,0,0.5,0.5],"said":"","reshape":" 行が月、 列が店\n二行目 \n"},{"kind":"?","at":[0,0.5,0.5,0.5],"said":"x","reshape":" \u001c"}],"said":""}`,
+		`{"page":1,"boxes":[{"kind":"figure","at":[0,0,0.5,0.5],"said":"","reshape":"行が月、 列が店\n二行目"},{"kind":"?","at":[0,0.5,0.5,0.5],"said":"x"}],"said":""}`, "p1 areas"},
 	// trimmed as the CLI strips: white space and U+001C to U+001F; the target from the id trimmed
 	{`{"page":1,"id":" loose\u001c","answer":"into","area":2}`, `{"page":1,"id":"loose","answer":"into","area":2}`, "p1 doubt loose"},
 	{`{"page":1,"id":"kind-3","answer":"kind","kind":" table "}`, `{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, "p1 doubt kind-3"},
@@ -109,6 +112,7 @@ var onlyReadRefuses = []string{
 	// a member of another type, and an as that says nothing
 	`{"page":1,"id":"flow-2-e8b","answer":1}`, `{"page":1,"id":"loose","said":1}`, `{"page":1,"boxes":null,"said":"x"}`,
 	`{"page":1,"boxes":[],"said":"x","ordered":1}`, overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","as":""}`),
+	overPage1(`{"kind":"text","at":[0,0,1,1],"said":"","reshape":1}`),
 	// the CLI letters the 53rd box "A["
 	overPage1(manyBoxes(MaxBoxes + 1)...),
 }

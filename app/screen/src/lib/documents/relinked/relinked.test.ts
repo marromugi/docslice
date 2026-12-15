@@ -12,3 +12,9 @@ it("leaves no as or to behind when unlinked", () => {
   expect(relinked(box, null)).toEqual({ kind: "?", at: box.at, said: "x" });
   expect(Object.keys(relinked(box, null))).toEqual(["kind", "at", "said"]);
 });
+
+it("keeps the layout a box asks through a link put on it and taken off", () => {
+  const laid: DrawnBox = { ...box, reshape: "表にする" };
+  expect(relinked(laid, { as: "on", to: "A" })).toEqual({ ...laid, as: "on", to: "A" });
+  expect(relinked(laid, null)).toEqual({ kind: "?", at: box.at, said: "x", reshape: "表にする" });
+});
