@@ -209,11 +209,20 @@ func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedba
 	defer folder.Close()
 	var writeErr error
 	sent, replies, err := fb.SendDraft(r.Context(), doc.ID, time.Now(), func(n int, replies []json.RawMessage) (string, error) {
-		file, err := folder.WriteSent(n, replies)
+		forCLI, err := linkedToAreasNow(folder, replies)
+		if err != nil {
+			writeErr = err
+			return "", err
+		}
+		file, err := folder.WriteSent(n, forCLI)
 		writeErr = err
 		return file, err
 	})
+	var cannot cannotSend
 	switch {
+	case errors.As(err, &cannot):
+		http.Error(w, cannot.why, http.StatusConflict)
+		return
 	case errors.Is(err, store.ErrNothingToSend):
 		http.Error(w, "the draft is empty: there is nothing to send", http.StatusConflict)
 		return

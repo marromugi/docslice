@@ -1,0 +1,1 @@
+export { withPageWords } from "./withPageWords";

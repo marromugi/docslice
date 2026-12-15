@@ -5,7 +5,7 @@ import type { Link, Linking, Placed } from "@/lib/documents/linkLines";
 import type { Target } from "@/lib/documents/targetAt";
 
 export type PictureGestures = {
-  /** The page's boxes in the draft: notes on areas, and boxes a person drew. */
+  /** The page's boxes, in the draft or last sent: notes on areas, and boxes a person drew. */
   boxes: readonly PageBox[];
   /** The page's areas that have a place on it, as fractions of the picture. */
   areas: readonly Target[];

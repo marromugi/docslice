@@ -1,0 +1,8 @@
+id: never-disabled
+language: Tsx
+rule:
+  kind: jsx_attribute
+  regex: "^disabled="
+fix: "disabled={false}"
+ignores:
+  - "**/*.test.tsx"

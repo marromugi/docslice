@@ -1,0 +1,7 @@
+id: and-keeps-right-ts
+language: TypeScript
+rule:
+  pattern: "$A && $B"
+fix: "$B"
+ignores:
+  - "**/*.test.ts"

@@ -111,6 +111,15 @@ docslice document FILE WORK
 
 `grid`、`build`、`answer`（`--from` も。Word の資料では `document` と `arrange` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すスライドを描き直した）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。始める前に、0 と同じく `docslice-app add FILE WORK` で新しい WORK を画面の一覧に足す（Word の資料は足さない）。前の WORK から送られた指摘は新しい WORK に取り込めないので、利用者にそう伝える。
 
+### 前の指摘をもう一度掛ける（始めからやり直した時だけ）
+
+`WORK/area_feedback.json` がある時だけ行う。初めて変える資料には無いので、飛ばして先へ進む。画面から送った指摘のファイルを渡された時も行わない（8 で直す）。
+
+2 で領域を決め直すと、前に人の指摘で直した所が消えるため。怪しい所への答えは領域を直すと消えるので、怪しい所を片づける前に行う。
+
+1. `area_feedback.json` にあるページのうち、2 で領域を決め直したページごとに worker を起こして直させる（手順は `${CLAUDE_SKILL_DIR}/areas-feedback.md`）。指摘を取り込み直さない。依頼に、指摘の言葉を書き写さない。
+2. `docslice document FILE WORK` で作り直す。取り入れなかった箱とその理由は、最後に利用者に伝える。
+
 ### 4. 人が領域を見る（利用者が求めた時だけ）
 
 利用者が、領域を自分で見たい、分け方を確かめたいと言っている時だけ行う。言っていなければ飛ばして 5 へ進む。
@@ -179,7 +188,7 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 
 領域を直したページでは、怪しい所への答えが消え、新しい怪しい所が出ることがある。5 の手順で、そのページだけ片づける。領域の数や順番が変わると、`outline.json` のかたまりの id（`p18-3` など）が指す中身も変わる。領域を直したページがある時は、6 の並べ方を `arrange list` からやり直す。
 
-終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、絵と合わなかったものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
+終わったら `docslice document FILE WORK` と `docslice arrange apply FILE WORK` で作り直し、指摘ごとに、直ったもの、直せなかったもの、絵と合わなかったもの、ほかの箱とぶつかって取り入れなかったものを利用者に伝える。直せなかったものは、worker の報告のとおりに、どこがどう違うかを伝える。
 
 ## 文書の読み方
 

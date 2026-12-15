@@ -1,0 +1,1 @@
+export { boxOnArea } from "./boxOnArea";

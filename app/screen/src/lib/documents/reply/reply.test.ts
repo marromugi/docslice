@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import { allTakenBack, takenBackWords } from "@/lib/documents/allTakenBack";
 import { parseReply, replyBody, targetOf } from "./reply";
-import type { Reply } from "./type";
+import type { DrawnBox, Reply } from "./type";
 
 const shapes: [unknown, Reply, string][] = [
   [{ page: 3, id: "flow-2-n331", answer: "2" }, { on: "answer", page: 3, id: "flow-2-n331", answer: "2" }, "p3 doubt flow-2-n331"],
@@ -32,7 +33,21 @@ it.each(shapes)("reads %j as the reply it is, and writes it back as it was", (bo
 });
 
 it("leaves out what an areas reply says of nothing: an empty said, ordered false", () => {
-  expect(replyBody({ on: "areas", page: 1, boxes: [], said: "", ordered: false })).toEqual({ page: 1, boxes: [] });
+  const box: DrawnBox = { kind: "text", at: [0, 0, 1, 1], said: "" };
+  expect(replyBody({ on: "areas", page: 1, boxes: [box], said: "", ordered: false })).toEqual({ page: 1, boxes: [box] });
+});
+
+it("keeps whether the words on a page without a box are a person's, whatever they are, and tells one kept before it did by its words", () => {
+  const own = allTakenBack(2);
+  const person = { on: "areas", page: 2, boxes: [], said: takenBackWords, ordered: false } satisfies Reply;
+  expect(replyBody(own)).toEqual({ page: 2, boxes: [], said: takenBackWords, takenBack: true });
+  expect(replyBody(person)).toEqual({ page: 2, boxes: [], said: takenBackWords, takenBack: false });
+  for (const reply of [own, person]) expect(parseReply(replyBody(reply))).toEqual(reply);
+  expect(parseReply({ page: 2, boxes: [], said: takenBackWords })).toEqual(own);
+  expect(parseReply({ page: 2, boxes: [], said: "x" })).toEqual({ ...person, said: "x" });
+  // With a box the words are a person's: the screen's own go with none.
+  const box = { kind: "text", at: [0, 0, 1, 1], said: "" };
+  expect(parseReply({ page: 2, boxes: [box], said: takenBackWords })).toEqual({ ...person, boxes: [box] });
 });
 
 it.each([
@@ -53,6 +68,7 @@ it.each([
   { page: 1, boxes: [{ kind: "text", at: [0, 0, 1, 1], said: "", as: "on" }] },
   { page: 1, boxes: [{ kind: "text", at: [0, 0, 1, 1], said: "", as: "under", to: "B" }] },
   { page: 1, boxes: [], ordered: "yes" },
+  { page: 1, boxes: [], said: "x", takenBack: "yes" },
 ])("refuses %j", (body) => {
   expect(parseReply(body)).toBeUndefined();
 });

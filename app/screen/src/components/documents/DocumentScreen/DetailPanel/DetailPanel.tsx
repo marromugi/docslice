@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Note } from "@/components/ui/Note";
 import { Tabs } from "@/components/ui/Tabs";
-import { AreaNote } from "./AreaNote";
 import { DoubtList } from "./DoubtList";
 import { NoteForm } from "./NoteForm";
 import { NoteList } from "./NoteList";
@@ -10,9 +9,9 @@ import type { DetailPanelProps } from "./type";
 
 type Tab = "progress" | "doubts" | "notes";
 
-/** The panel under the page: the document's progress, the page's doubts to answer, and the draft with notes to write
- * on the selected area and on the page. */
-export function DetailPanel({ progress, doubts, page, areas, selected, boxes, drafts, onAnswer, onNote, onNotePage, onOrder, onRemove }: DetailPanelProps) {
+/** The panel under the page: the document's progress, the page's doubts to answer, and the draft with a note to
+ * write on the selected area and whether to read the page in the order of its boxes. */
+export function DetailPanel({ progress, doubts, page, areas, selected, boxes, drafts, onAnswer, onNote, onOrder, onRemove }: DetailPanelProps) {
   const [tab, setTab] = useState<Tab>("progress");
   return (
     <Tabs
@@ -53,11 +52,11 @@ export function DetailPanel({ progress, doubts, page, areas, selected, boxes, dr
         <div className="@container">
           <div className="flex flex-col gap-4 px-4 py-3 @2xl:flex-row">
             <div className="min-w-0 flex-1">
-              <NoteList items={drafts.items} disabled={!drafts.ready} onRemove={onRemove} />
+              <NoteList items={drafts.items} sent={drafts.sentItems} disabled={!drafts.ready} onRemove={onRemove} />
             </div>
             <div className="flex shrink-0 flex-col gap-4 @2xl:w-[360px]">
               {drafts.loaded ? (
-                <AreaNote
+                <NoteForm
                   key={`${String(page)} ${String(selected?.area.n)}`}
                   page={page}
                   selected={selected}
@@ -66,30 +65,18 @@ export function DetailPanel({ progress, doubts, page, areas, selected, boxes, dr
                   onNote={onNote}
                 />
               ) : null}
-              {drafts.onPage === null ? null : (
-                <>
-                  <NoteForm
-                    key={`${String(page)} ${drafts.onPage.said}`}
-                    label={`Note on p${String(page)} as a whole`}
-                    placeholder="For example: the two tables are one"
-                    kept={drafts.onPage.said}
-                    add="Add the page's note"
-                    change="Change the page's note"
-                    disabled={!drafts.ready}
-                    onNote={onNotePage}
+              {drafts.ordered === null ? null : (
+                <label className="flex items-center gap-1.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={drafts.ordered}
+                    disabled={!drafts.ready || boxes < 2}
+                    onChange={(event) => {
+                      onOrder(event.target.checked);
+                    }}
                   />
-                  <label className="flex items-center gap-1.5 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={drafts.onPage.ordered}
-                      disabled={!drafts.ready || boxes < 2}
-                      onChange={(event) => {
-                        onOrder(event.target.checked);
-                      }}
-                    />
-                    Read p{page} in the order of its boxes (A, B, C…){boxes < 2 ? ": needs two boxes or more" : ""}
-                  </label>
-                </>
+                  Read p{page} in the order of its boxes (A, B, C…){boxes < 2 ? ": needs two boxes or more" : ""}
+                </label>
               )}
             </div>
           </div>

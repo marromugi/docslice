@@ -74,10 +74,13 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           selected={screen.selected}
           onSelect={screen.select}
           boxes={drafts.boxes}
+          words={drafts.onPage}
           drafts={drafts}
           onDraw={drafts.draw}
           onChange={drafts.changeBox}
           onTakeOut={drafts.takeOutBox}
+          onWords={drafts.sayOfPage}
+          onTakeBackBoxes={drafts.takeBackBoxes}
         />
       </div>
       <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
@@ -95,7 +98,6 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           drafts={drafts}
           onAnswer={drafts.answer}
           onNote={drafts.note}
-          onNotePage={drafts.notePage}
           onOrder={drafts.order}
           onRemove={drafts.remove}
         />

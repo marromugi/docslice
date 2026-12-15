@@ -1,0 +1,7 @@
+id: strict-ne-for-eq
+language: TypeScript
+rule:
+  pattern: "$A === $B"
+fix: "$A !== $B"
+ignores:
+  - "**/*.test.ts"

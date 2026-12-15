@@ -15,7 +15,7 @@ export type UseBoxInspector = {
   onNoteKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   /** What the box is linked to, as one of targets' values; "" when it is linked to nothing. */
   link: string;
-  /** The page's other boxes in the draft and its areas, any of which the box can be linked to. */
+  /** The page's other boxes and its areas, any of which the box can be linked to. */
   targets: Choice[];
   /** Links the box to one of targets by its value, or to nothing for "". */
   chooseLink: (value: string) => void;

@@ -1,0 +1,7 @@
+id: some-for-every
+language: TypeScript
+rule:
+  pattern: "$LIST.every($TEST)"
+fix: "$LIST.some($TEST)"
+ignores:
+  - "**/*.test.ts"
