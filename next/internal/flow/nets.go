@@ -231,7 +231,6 @@ func endAt(links []*model.Line, p model.Point) (int, int, bool) {
 	return at, k, at >= 0
 }
 
-
 // stretch is the run of a path from a to b, both on it or near it, with the bends between them.
 func stretch(path []model.Point, a, b model.Point) []model.Point {
 	ta, tb := runTo(path, a), runTo(path, b)
