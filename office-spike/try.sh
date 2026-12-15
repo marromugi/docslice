@@ -1,6 +1,6 @@
 #!/bin/bash
 # Asks Microsoft Office, through AppleScript, for what docslice asks LibreOffice for, and writes what happened.
-#   ./try.sh                                     files/deck.pptx and files/wide.xlsx: what is still not answered
+#   ./try.sh                                     files/picture.emf: what is still not answered
 #   ./try.sh deck.pptx letter.docx book.xlsx [picture.emf]
 # Everything it makes is in ~/docslice-office-spike and in Office's own folder (see SPIKE.md).
 set -u
@@ -182,15 +182,34 @@ workbook() { # src folder
 }
 
 # An EMF is put on an empty slide and the slide saved as a PDF, as docslice has LibreOffice do with a drawing.
-metafile() { # emf pdf
-	ask "PowerPoint, an EMF on a slide" "$2" "$1" "$2" <<'EOF'
-on run {src, made}
+# metafile <emf> <pdf> <fitting>: with fitting "yes" the slide is made the picture's size and the picture put at its
+# corner, which is what a picture cut from the page needs. That part uses words not yet seen to work, so it is a run
+# of its own.
+metafile() { # emf pdf fitting
+	ask "PowerPoint, an EMF on a slide, fitting $3" "$2" "$1" "$2" "$3" <<'EOF'
+on run {src, made, fitting}
+	do shell script "touch " & quoted form of made
+	set target to POSIX file made
 	tell application "Microsoft PowerPoint"
 		set deck to make new presentation
 		set page to make new slide at end of deck
-		make new picture at page with properties {file name:src}
+		set drawn to make new picture at page with properties {file name:src}
 		set said to "shapes on the slide: " & (count of shapes of page)
-		save deck in made as save as PDF
+		if fitting is "yes" then
+			set wide to width of drawn
+			set high to height of drawn
+			set slide width of page setup of deck to wide
+			set slide height of page setup of deck to high
+			set left position of drawn to 0
+			set top of drawn to 0
+			set said to said & "; the picture is " & wide & " by " & high & " points; the slide is " & (slide width of page setup of deck) & " by " & (slide height of page setup of deck)
+		end if
+		try
+			save deck in target as save as PDF
+		on error what number n
+			close deck saving no
+			error "SAVE: " & what & " (" & n & ")"
+		end try
 	end tell
 	repeat 30 times
 		try
@@ -205,7 +224,7 @@ end run
 EOF
 }
 
-[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/deck.pptx "$(dirname "$0")"/files/wide.xlsx # what is still not answered; name files to try others
+[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/picture.emf # what is still not answered; name files to try others
 for file in "$@"; do
 	[ -f "$file" ] || { say "$file: no such file"; continue; }
 	name="$(basename "$file")"
@@ -228,11 +247,9 @@ for file in "$@"; do
 		workbook "$outside" "$out/outside-$stem-made"
 		;;
 	emf)
-		say " outside Office's folder:"
-		metafile "$outside" "$out/outside-$stem.pdf" || {
-			say " inside Office's folder:"
-			metafile "$copied" "$inside/$stem.pdf"
-		}
+		metafile "$outside" "$out/$stem-as-placed.pdf" no
+		metafile "$outside" "$out/$stem-fitting.pdf" yes
+		say "  Open the PDFs in $out and look: is the picture there, whole, with its text?"
 		;;
 	*) say "  not a .pptx, .docx, .xlsx, .xlsm or .emf: left alone" ;;
 	esac
