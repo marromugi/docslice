@@ -192,7 +192,7 @@ docslice arrange apply FILE WORK
 docslice answer FILE WORK --from WORK/sent/replies-N.json
 ```
 
-このファイルには、怪しい所への答えと、怪しい所に自由に書いた言葉も入ることがある。答えはそのまま取り込まれる。自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る。そのページに worker を起こして確かめさせる。5 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
+このファイルには、怪しい所への答えと、怪しい所に自由に書いた言葉も入ることがある。答えはそのまま取り込まれる。自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る。そのページに worker を起こして、`note` のとおりに答えさせる。5 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
 
 フロー図への指摘は `WORK/feedback.json` に、領域への箱は `WORK/area_feedback.json` に残り、出力にも出る。取り込んだだけでは何も変わらない。指摘のあるページごとに worker を起こして、指摘のとおりに直させる。手順は、フロー図への指摘が `${CLAUDE_SKILL_DIR}/feedback.md`、領域への箱が `${CLAUDE_SKILL_DIR}/areas-feedback.md`。同じページに両方ある時は、領域を先に直し、終わってからフロー図の worker を起こす。依頼に、指摘の言葉を書き写さない。worker はファイルから読む。
 

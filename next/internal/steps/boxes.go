@@ -18,8 +18,8 @@ import (
 	"github.com/marromugi/docslice/internal/work"
 )
 
-// A box a person drew over a page's areas says how the page should be cut. It is a hint for the agent to check,
-// never an area by itself.
+// A box a person drew over a page's areas says how the page should be cut. The agent follows it by writing
+// areas.json; it is never an area by itself.
 
 // What a box can be to another box or area.
 const (
