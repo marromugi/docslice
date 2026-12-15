@@ -2,6 +2,7 @@ package place
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -696,7 +697,7 @@ func (p *placing) check(answers doubt.Answers, pageNumbers []model.Box) {
 			shows = "画像がありません"
 		case a.Kind == kinds.Flow:
 			p.doubts = append(p.doubts, p.readFlow(a, answers)...)
-			if a.Flow == nil {
+			if a.Flow == nil || a.Flow.Lines == 0 && !slices.Contains(a.Flow.Applied, flow.LinesKey) { // a flow of boxes alone is kept so its lines can be written out
 				shows = doubt.NoFlow(flow.Lines(p.page, model.Union([]model.Box{a.Hint, *a.Box})))
 			} else {
 				p.written += a.Flow.NotInFile

@@ -440,18 +440,23 @@ func (b *building) asSteps(leftOver bool) *Flow {
 
 func (b *building) done(md []string, body string) *Flow {
 	open := strings.Count(body, unsettled)
-	f := &Flow{Steps: len(b.order), ByPosition: strings.Count(body, byPosition), Unsettled: open, Applied: b.applied, Refused: b.refused,
+	f := &Flow{Steps: len(b.order), Lines: len(b.edges), ByPosition: strings.Count(body, byPosition), Unsettled: open, Applied: b.applied, Refused: b.refused,
 		OtherUnsettled: max(0, open-b.asked), NotInFile: b.written, Structure: b.structure(), Asks: b.questions()}
 	lines := make([]string, len(md))
 	for i, line := range md {
 		lines[i] = clean(line, "")
 	}
 	f.Texts = [][]string{lines}
-	for _, n := range b.alone {
-		f.Alone = append(f.Alone, n.box)
+	if !b.redrawn {
+		for _, n := range b.alone {
+			f.Alone = append(f.Alone, n.box)
+		}
+		for _, n := range b.guessed {
+			f.Guessed = append(f.Guessed, n.box)
+		}
 	}
-	for _, n := range b.guessed {
-		f.Guessed = append(f.Guessed, n.box)
+	if q := b.linesQuestion(f); q != nil {
+		f.Asks = append(f.Asks, *q)
 	}
 	for _, s := range b.spots {
 		f.Boxes = append(f.Boxes, s.box)

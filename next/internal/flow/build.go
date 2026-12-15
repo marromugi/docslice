@@ -152,6 +152,10 @@ type building struct {
 	unlinked []*node
 	alone    []*node // the boxes no line reaches, named or not, that are this area's
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
+
+	picks     []pick // what the lines question numbers
+	linesSaid bool   // the lines question is answered
+	redrawn   bool   // its answer wrote the lines out, in place of those of the page
 }
 
 // panel reports whether a box is a panel behind the whole flow: a nameless rectangle holding the middle of every
@@ -835,22 +839,28 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 			}
 		}
 	}
-	if len(b.links) == 0 {
-		return nil
-	}
 	reached := reachedBy(shapes, b.links, tied)
 	shapes = b.ownLanes(shapes, reached, in)
 	b.makeNodes(shapes, tied, reached)
-
-	b.links = b.nets(b.links)
-	later := b.makeEdges()
-	b.markOnLine()
-	b.name()
-	for _, p := range later { // asked about once the shapes have their names, so a shape and its name are one candidate
-		b.byLine[p.ln].ends[p.k] = b.openEnd(p.ln, p.k, b.byLine[p.ln].ends[1-p.k].n)
+	if len(b.links) == 0 && len(b.nodes) < 2 {
+		return nil
 	}
-	b.nameBoxes()
-	b.labelLines()
+	b.picks = b.numbered()
+	if b.redraw(b.picks) {
+		b.markOnLine()
+		b.name()
+		b.nameBoxes()
+	} else {
+		b.links = b.nets(b.links)
+		later := b.makeEdges()
+		b.markOnLine()
+		b.name()
+		for _, p := range later { // asked about once the shapes have their names, so a shape and its name are one candidate
+			b.byLine[p.ln].ends[p.k] = b.openEnd(p.ln, p.k, b.byLine[p.ln].ends[1-p.k].n)
+		}
+		b.nameBoxes()
+		b.labelLines()
+	}
 	b.free = append(b.free, b.aside...)
 	var kept []*model.Shape
 	for _, f := range b.free {

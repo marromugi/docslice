@@ -51,6 +51,7 @@ type Question struct {
 type Flow struct {
 	Texts          [][]string // the lines of each form asked, in the order asked; what follows counts in the first
 	Steps          int
+	Lines          int // the lines it reads, settled or not
 	ByPosition     int
 	Unsettled      int
 	Boxes          []model.Box       // where the unsettled spots are

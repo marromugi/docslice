@@ -1,0 +1,144 @@
+package flow_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"sort"
+	"testing"
+
+	"github.com/marromugi/docslice/internal/flow"
+	"github.com/marromugi/docslice/internal/kinds"
+	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/pyjson"
+)
+
+// linesPage has 申請 and 受付 with a line between them that the file does not tie, and the text 戻す by itself.
+func linesPage() *model.Page {
+	return &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40),
+			{ID: "t", Box: model.Box{X: 150, Y: 120, W: 40, H: 20}, Kind: model.KindShape, Text: "戻す", FrameOnly: true}},
+		Lines: []model.Line{stroke("l", true, pt(120, 40), pt(220, 40))}}
+}
+
+func build(t *testing.T, page *model.Page, answers map[string]string) *flow.Flow {
+	t.Helper()
+	f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, answers, nil, nil)
+	if f == nil {
+		t.Fatal("read no flow")
+	}
+	return f
+}
+
+// linesOf returns a flow's lines as "from>to:label", sorted, and the free texts.
+func linesOf(t *testing.T, f *flow.Flow) ([]string, []string) {
+	t.Helper()
+	var s struct {
+		Nodes []struct{ ID, Name string } `json:"nodes"`
+		Lines []struct {
+			From, To, Label string
+			Arrow           bool
+		} `json:"lines"`
+		Texts []struct{ Text string } `json:"texts"`
+	}
+	if err := json.Unmarshal([]byte(pyjson.Dump(f.Structure)), &s); err != nil {
+		t.Fatal(err)
+	}
+	name := map[string]string{}
+	for _, n := range s.Nodes {
+		name[n.ID] = n.Name
+	}
+	lines, texts := []string{}, []string{}
+	for _, l := range s.Lines {
+		e := name[l.From] + "-" + name[l.To]
+		if l.Arrow {
+			e = name[l.From] + ">" + name[l.To]
+		}
+		if l.Label != "" {
+			e += ":" + l.Label
+		}
+		lines = append(lines, e)
+	}
+	for _, x := range s.Texts {
+		texts = append(texts, x.Text)
+	}
+	sort.Strings(lines)
+	return lines, texts
+}
+
+func linesQuestion(f *flow.Flow) *flow.Question {
+	for i := range f.Asks {
+		if f.Asks[i].Key == flow.LinesKey {
+			return &f.Asks[i]
+		}
+	}
+	return nil
+}
+
+func TestTheLinesQuestionNumbersBoxesAndTextsByPlaceAndOffersTheLinesAsRead(t *testing.T) {
+	q := linesQuestion(build(t, linesPage(), nil))
+	if q == nil {
+		t.Fatal("no lines question for a line read by position")
+	}
+	var names []string
+	for _, m := range q.Texts {
+		names = append(names, m.Key+"="+m.Value.(string))
+	}
+	if want := []string{"1=申請", "2=受付", "3=戻す"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("numbered %v, want %v", names, want)
+	}
+	if len(q.Options) != 1 || q.Options[0].Value != "lines=1>2" {
+		t.Errorf("options %v, want the lines as read: lines=1>2", q.Options)
+	}
+}
+
+func TestNoLinesQuestionWhenTheFileTiesEveryLineAndEveryBoxIsReached(t *testing.T) {
+	page := linesPage()
+	page.Shapes = page.Shapes[:2]
+	page.Lines[0].Connects = [2]string{"a", "b"}
+	if q := linesQuestion(build(t, page, nil)); q != nil {
+		t.Errorf("asked %v", q.Question)
+	}
+}
+
+func TestAWrittenAnswerPutsItsLinesInPlaceOfThoseOfThePage(t *testing.T) {
+	for _, c := range []struct {
+		answer    string
+		lines     []string
+		freeTexts []string
+	}{
+		{"lines=2>1", []string{"受付>申請"}, []string{"戻す"}},
+		{"lines=1>2 2>1:戻す", []string{"受付>申請:戻す", "申請>受付"}, []string{}},
+		{"lines=1-3", []string{"申請-戻す"}, []string{}},
+		{"lines=-", []string{}, []string{"戻す"}},
+	} {
+		f := build(t, linesPage(), map[string]string{flow.LinesKey: c.answer})
+		lines, texts := linesOf(t, f)
+		if !reflect.DeepEqual(lines, c.lines) || !reflect.DeepEqual(texts, c.freeTexts) {
+			t.Errorf("%s: lines %v, texts %v; want %v, %v", c.answer, lines, texts, c.lines, c.freeTexts)
+		}
+		if linesQuestion(f) != nil || !reflect.DeepEqual(f.Applied, []string{flow.LinesKey}) {
+			t.Errorf("%s: asked again, or applied %v", c.answer, f.Applied)
+		}
+	}
+}
+
+func TestAnAnswerTheLinesQuestionCannotReadIsRefusedAndTheLinesStay(t *testing.T) {
+	for _, answer := range []string{"1>2", "lines=1>4", "lines=1>1", "lines=a>b", "lines=", "lines=1>2>3"} {
+		f := build(t, linesPage(), map[string]string{flow.LinesKey: answer})
+		if lines, _ := linesOf(t, f); !reflect.DeepEqual(lines, []string{"申請>受付"}) {
+			t.Errorf("%s: lines %v, want them as read", answer, lines)
+		}
+		if f.Refused[flow.LinesKey] == "" || linesQuestion(f) == nil {
+			t.Errorf("%s: not refused (%v), or not asked again", answer, f.Refused)
+		}
+	}
+}
+
+func TestAcceptingTheLinesQuestionKeepsTheLinesAndAsksNoMore(t *testing.T) {
+	for _, answers := range []map[string]string{{flow.LinesKey: kinds.Accept}, {flow.Every: kinds.Accept}} {
+		f := build(t, linesPage(), answers)
+		if lines, _ := linesOf(t, f); !reflect.DeepEqual(lines, []string{"申請>受付"}) || linesQuestion(f) != nil {
+			t.Errorf("%v: lines %v, asked %v", answers, lines, linesQuestion(f) != nil)
+		}
+	}
+}

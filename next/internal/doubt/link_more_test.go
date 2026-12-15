@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/doubt"
+	"github.com/marromugi/docslice/internal/flow"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 )
@@ -55,7 +56,7 @@ func TestNoLinkDoubtForTheBoxesAQuestionAsksAbout(t *testing.T) {
 			arrow("m", model.Point{X: 320, Y: 40}, model.Point{X: 418, Y: 62}, [2]string{"b", ""})}}
 	var q, link bool
 	for _, d := range doubtsOf(t, page, doubt.Answers{}, nil, nil) {
-		q = q || d.Ask != nil
+		q = q || d.Ask != nil && d.Ask.Key != flow.LinesKey
 		link = link || d.Kind() == "link"
 	}
 	if q && link {

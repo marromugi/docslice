@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/doubt"
+	"github.com/marromugi/docslice/internal/flow"
 	"github.com/marromugi/docslice/internal/model"
 )
 
@@ -111,7 +112,7 @@ func TestReadFlowAsksAndUsesAsTheFirstImplementationDoes(t *testing.T) {
 		f, all := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), []string{c.Form}, answers, map[string]bool{}, map[string]bool{}, applied, refused)
 		var doubts []doubt.Doubt
 		for _, d := range all {
-			if d.Kind() != "link" { // the first implementation had no link doubt: link_test.go
+			if d.Kind() != "link" && !linesQuestion(d) { // the first implementation had neither: link_test.go, lines_test.go
 				doubts = append(doubts, d)
 			}
 		}
@@ -195,4 +196,8 @@ func TestADoubtsKindIsWhatItsIDBeginsWith(t *testing.T) {
 	if c := (doubt.Doubt{ID: "x-1"}).Choices(); c != nil {
 		t.Errorf("choices of no kind %v", c)
 	}
+}
+
+func linesQuestion(d doubt.Doubt) bool {
+	return d.Ask != nil && d.Ask.Key == flow.LinesKey
 }
