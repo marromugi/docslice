@@ -311,7 +311,9 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 		if len(kept) != 1 {
 			t.Fatalf("%s: area_feedback.json holds %d pages, want 1", step.Does, len(kept))
 		}
-		var sentAt struct{ Boxes []struct{ At json.RawMessage } }
+		var sentAt struct {
+			Boxes []struct{ At json.RawMessage }
+		}
 		if err := json.Unmarshal(step.Reply, &sentAt); err != nil {
 			t.Fatal(err)
 		}
