@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -30,8 +29,8 @@ var blankDocx = map[string]string{
 // ErrNotTried is a docx that LibreOffice was never given, for want of a place to write one.
 var ErrNotTried = errors.New("no .docx could be written to try")
 
-// DrawsDocx draws a docx of one line with LibreOffice, in a folder of its own that is removed after, and says why
-// it could not.
+// DrawsDocx has LibreOffice make the PDF of a docx of one line, with a profile of its own, in a folder of its own that
+// is removed after, and says why it could not.
 func DrawsDocx() error {
 	dir, err := os.MkdirTemp("", "docslice-doctor-")
 	if err != nil {
@@ -45,15 +44,11 @@ func DrawsDocx() error {
 	if err := writeZip(path, blankDocx); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTried, err)
 	}
-	if err := officeWithin(trying, filepath.Join(dir, "cache"), "--convert-to", "pdf", "--outdir", dir, path); err != nil {
-		return err
-	}
-	if _, err := os.Stat(filepath.Join(dir, "blank.pdf")); errors.Is(err, fs.ErrNotExist) {
+	err = LibreOffice{profile: filepath.Join(dir, "cache"), limit: trying}.PDF(path, filepath.Join(dir, "blank.pdf"))
+	if errors.Is(err, ErrNoPDF) {
 		return ErrNoWriter
-	} else if err != nil {
-		return fmt.Errorf("looking for the PDF soffice made of a .docx: %w", err)
 	}
-	return nil
+	return err
 }
 
 // writeZip writes a zip of the parts, by name.
