@@ -59,6 +59,8 @@ type Flow struct {
 	Refused        map[string]string // key -> why the answer could not be read
 	OtherUnsettled int               // unsettled spots that belong to no question
 	OtherBoxes     []model.Box       // where those are, as far as their place is known
+	Alone          []model.Box       // the boxes no line reaches, named or not, but for a panel behind the flow and what a question asks about
+	Guessed        []model.Box       // the bare texts a line's end was put at by position, made boxes
 	NotInFile      int               // texts an answer wrote that the file does not hold
 	Structure      pyjson.Object     // the lanes, boxes and lines every form is written from
 }

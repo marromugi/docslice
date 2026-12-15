@@ -108,7 +108,13 @@ func TestReadFlowAsksAndUsesAsTheFirstImplementationDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		applied, refused := map[string]bool{}, map[string]string{}
-		f, doubts := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), []string{c.Form}, answers, map[string]bool{}, map[string]bool{}, applied, refused)
+		f, all := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), []string{c.Form}, answers, map[string]bool{}, map[string]bool{}, applied, refused)
+		var doubts []doubt.Doubt
+		for _, d := range all {
+			if d.Kind() != "link" { // the first implementation had no link doubt: link_test.go
+				doubts = append(doubts, d)
+			}
+		}
 		if c.Want == nil {
 			if f != nil {
 				t.Errorf("case %d: read a flow, want none", n)

@@ -213,6 +213,9 @@ func flowOf(f *flow.Flow) any {
 func doubts(all []doubt.Doubt) []map[string]any {
 	out := []map[string]any{}
 	for _, dd := range all {
+		if dd.Kind() == "link" { // the first implementation had no link doubt: internal/doubt/link_test.go
+			continue
+		}
 		more := map[string]any{}
 		for _, m := range dd.More {
 			more[m.Key] = m.Value

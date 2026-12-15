@@ -49,6 +49,10 @@ func ReadFlow(page *model.Page, n int, box model.Box, forms []string, answers An
 		doubts = append(doubts, Doubt{ID: whole, What: "橙の枠の所は、フロー図のどこにつながるか決めきれませんでした。どうしますか", Areas: []int{n}, Boxes: f.OtherBoxes,
 			More: pyjson.Object{{Key: "count", Value: f.OtherUnsettled}}})
 	}
+	if boxes := append(append([]model.Box(nil), f.Alone...), f.Guessed...); len(boxes) > 0 {
+		doubts = append(doubts, Doubt{ID: fmt.Sprintf("link-%d", n), What: "橙の枠の所は、フロー図の中にあるが線でつながっていない図形か、線の先の文字を箱にしたものです", Areas: []int{n}, Boxes: boxes,
+			More: pyjson.Object{{Key: "alone", Value: len(f.Alone)}, {Key: "guessed", Value: len(f.Guessed)}}})
+	}
 	for _, k := range f.Applied {
 		applied[mine+k] = true
 	}
