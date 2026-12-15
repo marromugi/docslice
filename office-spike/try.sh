@@ -38,6 +38,7 @@ ask() {
 		result="$result; NOTHING MADE"
 	fi
 	say "  [$label] ${took}s: $result"
+	[ $code -eq 0 ] && [ -s "$out/last.txt" ] && say "      it said: $(tr '\n' ' ' <"$out/last.txt")"
 	[ $code -eq 0 ] && [ -s "$made" ]
 }
 
@@ -56,92 +57,142 @@ version "Microsoft Word"
 version "Microsoft Excel"
 say ""
 
-# Each request is tried on the file where it is (outside), then on a copy in Office's own folder (inside), and with
-# the place to save written each way AppleScript takes one. The first that makes the file is the answer.
-slides() { # src pdf how
-	ask "PowerPoint, $3" "$2" "$1" "$2" "$3" <<'EOF'
-on run {src, made, how}
+# Each request is tried on the file where it is (outside), then on a copy in Office's own folder (inside). A failure
+# says whether opening or saving failed. Paths are turned into files outside the tell block: inside it the app reads
+# `POSIX file` its own way.
+slides() { # src pdf opening saving
+	ask "PowerPoint, open by $3, save to $4" "$2" "$1" "$2" "$3" "$4" <<'EOF'
+on run {src, made, opening, saving}
+	set srcText to (POSIX file src) as text
+	set madeFile to POSIX file made
+	set madeText to madeFile as text
+	set srcAlias to missing value
+	if opening is "alias" then set srcAlias to (POSIX file src) as alias
+	if opening is "the shell" then do shell script "open -a 'Microsoft PowerPoint' " & quoted form of src
 	tell application "Microsoft PowerPoint"
-		open (POSIX file src)
-		set deck to active presentation
-		if how is "posix file" then
-			save deck in (POSIX file made) as save as PDF
-		else if how is "hfs text" then
-			save deck in ((POSIX file made) as text) as save as PDF
-		else
-			save deck in made as save as PDF
-		end if
+		try
+			if opening is "posix path" then
+				open src
+			else if opening is "alias" then
+				open srcAlias
+			else if opening is "hfs text" then
+				open srcText
+			else
+				repeat 30 times
+					if (count of presentations) > 0 then exit repeat
+					delay 1
+				end repeat
+			end if
+			set deck to active presentation
+		on error what number n
+			error "OPEN: " & what & " (" & n & ")"
+		end try
+		try
+			if saving is "posix file" then
+				save deck in madeFile as save as PDF
+			else if saving is "hfs text" then
+				save deck in madeText as save as PDF
+			else
+				save deck in made as save as PDF
+			end if
+		on error what number n
+			close deck saving no
+			error "SAVE: " & what & " (" & n & ")"
+		end try
 		close deck saving no
 	end tell
 end run
 EOF
 }
 
-document() { # src pdf how
-	ask "Word, $3" "$2" "$1" "$2" "$3" <<'EOF'
-on run {src, made, how}
+# every way to open, and for one that opens, every way to save, until a PDF is made
+slidesAnyWay() { # src pdf
+	local opening saving
+	for opening in "posix path" "alias" "hfs text" "the shell"; do
+		for saving in "posix path" "posix file" "hfs text"; do
+			slides "$1" "$2" "$opening" "$saving" && return 0
+			grep -q "OPEN:" "$out/last.txt" && break
+		done
+	done
+	return 1
+}
+
+document() { # src pdf
+	ask "Word" "$2" "$1" "$2" <<'EOF'
+on run {src, made}
 	tell application "Microsoft Word"
 		open (POSIX file src)
 		set doc to active document
-		if how is "posix path" then
-			save as doc file name made file format format PDF
-		else
-			save as doc file name ((POSIX file made) as text) file format format PDF
-		end if
+		save as doc file name made file format format PDF
 		close doc saving no
 	end tell
 end run
 EOF
 }
 
-# Counts what holds charts, then saves each chart as a PNG named <sheet number>-<chart number>.png.
-charts() { # src folder how
-	mkdir -p "$2"
-	ask "Excel, $3" "$2/1-1.png" "$1" "$2" "$3" <<'EOF'
-on run {src, folder, how}
+# excel <label> <src> <made> <what to do with `book`>: `made`, `madeText` (the same as HFS text) and `said` (what the
+# report gets) are at hand. Each is a script of its own, so a word Excel does not know fails that one only.
+excel() {
+	local label="$1" src="$2" made="$3" body="$4"
+	ask "Excel, $label" "$made" "$src" "$made" <<EOF
+on run {src, made}
+	set srcFile to POSIX file src
+	set madeText to (POSIX file made) as text
 	set said to ""
 	tell application "Microsoft Excel"
-		open (POSIX file src)
-		set book to active workbook
-		set said to "worksheets: " & (count of worksheets of book)
 		try
-			set said to said & ", chart sheets: " & (count of chart sheets of book)
-		on error what
-			set said to said & ", chart sheets: cannot count (" & what & ")"
+			try
+				open srcFile
+			on error
+				open workbook workbook file name src
+			end try
+			set book to active workbook
+		on error what number n
+			error "OPEN: " & what & " (" & n & ")"
 		end try
-		set n to 0
-		repeat with s in worksheets of book
-			set n to n + 1
-			set k to 0
-			repeat with c in chart objects of s
-				set k to k + 1
-				set made to folder & "/" & n & "-" & k & ".png"
-				if how is "chart object" then
-					save as picture c picture type save as PNG file file name made
-				else if how is "chart" then
-					save as picture (chart of c) picture type save as PNG file file name made
-				else
-					save as picture (chart of c) picture type save as PNG file file name ((POSIX file made) as text)
-				end if
-			end repeat
-			set said to said & "; sheet " & n & ": " & k & " charts"
-		end repeat
+		try
+			$body
+		on error what number n
+			close book saving no
+			error "DO: " & what & " (" & n & ")"
+		end try
 		close book saving no
 	end tell
 	return said
 end run
 EOF
-	say "      $(tr '\n' ' ' <"$out/last.txt")"
+}
+
+workbook() { # src folder
+	local src="$1" to="$2" first='chart object 1 of worksheet 1 of book'
+	mkdir -p "$to"
+	excel "count" "$src" "$to/none" 'set said to "sheets: " & (count of sheets of book) & ", worksheets: " & (count of worksheets of book)
+			repeat with n from 1 to (count of worksheets of book)
+				set said to said & "; worksheet " & n & ": " & (count of chart objects of worksheet n of book) & " charts"
+			end repeat'
+	excel "count chart sheets" "$src" "$to/none" 'set said to "chart sheets: " & (count of chart sheets of book)'
+	excel "picture of a chart object" "$src" "$to/a.png" "save as picture ($first) picture type save as PNG file file name made"
+	excel "picture of its chart" "$src" "$to/b.png" "save as picture (chart of $first) picture type save as PNG file file name made"
+	excel "picture of its chart, hfs text" "$src" "$to/c.png" "save as picture (chart of $first) picture type save as PNG file file name madeText"
+	excel "picture of its chart, no type" "$src" "$to/d.png" "save as picture (chart of $first) file name made"
+	excel "the workbook as a PDF" "$src" "$to/book.pdf" 'save workbook as book filename made file format PDF file format'
+	excel "the workbook as a PDF, hfs text" "$src" "$to/book-hfs.pdf" 'save workbook as book filename madeText file format PDF file format'
+	excel "the first sheet as a PDF" "$src" "$to/sheet.pdf" 'save as (worksheet 1 of book) filename made file format PDF file format'
 }
 
 # An EMF is put on an empty slide and the slide saved as a PDF, as docslice has LibreOffice do with a drawing.
-metafile() { # emf pdf
-	ask "PowerPoint, an EMF on a slide" "$2" "$1" "$2" <<'EOF'
-on run {src, made}
+metafile() { # emf pdf how
+	ask "PowerPoint, an EMF on a slide, $3" "$2" "$1" "$2" "$3" <<'EOF'
+on run {src, made, how}
+	set srcText to (POSIX file src) as text
 	tell application "Microsoft PowerPoint"
 		set deck to make new presentation
-		set page to make new slide at end of deck with properties {layout:slide layout blank}
-		make new picture at page with properties {file name:src, top:0, left:0}
+		set page to make new slide at end of deck
+		if how is "posix path" then
+			make new picture at page with properties {file name:src}
+		else
+			make new picture at page with properties {file name:srcText}
+		end if
 		save deck in made as save as PDF
 		close deck saving no
 	end tell
@@ -162,29 +213,27 @@ for file in "$@"; do
 	case "$ext" in
 	pptx)
 		say " outside Office's folder:"
-		for how in "posix path" "posix file" "hfs text"; do slides "$outside" "$out/outside-$stem.pdf" "$how" && break; done
+		slidesAnyWay "$outside" "$out/outside-$stem.pdf"
 		say " inside Office's folder:"
-		for how in "posix path" "posix file" "hfs text"; do slides "$copied" "$inside/$stem.pdf" "$how" && break; done
+		slidesAnyWay "$copied" "$inside/$stem.pdf"
 		say " again, the app already open:"
-		slides "$copied" "$inside/$stem-again.pdf" "posix path"
+		slidesAnyWay "$copied" "$inside/$stem-again.pdf"
 		;;
 	docx)
 		say " outside Office's folder:"
-		for how in "posix path" "hfs text"; do document "$outside" "$out/outside-$stem.pdf" "$how" && break; done
+		document "$outside" "$out/outside-$stem.pdf"
 		say " inside Office's folder:"
-		for how in "posix path" "hfs text"; do document "$copied" "$inside/$stem.pdf" "$how" && break; done
-		say " again, the app already open:"
-		document "$copied" "$inside/$stem-again.pdf" "posix path"
+		document "$copied" "$inside/$stem.pdf"
 		;;
 	xlsx | xlsm)
 		say " outside Office's folder:"
-		for how in "chart object" "chart" "chart, hfs text"; do charts "$outside" "$out/outside-$stem-charts" "$how" && break; done
+		workbook "$outside" "$out/outside-$stem-made"
 		say " inside Office's folder:"
-		for how in "chart object" "chart" "chart, hfs text"; do charts "$copied" "$inside/$stem-charts" "$how" && break; done
+		workbook "$copied" "$inside/$stem-made"
 		;;
 	emf)
 		say " inside Office's folder:"
-		metafile "$copied" "$inside/$stem.pdf"
+		metafile "$copied" "$inside/$stem.pdf" "posix path" || metafile "$copied" "$inside/$stem.pdf" "hfs text"
 		;;
 	*) say "  not a .pptx, .docx, .xlsx, .xlsm or .emf: left alone" ;;
 	esac

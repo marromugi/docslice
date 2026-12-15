@@ -45,5 +45,16 @@ counts to the report.
 
 ## Found so far
 
-Nothing yet: the Mac this was written on has no Microsoft Office, so the AppleScript in `try.sh` has never been run or
-even compiled. A failure that says the script could not be understood is a mistake in the script, not an answer.
+First run, 2026-12-15, macOS 26.6.2, Office 16.115.3:
+
+- Word made the PDF of `letter.docx` on a file outside Office's folder, with no dialog: 23 s with Word closed, 1 s
+  or less once open. So a copy into Office's folder is not needed for Word.
+- PowerPoint refused `open (POSIX file src)` written inside its tell block (error -9074), so nothing after it was
+  tried. `try.sh` now opens four other ways.
+- Excel answered "parameter error" (-50) somewhere in one script that opened, counted and saved; which step was not
+  shown, and only the first way of saving was tried (a mistake in `try.sh`). Each step is now a script of its own, and
+  saving the workbook as a PDF is tried too.
+- The EMF script did not compile: `left` is not what PowerPoint calls a picture's place. The place is now left out.
+
+The Mac this is written on has no Microsoft Office, so each change to the AppleScript in `try.sh` is first run on the
+other Mac. A failure that says the script could not be understood is a mistake in the script, not an answer.
