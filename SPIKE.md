@@ -89,5 +89,28 @@ Seen by the developer in the PDFs of the third run: a chart wider than a page is
   (TALL-FIT). LibreOffice makes 4 pages of the first and 1 of each of the others; Excel is asked next. The copy of a
   workbook docslice gives to draw its charts is written by docslice, so it can set this on each chart's sheet.
 
+Fourth run, the same Mac:
+
+- PowerPoint saves the PDF when the place is given as `POSIX file` (or as HFS text) and an empty file is already
+  there: 3 pages of `deck.pptx`, at once, on a file outside Office's folder, with no dialog. Given as a plain POSIX
+  path it writes nothing there; a bare name is written into
+  `~/Library/Containers/com.microsoft.Powerpoint/Data/`. Inside its own folder no empty file is needed.
+- Excel keeps a chart whole on a sheet set to fit one page: of `wide.xlsx`, WIDE-PLAIN is cut over 4 pages, WIDE-FIT
+  and TALL-FIT are 1 page each. That PDF took 46 s; the ones before took 9 s the first time and 1 s after.
+
+## The answer
+
+Yes, for all three, on a file anywhere, with nobody clicking once the terminal is allowed to control each app:
+
+| | how | time once the app is open |
+|---|---|---|
+| .docx to PDF | Word: `save as doc file name <POSIX path> file format format PDF` | 1 s |
+| .pptx to PDF | PowerPoint: an empty file made first, then `save deck in (POSIX file <path>) as save as PDF`, the file turned into `POSIX file` outside the tell block; the deck opened with `open <POSIX path>` | 1 s |
+| a chart's picture | Excel: `save workbook as book filename <POSIX path> file format PDF file format` on a workbook where the chart is alone on a sheet set to fit one page; `save as picture` fails (-50) | 1 s, at times far more |
+
+Not seen: an EMF's PDF (putting it on a slide works, and so does saving; the two were not run together after the
+save was found), and whether any of the pictures looks right, which takes eyes. Left on that Mac besides the two
+folders: `docslice-spike-deck-*.pdf` in `~/Library/Containers/com.microsoft.Powerpoint/Data` and its `Documents`.
+
 The Mac this is written on has no Microsoft Office, so each change to the AppleScript in `try.sh` is first run on the
 other Mac. A failure that says the script could not be understood is a mistake in the script, not an answer.
