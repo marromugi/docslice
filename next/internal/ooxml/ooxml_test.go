@@ -481,3 +481,28 @@ func TestSideways(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenPathReadsAnOpenStrokeOnly(t *testing.T) {
+	path := func(attrs, steps string) string {
+		return `<p:spPr ` + ns + `><a:custGeom><a:pathLst><a:path w="100" h="50" ` + attrs + `>` + steps + `</a:path></a:pathLst></a:custGeom></p:spPr>`
+	}
+	move, line := `<a:moveTo><a:pt x="0" y="0"/></a:moveTo>`, `<a:lnTo><a:pt x="100" y="0"/></a:lnTo>`
+	curve := `<a:cubicBezTo><a:pt x="20" y="10"/><a:pt x="80" y="40"/><a:pt x="100" y="50"/></a:cubicBezTo>`
+	for _, c := range []struct {
+		sp   string
+		want []model.Point
+	}{
+		{path(`fill="none"`, move+line), []model.Point{p(0, 0), p(1, 0)}},
+		{path(`fill="none"`, move+line+curve), []model.Point{p(0, 0), p(1, 0), p(1, 1)}},
+		{path(``, move+line), nil},
+		{path(`fill="none"`, move+line+`<a:close/>`), nil},
+		{path(`fill="none"`, move+line+move+line), nil},
+		{path(`fill="none"`, move+`<a:lnTo><a:pt x="r" y="0"/></a:lnTo>`), nil},
+		{path(`fill="none"`, move), nil},
+	} {
+		got, ok := ooxml.OpenPath(tree(t, c.sp))
+		if ok != (c.want != nil) || !reflect.DeepEqual(got, c.want) && c.want != nil {
+			t.Errorf("OpenPath(%s) = %v, %v; want %v", c.sp, got, ok, c.want)
+		}
+	}
+}

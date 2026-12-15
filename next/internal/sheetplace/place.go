@@ -704,7 +704,7 @@ func (p *placing) readFlow(a *Area, flowForms []string, answers doubt.Answers) {
 	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, flowForms, answers, others, nil, p.applied, p.refused)
 	a.Flow = f
 	if p.doubts = append(p.doubts, asked...); f == nil {
-		p.mismatch(a, "図形に結ばれた線がありません")
+		p.mismatch(a, "線がありません")
 	}
 }
 

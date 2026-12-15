@@ -243,6 +243,9 @@ func (b *building) endOf(ln *model.Line, k int) end {
 		return end{n: n}
 	}
 	pt := ln.Ends[k]
+	if n := b.aimedAt(ln, k); n != nil {
+		return end{n: n, mark: byPosition}
+	}
 	var near []*node
 	for _, n := range b.nodes {
 		if toBox(pt, n.box) <= nearPx {
@@ -279,6 +282,28 @@ func (b *building) endOf(ln *model.Line, k int) end {
 		}
 	}
 	return end{open: true}
+}
+
+// aimedAt returns the one box a loose line end aims at: the first its line, run on, enters within reachPx. A box that
+// holds both of the line's ends is what the line is drawn on, not what it points at.
+func (b *building) aimedAt(ln *model.Line, k int) *node {
+	var best *node
+	bestAt, tied := math.Inf(1), false
+	for _, n := range b.nodes {
+		if n.box.Holds(ln.Ends[0]) && n.box.Holds(ln.Ends[1]) {
+			continue
+		}
+		switch at := ahead(ln, k, n.box); {
+		case at < bestAt:
+			best, bestAt, tied = n, at, false
+		case at == bestAt:
+			tied = true
+		}
+	}
+	if best == nil || bestAt > reachPx || tied {
+		return nil
+	}
+	return best
 }
 
 // openEnd settles an end nothing else settles: by an answer, else by asking, with the nearest things as the
@@ -788,12 +813,14 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 			shapes = append(shapes, s)
 		}
 	}
-	if len(tied) == 0 {
+	shapes, b.links = drawnTips(shapes, b.links)
+	if len(b.links) == 0 {
 		return nil
 	}
 	shapes = b.ownLanes(shapes, tied, in)
 	b.makeNodes(shapes, tied)
 
+	b.links = b.nets(b.links)
 	later := b.makeEdges()
 	b.markOnLine()
 	b.name()
