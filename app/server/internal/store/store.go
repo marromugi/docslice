@@ -18,7 +18,7 @@ import (
 type Document struct {
 	ID        int64
 	Name      string // the source file's name, as shown to the person
-	File      string // absolute path of the app's copy of the source file; empty for a row added before uploads
+	File      string // absolute path of the source file: the app's copy, or the person's own when registered; empty for a row added before uploads
 	Work      string // absolute path of the WORK folder
 	CreatedAt time.Time
 }
@@ -120,6 +120,41 @@ func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) 
 		return Document{}, false, fmt.Errorf("add document %s: %w", d.Name, err)
 	}
 	return doc, created, nil
+}
+
+// Register records the source file at file, an absolute path, and the WORK folder it is sliced in, both left where they
+// are, and returns the document with true. A WORK already recorded gives its document and false: one registered before
+// takes the file and name given now, and one the app keeps its own copy for is left as it is.
+func (s *Store) Register(ctx context.Context, file, work string, at time.Time) (Document, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Document{}, false, fmt.Errorf("register %s: %w", file, err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
+		"INSERT INTO documents (name, file, work, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (work) DO NOTHING",
+		filepath.Base(file), file, work, at.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return Document{}, false, fmt.Errorf("register %s: %w", file, err)
+	}
+	added, err := res.RowsAffected()
+	if err != nil {
+		return Document{}, false, fmt.Errorf("register %s: %w", file, err)
+	}
+	if added == 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE documents SET name = ?, file = ? WHERE work = ? AND sha256 IS NULL",
+			filepath.Base(file), file, work); err != nil {
+			return Document{}, false, fmt.Errorf("register %s: %w", file, err)
+		}
+	}
+	doc, err := scanDocument(tx.QueryRowContext(ctx, "SELECT "+documentColumns+" FROM documents WHERE work = ?", work))
+	if err != nil {
+		return Document{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Document{}, false, fmt.Errorf("register %s: %w", file, err)
+	}
+	return doc, added > 0, nil
 }
 
 func scanDocument(row interface{ Scan(...any) error }) (Document, error) {

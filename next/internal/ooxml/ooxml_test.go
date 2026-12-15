@@ -236,6 +236,36 @@ func TestMapBoxAndInside(t *testing.T) {
 	}
 }
 
+// In a group that scales across by 1 and down by 2, a shape turned onto its side keeps its center, and its width
+// before turning takes the down scale and its height the across scale. A turn of 180 keeps the scales.
+func TestMapBoxScalesATurnedShapeAsItLies(t *testing.T) {
+	group := xfrm(t, "", `<a:off x="0" y="0"/><a:ext cx="1905000" cy="1905000"/><a:chOff x="0" y="0"/><a:chExt cx="1905000" cy="952500"/>`)
+	inner := ooxml.Page().Inside(group, model.Box{W: 200, H: 200})
+	const child = `<a:off x="476250" y="238125"/><a:ext cx="952500" cy="476250"/>`
+	for rot, want := range map[string]model.Box{
+		`rot="5400000"`:  {X: 0, Y: 75, W: 200, H: 50},
+		`rot="16200000"`: {X: 0, Y: 75, W: 200, H: 50},
+		`rot="10800000"`: {X: 50, Y: 50, W: 100, H: 100},
+	} {
+		if got, _ := inner.Box(xfrm(t, rot, child)); got != want {
+			t.Errorf("%s: Box = %+v, want %+v", rot, got, want)
+		}
+	}
+}
+
+// Where the scales are equal, a shape turned onto its side gets the very box it gets unturned, to the last bit.
+func TestMapBoxKeepsATurnedShapeWhereTheScalesAreEqual(t *testing.T) {
+	const in = `<a:off x="2498081" y="3727887"/><a:ext cx="2131847" cy="4984059"/>`
+	group := xfrm(t, "", `<a:off x="0" y="0"/><a:ext cx="1905000" cy="1905000"/><a:chOff x="7" y="3"/><a:chExt cx="1270000" cy="1270000"/>`)
+	for name, m := range map[string]ooxml.Map{"page": ooxml.Page(), "group": ooxml.Page().Inside(group, model.Box{X: 13.3, Y: 7.1, W: 200, H: 200})} {
+		flat, _ := m.Box(xfrm(t, "", in))
+		turned, _ := m.Box(xfrm(t, `rot="5400000"`, in))
+		if flat != turned {
+			t.Errorf("%s: unturned %+v, turned %+v", name, flat, turned)
+		}
+	}
+}
+
 func TestParagraphs(t *testing.T) {
 	tx := tree(t, `<p:txBody `+ns+`><a:bodyPr/>`+
 		`<a:p><a:r><a:t> one </a:t></a:r><a:r><a:t>two</a:t></a:r></a:p>`+

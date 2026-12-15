@@ -34,8 +34,8 @@ const answers: Record<string, [number, unknown]> = {
       linesKept: true,
       size: [100, 50],
       areas: [
-        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1] },
-        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4] },
+        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false },
+        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: false },
       ],
       doubts: [
         {
@@ -51,7 +51,7 @@ const answers: Record<string, [number, unknown]> = {
         },
       ],
       pageMdLinesInNoArea: [],
-      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n",
+      markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n\n![図](area_2.png)\n",
     },
   ],
   "api/documents/7/pages/2": [
@@ -70,11 +70,20 @@ const answers: Record<string, [number, unknown]> = {
       areas: null,
       doubts: [{ ...doubt, id: "charts", what: "グラフを絵にできなかった" }],
       pageMdLinesInNoArea: null,
-      markdown: "（グラフだけのシート）\n",
+      markdown: "（グラフだけのシート）\n\n![グラフ](chart.png)\n",
     },
   ],
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
 };
+
+const page1: [number, unknown] = answers["api/documents/7/pages/1"] ?? [404, null];
+
+/** Page 1 as build reports it once it read boxes and lines from the flow in area 2, until the test ends. */
+function readFlow() {
+  const [status, page] = page1;
+  const { areas } = page as { areas: { n: number }[] };
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: areas.map((area) => (area.n === 2 ? { ...area, flow: true } : area)) }];
+}
 
 /** Areas 1 and 2 of page 1, as a box linked to them keeps them. */
 const area1 = { kind: "title", box: [10, 5, 80, 10] };
@@ -168,6 +177,7 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   window.history.replaceState(null, "", "/");
+  answers["api/documents/7/pages/1"] = page1;
 });
 
 function open(url: string) {
@@ -244,6 +254,28 @@ it("names the page and counts its areas and doubts over it", async () => {
   expect(await page.findByRole("heading", { name: "Data" })).toBeDefined();
   expect(await page.findByText("2 areas")).toBeDefined();
   expect(page.getByText("1 doubt")).toBeDefined();
+});
+
+it("shows the pictures page.md links to from the shown page's own folder", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  expect(screen.getByRole("img", { name: "図" }).getAttribute("src")).toBe("api/documents/7/pages/1/files/area_2.png");
+  fireEvent.click(screen.getByRole("link", { name: /Page 3/ }));
+  expect((await screen.findByRole("img", { name: "グラフ" })).getAttribute("src")).toBe("api/documents/7/pages/3/files/chart.png");
+});
+
+it("gives the Markdown's column the width its edge asks for", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  const edge = screen.getByRole("separator", { name: "Width of page.md" });
+  const columns = edge.parentElement?.parentElement;
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("");
+  fireEvent.keyDown(edge, { key: "ArrowLeft" });
+  expect(columns?.style.getPropertyValue("--markdown-width")).toBe("400px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("400");
+  vi.restoreAllMocks();
 });
 
 it("clears the selection on moving to another page, and keeps it cleared on coming back", async () => {
@@ -331,7 +363,8 @@ it("puts the answer picked, and then a note written beside the doubt, in the dra
   ]);
 });
 
-it("puts a note on the selected area in the page's areas reply, as a box placed as the area is, and takes it out", async () => {
+it("puts a note on a flow in a reply on the flow, and one on another area in the page's areas reply, as a box placed as the area is, and takes them out", async () => {
+  readFlow();
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
   loadPicture(200, 100);
@@ -343,7 +376,7 @@ it("puts a note on the selected area in the page's areas reply, as a box placed 
   fireEvent.change(note, { target: { value: "線が抜けている" } });
   fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
   const draft = within(await screen.findByRole("list", { name: "The draft" }));
-  expect(draft.getByText("p1 · Area 2 flow")).toBeDefined();
+  expect(draft.getByText("p1 · flow 2")).toBeDefined();
   expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: /^Area 1/ }));
@@ -352,22 +385,59 @@ it("puts a note on the selected area in the page's areas reply, as a box placed 
   expect(await draft.findByText("p1 · Area 1 title")).toBeDefined();
   expect(screen.getByRole("tab", { name: /^Notes/ }).textContent).toBe("Notes2");
 
-  fireEvent.click(draft.getByRole("button", { name: "Take out p1 · Area 2 flow" }));
+  fireEvent.click(draft.getByRole("button", { name: "Take out p1 · flow 2" }));
   await waitFor(() => {
-    expect(draft.queryByText("p1 · Area 2 flow")).toBeNull();
+    expect(draft.queryByText("p1 · flow 2")).toBeNull();
   });
   fireEvent.click(draft.getByRole("button", { name: "Take out p1 · Area 1 title" }));
   expect(await screen.findByText(/Nothing is in the draft yet/)).toBeDefined();
 
-  // The boxes [10, 20, 40, 25] and [10, 5, 80, 10] on a page 100 x 50.
-  const area2 = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
-  const area1 = { kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" };
+  // The box [10, 5, 80, 10] on a page 100 x 50.
   expect(changes()).toEqual([
-    ["POST", { page: 1, boxes: [area2] }],
-    ["POST", { page: 1, boxes: [area2, area1] }],
-    ["POST", { page: 1, boxes: [area1] }],
+    ["POST", { page: 1, flow: 2, said: "線が抜けている" }],
+    ["POST", { page: 1, boxes: [{ kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" }] }],
     "DELETE api/documents/7/feedback/1",
+    "DELETE api/documents/7/feedback/2",
   ]);
+});
+
+it("puts a note on a flow build read nothing from in the page's areas reply, as the CLI takes none on it as a flow", async () => {
+  const page = answers["api/documents/7/pages/1"]?.[1] as { areas: object[] };
+  vi.stubGlobal("fetch", ((real: typeof fetch) => (url: string, init?: RequestInit) =>
+    url === "api/documents/7/pages/1"
+      ? Promise.resolve(new Response(JSON.stringify({ ...page, areas: page.areas.map((area) => ({ ...area, flow: false })) })))
+      : real(url, init))(fetch));
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Note on p1 · Area 2 flow" }), { target: { value: "線が抜けている" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  await screen.findByText("p1 · Area 2 flow");
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" }] }]]);
+});
+
+const orderOf = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Read p1 in the order of its boxes/ });
+
+it("says a page is read in the order of its boxes, and takes it back", async () => {
+  const two = [drawnAt(0, 0.8), drawnAt(0.4, 0.8)];
+  await openWith(two);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  for (const on of [true, false]) {
+    fireEvent.click(orderOf());
+    await waitFor(() => {
+      expect([orderOf().checked, orderOf().disabled]).toEqual([on, false]);
+    });
+  }
+  expect(changes()).toEqual([
+    ["POST", { page: 1, boxes: two, ordered: true }],
+    ["POST", { page: 1, boxes: two }],
+  ]);
+});
+
+it("offers no order of the boxes on a page with one", async () => {
+  await openWith([drawnAt(0, 0.8)]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(orderOf().disabled).toBe(true);
 });
 
 it("sends the draft and shows the line to paste, with a button that copies it", async () => {
@@ -776,7 +846,7 @@ it("moves no other box when the one being dragged is taken out before it is drop
 it("moves no area's note that takes the dragged box's place, where areas share it", async () => {
   const [status, page1] = answers["api/documents/7/pages/1"] ?? [404, null];
   const box = [10, 20, 40, 25];
-  const areas = ["flow", "table"].map((kind, i) => ({ n: i + 1, kind, label: "", box, pageMdLines: null }));
+  const areas = ["flow", "table"].map((kind, i) => ({ n: i + 1, kind, label: "", box, pageMdLines: null, flow: false }));
   answers["api/documents/7/pages/1"] = [status, { ...Object(page1), areas }];
   try {
     await openWith([{ ...area2Note, kind: "title" }, area2Note]);
@@ -1579,6 +1649,124 @@ it("takes back every box and note on the page, sent ones too, only once the pers
     "Take out p1 · the whole page",
     "Take out p3 · Box A note",
   ]);
+});
+
+it("keeps reading in the order of the boxes through words about the page and a send, and lets it go with the boxes taken back", async () => {
+  const two = [drawnAt(0, 0.8), drawnAt(0.4, 0.8)];
+  await openWith(two);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.click(orderOf());
+  await waitFor(() => {
+    expect([orderOf().checked, orderOf().disabled]).toEqual([true, false]);
+  });
+  writeOfPage("この順に読む");
+  await addWords();
+  await send(3);
+  expect(lastSent()).toEqual({ page: 1, boxes: two, said: "この順に読む", ordered: true });
+  expect(orderOf().checked).toBe(true);
+
+  await takeBackAll("2 boxes");
+  expect(changes().at(-1)).toEqual(["POST", { page: 1, boxes: [], said: "この順に読む", takenBack: false }]);
+  expect([orderOf().checked, orderOf().disabled]).toEqual([false, true]);
+});
+
+it("keeps a note on a flow that was read in a reply of its own, apart from the boxes carried over a send, and sends it once", async () => {
+  readFlow();
+  const onPage3 = { id: 5, target: "p3 flow 2", reply: { page: 3, flow: 2, said: "三ページ目" }, updatedAt: "2026-12-12T12:00:00Z", sent: null };
+  await openWithSent([area2Note], [onPage3]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect([note.value, note.placeholder]).toEqual(["", "What was read wrong in the flow. To divide it otherwise, draw a box on the page"]);
+  fireEvent.change(note, { target: { value: "矢印が逆" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  await screen.findByText("p1 · flow 2");
+  await send(2);
+  expect(lastSent()).toEqual({ page: 1, flow: 2, said: "矢印が逆" });
+  // The note sent stands in the field, so it isn't offered to the draft again.
+  await answered();
+  expect(note.value).toBe("矢印が逆");
+  expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
+
+  drag([180, 90], [20, 80]);
+  await screen.findByRole("group", { name: "Box B" });
+  await send(2);
+  expect(changes().slice(-2)).toEqual([
+    ["POST", { page: 1, boxes: [area2Note, { kind: "?", at: [0.1, 0.8, 0.8, 0.1], said: "" }] }],
+    "POST api/documents/7/feedback/send",
+  ]);
+  expect(changes().filter((c) => JSON.stringify(c).includes("矢印が逆"))).toHaveLength(1);
+});
+
+it("shows the later of two notes sent on a flow, the draft's over them, and takes the draft's out when the words sent are written back", async () => {
+  readFlow();
+  const sentOn = (id: number, flow: number, said: string, n: number): Kept => ({ id, target: `p1 flow ${String(flow)}`, reply: { page: 1, flow, said }, updatedAt: "2026-12-12T12:00:00Z", sent: { n, at: "2026-12-12T12:00:00Z" } });
+  await openWithSent([area2Note], [sentOn(2, 2, "最初", 1), sentOn(3, 2, "A", 2), sentOn(4, 1, "別のフロー", 3)]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
+  expect(note.value).toBe("A");
+  const write = async (words: string) => {
+    fireEvent.change(note, { target: { value: words } });
+    const change = screen.getByRole("button", { name: "Change it in the draft" });
+    await waitFor(() => {
+      expect(change.hasAttribute("disabled")).toBe(false);
+    });
+    fireEvent.click(change);
+    await answered();
+    expect(note.value).toBe(words);
+  };
+  await write("B");
+  await write("A");
+  expect(feedback.kept.filter((k) => k.sent === null)).toEqual([]);
+  // A draft the app no longer holds can't be taken out: the panel says why.
+  await write("B");
+  feedback.kept = feedback.kept.filter((k) => k.sent !== null);
+  await write("A");
+  const said = await screen.findByRole("alert");
+  expect(screen.getByRole("tabpanel").contains(said)).toBe(true);
+  expect(changes()).toEqual([
+    ["POST", { page: 1, flow: 2, said: "B" }],
+    "DELETE api/documents/7/feedback/10",
+    ["POST", { page: 1, flow: 2, said: "B" }],
+    "DELETE api/documents/7/feedback/11",
+  ]);
+});
+
+it("offers reading in the order of the boxes on a built page only, unticked until it is said, and only with two boxes", async () => {
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect([orderOf().checked, orderOf().disabled]).toEqual([false, true]);
+  expect(screen.getByText(/needs two boxes or more$/)).toBeDefined();
+  cleanup();
+  open("/TOKEN/documents/7?page=2");
+  fireEvent.click(await screen.findByRole("tab", { name: /^Notes/ }));
+  await answered();
+  expect(screen.queryByRole("checkbox", { name: /in the order of its boxes/ })).toBeNull();
+});
+
+it("says in the panel, not over the page, why a note on a flow or an area, or the order, wasn't kept, and keeps the words", async () => {
+  readFlow();
+  await openWith([drawnAt(0, 0.8), drawnAt(0.4, 0.8)]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  feedback.refuseSave = "the disk is full";
+  const inPanel = async () => {
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toMatch(/the disk is full/);
+    expect(screen.getByRole("region", { name: "Page" }).contains(said)).toBe(false);
+    expect(screen.getByRole("tabpanel").contains(said)).toBe(true);
+  };
+  for (const [area, name] of [[2, "Note on p1 · Area 2 flow"], [1, "Note on p1 · Area 1 title"]] as const) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Area ${String(area)}`) }));
+    const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name });
+    fireEvent.change(note, { target: { value: "書いた言葉" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+    await inPanel();
+    expect(note.value).toBe("書いた言葉");
+  }
+  fireEvent.click(orderOf());
+  await inPanel();
+  await waitFor(() => {
+    expect(orderOf().checked).toBe(false);
+  });
 });
 
 it("says over the page why the boxes couldn't be taken back or the words kept, and loses neither", async () => {

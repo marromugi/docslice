@@ -70,6 +70,7 @@ type placed struct {
 	refusals          map[string]string
 	text              pyjson.Object
 	blocks            []block
+	notePictures      []sheetplace.NotePicture
 }
 
 // block is the Markdown of one piece of a page: an area under its number, a note, or what lies in no area.
@@ -94,7 +95,7 @@ func slidePlaced(p *place.Placement) placed {
 }
 
 func sheetPlaced(p *sheetplace.Placement) placed {
-	out := placed{doubts: p.Doubts, markdown: p.Markdown, settled: p.Settled, answersNotApplied: p.AnswersNotApplied, refusals: p.Refusals}
+	out := placed{doubts: p.Doubts, markdown: p.Markdown, settled: p.Settled, answersNotApplied: p.AnswersNotApplied, refusals: p.Refusals, notePictures: p.NotePictures}
 	for _, a := range p.Areas {
 		box, f := a.Box, a.Facts()
 		var as any
@@ -184,7 +185,7 @@ func kindsNamed(number int, hint []byte) error {
 	return refuse("p%d %s: kind %s is not one of %s", number, work.AreasFile, strings.Join(names, " "), strings.Join(all, " "))
 }
 
-var madeByBuild = regexp.MustCompile(`^((area|doubt)_.*\.png|flow_[0-9]+\.(json|svg))$`)
+var madeByBuild = regexp.MustCompile(`^((area|doubt|note)_.*\.png|flow_[0-9]+\.(json|svg))$`)
 
 // placePage places a page in the areas of its areas.json, with the answers kept for it. charts says how many of a
 // sheet's charts its picture lacks.
@@ -212,13 +213,26 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 	if page.Cells != nil {
 		var areas sheetplace.Hint
 		if err := json.Unmarshal(hint, &areas); err != nil {
-			return nil, placed{}, nil, err
+			return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 		}
 		undrawn, err := charts()
 		if err != nil {
 			return nil, placed{}, nil, err
 		}
 		return page, sheetPlaced(sheetplace.Place(page, areas, answers, undrawn, forms)), notes, nil
+	}
+	var onCells struct {
+		Notes []json.RawMessage `json:"notes"`
+	}
+	if err := json.Unmarshal(hint, &onCells); err != nil {
+		return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
+	}
+	if len(onCells.Notes) > 0 {
+		what := "a slide"
+		if page.Document {
+			what = "a document's page"
+		}
+		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is %s", number, work.AreasFile, what)
 	}
 	var areas place.Hint
 	if err := json.Unmarshal(hint, &areas); err != nil {
@@ -265,6 +279,11 @@ func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 	}
 	for _, a := range p.areas {
 		if err := areaFiles(r, pic, a, folder, out); err != nil {
+			return nil, err
+		}
+	}
+	for _, n := range p.notePictures {
+		if err := pic.Crop(n.Box).Save(filepath.Join(out, n.Name)); err != nil {
 			return nil, err
 		}
 	}
@@ -354,7 +373,7 @@ func areaFiles(r read.Reader, pic *canvas.Canvas, a area, folder work.Folder, ou
 			}
 		}
 	}
-	// always: flows.html shows it, also when the page does not
+	// always, also when the page does not show it: a note on the flow is checked against it
 	svg := redraw.SVG(structure, a.box.Grow(6), pytext.First(a.label, 60), images)
 	return os.WriteFile(filepath.Join(out, fmt.Sprintf("flow_%d.svg", a.n)), []byte(svg), 0o644)
 }
@@ -564,19 +583,15 @@ func sayForms(folder work.Folder, said []work.Form) error {
 // Build builds each page asked for that has an areas.json. chosen is told the pages before the first is built, and
 // made each page as it is done.
 func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
-	if ask.Hidden != "" {
-		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
-			return err
-		}
-	}
-	r, err := read.Open(ask.File)
+	r, d, err := openUnchanged(ask.Draw, ask.File, ask.Work)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	d, err := draw.New(ask.Draw, ask.File)
-	if err != nil {
-		return err
+	if ask.Hidden != "" {
+		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
+			return err
+		}
 	}
 	if err := sayForms(ask.Work, ask.Forms); err != nil {
 		return err

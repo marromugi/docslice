@@ -30,6 +30,7 @@ describe("parseDocumentPages", () => {
   });
 
   it.each([
+    ["a body that is no object", null],
     ["no pages", { document }],
     ["no document", { pages: [] }],
     ["a page that is no object", { document, pages: [1] }],

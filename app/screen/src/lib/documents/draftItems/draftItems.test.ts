@@ -11,7 +11,7 @@ function kept(id: number, reply: Reply): KeptReply {
 }
 
 const flowBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
-const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null };
+const area: Area = { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: null, flow: false };
 const size: Shown["size"] = [100, 50];
 
 const replies = [

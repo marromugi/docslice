@@ -1,7 +1,5 @@
 id: and-keeps-left
-language: TypeScript
+language: Go
 rule:
-  pattern: "$A && $B"
-fix: "$A"
-ignores:
-  - "**/*.test.ts"
+  pattern: '$A && $B'
+fix: $A

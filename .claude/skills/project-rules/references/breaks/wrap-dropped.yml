@@ -1,0 +1,13 @@
+id: wrap-dropped
+language: Go
+rule:
+  kind: interpreted_string_literal
+  pattern: $S
+  regex: '%w'
+transform:
+  T:
+    replace:
+      source: $S
+      replace: '%w'
+      by: '%v'
+fix: $T

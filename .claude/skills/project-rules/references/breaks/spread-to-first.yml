@@ -1,0 +1,5 @@
+id: spread-to-first
+language: Go
+rule:
+  pattern: 'append($LIST, $MORE...)'
+fix: 'append($LIST, $MORE[0])'

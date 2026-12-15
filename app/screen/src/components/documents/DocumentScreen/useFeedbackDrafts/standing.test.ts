@@ -17,7 +17,7 @@ afterEach(() => {
 type Body = { page: number; boxes: DrawnBox[]; said?: string; takenBack?: boolean };
 type Kept = { id: number; target: string; reply: Body; updatedAt: string; sent: { n: number; at: string } | null };
 
-const area = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null } satisfies Shown["areas"][number]["area"];
+const area = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false } satisfies Shown["areas"][number]["area"];
 const areaBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "" };
 const read: ReadState<Page> = { status: "loaded", value: { state: "built", n: 1, doubts: [], size: [100, 50], areas: [area], picture: true, markdown: "", linesKept: true } };
 const areas: Shown = { page: 1, size: [100, 50], areas: [{ area, box: areaBox }] };
@@ -132,7 +132,7 @@ it("stands by what the person wrote, drew and took back, and sends that, whateve
         const said = `note ${String(i)}`;
         const on = stands.boxes.findIndex((box) => box.kind === "flow");
         const boxes = on === -1 ? [...stands.boxes, { ...areaBox, said }] : stands.boxes.map((box, b) => (b === on ? { ...box, said } : box));
-        await doing("note", () => { void drafts.note({ ...areaBox, said }); }, { ...stands, boxes });
+        await doing("note", () => { void drafts.note({ area, box: areaBox }, said); }, { ...stands, boxes });
       } else if (step === 5 && stands.boxes.length > 0) {
         await doing("take back boxes", view.takeBackBoxes, { ...stands, boxes: [] });
       } else if (step === 6) {

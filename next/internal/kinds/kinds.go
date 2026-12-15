@@ -1,6 +1,8 @@
 // Package kinds is the words areas, their writing and the answers to doubts are said in.
 package kinds
 
+import "slices"
+
 // Kind is a kind of area, and what a person is shown for it.
 type Kind struct{ Key, Name string }
 
@@ -11,6 +13,7 @@ var All = []Kind{{"title", "タイトル"}, {"text", "文章"}, {"table", "表"}
 // The kinds the code tells apart.
 const (
 	Title  = "title"
+	Table  = "table"
 	Figure = "figure"
 	Flow   = "flow"
 	Image  = "image"
@@ -47,13 +50,15 @@ func PartsSaid(said []string) []string {
 	return got
 }
 
-func Form(parts []string) string {
+// FlowForms keeps the parts that write a flow in words, each once, in the order said; nil when none is one.
+func FlowForms(parts []string) []string {
+	var got []string
 	for _, p := range parts {
-		if p == Steps || p == Mermaid {
-			return p
+		if (p == Steps || p == Mermaid) && !slices.Contains(got, p) {
+			got = append(got, p)
 		}
 	}
-	return ""
+	return got
 }
 
 const (
@@ -69,7 +74,7 @@ const (
 
 var choices = map[string][]string{"overlap": {Accept, Merge, Into}, "para": {Accept, Merge, Into}, "across": {Accept, Merge}, "empty": {Accept, Drop},
 	"kind": {Accept, SetKind, Omit}, "loose": {Accept, Into, Omit}, "undrawn": {Accept}, "flow": {Accept, Set, AcceptAll}, "grid": {},
-	"blank": {Accept}, "range": {}, "pointer": {Accept}, "charts": {Accept}, "missing": {Accept}}
+	"blank": {Accept}, "range": {}, "pointer": {Accept}, "note": {Accept}, "charts": {Accept}, "conditional": {Accept}, "missing": {Accept}}
 
 // Choices returns what may be answered to a kind of doubt ("overlap", "kind", ...), and whether there is such a kind.
 // "grid" and "range" are answered by rewriting the areas.

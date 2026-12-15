@@ -25,9 +25,9 @@ type HiddenSheet struct {
 	Name   string
 }
 
-// Pages returns how many pages a file has, and its hidden sheets.
-func Pages(file string) (count int, hidden []HiddenSheet, err error) {
-	r, err := read.Open(file)
+// Pages returns how many pages a file has, and its hidden sheets. A document's pages are those of the drawer of the name.
+func Pages(file, drawer string) (count int, hidden []HiddenSheet, err error) {
+	r, err := openToRead(drawer, file)
 	if err != nil {
 		return 0, nil, err
 	}

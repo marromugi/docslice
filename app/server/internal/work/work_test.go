@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -120,6 +121,27 @@ func TestPageReadsWhatBuildWrote(t *testing.T) {
 	}
 	if !reflect.DeepEqual(r.Doubts, wantDoubts) {
 		t.Errorf("Doubts = %+v, want %+v", r.Doubts, wantDoubts)
+	}
+}
+
+// Only an area build read as a flow takes a reply on a flow; a flow_N.json left from an area of another kind says nothing.
+func TestPageSaysWhichFlowsWereRead(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{
+		"p1/doubts.json": []byte(`{"size":[10,10],"areas":[{"n":1,"kind":"flow","label":"","box":null},{"n":2,"kind":"flow","label":"","box":null},{"n":3,"kind":"table","label":"","box":null}],"doubts":[]}`),
+		"p1/flow_1.json": []byte("{}"),
+		"p1/flow_3.json": []byte("{}"),
+	})
+	got, err := open(t, dir).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flows := []bool{}
+	for _, a := range got.Report.Areas {
+		flows = append(flows, a.Flow)
+	}
+	if want := []bool{true, false, false}; !reflect.DeepEqual(flows, want) {
+		t.Errorf("Flow of the areas = %v, want %v", flows, want)
 	}
 }
 
@@ -240,6 +262,33 @@ func TestPictureOpensPagePng(t *testing.T) {
 		if _, err := f.Picture(n); !errors.Is(err, ErrNoPicture) {
 			t.Errorf("Picture(%d): %v, want ErrNoPicture", n, err)
 		}
+	}
+}
+
+func TestImageOpensOnlyAPictureInThePageFolder(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{"p1/area_2.PNG": []byte("area two"), "p1/page.md": nil, "p1/sub/x.png": nil, "p1/dir.png/x": nil, "p2/grid.png": nil})
+	for link, to := range map[string]string{"p1/in.png": "../p2/grid.png", "p1/out.png": "../../outside.png"} {
+		if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := open(t, dir)
+	file, err := f.Image(1, "area_2.PNG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if b, err := io.ReadAll(file); err != nil || string(b) != "area two" {
+		t.Errorf("Image(1, area_2.PNG) reads %q, %v", b, err)
+	}
+	for _, name := range []string{"", "page.md", "missing.png", "sub/x.png", "../p2/grid.png", "dir.png", ".png", "/p2/grid.png", "in.png", "out.png", "\x00.png", strings.Repeat("x", 300) + ".png"} {
+		if _, err := f.Image(1, name); !errors.Is(err, ErrNoImage) {
+			t.Errorf("Image(1, %q): %v, want ErrNoImage", name, err)
+		}
+	}
+	if _, err := f.Image(9, "area_2.PNG"); !errors.Is(err, ErrNoPage) {
+		t.Errorf("Image(9, …): %v, want ErrNoPage", err)
 	}
 }
 

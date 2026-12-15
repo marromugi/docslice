@@ -1,5 +1,4 @@
 import type { Shown } from "@/lib/documents/draftItems";
-import type { DrawnBox } from "@/lib/documents/reply";
 
 export type NoteFormProps = {
   /** The page shown. */
@@ -10,5 +9,6 @@ export type NoteFormProps = {
   notes: ReadonlyMap<number, string>;
   /** The draft can't be changed now. */
   disabled: boolean;
-  onNote: (box: DrawnBox) => Promise<boolean>;
+  /** Puts said on the area in the draft; resolves to whether the draft took it. */
+  onNote: (on: Shown["areas"][number], said: string) => Promise<boolean>;
 };

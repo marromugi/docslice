@@ -1,0 +1,5 @@
+id: join-drops-last
+language: Go
+rule:
+  pattern: 'errors.Join($FIRST, $LAST)'
+fix: 'errors.Join($FIRST)'

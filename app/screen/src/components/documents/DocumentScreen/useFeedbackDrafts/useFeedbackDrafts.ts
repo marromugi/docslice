@@ -138,6 +138,15 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     if (reply !== undefined) return save(reply, from);
     return draft === undefined ? Promise.resolve(true) : deleteReply(draft.id, from);
   };
+  /** Has the next send leave the flow with said; words the last send left it with are not sent again, so the draft's
+   * reply on the flow comes out. Resolves to whether the app took it. */
+  const keepFlow = (page: number, flow: number, said: string): Promise<boolean> => {
+    const reply: Reply = { on: "flow", page, flow, said };
+    const sent = all.findLast((r) => r.sent !== null && targetOf(r.reply) === targetOf(reply));
+    if (sent?.reply.on !== "flow" || sent.reply.said !== said) return save(reply, "panel");
+    const draft = replies.find((r) => targetOf(r.reply) === targetOf(reply));
+    return draft === undefined ? Promise.resolve(true) : deleteReply(draft.id, "panel");
+  };
 
   const items = draftItems(replies, shown);
   const standing = [...new Set(all.map((r) => r.reply.page))].flatMap((page) => {
@@ -150,10 +159,17 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     const { reply } = kept;
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
   }
+  // The note that stands on each flow of the page: the draft's, else the last sent, as for the boxes, so words sent
+  // aren't offered to be put in the draft again.
+  const flowNotes = new Map<number, string>();
+  for (const kept of [...all.filter((r) => r.sent !== null), ...replies]) {
+    const { reply } = kept;
+    if (reply.page === page && reply.on === "flow") flowNotes.set(reply.flow, reply.said);
+  }
   if (shown !== null) {
     const boxes = areasOf(shown.page)?.boxes ?? [];
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
+      const said = area.flow ? flowNotes.get(area.n) : box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -175,8 +191,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     onDoubts,
     onAreas,
     onPage: areasOf(page)?.said || undefined,
+    ordered: shown === null ? null : (areasOf(shown.page)?.ordered ?? false),
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
-    saving,
     sending,
     saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
     pageSaveProblem: saveProblem?.from === "page" ? saveProblem.text : null,
@@ -185,9 +201,15 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     answer: (reply) => {
       void save(reply, "panel");
     },
-    note: (box: DrawnBox) => {
+    note: ({ area, box }, said) => {
       if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
-      return keepAreas(shown.page, withNote(areasOf(shown.page), shown, box), "panel");
+      if (area.flow) return keepFlow(shown.page, area.n, said);
+      if (box === null) throw new Error("a note was put on an area with no place on the page");
+      return keepAreas(shown.page, withNote(areasOf(shown.page), shown, { ...box, said }), "panel");
+    },
+    order: (ordered) => {
+      const current = areasOf(page);
+      if (current !== undefined) void keepAreas(page, { ...current, ordered }, "panel");
     },
     draw: (box: DrawnBox) => {
       return keepAreas(page, withDrawnBox(areasOf(page), page, box), "page");

@@ -1,0 +1,5 @@
+id: last-to-first
+language: Go
+rule:
+  pattern: '$LIST[len($LIST)-1]'
+fix: '$LIST[0]'

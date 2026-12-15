@@ -15,7 +15,7 @@ import (
 // The kinds of an item.
 const (
 	Paragraph = "paragraph" // a paragraph of the file
-	Table     = "table"     // a table of the file
+	Table     = "table"     // a table of the file, or of shapes in rows and columns
 	Row       = "row"       // drawn text no paragraph accounts for
 )
 
@@ -27,6 +27,7 @@ type Item struct {
 	Level  int
 	Marker string // a list marker drawn before a paragraph
 	Rows   [][]string
+	From   []*Item // of a table of shapes: the paragraphs its cells are written from
 	Drawn  bool    // false: the picture has no lines that spell it; it is placed by its frame
 	Source *Source // of a paragraph
 	Seq    *[2]int // of an item of a named part: where the part stands in its area, then where the item stands in the part
@@ -40,24 +41,24 @@ type Source struct {
 
 // Area is an area an agent drew, with what landed in it.
 type Area struct {
-	N        int
-	Hint     model.Box // where areas.json puts it
-	Kind     string
-	Label    string
-	Items    []*Item
-	Boxes    []model.Box // of everything that landed here
-	Shapes   int
-	Pictures int
-	Links    int
-	Box      *model.Box     // what it covers; nil when nothing landed here
-	Flow     *flow.Flow     // of a flow: the steps read from the file
-	Form     string         // of a flow: "steps" or "mermaid", when the agent says which
-	Forms    []string       // the parts to write it as, when said for the area or its kind
-	LeftOut  bool           // drawn round a page number or a layout's decoration
-	Omitted  bool           // what is here need not be written
-	Cut      []model.Box    // the ranges areas.json leaves out of the area's picture
-	Members  []*model.Shape // the shapes and pictures that landed here
-	Blanked  [][]model.Box  // what a cut paints out of the area's picture: for each thing, the boxes of its parts
+	N         int
+	Hint      model.Box // where areas.json puts it
+	Kind      string
+	Label     string
+	Items     []*Item
+	Boxes     []model.Box // of everything that landed here
+	Shapes    int
+	Pictures  int
+	Links     int
+	Box       *model.Box     // what it covers; nil when nothing landed here
+	Flow      *flow.Flow     // of a flow: the steps read from the file
+	FlowForms []string       // of a flow: "steps", "mermaid" or both, when said for the area or its kind
+	Forms     []string       // the parts to write it as, when said for the area or its kind
+	LeftOut   bool           // drawn round a page number or a layout's decoration
+	Omitted   bool           // what is here need not be written
+	Cut       []model.Box    // the ranges areas.json leaves out of the area's picture
+	Members   []*model.Shape // the shapes and pictures that landed here
+	Blanked   [][]model.Box  // what a cut paints out of the area's picture: for each thing, the boxes of its parts
 }
 
 // Parts returns the parts the area is written as, in order: as said for the area or its kind, else by what it holds.

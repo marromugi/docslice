@@ -12,16 +12,16 @@ import (
 
 // pagesWrote are replies as the pages wrote them, and what Read makes of each.
 var pagesWrote = []struct{ in, out, target string }{
-	// questions.html: an option's number, a choice, into an area, a kind, and what was written freely
+	// on a doubt: an option's number, a choice, into an area, a kind, and what was written freely
 	{`{"page": 1, "id": "flow-2-e8b", "answer": "2"}`, `{"page":1,"id":"flow-2-e8b","answer":"2"}`, "p1 doubt flow-2-e8b"},
 	{`{"page":1,"id":"loose","answer":"omit"}`, `{"page":1,"id":"loose","answer":"omit"}`, "p1 doubt loose"},
 	{`{"page":1,"id":"loose","answer":"into","area":2}`, `{"page":1,"id":"loose","answer":"into","area":2}`, "p1 doubt loose"},
 	{`{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, `{"page":1,"id":"kind-3","answer":"kind","kind":"table"}`, "p1 doubt kind-3"},
 	{`{"page":1,"id":"flow-2-e8b","answer":"A=1"}`, `{"page":1,"id":"flow-2-e8b","answer":"A=1"}`, "p1 doubt flow-2-e8b"},
 	{`{"page":1,"id":"loose","said":" 思ったこと \n"}`, `{"page":1,"id":"loose","said":"思ったこと"}`, "p1 doubt loose"},
-	// flows.html
+	// on a flow
 	{`{"page": 1, "flow": 2, "said": "線が違う"}`, `{"page":1,"flow":2,"said":"線が違う"}`, "p1 flow 2"},
-	// areas.html: boxes with and without as and to, said of the page, ordered
+	// over a page: boxes with and without as and to, said of the page, ordered
 	{`{"page": 1, "boxes": [{"kind": "flow", "at": [0.1, 0.2, 0.3, 0.4], "said": "x", "as": "on", "to": "B"}, {"kind": "?", "at": [0, 0, 1, 1], "said": ""}], "said": "y"}`,
 		`{"page":1,"boxes":[{"kind":"flow","at":[0.1,0.2,0.3,0.4],"said":"x","as":"on","to":"B"},{"kind":"?","at":[0,0,1,1],"said":""}],"said":"y"}`, "p1 areas"},
 	{`{"page":1,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"","as":"refer","to":4}],"said":""}`,

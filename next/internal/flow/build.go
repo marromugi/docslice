@@ -627,9 +627,9 @@ func (b *building) name() {
 	}
 }
 
-// label gives the texts still free to the boxes they are written in and the lines they are written by.
-func (b *building) label() {
-	// a text written wholly inside a named box that holds no other box is part of that box's name
+// nameBoxes adds each text still free that is written wholly inside a named box to that box's name. A box that holds
+// another box takes none.
+func (b *building) nameBoxes() {
 	var leaves []*node
 	for _, n := range b.nodes {
 		holdsAnother := false
@@ -657,9 +657,12 @@ func (b *building) label() {
 			b.removeFree(f)
 		}
 	}
-	// a label goes to the line its nearest edge is nearest, so that one written beside a line counts from the line
-	// however long it is; lines it is about as near to go by its middle, and it is asked about only when that does
-	// not settle it either
+}
+
+// labelLines gives each text still free to the line its nearest edge is nearest, so that one written beside a line
+// counts from the line however long it is. Lines it is about as near to go by its middle, and it is asked about only
+// when that does not settle it either.
+func (b *building) labelLines() {
 	type near struct {
 		d float64
 		k int
@@ -737,11 +740,11 @@ func (b *building) label() {
 // Build reads the flow inside a box, or returns nil when no line there is tied to a shape or there is no box to draw:
 // none that a line reaches or that is left unlinked.
 //
-// form is kinds.Mermaid (also when ""), or kinds.Steps. answers gives each question's key kinds.Accept or an answer written as
+// forms are kinds.Mermaid and kinds.Steps, each at most once; none is kinds.Mermaid. answers gives each question's key kinds.Accept or an answer written as
 // `name=3 A=2`; the key Every answers every question. others are the ids of shapes another area names: one that
 // nothing in this flow reaches is not listed as left over here. hidden are the ids of pictures left out of the
 // area's picture: no box is said to carry them.
-func Build(page *model.Page, box model.Box, form string, answers map[string]string, others, hidden map[string]bool) *Flow {
+func Build(page *model.Page, box model.Box, forms []string, answers map[string]string, others, hidden map[string]bool) *Flow {
 	b := &building{page: page, answers: answers, others: others, hidden: hidden, nodeOf: map[string]*node{}, refused: map[string]string{},
 		byLine: map[*model.Line]*edge{}, onLine: map[*model.Shape]bool{}}
 	in := box.Holds
@@ -774,7 +777,8 @@ func Build(page *model.Page, box model.Box, form string, answers map[string]stri
 	for _, p := range later { // asked about once the shapes have their names, so a shape and its name are one candidate
 		b.byLine[p.ln].ends[p.k] = b.openEnd(p.ln, p.k, b.byLine[p.ln].ends[1-p.k].n)
 	}
-	b.label()
+	b.nameBoxes()
+	b.labelLines()
 	b.free = append(b.free, b.aside...)
 	var kept []*model.Shape
 	for _, f := range b.free {
@@ -787,7 +791,7 @@ func Build(page *model.Page, box model.Box, form string, answers map[string]stri
 	if len(b.reached) == 0 && len(b.unlinked) == 0 {
 		return nil
 	}
-	return b.write(form)
+	return b.write(forms)
 }
 
 // pending is a line's end nothing has settled yet.
@@ -1124,7 +1128,7 @@ func (b *building) walk() {
 
 	var laid []*head
 	left, top := 0.0, 0.0
-	if len(b.nodes) > 0 {
+	if len(b.nodes) > 0 && !b.page.Document {
 		left, top = math.Inf(1), math.Inf(1)
 		for _, n := range b.nodes {
 			left, top = math.Min(left, n.box.Centre().X), math.Min(top, n.box.Centre().Y)

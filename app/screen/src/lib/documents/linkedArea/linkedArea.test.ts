@@ -5,7 +5,7 @@ import cases from "../../../../../server/internal/server/testdata/links.json";
 import { areasAt, linkedArea } from "./linkedArea";
 
 type Box = [number, number, number, number];
-const areaOf = ({ n, kind, box }: { n: number; kind: string; box: number[] | null }): Area => ({ n, kind, label: "", box: box as Box | null, pageMdLines: null });
+const areaOf = ({ n, kind, box }: { n: number; kind: string; box: number[] | null }): Area => ({ n, kind, label: "", box: box as Box | null, pageMdLines: null, flow: false });
 
 // The Go server's test holds what it sends to the same cases.
 it.each(cases)("finds $does", ({ areas, was, fit }) => {

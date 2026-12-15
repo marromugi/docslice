@@ -1,5 +1,6 @@
 import { isRecord } from "@/lib/documents/isRecord";
-import { parseKeptReply, parseList, parseSend } from "@/lib/documents/readFeedback";
+import { parseList } from "@/lib/documents/parseList";
+import { parseKeptReply, parseSend } from "@/lib/documents/readFeedback";
 import { type Written, writeJson } from "@/lib/documents/writeJson";
 import type { Sent } from "./type";
 

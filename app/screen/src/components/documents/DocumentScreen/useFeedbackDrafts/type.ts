@@ -1,4 +1,4 @@
-import type { DraftItem, DraftRemoval } from "@/lib/documents/draftItems";
+import type { DraftItem, DraftRemoval, Shown } from "@/lib/documents/draftItems";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { KeptReply, Send } from "@/lib/documents/readFeedback";
 import type { DrawnBox, Reply } from "@/lib/documents/reply";
@@ -21,12 +21,14 @@ export type UseFeedbackDrafts = {
   /** What a person wrote of the shown page as a whole, that stands: the draft's, else the last sent; undefined when
    * nothing is. */
   onPage: string | undefined;
+  /** Whether the shown page is to be read in the order of its boxes, as the boxes that stand say; null until the page
+   * is read and built. */
+  ordered: boolean | null;
   /** The shown page's boxes that stand, each with its letter: notes on its areas, and boxes a person drew. They are the
    * draft's, or the last sent while the draft says nothing of the page's areas. */
   boxes: PageBox[];
   /** The draft can be sent: it can be changed, and holds something. */
   canSend: boolean;
-  saving: boolean;
   sending: boolean;
   /** Why the last change to the draft made in the panel under the page failed, in words for people; null when it
    * didn't. */
@@ -41,8 +43,11 @@ export type UseFeedbackDrafts = {
   /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
   answer: (reply: Reply) => void;
   /** Puts a note on an area of the shown page in the draft, in place of the one it held for that area; resolves to
-   * whether the app took it. */
-  note: (box: DrawnBox) => Promise<boolean>;
+   * whether the app took it. A note on a flow that was read is of what was read from the flow; one on any other area is
+   * of how the page is divided. */
+  note: (on: Shown["areas"][number], said: string) => Promise<boolean>;
+  /** Says whether the shown page is to be read in the order of its boxes; for a page with two boxes or more. */
+  order: (ordered: boolean) => void;
   /** Puts a box a person drew on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
   draw: (box: DrawnBox) => Promise<boolean>;
   /** Puts box in place of the shown page's box at index, as it was moved, resized, relinked or rewritten; resolves to

@@ -9,8 +9,8 @@ const page: Page = {
   linesKept: true,
   size: [100, 100],
   areas: [
-    { n: 1, kind: "title", label: "", box: [0, 0, 10, 10], pageMdLines: [1, 3] },
-    { n: 2, kind: "image", label: "", box: [0, 10, 10, 10], pageMdLines: null },
+    { n: 1, kind: "title", label: "", box: [0, 0, 10, 10], pageMdLines: [1, 3], flow: false },
+    { n: 2, kind: "image", label: "", box: [0, 10, 10, 10], pageMdLines: null, flow: false },
   ],
   doubts: [],
   markdown: "",

@@ -72,7 +72,7 @@ func lay(t *testing.T, files map[string]string, later []string) string {
 
 // plain writes the work folder as WORK, as the cases do.
 func plain(s, dir string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, fileURI(dir), "WORKURI"), dir, "WORK")
+	return strings.ReplaceAll(s, dir, "WORK")
 }
 
 // sameFiles compares the files a command wrote with the first implementation's; a file it did not write is not there.
@@ -106,41 +106,6 @@ func needDrawer(t *testing.T, file string) {
 	t.Helper()
 	if _, err := draw.New("", file); err != nil {
 		t.Skip(err)
-	}
-}
-
-func TestFileURIIsPathlibs(t *testing.T) {
-	var cases []struct{ Path, URI string }
-	load(t, "uri.json", &cases)
-	for _, c := range cases {
-		if got := fileURI(c.Path); got != c.URI {
-			t.Errorf("fileURI(%q) = %q, want %q", c.Path, got, c.URI)
-		}
-	}
-}
-
-func TestSpotIsTheFirstImplementations(t *testing.T) {
-	data, err := os.ReadFile("testdata/spot.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := pyjson.Parse(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range parsed.([]any) {
-		c := v.(pyjson.Object)
-		got, want := spot(c.List("box"), c.List("size")), c.List("spot")
-		if (got == nil) != (want == nil) {
-			t.Errorf("spot(%v, %v) = %v, want %v", c.Lookup("box"), c.Lookup("size"), got, want)
-			continue
-		}
-		for i := range want {
-			if got[i] != want[i].(float64) {
-				t.Errorf("spot(%v, %v) = %v, want %v", c.Lookup("box"), c.Lookup("size"), *got, want)
-				break
-			}
-		}
 	}
 }
 
@@ -330,37 +295,33 @@ func documentSaid(d *Document) string {
 	}
 	line += fmt.Sprintf(" | doubts %d on %d pages", d.Doubts, d.DoubtPages)
 	if d.Flows > 0 {
-		line += fmt.Sprintf(" | flows %d -> flows.html", d.Flows)
-	}
-	if d.Areas {
-		line += " | areas -> areas.html"
+		line += fmt.Sprintf(" | flows %d", d.Flows)
 	}
 	var text []string
 	for _, c := range d.Text {
 		text = append(text, strings.ReplaceAll(c.What, "_", " ")+" "+fmt.Sprint(c.N))
 	}
-	out := line + "\ntext " + strings.Join(text, " | ") + "\n"
-	for _, o := range d.Open {
-		out += "open " + o.Name + " " + o.URI + "\n"
-	}
-	return out
+	return line + "\ntext " + strings.Join(text, " | ") + "\n"
 }
 
-var documentFiles = []string{"document.md", "doubts.json", "questions.html", "areas.html", "flows.html", "hidden.json"}
+var documentFiles = []string{"document.md", "doubts.json", "hidden.json"}
 
-// MakeDocument writes document.md, doubts.json and the pages for a person as cmd_document does, to the byte, and finds
+// MakeDocument writes document.md and doubts.json as cmd_document does, to the byte, and finds
 // what it prints. Nothing is drawn.
 func TestMakeDocumentIsTheFirstImplementations(t *testing.T) {
 	var cases []folderCase
 	load(t, "document.json", &cases)
 	for _, c := range cases {
 		dir := lay(t, c.Files, c.Newer)
-		d, err := MakeDocument(testFile(t, c.File), work.Folder(dir), c.Hidden)
+		d, err := MakeDocument(testFile(t, c.File), work.Folder(dir), c.Hidden, "")
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
 		}
 		sameFiles(t, c.Name, dir, c.Written, documentFiles)
+		if made, err := filepath.Glob(filepath.Join(dir, "*.html")); err != nil || len(made) > 0 {
+			t.Errorf("%s: made %v, %v; a person looks in the app", c.Name, made, err)
+		}
 		if got := plain(documentSaid(d), dir); got != c.Printed {
 			t.Errorf("%s: said\n%s\nwant\n%s", c.Name, got, c.Printed)
 		}
@@ -371,7 +332,7 @@ func TestMakeDocumentIsTheFirstImplementations(t *testing.T) {
 // (docslice#3); MakeDocument joins it.
 func TestMakeDocumentTakesAReportWithNoAreas(t *testing.T) {
 	dir := lay(t, map[string]string{"p3/page.md": "![グラフ](chart.png)\n", "p3/doubts.json": `{"doubts": []}`}, nil)
-	if _, err := MakeDocument(testFile(t, "book.xlsx"), work.Folder(dir), ""); err != nil {
+	if _, err := MakeDocument(testFile(t, "book.xlsx"), work.Folder(dir), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "document.md"))
@@ -383,12 +344,12 @@ func TestMakeDocumentTakesAReportWithNoAreas(t *testing.T) {
 func TestMakeDocumentRefusesABrokenReport(t *testing.T) {
 	for name, text := range map[string]string{"not JSON": "{", "not an object": "[]"} {
 		dir := lay(t, map[string]string{"p1/page.md": "x\n", "p1/doubts.json": text}, nil)
-		if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), ""); err == nil || !strings.Contains(err.Error(), "doubts.json") {
+		if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), "", ""); err == nil || !strings.Contains(err.Error(), "doubts.json") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	dir := lay(t, map[string]string{"p1/page.md": "x\n"}, nil)
-	if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), ""); !errors.Is(err, os.ErrNotExist) {
+	if _, err := MakeDocument(testFile(t, "slides.pptx"), work.Folder(dir), "", ""); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a built page with no doubts.json: %v", err)
 	}
 }
@@ -464,7 +425,7 @@ type repliesCase struct {
 	Written map[string]string
 }
 
-var repliesFiles = []string{"feedback.json", "area_feedback.json", "p1/answers.json", "document.md", "doubts.json", "questions.html", "flows.html"}
+var repliesFiles = []string{"feedback.json", "area_feedback.json", "p1/answers.json", "document.md", "doubts.json"}
 
 // TakeReplies takes, keeps and refuses replies as cmd_answer --from does, and joins the pages again. Building a page
 // again stops before anything is drawn, as in TestAnswerReadsAsTheFirstImplementation.

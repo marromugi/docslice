@@ -1,0 +1,5 @@
+id: sort-dropped
+language: Go
+rule:
+  pattern: sort.SliceStable($S, $F)
+fix: sort.SliceStable($S[:0], $F)

@@ -3,9 +3,9 @@
 #
 #   next/release/assemble.sh OUT
 #
-# OUT/plugin is the plugin as the release branch holds it: the skills, the agents, the manifest, bin/docslice and a
-# docslice for each system under libexec. OUT/assets is what the GitHub Release carries: the same programs, a
-# docslice-app for each system, and their checksums. Needs Go, Node.js and pnpm.
+# OUT/plugin is the plugin as the release branch holds it: the skills, the agents, the manifest, and under bin
+# docslice and docslice-app, which run the one built for the system from libexec. OUT/assets is what the GitHub
+# Release carries: the same programs and their checksums. Needs Go, Node.js and pnpm.
 set -eu
 out=$1
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -25,12 +25,15 @@ for system in $systems; do
     os=${system%/*} arch=${system#*/}
     name=docslice-app-$os-$arch
     [ "$os" = windows ] && name=$name.exe
-    (cd "$root/app/server" && GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$out/assets/$name" ./cmd/docslice-app)
+    (cd "$root/app/server" && GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$out/plugin/libexec/$name" ./cmd/docslice-app)
+    cp "$out/plugin/libexec/$name" "$out/assets/$name"
 done
 (cd "$out/assets" && shasum -a 256 docslice-* > checksums.txt)
 
-cp "$root/bin/docslice" "$out/plugin/bin/docslice"
-chmod +x "$out/plugin/bin/docslice"
+for program in docslice docslice-app; do
+    cp "$root/bin/docslice" "$out/plugin/bin/$program"
+    chmod +x "$out/plugin/bin/$program"
+done
 cp "$root/.claude-plugin/plugin.json" "$out/plugin/.claude-plugin/plugin.json"
 cp "$root/LICENSE" "$root/README.md" "$out/plugin/"
 cp -R "$root/skills" "$root/agents" "$out/plugin/"

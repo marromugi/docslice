@@ -15,7 +15,8 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 	if dr == "" {
 		return
 	}
-	d := &sheetDrawing{pg: pg, images: imageNames(x.z.RelsOf(dr)), sheets: x.sheets()}
+	rels := x.z.RelsOf(dr)
+	d := &sheetDrawing{pg: pg, rels: rels, images: imageNames(rels), sheets: x.sheets()}
 	for _, an := range ooxml.Chosen(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
 			for _, el := range ooxml.Chosen(an) {
@@ -28,6 +29,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 // sheetDrawing gathers what lies over one sheet.
 type sheetDrawing struct {
 	pg     *model.Page
+	rels   ooxml.Rels
 	images map[string]string
 	sheets []sheet
 	ids    unnamed
@@ -92,10 +94,11 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	switch el.Local {
 	case "graphicFrame":
 		geometry := ""
-		if el.Within(ooxml.C, "chart") != nil {
+		part, ok := d.rels.Chart(el)
+		if ok {
 			geometry = "chart"
 		}
-		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry})
+		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part})
 		return
 	case "pic":
 		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Image: imageOf(el, d.images),
@@ -110,8 +113,12 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	paras := paragraphsOf(el)
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
-	addTextShape(d.pg, model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && !filled && !outlined}, paras)
+	shape := model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
+		FrameOnly: text != "" && !filled && !outlined}
+	if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
+		shape.Tip = &tip
+	}
+	addTextShape(d.pg, shape, paras)
 }
 
 // linkedLabel returns a linked picture's range with its sheet's page number: p2「素材」の $5:$5, or このシートの $A$1

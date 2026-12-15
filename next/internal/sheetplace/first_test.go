@@ -27,7 +27,7 @@ type fileCase struct {
 	Want    any             `json:"want"`
 }
 
-// pageJSON is a sheet in the shape cmd/readdump writes it.
+// pageJSON is a sheet in the shape testdata/placements.json holds it.
 type pageJSON struct {
 	Number int     `json:"number"`
 	Width  float64 `json:"width"`
@@ -153,7 +153,7 @@ func (c *fileCase) place(t *testing.T) (*model.Page, doubt.Answers, *sheetplace.
 	return pg, answers, sheetplace.Place(pg, hint, answers, c.Charts, formsOf(c.Forms))
 }
 
-// The dump is the shape cmd/placedump writes, the cells of an area in order.
+// The dump is the shape testdata/placements.json holds, the cells of an area in order.
 
 func b4(m model.Box) [4]float64 { return [4]float64{m.X, m.Y, m.W, m.H} }
 
@@ -173,7 +173,7 @@ func flowOf(f *flow.Flow) any {
 	if err := json.Unmarshal([]byte(pyjson.Dump(f.Structure)), &structure); err != nil {
 		panic(err)
 	}
-	return map[string]any{"lines": f.Lines, "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
+	return map[string]any{"lines": f.Texts[0], "steps": f.Steps, "by_position": f.ByPosition, "unsettled": f.Unsettled, "boxes": boxes(f.Boxes),
 		"applied": f.Applied, "refused": f.Refused, "other_unsettled": f.OtherUnsettled, "other_boxes": boxes(f.OtherBoxes), "not_in_file": f.NotInFile,
 		"structure": structure}
 }

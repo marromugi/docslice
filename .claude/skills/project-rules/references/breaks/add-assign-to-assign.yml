@@ -1,0 +1,7 @@
+id: add-assign-to-assign
+language: Go
+rule:
+  pattern: $A += $B
+fix: $A = $B
+ignores:
+  - "**/*_test.go"

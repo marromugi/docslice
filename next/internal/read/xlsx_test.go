@@ -76,7 +76,7 @@ func TestXlsxCells(t *testing.T) {
 	}
 	want := []cellText{
 		{0, 0, "見出し"}, {0, 1, "inline"}, {0, 2, "2.28"}, {0, 3, "2023-03-15"}, {0, 4, "令和5年3月15日"}, {0, 5, "昭和62年8月11日"},
-		{0, 6, "5"}, {0, 7, "formula text"}, {0, 8, "1"}, {0, 9, "#DIV/0!"},
+		{0, 6, "5.00 days"}, {0, 7, "formula text"}, {0, 8, "1"}, {0, 9, "#DIV/0!"},
 		{1, 1, "Rich text"}, {1, 2, "padded & spaced"}, {1, 4, "昭和62年8月11日"}, {1, 5, "1927-05-18"}, {1, 6, "平成29年9月22日"},
 		{2, 0, "7"}, {3, 1, "-0.1"}, {3, 2, "0.125"},
 	}
@@ -193,6 +193,58 @@ func TestXlsxWithoutSharedStrings(t *testing.T) {
 	}
 }
 
+func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
+	styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts><numFmt numFmtId="176" formatCode="#,##0;&quot;△&quot;#,##0"/>` +
+		`<numFmt numFmtId="177" formatCode="#,##0.0_ "/><numFmt numFmtId="178" formatCode=";;;"/><numFmt numFmtId="179"/><numFmt numFmtId="15" formatCode="0.00"/></numFmts>` +
+		`<fonts><font><sz val="11"/><name val="Calibri"/></font></fonts><borders><border/></borders><cellXfs><xf numFmtId="0"/><xf numFmtId="176"/><xf numFmtId="177"/>` +
+		`<xf numFmtId="178"/><xf numFmtId="3"/><xf numFmtId="20"/><xf numFmtId="14"/><xf numFmtId="179"/><xf numFmtId="15"/></cellXfs><dxfs><dxf><numFmt numFmtId="14" formatCode="0.00%"/></dxf></dxfs></styleSheet>`
+	sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"><v>205349</v></c><c r="B1" s="1" t="n"><v>-1234</v></c>` +
+		`<c r="C1" s="2"><v>90</v></c><c r="D1" s="4"><f>1+1</f><v>1980</v></c><c r="E1" s="1" t="str"><v>1234</v></c><c r="F1"><v>205349</v></c><c r="G1" s="5"><v>0.25</v></c>` +
+		`<c r="H1" s="3"><v>7</v></c></row><row r="2"><c r="A2" t="str"><v>x</v></c><c r="B2" s="6"><v>45079</v></c><c r="C2" s="7"><v>5.5</v></c><c r="D2" s="8"><v>45000</v></c></row><row r="3"><c r="I3" t="str"><v>the last</v></c></row></sheetData></worksheet>`
+	pg, err := openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}, {1, 0, "x"}, {1, 1, "2023-06-02"}, {1, 2, "5.5"}, {1, 3, "45000.00"}, {2, 8, "the last"}}
+	if got := texts(pg.Cells); !slices.Equal(got, want) {
+		t.Errorf("text:\n got %v\nwant %v", got, want)
+	}
+	if want := (model.Cell{Row: 3, Col: 9}); pg.Cells.Used != want {
+		t.Errorf("Used = %v, want %v", pg.Cells.Used, want)
+	}
+	sheet = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="H1" s="3"><v>7</v></c></row></sheetData></worksheet>`
+	if pg, err = openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1); err != nil {
+		t.Fatal(err)
+	}
+	if want := (model.Cell{Row: 1, Col: 8}); pg.Cells.Used != want {
+		t.Errorf("Used = %v, want %v: the cell holds a number its format does not show", pg.Cells.Used, want)
+	}
+}
+
+func TestXlsxReadsNumberFormatsInAlternateContent(t *testing.T) {
+	format := func(code string) string { return `<numFmt numFmtId="176" formatCode="` + code + `"/>` }
+	either := func(choice, fallback string) string {
+		return `<mc:AlternateContent><mc:Choice Requires="x">` + choice + `</mc:Choice><mc:Fallback>` + fallback + `</mc:Fallback></mc:AlternateContent>`
+	}
+	for what, formats := range map[string]string{
+		"a format":     `<numFmts>` + either(format("0"), format("#,##0.0")) + `</numFmts>`,
+		"the list":     either(`<numFmts>`+format("0")+`</numFmts>`, `<numFmts>`+format("#,##0.0")+`</numFmts>`),
+		"another kind": `<numFmts><other/>` + format("#,##0.0") + `</numFmts>`,
+	} {
+		styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">` + formats +
+			`<fonts><font><name val="Calibri"/></font></fonts><borders><border/></borders><cellXfs><xf numFmtId="176"/></cellXfs></styleSheet>`
+		sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>205349</v></c></row></sheetData></worksheet>`
+		pg, err := openBook(t, map[string]string{"xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": ""}).Page(1)
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+			continue
+		}
+		if got := texts(pg.Cells); !slices.Equal(got, []cellText{{0, 0, "205,349.0"}}) {
+			t.Errorf("%s: text = %v", what, got)
+		}
+	}
+}
+
 func TestXlsxMalformedIsAnError(t *testing.T) {
 	sheet := func(cells string) string {
 		return `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">` + cells + `</row></sheetData></worksheet>`
@@ -212,11 +264,14 @@ func TestXlsxMalformedIsAnError(t *testing.T) {
 }
 
 func TestOpenNamesTheFormatsItReads(t *testing.T) {
-	for _, path := range []string{"notes.docx", "README"} {
+	for _, path := range []string{"notes.txt", "README"} {
 		_, err := read.Open(path)
-		if err == nil || !strings.Contains(err.Error(), ".pptx, .xlsx, .xlsm") {
+		if err == nil || !strings.Contains(err.Error(), ".docx, .pptx, .xlsx, .xlsm") {
 			t.Errorf("Open(%q) error = %v", path, err)
 		}
+	}
+	if _, err := read.Open("notes.docx"); err == nil || !strings.Contains(err.Error(), "notes.docx has no pages until it is laid out") {
+		t.Errorf("Open of a docx with no layout: %v", err)
 	}
 	if _, err := read.Open(filepath.Join(t.TempDir(), "missing.xlsx")); err == nil {
 		t.Error("Open of a missing file gave no error")
@@ -315,5 +370,71 @@ func TestXlsxAHiddenShapeFarOffDoesNotStretchThePage(t *testing.T) {
 	}
 	if len(pg.Cells.Xs) != 14 {
 		t.Errorf("%d column edges, want 14 as without the hidden shape", len(pg.Cells.Xs))
+	}
+}
+
+// callout reads one shape of the given preset in a 200×100 box at (100, 100), with the attributes and adjustments
+// given, and returns where its tail ends, or nil.
+func callout(t *testing.T, prst, xfrm, gd string) *model.Point {
+	t.Helper()
+	at := func(x, y int) string {
+		return "<xdr:col>0</xdr:col><xdr:colOff>" + strconv.Itoa(x*9525) + "</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>" + strconv.Itoa(y*9525) + "</xdr:rowOff>"
+	}
+	drawing := `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+		`<xdr:twoCellAnchor><xdr:from>` + at(100, 100) + `</xdr:from><xdr:to>` + at(300, 200) + `</xdr:to>` +
+		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="c"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm ` + xfrm + `/>` +
+		`<a:prstGeom prst="` + prst + `"><a:avLst>` + gd + `</a:avLst></a:prstGeom></xdr:spPr>` +
+		`<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>note</a:t></a:r></a:p></xdr:txBody></xdr:sp>` +
+		`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
+	pg, err := openBook(t, map[string]string{"xl/drawings/drawing1.xml": drawing}).Page(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Shapes) != 1 {
+		t.Fatalf("shapes %+v", pg.Shapes)
+	}
+	return pg.Shapes[0].Tip
+}
+
+// A callout's tail ends at adj1 and adj2 from its centre, as parts of its width and height, after its flips; a
+// callout that leaves them out takes its preset's -20833 and 62500. A tail that ends inside the box, and a shape
+// that is not a callout, give none.
+func TestXlsxCalloutTip(t *testing.T) {
+	gd := `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 100000"/>`
+	near := func(p *model.Point, x, y float64) bool {
+		return p != nil && math.Abs(p.X-x) < 0.01 && math.Abs(p.Y-y) < 0.01
+	}
+	cases := []struct {
+		name, prst, xfrm, gd string
+		x, y                 float64
+	}{
+		{"given", "wedgeRectCallout", "", gd, 50, 250},
+		{"left, level", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val -75000"/><a:gd name="adj2" fmla="val 0"/>`, 50, 150},
+		{"up, centred", "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val -100000"/>`, 200, 50},
+		{"rect's preset", "wedgeRectCallout", "", "", 158.334, 212.5},
+		{"round rect's preset", "wedgeRoundRectCallout", "", "", 158.334, 212.5},
+		{"ellipse's preset", "wedgeEllipseCallout", "", "", 158.334, 212.5},
+		{"cloud's preset", "cloudCallout", "", "", 158.334, 212.5},
+		{"flipped across", "wedgeEllipseCallout", `flipH="1"`, gd, 350, 250},
+		{"flipped down", "cloudCallout", `flipV="1"`, gd, 50, 50},
+	}
+	for _, c := range cases {
+		if tip := callout(t, c.prst, c.xfrm, c.gd); !near(tip, c.x, c.y) {
+			t.Errorf("%s: tip %+v, want (%v, %v)", c.name, tip, c.x, c.y)
+		}
+	}
+	if tip := callout(t, "wedgeRectCallout", "", `<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 20000"/>`); tip != nil {
+		t.Errorf("tail inside the box: tip %+v", *tip)
+	}
+	if tip := callout(t, "rect", "", gd); tip != nil {
+		t.Errorf("rect: tip %+v", *tip)
+	}
+}
+
+func TestIsDocument(t *testing.T) {
+	for path, want := range map[string]bool{"a.docx": true, "A.DOCX": true, "a.docx.pptx": false, "a.docx/b.xlsx": false, "docx": false} {
+		if got := read.IsDocument(path); got != want {
+			t.Errorf("IsDocument(%q) = %v", path, got)
+		}
 	}
 }

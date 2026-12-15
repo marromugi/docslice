@@ -3,7 +3,7 @@ import type { Area } from "@/lib/documents/readPage";
 import { placeFrames } from "./placeFrames";
 
 function area(n: number, box: Area["box"]): Area {
-  return { n, kind: "text", label: `area ${String(n)}`, box, pageMdLines: null };
+  return { n, kind: "text", label: `area ${String(n)}`, box, pageMdLines: null, flow: false };
 }
 
 it("scales each box by the picture's pixels to a page unit, across and down", () => {

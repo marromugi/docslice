@@ -6,7 +6,7 @@ import { overlapped } from ".";
 
 // The Go server's test in internal/reply hands the same examples, over.json, to the real CLI.
 const cases = examples.sets.flatMap(({ areas_are, areas, boxes }) =>
-  boxes.map((box) => ({ ...box, areas_are, areas: areas.map((a): Area => ({ n: a.n, kind: "text", label: "", box: a.box as Area["box"], pageMdLines: null })) })),
+  boxes.map((box) => ({ ...box, areas_are, areas: areas.map((a): Area => ({ n: a.n, kind: "text", label: "", box: a.box as Area["box"], pageMdLines: null, flow: false })) })),
 );
 
 it.each(cases)("gives the areas the CLI gives for a box $is ($areas_are)", ({ at, areas, over }) => {
