@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/doubt"
+	"github.com/marromugi/docslice/internal/flow"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
@@ -704,7 +705,7 @@ func (p *placing) readFlow(a *Area, flowForms []string, answers doubt.Answers) {
 	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, flowForms, answers, others, nil, p.applied, p.refused)
 	a.Flow = f
 	if p.doubts = append(p.doubts, asked...); f == nil {
-		p.mismatch(a, "図形に結ばれた線がありません")
+		p.mismatch(a, doubt.NoFlow(flow.Lines(p.page, a.Box)))
 	}
 }
 

@@ -281,6 +281,94 @@ func Drawn(el, sp *Node) (filled, outlined bool) {
 	return filled, outlined
 }
 
+// OpenPath returns the points of a freeform drawn as one open stroke — one path that is not closed, not filled, and
+// made only of straight and curved runs — as parts of the shape's width and height, and whether it is one. A curve
+// is taken as the straight run to where it ends.
+func OpenPath(sp *Node) ([]model.Point, bool) {
+	paths := sp.Child("custGeom").Child("pathLst").FindAll(A, "path")
+	if len(paths) != 1 {
+		return nil, false
+	}
+	path := paths[0]
+	ext := sp.Child("xfrm").Child("ext") // with no size of its own, a path is measured in the shape's
+	w, okW := number(path.AttrOr("w", ext.AttrOr("cx", "0")))
+	h, okH := number(path.AttrOr("h", ext.AttrOr("cy", "0")))
+	if !okW || !okH {
+		return nil, false
+	}
+	filled := path.AttrOr("fill", "norm") != "none" && sp.Child("noFill") == nil
+	if filled || w == 0 && h == 0 {
+		return nil, false
+	}
+	var out []model.Point
+	for _, step := range path.Kids() {
+		pts := step.FindAll(A, "pt")
+		switch {
+		case step.Local == "moveTo" && len(out) == 0, step.Local == "lnTo", step.Local == "cubicBezTo", step.Local == "quadBezTo":
+		default:
+			return nil, false // a second stroke, a close, an arc
+		}
+		if len(pts) == 0 {
+			return nil, false
+		}
+		p := pts[len(pts)-1]
+		x, okX := number(p.AttrOr("x", "0"))
+		y, okY := number(p.AttrOr("y", "0"))
+		if !okX || !okY {
+			return nil, false // a point a guide names
+		}
+		out = append(out, model.Point{X: part(x, w), Y: part(y, h)})
+	}
+	return out, len(out) >= 2
+}
+
+// number reads a finite number, and whether it is one: a path's point may name a guide instead, and a guide may be
+// called Inf or NaN.
+func number(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
+func part(v, of float64) float64 {
+	if of == 0 {
+		return 0
+	}
+	return v / of
+}
+
+// StrokeOf returns the line a shape draws when it is an open freeform or a block arrow, and nil otherwise. A block
+// arrow runs from the middle of its tail to its tip. Its points are on the page, turned and flipped as the shape is.
+func StrokeOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, group string) *model.Line {
+	if xfrm == nil {
+		return nil
+	}
+	if geometry == "custom" {
+		if _, ok := OpenPath(sp); !ok {
+			return nil
+		}
+		ln := LineOf(el, sp, xfrm, geom, id, box, geometry, group)
+		return &ln
+	}
+	w, h := box.W, box.H
+	var from, to model.Point // in the shape's own box, before it is turned
+	switch geometry {
+	case "rightArrow", "notchedRightArrow", "stripedRightArrow":
+		from, to = model.Point{X: 0, Y: h / 2}, model.Point{X: w, Y: h / 2}
+	case "leftArrow":
+		from, to = model.Point{X: w, Y: h / 2}, model.Point{X: 0, Y: h / 2}
+	case "downArrow":
+		from, to = model.Point{X: w / 2, Y: 0}, model.Point{X: w / 2, Y: h}
+	case "upArrow":
+		from, to = model.Point{X: w / 2, Y: h}, model.Point{X: w / 2, Y: 0}
+	default:
+		return nil
+	}
+	a, b := onPage(box, xfrm, from), onPage(box, xfrm, to)
+	x, y := math.Min(a.X, b.X), math.Min(a.Y, b.Y)
+	return &model.Line{ID: id, Box: model.Box{X: x, Y: y, W: math.Max(a.X, b.X) - x, H: math.Max(a.Y, b.Y) - y},
+		Ends: [2]model.Point{a, b}, Path: []model.Point{a, b}, Arrow: [2]bool{false, true}, Group: group}
+}
+
 // LineOf reads a line or connector: its path, what its ends are tied to, and how it is drawn.
 func LineOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, group string) model.Line {
 	ln := sp.Child("ln")
@@ -298,6 +386,12 @@ func LineOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, group 
 		adjust = adjustments(geom)
 	}
 	pts := linePoints(box, xfrm, geometry, adjust)
+	if rel, ok := OpenPath(sp); geometry == "custom" && ok {
+		pts = pts[:0]
+		for _, p := range rel {
+			pts = append(pts, onPage(box, xfrm, model.Point{X: p.X * box.W, Y: p.Y * box.H}))
+		}
+	}
 	dashed := false
 	if dash != nil {
 		v, _ := dash.Attr("val")

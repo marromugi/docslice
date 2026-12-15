@@ -196,7 +196,7 @@ func (s *slide) shape(el *ooxml.Node, m ooxml.Map, top, id string) {
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
 	addTextShape(s.pg, model.Shape{ID: id, Box: box, Turned: turned(box, xf), Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && (!filled && !outlined || ph != nil && geometry == "")}, paras)
+		FrameOnly: text != "" && (!filled && !outlined || ph != nil && geometry == ""), Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top)}, paras)
 }
 
 // pageNumberOnly reports whether there are paragraphs and each holds the page-number field.

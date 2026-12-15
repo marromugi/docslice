@@ -61,3 +61,12 @@ func ReadFlow(page *model.Page, n int, box model.Box, forms []string, answers An
 	}
 	return f, doubts
 }
+
+// NoFlow says why an area said to be a flow reads as none, given how many lines it holds: it has no line, or no box
+// its lines reach.
+func NoFlow(lines int) string {
+	if lines == 0 {
+		return "線がありません"
+	}
+	return "線の届く箱がありません"
+}

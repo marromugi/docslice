@@ -99,13 +99,13 @@ func lanesOf(heads []*head, left, top float64, headsALane func(h *head, axis int
 	return out
 }
 
-// pageHeads returns what may head a lane on the page itself: a box with text that no line is tied to, and a bare
+// pageHeads returns what may head a lane on the page itself: a box with text that no line reaches, and a bare
 // text laid over such a box that has no text of its own.
-func pageHeads(shapes []*model.Shape, tied map[string]bool) []*head {
+func pageHeads(shapes []*model.Shape, reached map[string]bool) []*head {
 	var loose []*model.Shape
 	var heads []*head
 	for _, s := range shapes {
-		if s.Kind == model.KindShape && s.Group == "" && !tied[s.ID] {
+		if s.Kind == model.KindShape && s.Group == "" && !reached[s.ID] {
 			loose = append(loose, s)
 			if s.Text != "" && !s.FrameOnly {
 				heads = append(heads, &head{box: s.Box, text: s.Text, ids: []string{s.ID}, of: s})
