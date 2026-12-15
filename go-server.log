@@ -1,9 +1,9 @@
-ok  	github.com/marromugi/docslice/app/cmd/docslice-app	(cached)
+ok  	github.com/marromugi/docslice/app/cmd/docslice-app	2.555s
 ?   	github.com/marromugi/docslice/app/internal/clitest	[no test files]
-ok  	github.com/marromugi/docslice/app/internal/events	7.756s
-ok  	github.com/marromugi/docslice/app/internal/reply	8.494s
-ok  	github.com/marromugi/docslice/app/internal/server	15.800s
-ok  	github.com/marromugi/docslice/app/internal/store	(cached)
-ok  	github.com/marromugi/docslice/app/internal/upload	(cached)
-ok  	github.com/marromugi/docslice/app/internal/work	(cached)
-ok  	github.com/marromugi/docslice/app/screen	(cached)
+ok  	github.com/marromugi/docslice/app/internal/events	6.029s
+ok  	github.com/marromugi/docslice/app/internal/reply	6.801s
+ok  	github.com/marromugi/docslice/app/internal/server	12.836s
+ok  	github.com/marromugi/docslice/app/internal/store	1.293s
+ok  	github.com/marromugi/docslice/app/internal/upload	0.784s
+ok  	github.com/marromugi/docslice/app/internal/work	0.322s
+ok  	github.com/marromugi/docslice/app/screen	0.252s
