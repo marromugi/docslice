@@ -27,18 +27,20 @@ type Map struct{ sx, sy, tx, ty float64 }
 // Page is the map of what lies on the page itself, in no group.
 func Page() Map { return Map{sx: 1 / EMU, sy: 1 / EMU} }
 
-// Box returns the box an xfrm gives, and whether it gives one.
+// Box returns the box an xfrm gives before turning, and whether it gives one. In a map whose scales differ, a turn
+// that lays it Sideways keeps its center and takes the scales swapped: its width scales down and its height across.
 func (m Map) Box(xfrm *Node) (model.Box, bool) {
 	off, ext := xfrm.Child("off"), xfrm.Child("ext")
 	if off == nil || ext == nil {
 		return model.Box{}, false
 	}
-	return model.Box{
-		X: m.tx + float64(float64(Int(off.Must("x")))*m.sx),
-		Y: m.ty + float64(float64(Int(off.Must("y")))*m.sy),
-		W: float64(Int(ext.Must("cx"))) * m.sx,
-		H: float64(Int(ext.Must("cy"))) * m.sy,
-	}, true
+	x, y := float64(Int(off.Must("x"))), float64(Int(off.Must("y")))
+	w, h := float64(Int(ext.Must("cx"))), float64(Int(ext.Must("cy")))
+	if m.sx == m.sy || !Sideways(xfrm) {
+		return model.Box{X: m.tx + float64(x*m.sx), Y: m.ty + float64(y*m.sy), W: w * m.sx, H: h * m.sy}, true
+	}
+	cx, cy := m.tx+float64((x+w/2)*m.sx), m.ty+float64((y+h/2)*m.sy)
+	return model.Box{X: cx - float64(w*m.sy)/2, Y: cy - float64(h*m.sx)/2, W: w * m.sy, H: h * m.sx}, true
 }
 
 // Inside returns the map of what lies in the group whose xfrm and box are given.
@@ -150,8 +152,8 @@ func Turn(xfrm *Node) float64 {
 	return float64(Int(xfrm.AttrOr("rot", "0"))) / 60000 * degree
 }
 
-// Sideways reports whether an anchor holds an xfrm's outline turned rather than as it is before turning: for a
-// turn in [45°, 135°) or [225°, 315°), Excel saves the anchor with width and height swapped about the same center.
+// Sideways reports whether an xfrm's turn, in [45°, 135°) or [225°, 315°), lays it on its side: Excel saves its
+// anchor with width and height swapped about the same center, and a group scales it as it lies (Map.Box).
 func Sideways(xfrm *Node) bool {
 	turn := Int(xfrm.AttrOr("rot", "0")) % (180 * 60000)
 	if turn < 0 {
@@ -195,26 +197,64 @@ func linePoints(box model.Box, xfrm *Node, geometry string, adjust map[string]fl
 	default:
 		bends = []model.Point{pt(0, 0), pt(w, h)}
 	}
+	out := make([]model.Point, 0, len(bends))
+	for _, p := range bends {
+		out = append(out, onPage(box, xfrm, p))
+	}
+	return out
+}
+
+// tailed is each callout whose tail ends at adj1 and adj2 from its centre, each a part of the width or height, with
+// the values its preset gives when the file leaves them out.
+var tailed = map[string][2]float64{
+	"wedgeRectCallout":      {-0.20833, 0.625},
+	"wedgeRoundRectCallout": {-0.20833, 0.625},
+	"wedgeEllipseCallout":   {-0.20833, 0.625},
+	"cloudCallout":          {-0.20833, 0.625},
+}
+
+// Tip returns where a callout's tail ends on the page, and false for a shape that is not such a callout or whose tail
+// ends inside its own box. geom is the preset's element, as Geometry returns it; xfrm may be nil.
+func Tip(box model.Box, xfrm, geom *Node, geometry string) (model.Point, bool) {
+	given, ok := tailed[geometry]
+	if !ok {
+		return model.Point{}, false
+	}
+	adjust := map[string]float64{}
+	if geom != nil {
+		adjust = adjustments(geom)
+	}
+	for i, k := range []string{"adj1", "adj2"} {
+		if v, ok := adjust[k]; ok {
+			given[i] = v
+		}
+	}
+	if math.Abs(given[0]) <= 0.5 && math.Abs(given[1]) <= 0.5 {
+		return model.Point{}, false
+	}
+	return onPage(box, xfrm, model.Point{X: box.W * (0.5 + given[0]), Y: box.H * (0.5 + given[1])}), true
+}
+
+// onPage returns where a point given in a shape's own box, from its top left, lies on the page once the shape is
+// flipped and turned. xfrm may be nil: the shape is then neither flipped nor turned.
+func onPage(box model.Box, xfrm *Node, p model.Point) model.Point {
+	w, h := box.W, box.H
 	rad := Turn(xfrm)
 	cos, sin := math.Cos(rad), math.Sin(rad)
 	flipH, _ := xfrm.Attr("flipH")
 	flipV, _ := xfrm.Attr("flipV")
-	out := make([]model.Point, 0, len(bends))
-	for _, p := range bends {
-		px, py := p.X, p.Y
-		if flipH == "1" {
-			px = w - px
-		}
-		if flipV == "1" {
-			py = h - py
-		}
-		dx, dy := px-w/2, py-h/2
-		out = append(out, model.Point{
-			X: box.X + w/2 + float64(dx*cos) - float64(dy*sin),
-			Y: box.Y + h/2 + float64(dx*sin) + float64(dy*cos),
-		})
+	px, py := p.X, p.Y
+	if flipH == "1" {
+		px = w - px
 	}
-	return out
+	if flipV == "1" {
+		py = h - py
+	}
+	dx, dy := px-w/2, py-h/2
+	return model.Point{
+		X: box.X + w/2 + float64(dx*cos) - float64(dy*sin),
+		Y: box.Y + h/2 + float64(dx*sin) + float64(dy*cos),
+	}
 }
 
 // painted reports whether a shape's properties (or its line's) give it a fill.

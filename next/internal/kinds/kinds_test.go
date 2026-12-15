@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/kinds"
@@ -65,13 +66,11 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func TestFormIsTheFirstWordingOfAFlow(t *testing.T) {
-	for _, c := range []struct {
-		parts []string
-		want  string
-	}{{nil, ""}, {[]string{"picture", "words"}, ""}, {[]string{"redraw", "mermaid", "steps"}, "mermaid"}, {[]string{"steps"}, "steps"}} {
-		if got := kinds.Form(c.parts); got != c.want {
-			t.Errorf("Form(%v) = %q, want %q", c.parts, got, c.want)
+func TestFlowFormsAreTheWordingsOfAFlowEachOnceInTheOrderSaid(t *testing.T) {
+	for _, c := range []struct{ parts, want []string }{{nil, nil}, {[]string{"picture", "words"}, nil}, {[]string{"steps"}, []string{"steps"}},
+		{[]string{"redraw", "mermaid", "steps"}, []string{"mermaid", "steps"}}, {[]string{"steps", "picture", "mermaid", "steps"}, []string{"steps", "mermaid"}}} {
+		if got := kinds.FlowForms(c.parts); !slices.Equal(got, c.want) {
+			t.Errorf("FlowForms(%v) = %q, want %q", c.parts, got, c.want)
 		}
 	}
 }

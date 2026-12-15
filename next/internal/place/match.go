@@ -72,6 +72,9 @@ func matchParagraphs(paragraphs []model.Paragraph, lines []line) (out []spelling
 	used := map[int]bool{}
 	for k, para := range paragraphs {
 		want := pytext.Squash(para.Text)
+		if para.Drawn != "" {
+			want = pytext.Squash(para.Drawn)
+		}
 		if want == "" {
 			continue
 		}

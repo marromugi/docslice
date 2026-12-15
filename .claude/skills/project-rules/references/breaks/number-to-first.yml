@@ -1,0 +1,10 @@
+id: number-to-first
+language: Go
+rule:
+  kind: identifier
+  regex: ^number$
+  inside:
+    kind: argument_list
+fix: "1"
+ignores:
+  - "**/*_test.go"

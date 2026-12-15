@@ -1,0 +1,7 @@
+id: defer-dropped
+language: Go
+rule:
+  pattern: 'defer $F($$$A)'
+fix: _ = $F
+ignores:
+  - "**/*_test.go"

@@ -167,12 +167,12 @@ func (p *placing) areasSaid(hint Hint, forms map[string][]string) (doubts []doub
 		area := &Area{N: k + 1, Hint: model.Union(boxes), Kind: a.Kind, Label: a.Label, Omitted: a.Omit, Cut: cut}
 		// "steps" or "mermaid" alone says the flow's wording and leaves the rest as it is
 		if a.AsWord == kinds.Steps || a.AsWord == kinds.Mermaid {
-			area.Form = a.AsWord
+			area.FlowForms = []string{a.AsWord}
 		} else {
 			if area.Forms = kinds.PartsSaid(a.As); area.Forms == nil {
 				area.Forms = kinds.PartsSaid(forms[area.Kind])
 			}
-			area.Form = kinds.Form(area.Forms)
+			area.FlowForms = kinds.FlowForms(area.Forms)
 		}
 		p.areas, p.byN[area.N] = append(p.areas, area), area
 		for at, part := range known {
@@ -294,6 +294,7 @@ func Put(page *model.Page, drawn []draw.TextLine, hint Hint, answers doubt.Answe
 	if p.takeLoose(said.looseTo) && said.looseKey != "" {
 		p.applied[said.looseKey] = true
 	}
+	p.tableOfShapes()
 	p.check(answers, pageNumbers)
 	if (len(p.loose) > 0 || len(p.looseParts) > 0) && !said.looseOmitted {
 		var boxes []model.Box
@@ -454,6 +455,9 @@ func (p *placing) putUndrawn(spelled map[int]bool, stray []line) (undrawn []int,
 	for k, para := range p.page.Paragraphs {
 		if s := pytext.Squash(para.Text); !spelled[k] && s != "" {
 			undrawn, saidTexts[s] = append(undrawn, k), true
+			if d := pytext.Squash(para.Drawn); d != "" {
+				saidTexts[d] = true
+			}
 		}
 	}
 	for _, b := range stray {
@@ -481,7 +485,7 @@ func (p *placing) putUndrawn(spelled map[int]bool, stray []line) (undrawn []int,
 
 func (p *placing) putTables() {
 	for _, t := range p.page.Tables {
-		item := &Item{Kind: Table, Box: t.Box, Rows: t.Rows, Drawn: true}
+		item := &Item{Kind: Table, Box: t.Box, Rows: t.Rows, Drawn: !t.Guessed}
 		if !p.putNamed(t.ID, item, 0, t.Box) && p.put(item, t.Box) == nil {
 			p.loose = append(p.loose, item)
 		}
@@ -720,7 +724,7 @@ func (p *placing) between(id, what string, g grouped, now bool) {
 	}
 }
 
-// undrawn adds a doubt for the paragraphs placed by their frame alone, where they are written out. In a figure the
+// undrawn adds a doubt for the paragraphs and tables placed by their frame alone, where they are written out. In a figure the
 // paragraph is shown by the picture either way.
 func (p *placing) undrawn(looseOmitted bool) {
 	var blind []*Item
@@ -729,6 +733,11 @@ func (p *placing) undrawn(looseOmitted bool) {
 			for _, it := range a.Items {
 				if !it.Drawn {
 					blind = append(blind, it)
+				}
+				for _, from := range it.From {
+					if !from.Drawn {
+						blind = append(blind, from)
+					}
 				}
 			}
 		}
@@ -746,7 +755,11 @@ func (p *placing) undrawn(looseOmitted bool) {
 	for i, it := range blind {
 		boxes = append(boxes, it.Box)
 		if i < 5 {
-			sample = append(sample, pytext.First(it.Text, 30))
+			text := it.Text
+			if it.Kind == Table && len(it.Rows) > 0 {
+				text = strings.Join(it.Rows[0], " ")
+			}
+			sample = append(sample, pytext.First(text, 30))
 		}
 	}
 	p.doubts = append(p.doubts, doubt.Doubt{ID: "undrawn", What: "絵の行と合わなかった段落がある（ファイルの文字で、枠の位置に書いた）", Boxes: boxes,
@@ -764,10 +777,7 @@ func inOrder(items []*Item) []*Item {
 			rest = append(rest, it)
 		}
 	}
-	sort.SliceStable(named, func(i, j int) bool {
-		a, b := named[i].Seq, named[j].Seq
-		return a[0] < b[0] || a[0] == b[0] && a[1] < b[1]
-	})
+	sort.SliceStable(named, func(i, j int) bool { return earlier(named[i].Seq, named[j].Seq) })
 	rest = readingOrder(rest, func(it *Item) model.Box { return it.Box })
 	at := map[string][]int{}
 	for k, it := range rest {
@@ -815,6 +825,7 @@ func (p *Placement) Close(gone []Missing) {
 			if it.Kind == Paragraph {
 				n++
 			}
+			n += len(it.From)
 		}
 		return n
 	}

@@ -1,0 +1,8 @@
+id: h-for-w
+language: Go
+rule:
+  kind: field_identifier
+  regex: ^W$
+  inside:
+    kind: selector_expression
+fix: H

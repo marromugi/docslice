@@ -68,6 +68,10 @@ type ColWidth struct {
 	Width       float64
 }
 
+// Conditional is a rule that formats a range of cells by what they hold. Range is as the file writes it, such as
+// "A3:N85"; Rule is the file's name for the kind of rule, such as "colorScale".
+type Conditional struct{ Range, Rule string }
+
 // Cells is a worksheet's cells. A merged cell is known by its top left cell.
 type Cells struct {
 	Name   string
@@ -78,6 +82,8 @@ type Cells struct {
 	Ys     []float64      // top edge of each row, then the bottom edge of the last
 	Hidden bool
 	Used   Cell // how many rows and columns run up to the last that holds a cell with text or a border
+
+	Conditional []Conditional // the conditional formats that change how cells look; the sheet's picture has none of them
 
 	ColWidths  []ColWidth      // as the file lists them; the first that covers a column gives its width
 	RowHeights map[int]float64 // rows the file gives a height

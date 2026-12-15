@@ -227,8 +227,3 @@ func TestPage(t *testing.T) {
 		t.Errorf("Page(12) = %q", got)
 	}
 }
-
-// _save keeps an answer as it was given, also one written into answers.json by hand.
-func TestSaveKeepsAnAnswerAsItWasGiven(t *testing.T) {
-	t.Skip("differs from the first implementation: Save writes choice, area, kind and value in that order and leaves out an area of 0, so an answer saved again loses \"area\": 0 and the order it was written in")
-}

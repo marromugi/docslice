@@ -1,37 +1,13 @@
 package draw
 
 import (
-	"fmt"
 	"html"
-	"strconv"
 	"strings"
 )
 
-// webPicture is a picture in the web page LibreOffice makes of a workbook: the table it lies in (the sheet,
-// counted from 1), the cell of that table, its file, and how many pixels it has.
-type webPicture struct {
-	table, row, col int
-	src             string
-	size            int
-}
-
-// webPictures finds the pictures of such a page, tables in the page's order.
-func webPictures(page string) ([]webPicture, error) {
-	var found []webPicture
-	table, row, col := 0, -1, 0
-	atRow, atCol := 0, 0
-	taken := map[[2]int]bool{}
-	number := func(attrs map[string]string, name string, def int) (int, error) {
-		v, ok := attrs[name]
-		if !ok {
-			return def, nil
-		}
-		n, err := strconv.Atoi(strings.TrimSpace(v))
-		if err != nil {
-			return 0, fmt.Errorf("the web page of the workbook has %s=%q", name, v)
-		}
-		return n, nil
-	}
+// webPictures returns the files of the pictures in a web page, in the page's order.
+func webPictures(page string) []string {
+	var found []string
 	for pos := 0; pos < len(page); {
 		lt := strings.IndexByte(page[pos:], '<')
 		if lt < 0 {
@@ -56,44 +32,14 @@ func webPictures(page string) ([]webPicture, error) {
 		case "script", "style": // what they hold is not markup
 			end := strings.Index(strings.ToLower(page[pos:]), "</"+tag)
 			if end < 0 {
-				return found, nil
+				return found
 			}
 			pos += end
-		case "table":
-			table, row, taken = table+1, -1, map[[2]int]bool{}
-		case "tr":
-			row, col = row+1, 0
-		case "td", "th":
-			for taken[[2]int{row, col}] {
-				col++
-			}
-			atRow, atCol = row, col
-			rows, err := number(attrs, "rowspan", 1)
-			if err != nil {
-				return nil, err
-			}
-			cols, err := number(attrs, "colspan", 1)
-			if err != nil {
-				return nil, err
-			}
-			for r := 0; r < rows; r++ {
-				for c := 0; c < cols; c++ {
-					taken[[2]int{row + r, col + c}] = true
-				}
-			}
 		case "img":
-			w, err := number(attrs, "width", 0)
-			if err != nil {
-				return nil, err
-			}
-			h, err := number(attrs, "height", 0)
-			if err != nil {
-				return nil, err
-			}
-			found = append(found, webPicture{table, atRow, atCol, attrs["src"], w * h})
+			found = append(found, attrs["src"])
 		}
 	}
-	return found, nil
+	return found
 }
 
 func isLetter(b byte) bool { return 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' }

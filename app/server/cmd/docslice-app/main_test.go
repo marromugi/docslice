@@ -60,6 +60,28 @@ func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
 	return u, stop
 }
 
+// With no -db, the database is ~/.docslice/app.db, and a home that is not known is an error naming the way out.
+func TestRunKeepsTheDatabaseInHomeByDefault(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	folder := filepath.Join(home, ".docslice")
+	if err := os.Mkdir(folder, 0o755); err != nil { // as the CLI makes it for its cache
+		t.Fatal(err)
+	}
+	start(t, "")
+	if _, err := os.Stat(filepath.Join(folder, "app.db")); err != nil {
+		t.Error(err)
+	}
+	if info, err := os.Stat(folder); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("%s: %v, %v; want mode 700", folder, info.Mode(), err)
+	}
+	t.Setenv("HOME", "")
+	files := fstest.MapFS{}
+	if err := run(context.Background(), "", files, io.Discard); err == nil || !strings.Contains(err.Error(), "-db") {
+		t.Errorf("no home: %v", err)
+	}
+}
+
 func TestRunPrintsAURLOn127001WithAFreshToken(t *testing.T) {
 	dir := t.TempDir()
 	first := start(t, filepath.Join(dir, "a", "app.db"))
@@ -114,6 +136,18 @@ func TestRunMakesThePrivateDatabaseFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(folder, "app.db")); err != nil {
 		t.Errorf("the database was not created: %v", err)
+	}
+}
+
+// A folder given with -db keeps the permissions its owner chose.
+func TestRunLeavesAGivenFolderAsItIs(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start(t, filepath.Join(folder, "app.db"))
+	if info, err := os.Stat(folder); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("%s: %v, %v; want mode 755", folder, info.Mode(), err)
 	}
 }
 

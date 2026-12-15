@@ -6,7 +6,7 @@ const here: At = [0, 0, 0.5, 0.5];
 const there: At = [0.5, 0.5, 0.5, 0.5];
 const box = (kind: string, at: At = here): DrawnBox => ({ kind, at, said: "" });
 const area = (n: number, kind: string, at: At | null = here): AreaPlace => ({
-  area: { n, kind, label: "", box: null, pageMdLines: null },
+  area: { n, kind, label: "", box: null, pageMdLines: null, flow: false },
   box: at === null ? null : box(kind, at),
 });
 

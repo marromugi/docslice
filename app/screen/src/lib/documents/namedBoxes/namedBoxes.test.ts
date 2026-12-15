@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Area } from "@/lib/documents/readPage";
 import { namedBoxes } from "./namedBoxes";
 
-const area = (n: number): Area => ({ n, kind: "flow", label: "", box: null, pageMdLines: null });
+const area = (n: number): Area => ({ n, kind: "flow", label: "", box: null, pageMdLines: null, flow: false });
 const one = (letter: string, kind: string, on: Area | null) => ({ letter, box: { kind, at: [0, 0, 1, 1] as [number, number, number, number], said: "" }, area: on });
 
 it("names a box that gives its area another kind by the area, and any other by its letter", () => {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image/png"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,6 +56,7 @@ func TestNewChoosesTheDrawer(t *testing.T) {
 		want            Drawer
 	}{
 		{"", "deck.pptx", "", &LibreOffice{}},
+		{"", "letter.DOCX", "", &LibreOffice{}},
 		{"", "book.XLSX", "", &Own{"/a/browser"}},
 		{"", "book.xlsm", "", &Own{"/a/browser"}},
 		{"", "notes.txt", "", &LibreOffice{}},
@@ -137,7 +139,6 @@ func TestRunNamesTheProgramThatFailed(t *testing.T) {
 	}
 }
 
-// The expected pictures are what the first implementation finds in the same page.
 func TestWebPictures(t *testing.T) {
 	page := `<!DOCTYPE html><HTML><head><style>td { x: "<img src=no.png>" }</style><script>var s = "<table><img src='no2.png' width=500 height=500>";</script></head>
 <body><!-- <table><img src="c.png" width="999" height="999"> -->
@@ -147,23 +148,13 @@ func TestWebPictures(t *testing.T) {
 <p>between</p>
 <table><tr><td></td><td rowspan="3"></td><td><img alt=">" src="s.png" width="120" height="100"></td></tr><tr><td></td><td><img src="t.png" width="1" height="1"></td></tr></table>
 </body></HTML>`
-	got, err := webPictures(page)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []webPicture{{1, 0, 0, "a&b.png", 20000}, {1, 0, 3, "q.png", 100}, {1, 1, 3, "r.png", 15000}, {1, 3, 0, "nosize.png", 0},
-		{2, 0, 2, "s.png", 12000}, {2, 1, 2, "t.png", 1}}
-	if !reflect.DeepEqual(got, want) {
+	want := []string{"a&b.png", "q.png", "r.png", "nosize.png", "s.png", "t.png"}
+	if got := webPictures(page); !reflect.DeepEqual(got, want) {
 		t.Errorf("webPictures:\n got %v\nwant %v", got, want)
 	}
-	for _, bad := range []string{`<table><tr><td rowspan="two"></td></tr></table>`, `<img width=10 height=10/>`} {
-		if _, err := webPictures(bad); err == nil {
-			t.Errorf("webPictures(%q) gave no error", bad)
-		}
-	}
-	for _, odd := range []string{"", "<", "<!-- open", "<img src='open", "<script>never closed", "< img>", "<img =x src=a.png>"} {
-		if _, err := webPictures(odd); err != nil {
-			t.Errorf("webPictures(%q) = %v", odd, err)
+	for _, odd := range []string{"", "<", "<!-- open", "<img src='open", "<script>never closed", "< img>"} {
+		if got := webPictures(odd); got != nil {
+			t.Errorf("webPictures(%q) = %v", odd, got)
 		}
 	}
 }
@@ -318,10 +309,13 @@ func TestOwnHandlesSheetsOnly(t *testing.T) {
 	if _, err := o.Picture("deck.pptx", 1); err == nil {
 		t.Error("Own drew a slide")
 	}
+	if _, err := o.TextLines("letter.docx", 1); err == nil {
+		t.Error("Own drew a document")
+	}
 	if n, err := (LibreOffice{}).Undrawn("deck.pptx", 1); n != 0 || err != nil {
 		t.Error("LibreOffice leaves charts undrawn")
 	}
-	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil {
+	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil || !strings.Contains(err.Error(), "handles .pptx and .docx only") {
 		t.Error("LibreOffice drew a sheet")
 	}
 }
@@ -365,40 +359,7 @@ func TestOwnDrawsASheet(t *testing.T) {
 	}
 }
 
-// A chart's hole takes the picture of the chart anchored at its anchor's cell: for a frame turned a quarter that is
-// the corner the hole names, not its own, and for any other its own, whatever chart lies at its swapped corner.
-func TestHoleChartFindsTheChartAtTheAnchor(t *testing.T) {
-	cells := &model.Cells{}
-	for i := 0; i <= 30; i++ {
-		cells.Xs = append(cells.Xs, float64(64*i))
-		cells.Ys = append(cells.Ys, float64(20*i))
-	}
-	hole := func(box, from string) string {
-		return `<rect ` + box + ` fill="#F3E8FF"` + from + ` stroke="#9333EA" stroke-dasharray="4 3"/><text x="0" y="0" font-size="10" fill="#9333EA">[未対応: chart]</text>`
-	}
-	for _, c := range []struct {
-		hole  string
-		drawn []chart
-		want  string
-	}{
-		{hole(`x="408.0" y="-80.0" width="80.0" height="640.0"`, ` data-anchor="128.0 200.0"`), // anchored at row 10, column 2
-			[]chart{{0, 8, "other"}, {10, 2, "own"}}, "own"},
-		{hole(`x="512.0" y="0.0" width="192.0" height="120.0"`, ""),
-			[]chart{{10, 2, "other"}, {0, 8, "own"}}, "own"},
-		{hole(`x="128.0" y="400.0" width="640.0" height="80.0"`, ""), // its swapped corner lies at row 6, column 6
-			[]chart{{6, 6, "other"}, {20, 2, "own"}}, "own"},
-	} {
-		_, got, err := holeChart(c.hole, cells, c.drawn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.file != c.want {
-			t.Errorf("%s took %s's picture", c.hole, got.file)
-		}
-	}
-}
-
-// A browser that says it printed but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
+// A browser that ends without an error but leaves no PDF, or an empty one, leaves the sheet not drawn, and nothing of it
 // kept.
 func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
 	for _, printed := range []string{"", ": > \"$pdf\""} {
@@ -438,12 +399,128 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	}
 }
 
+// The error of a browser that fails holds its own words, and not what it writes on standard output.
+func TestABrowserThatFailsIsQuoted(t *testing.T) {
+	for _, c := range []struct{ browser, want string }{
+		{"echo out\necho 'Page load failed' >&2\nexit 2", "could not print sheet 2: exit status 2; the browser said: Page load failed"},
+		{"exit 2", "could not print sheet 2: exit status 2"},
+		{"echo 'Page reading failed.' >&2\nexit 0", "likely too large to print; the browser said: Page reading failed."},
+		{"echo 'Page is slow' >&2\nexec sleep 5", "could not print sheet 2 in 2s; the browser said: Page is slow"},
+	} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		printWithin(t, 2*time.Second)
+		_, err := (&Own{fakeBrowser(t, c.browser)}).Picture(book(t), 2)
+		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
+			t.Errorf("%s:\n%v; want it to end with %q", c.browser, err, c.want)
+		}
+	}
+}
+
+// The browser's words are its last lines on one line, without the ones that do not say why a print failed.
+func TestLastSaid(t *testing.T) {
+	for _, c := range []struct{ stderr, want string }{
+		{"", ""},
+		{"1\n2\n3\n4\n5\n6\n", "2 | 3 | 4 | 5 | 6"},
+		{"1\r\n\r\n \n2\n3\n4\n\n5", "1 | 2 | 3 | 4 | 5"},
+		{strings.Repeat("あ", 300), strings.Repeat("あ", 300)},
+		{strings.Repeat("あ", 301), strings.Repeat("あ", 300) + "…"},
+		{strings.Repeat("あ", 150), strings.Repeat("あ", 150)},
+		{"[1:2:1215/020209.794725:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n" +
+			"Trying to load the allocator multiple times. This is *not* supported.\n", ""},
+		{"[7:36:1214/174754.073026:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket\n" +
+			"[7:7:1214/174754.073026:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner\n", ""},
+		{"[1214/174758.073026:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:145] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)\n", ""},
+		{"[1:2:1215/020209.794725:VERBOSE1:chrome/updater/updater.cc:520] UpdaterMain (--wake-all) returned 0.\n", ""},
+		{"Received signal 11 SEGV_ACCERR 000000000000\n[0x0001171bc114]\n0x00018902cd78\n#0 0x55d0c1a2b3c4 base::debug::CollectStackTrace()\n[end of stack trace]\n", "Received signal 11 SEGV_ACCERR 000000000000"},
+	} {
+		if got := lastSaid(c.stderr); got != c.want {
+			t.Errorf("lastSaid(%q) = %q; want %q", c.stderr, got, c.want)
+		}
+	}
+}
+
+// A browser that ends with an error, or is stopped, after saying it wrote the whole PDF has printed the sheet; one
+// whose PDF is not as long as it said, or is empty, has not.
+func TestABrowserThatFailsAfterPrintingHasPrinted(t *testing.T) {
+	for _, c := range []struct {
+		pdf, said, end string
+		printed        bool
+	}{
+		{"12345", "5 bytes written to file $pdf", "exit 2", true},
+		{"12345", "5 bytes written to file $pdf", "exec sleep 5", true},
+		{"12345", "Not supported.5 bytes written to file $pdf", "exit 2", true},
+		{"12345", "15 bytes written to file $pdf", "exit 2", false},
+		{"12345", "6 bytes written to file $pdf", "exit 2", false},
+		{"12345", "5 pages", "exit 2", false},
+		{"", "0 bytes written to file $pdf", "exit 2", false},
+	} {
+		t.Setenv("DOCSLICE_CACHE", t.TempDir())
+		printWithin(t, 2*time.Second)
+		path := book(t)
+		_, _, err := (&Own{fakeBrowser(t, "printf '"+c.pdf+"' > \"$pdf\"\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\n"+c.end)}).pdf(path, 1)
+		if (err == nil) != c.printed || errors.As(err, &NotDrawn{}) {
+			t.Errorf("said %q: %v; want printed %v", c.said, err, c.printed)
+		}
+		want := 0
+		if c.printed {
+			want = 2 // the PDF and its count of holes
+		}
+		if left := keptOf(t, path); len(left) != want {
+			t.Errorf("said %q: kept %v; want %d files", c.said, left, want)
+		}
+	}
+}
+
+// A process the browser leaves behind does not keep the run waiting, and no file is left in the temporary folder,
+// even while the browser runs.
+func TestABrowserLeavesNothingToWaitFor(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	path, seen := book(t), filepath.Join(t.TempDir(), "seen")
+	browser := fakeBrowser(t, "ls \"$TMPDIR\" > '"+seen+"'\nsleep 20 &\necho 'Page load failed' >&2\nexit 2")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	began := time.Now()
+	_, err := (&Own{browser}).Picture(path, 1)
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if err == nil || !strings.HasSuffix(err.Error(), "the browser said: Page load failed") {
+		t.Error(err)
+	}
+	if during, err := os.ReadFile(seen); err != nil || len(during) != 0 {
+		t.Errorf("the temporary folder held %q, %v", during, err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(tmp, "none"))
+	if _, err := (&Own{browser}).Picture(path, 1); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no temporary folder: %v", err)
+	}
+}
+
+// printWithin gives the browser this long for the rest of the test.
+func printWithin(t *testing.T, limit time.Duration) {
+	was := printing
+	printing = limit
+	t.Cleanup(func() { printing = was })
+}
+
+// The browser is told to leave the person's keychain alone.
+func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	said := filepath.Join(t.TempDir(), "args")
+	(&Own{fakeBrowser(t, "printf '%s\\n' \"$@\" > '"+said+"'\nexit 1")}).Picture(book(t), 1)
+	args, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(args), "--use-mock-keychain\n") {
+		t.Errorf("the browser was started with %s", args)
+	}
+}
+
 // A browser that takes too long is told as such.
 func TestABrowserThatTakesTooLongStops(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
-	was := printing
-	printing = 100 * time.Millisecond
-	defer func() { printing = was }()
+	printWithin(t, 100*time.Millisecond)
 	_, err := (&Own{fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
 	if err == nil || !strings.HasSuffix(err.Error(), "could not print sheet 1 in 100ms") {
 		t.Errorf("%v; want could not print sheet 1 in 100ms", err)
@@ -470,4 +547,64 @@ func keptOf(t *testing.T, path string) []string {
 	}
 	left, _ := filepath.Glob(filepath.Join(kept, "sheet1.*"))
 	return left
+}
+
+// With no DOCSLICE_CACHE, each folder a run is in has its own cache in ~/.docslice/cache, and a home that is not known
+// is an error naming the way out.
+func TestCacheDirDefaultsToHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DOCSLICE_CACHE", "")
+	t.Setenv("HOME", home)
+	kept := map[string]bool{}
+	for _, in := range []string{t.TempDir(), t.TempDir()} {
+		dir := filepath.Join(in, "same")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		for range 2 {
+			got, err := CacheDir()
+			if err != nil || filepath.Dir(got) != filepath.Join(home, ".docslice", "cache") || len(filepath.Base(got)) < 12 {
+				t.Errorf("CacheDir() = %q, %v", got, err)
+			}
+			kept[got] = true
+		}
+	}
+	if len(kept) != 2 {
+		t.Errorf("two folders have the caches %v; want one each", kept)
+	}
+	t.Setenv("HOME", "")
+	if _, err := CacheDir(); err == nil || !strings.Contains(err.Error(), "DOCSLICE_CACHE") {
+		t.Errorf("no home: %v", err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCSLICE_CACHE", "given")
+	if got, err := CacheDir(); err != nil || got != filepath.Join(wd, "given") {
+		t.Errorf("CacheDir() = %q, %v", got, err)
+	}
+}
+
+// A path with characters a URL keeps for itself reaches LibreOffice as a URL of that path.
+func TestOfficeNamesItsProfileAsAURL(t *testing.T) {
+	bin := t.TempDir()
+	said := filepath.Join(bin, "said")
+	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\nprintf %s \"$1\" > '"+said+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cache := filepath.Join(t.TempDir(), "a b%c#d?e")
+	if err := office(cache); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(strings.TrimPrefix(string(got), "-env:UserInstallation="))
+	if err != nil || u.Scheme != "file" || u.Path != filepath.Join(cache, "profile") || u.RawQuery != "" || u.Fragment != "" {
+		t.Errorf("given %s (%v); want the file URL of %s", got, err, filepath.Join(cache, "profile"))
+	}
 }

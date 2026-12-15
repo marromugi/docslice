@@ -1,9 +1,9 @@
 ---
 name: slice
-description: Excel（.xlsx）や PowerPoint（.pptx）の資料を、Markdown の文書と構造のデータ（フロー図のレーン・箱・線など）に変える。
+description: Excel（.xlsx）、PowerPoint（.pptx）、Word（.docx）の資料を、Markdown の文書と構造のデータ（フロー図のレーン・箱・線など）に変える。
 disable-model-invocation: true
 argument-hint: FILE [WORK]
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add *)
 ---
 
 # 資料を文書に変える
@@ -49,7 +49,7 @@ worker への依頼には、いつも次を書く。
 
 worker は、1 ページ（1 シート）につき 1 つ起こす。1 つの worker に 2 ページ以上を渡さない。前に見たページの決め方に引きずられないようにするため。やり直しや、次の段の作業でも、前の worker を続けて使わず、新しく起こす。
 
-- 依頼には、ほかのページの結果や、自分の見立てを書かない。書くのは上の 3 つと、やり直しの時に CLI が出した理由だけ。
+- 依頼には、ほかのページの結果や、自分の見立てを書かない。書くのは上の 3 つと、やり直しの時に CLI が出した理由、Word の資料の領域を直す時の利用者の言葉（0）だけ。
 - worker は並べて動かしてよい。一度に動かすのは 10 ほどまで。
 - 例外は並べ方（6）。文書全体を見て決めるので、worker は 1 つ。
 
@@ -62,7 +62,17 @@ docslice doctor
 docslice rules
 ```
 
-`missing` があれば、何が無いかを利用者に伝えて止まる。自分では入れない。決まりが出たら、この先ずっと守る。
+`missing` があれば、何が無いかを利用者に伝えて止まる。Word の資料では、`documents (.docx)` の行が `ready` でない時も同じ。自分では入れない。決まりが出たら、この先ずっと守る。
+
+そろっていれば、資料を画面の一覧に足す。あとで画面から見返せるようにするため。画面が動いていなくてもよい。FILE も WORK も絶対パスで渡す。
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add FILE WORK
+```
+
+Word の資料（.docx）は、画面がまだ扱えない。足さずに進み、4、7、8 の画面の話はしない。利用者が領域を自分で見たいと言ったら、`WORK/pN/areas.png` を見てもらい、直す所を言葉で聞く。直す所があれば、そのページごとに、2 と同じ依頼に利用者の言葉を引用で添えて worker を起こし、areas.json を書き直させて、`docslice build FILE WORK --pages N` と `docslice document FILE WORK` で作り直す。直したあとは、そのページの 5 と、6 を `arrange list` から、やり直す。
+
+失敗しても、資料を文書に変える作業は続ける。最後に、一覧に足せなかったことと、出た理由を利用者に伝える。
 
 引数で、FILE WORK のあとに画面から送った指摘のファイル（`WORK/sent/replies-N.json`）が渡された時は、1〜6 を始めからやり直さず、0 のあと 8 へ進む。8 が 5 や 6 に戻るように言う所は、そのとおりにする。`doubts.json` の無いページ（`WORK/pN/`）がある時は、8 の前に、そのページだけ 2、3、5 を行う（`build` は `--pages N` を付けて）。`WORK/outline.json` が無い時は、8 の終わりの `arrange apply` の前に、6 を `arrange list` から行う。8 の終わりの `arrange apply` の出力で `not in the outline`、`pieces changed`、`problems` のどれかが 0 でない時は、その出力を添えて、6 を `arrange list` からやり直す。
 
@@ -84,11 +94,11 @@ docslice grid FILE WORK --hidden skip
 
 `p33 not drawn | シートの名前 | 理由` の行が出たシートは、絵を作れなかった（幅や高さが大きすぎる時など）。そのシートは worker を起こさない。文書では「まだ作られていない」ページになる。最後に、描けなかったシートの名前と理由を利用者に伝える。
 
-`--pages 3,5-9` で絞れる。ページが多い資料で、利用者が一部だけを求めているなら絞る。
+`--pages 3,5-9` で絞れる。ページが多い資料で、利用者が一部だけを求めているなら絞る。Word の資料のページは LibreOffice が描いたもので、利用者が Word で見ているページの番号とは違うことがある。番号で言われたら、その中身の文字を `docslice find FILE N 文字` で確かめてから絞る。
 
 ### 2. 領域を決める
 
-ページ（シート）ごとの worker が、`WORK/pN/areas.json` を書く。手順のファイルは、スライドが `${CLAUDE_SKILL_DIR}/areas-slide.md`、シートが `${CLAUDE_SKILL_DIR}/areas-sheet.md`。
+ページ（シート）ごとの worker が、`WORK/pN/areas.json` を書く。手順のファイルは、スライドと Word の資料のページが `${CLAUDE_SKILL_DIR}/areas-slide.md`、シートが `${CLAUDE_SKILL_DIR}/areas-sheet.md`。
 
 ### 3. 文書を作る
 
@@ -98,6 +108,8 @@ docslice document FILE WORK
 ```
 
 `build` が areas.json を断った時（知らない kind、読めない範囲）は、断られた理由を添えて、そのページを worker にやり直させる。
+
+`grid`、`build`、`answer`（`--from` も。Word の資料では `document` と `arrange` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う、今日の日付や時刻を出すスライドを描き直した）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。始める前に、0 と同じく `docslice-app add FILE WORK` で新しい WORK を画面の一覧に足す（Word の資料は足さない）。前の WORK から送られた指摘は新しい WORK に取り込めないので、利用者にそう伝える。
 
 ### 前の指摘をもう一度掛ける（始めからやり直した時だけ）
 
@@ -114,8 +126,8 @@ docslice document FILE WORK
 
 怪しい所を片づける前に行う。怪しい所への答えと並べ方は領域に結びついていて、領域を直すと消えるため。
 
-1. ここで止まり、利用者に `WORK/areas.html` を見てもらう。分け方の違う所は、絵の上に箱を引いて種類とひとことを付け、文書に要らない所は「除外」で囲み、読む順番を変えたいページは箱を読む順に引いて「箱の順に読む」に印を付け、付箋をあるセルへの注釈にしたい・図の中の表を別に書いて参照にしたい時は箱の行で関係と相手を選び、上のボタンでコピーして渡してもらう。直す所がなければ、そう言ってもらう。
-2. 渡されたら、8 と同じく `docslice answer FILE WORK --from -` で取り込み、箱のあるページごとに worker を起こして直させる（手順は `${CLAUDE_SKILL_DIR}/areas-feedback.md`）。
+1. ここで止まり、`docslice:ui` のスキルで画面を開いて、利用者に見てもらう。分け方の違う所は、ページの絵の上に箱を引いて種類とひとことを付けてもらう。文書に要らない所は種類を `omit` にし、読む順番を変えたいページは箱を読む順に引いて、Notes の「Read pN in the order of its boxes」に印を付け、付箋をあるセルへの注釈にしたい・図の中の表を別に書いて参照にしたい時は、箱を相手につなぐ。書き終えたら送り、出てきた 1 行をここに貼ってもらう。直す所がなければ、そう言ってもらう。
+2. 貼られたら、8 と同じく `docslice answer FILE WORK --from WORK/sent/replies-N.json` で取り込み、箱のあるページごとに worker を起こして直させる（手順は `${CLAUDE_SKILL_DIR}/areas-feedback.md`）。
 3. `docslice document FILE WORK` で作り直し、箱ごとに、取り入れたもの、変えて取り入れたもの、取り入れなかったものとその理由を利用者に伝える。
 4. 利用者がもう一度見たいと言えば、1 に戻る。直す所がないと言われたら 5 へ進む。
 
@@ -159,23 +171,12 @@ docslice arrange apply FILE WORK
 | `WORK/arranged.md` | 順番と見出しを整えた文書。読むのはこれ |
 | `WORK/pN/flow_K.json` | フロー図の構造。レーン、箱、線と、それぞれがファイルの記録から決まったか（`file`）、位置から決めたか（`position`）、決めきれていないか（`unsettled`）。レーンの入れ子は `lanes` の `within`、箱のいるレーンは `nodes` の `lanes` |
 | `WORK/doubts.json` | 残っている怪しい所 |
-| `WORK/questions.html` | 残っている怪しい所に、人が答えるためのページ |
-| `WORK/flows.html` | フロー図ごとに、ファイルの絵と、読み取った構造から描き直した図を並べたページ。人が見比べる |
-| `WORK/areas.html` | ページごとに、絵といまの領域を出したページ。人が、分け方の違う所に箱を引いて、種類とひとことを付ける。要らない所は「除外」の箱で囲む。読む順番を変えたいページは、箱を読む順に引いて「箱の順に読む」に印を付ける。箱を、ほかの箱や領域への注釈（「付ける」）や、別に書いて参照にするもの（「参照にする」）にできる。関係は領域を直す手がかりで、文書にはまだ書かれない |
 
-`docslice document` の出力の `open 名前 file://…` の行が、人が開くページのリンク。利用者に伝える時、返事の終わりに、出ている行のリンクをページの名前と並べて 1 行ずつ書く。リンクは書き換えない。行の出ていないページは、することがないので書かない。7 で作り直した後も同じ。
-
-利用者には、できたファイル、残っている怪しい所の数、入れなかった非表示のシートがあればその名前、フロー図があれば `flows.html` で見比べられること、違う所は図の下の欄に書いて上のボタンでコピーすれば渡せることを伝える。領域の分け方が違う所は、`areas.html` で絵の上に箱を引き、種類とひとことを付けて（文書に要らない所は「除外」で囲み、読む順番を変えたいページは箱を読む順に引いて「箱の順に読む」に印を付け、注釈や参照にしたい箱は行で関係と相手を選んで）、上のボタンでコピーすれば渡せることも伝える。人が `questions.html` で答えを写してきたら、`docslice answer FILE WORK --from -` に渡す。人が自由に書いた言葉は答えとして取り込まれず、そのまま出てくるので、その言葉を添えて worker に確かめさせる（手順は `${CLAUDE_SKILL_DIR}/doubts.md`）。
+利用者には、できたファイル、残っている怪しい所の数、入れなかった非表示のシートがあればその名前を伝える。見返したり直したりする時は画面を使えることも伝える。`/docslice:ui` で開くと、この資料が一覧にある。画面では、怪しい所に答え、領域の分け方が違う所に箱を引き、フロー図の絵と Mermaid を見比べて違う所を書ける。送ると出てくる 1 行をここに貼れば、取り込む。
 
 ### 8. 人の指摘を受け取る
 
-利用者が、`flows.html` でコピーしたもの（`[{"page": 3, "flow": 2, "said": "…"}]` の形）や、`areas.html` でコピーしたもの（`[{"page": 3, "boxes": [{"kind": "flow", "at": […], "said": "…", "as": "on", "to": "B"}], "said": "…"}]` の形。`as` と `to` はない箱もある）を渡してきたら、取り込む。どちらも同じコマンドで受け取る。
-
-```bash
-docslice answer FILE WORK --from -
-```
-
-アプリの画面から送った指摘は、ファイル（`WORK/sent/replies-N.json`）で届く。引数や利用者の言葉にこのファイルが出てきたら、`-` の代わりにそのファイルを渡して取り込む。
+画面から送った指摘は、ファイル（`WORK/sent/replies-N.json`）で届く。引数や利用者の言葉にこのファイルが出てきたら、取り込む。
 
 ```bash
 docslice answer FILE WORK --from WORK/sent/replies-N.json
@@ -193,7 +194,8 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 
 - 図（`figure`、`image`）は絵のまま置かれる。文字に起こされていない。中身が要る時は、絵（`WORK/pN/area_K.png`）を Read で見る。
 - フロー図（`flow`）は、絵と Mermaid の両方が置かれる。決めきれていない所は、Mermaid には印を付けず、`flow_K.json` の `basis`（`unsettled`）と `doubts.json` にある。相手の箱が分からない線は Mermaid に入れず、絵と `flow_K.json` に残る。箱に付いている小さな絵（記号）の意味は決められていない。絵は `WORK/images/` にあり、同じ名前は同じ記号。意味が要る時は、絵と、資料の凡例のページを見て決める。
-- 表は、ファイルの行と列のまま。
+- 表は、ファイルの行と列のまま。スライドと Word の資料の `table` の領域にファイルの表がない時は、文字のある図形を、位置で行と列に並べた表になる（どの行もどの列も図形が 2 つ以上あり、1 マスに 1 つずつの時だけ。そうでなければ図形ごとの段落）。行と列は CLI が位置から決めたものなので、絵と見比べる。
+- Word の資料の表で、ファイルが番号や記号を自動で付けているセルは、その番号が文書に出ない。1 列目が空の表は、絵で番号を確かめる。ページをまたぐ表と段落は、ページごとに分かれて書かれる。
 
 ## 書き方を変える
 
@@ -203,7 +205,7 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 ```
 
-`picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。詳しくは `docslice --help`。
+`picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。フロー図に `mermaid` と `steps` の両方を書けば、Mermaid の図と番号つきの手順が、書いた順に 1 つずつ置かれる。詳しくは `docslice --help`。
 
 ## してはいけないこと
 

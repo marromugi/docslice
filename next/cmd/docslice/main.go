@@ -121,7 +121,7 @@ func parse(argv []string) (args, error) {
 }
 
 func pages(a args) error {
-	count, hidden, err := steps.Pages(a.said["file"])
+	count, hidden, err := steps.Pages(a.said["file"], a.said["draw"])
 	if err != nil {
 		return err
 	}
@@ -241,10 +241,7 @@ func said(d *steps.Document) {
 	}
 	line += fmt.Sprintf(" | doubts %d on %d pages", d.Doubts, d.DoubtPages)
 	if d.Flows > 0 {
-		line += fmt.Sprintf(" | flows %d -> flows.html", d.Flows)
-	}
-	if d.Areas {
-		line += " | areas -> areas.html"
+		line += fmt.Sprintf(" | flows %d", d.Flows)
 	}
 	fmt.Println(line)
 	counts := make([]string, len(d.Text))
@@ -252,14 +249,11 @@ func said(d *steps.Document) {
 		counts[i] = strings.ReplaceAll(c.What, "_", " ") + " " + strconv.Itoa(c.N)
 	}
 	fmt.Println("text " + strings.Join(counts, " | "))
-	for _, o := range d.Open { // for a person to open: the pages with something to answer or to look over
-		fmt.Println("open", o.Name, o.URI)
-	}
 }
 
 func document(a args) error {
 	a.log.Write(events.Start, nil)
-	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"])
+	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"], a.said["draw"])
 	if err != nil {
 		return err
 	}
@@ -435,6 +429,20 @@ func doctor(args) error {
 		sheets += " (charts and EMF images are not drawn without soffice)"
 	}
 	fmt.Println(sheets)
+	documents := "documents (.docx): not ready"
+	switch {
+	case h.Documents:
+		documents = "documents (.docx): ready"
+	case errors.Is(h.Docx, draw.ErrNoWriter):
+		documents += " (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"
+	case errors.Is(h.Docx, steps.ErrNoPdftohtml):
+		documents += " (pdftohtml (poppler) is not on PATH)"
+	case errors.Is(h.Docx, draw.ErrNotTried):
+		documents += " (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"
+	case h.Docx != nil:
+		documents += " (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"
+	}
+	fmt.Println(documents)
 	if lacking {
 		return missing{}
 	}
@@ -452,9 +460,9 @@ func look(a args) error {
 	}
 	text := ""
 	if a.command == "find" {
-		text, err = steps.Find(a.said["file"], page, a.said["what"], cols)
+		text, err = steps.Find(a.said["file"], page, a.said["what"], cols, a.said["draw"])
 	} else {
-		text, err = steps.Look(a.said["file"], page, a.said["what"], cols)
+		text, err = steps.Look(a.said["file"], page, a.said["what"], cols, a.said["draw"])
 	}
 	fmt.Print(text)
 	return err

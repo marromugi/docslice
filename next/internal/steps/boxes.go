@@ -8,13 +8,11 @@ import (
 	"sort"
 
 	"github.com/marromugi/docslice/internal/canvas"
-	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/marks"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pynum"
 	"github.com/marromugi/docslice/internal/pytext"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/sheetfacts"
 	"github.com/marromugi/docslice/internal/slidefacts"
 	"github.com/marromugi/docslice/internal/work"
@@ -114,7 +112,7 @@ func floatOf(v any) (float64, bool) { return number(v) }
 
 // keepBoxes keeps what a person drew over a page in WORK/area_feedback.json, with the range each box would be named
 // by, and draws it on WORK/pN/drawn.png: the agent checks the areas against it.
-func keepBoxes(file string, folder work.Folder, drawer string, page int, drawn []any, said string, ordered bool) (*Drawn, error) {
+func keepBoxes(file string, folder work.Folder, drawerName string, page int, drawn []any, said string, ordered bool) (*Drawn, error) {
 	out := folder.Page(page)
 	hint, err := readFile(filepath.Join(out, work.AreasFile))
 	if err != nil {
@@ -157,16 +155,12 @@ func keepBoxes(file string, folder work.Folder, drawer string, page int, drawn [
 	if len(drawn) == 0 && said == "" {
 		return nil, refuse("nothing was drawn or written")
 	}
-	r, err := read.Open(file)
+	r, d, err := openUnchanged(drawerName, file, folder)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
 	pg, err := r.Page(page)
-	if err != nil {
-		return nil, err
-	}
-	d, err := draw.New(drawer, file)
 	if err != nil {
 		return nil, err
 	}

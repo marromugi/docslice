@@ -1,0 +1,10 @@
+id: float-digits-one-fewer
+language: Go
+rule:
+  pattern: strconv.FormatFloat($F, $M, $P, $B)
+constraints:
+  P:
+    regex: ^[1-9][0-9]*$
+fix: strconv.FormatFloat($F, $M, $P-1, $B)
+ignores:
+  - "**/*_test.go"

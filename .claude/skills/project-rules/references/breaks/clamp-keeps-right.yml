@@ -1,0 +1,7 @@
+id: clamp-keeps-right
+language: Go
+rule:
+  any:
+    - pattern: max($A, $B)
+    - pattern: min($A, $B)
+fix: $B

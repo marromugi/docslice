@@ -1,6 +1,7 @@
 import { takenBackWords } from "@/lib/documents/allTakenBack";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
+import { parseList } from "@/lib/documents/parseList";
 import type { At, DrawnBox, Reply, ToArea } from "./type";
 
 function fraction(value: unknown): value is number {
@@ -42,14 +43,9 @@ export function parseReply(value: unknown): Reply | undefined {
   if (value.boxes !== undefined) {
     const { boxes, said, ordered, takenBack } = value;
     if (takenBack !== undefined && typeof takenBack !== "boolean") return undefined;
-    if (!Array.isArray(boxes) || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
-    const parsed: DrawnBox[] = [];
-    for (const box of boxes) {
-      const one = parseBox(box);
-      if (one === undefined) return undefined;
-      parsed.push(one);
-    }
-    // One from before the app kept takenBack is told by its words: no person could write words on a page then.
+    const parsed = parseList(boxes, parseBox);
+    if (parsed === undefined || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
+    // One from before the app kept takenBack is told by its words, which the screen wrote for it.
     const all = parsed.length === 0 && (takenBack ?? said === takenBackWords);
     return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false, ...(all ? { takenBack: true } : {}) };
   }

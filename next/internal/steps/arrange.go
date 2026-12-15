@@ -9,10 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
-	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -28,15 +26,11 @@ type Piece struct {
 
 // pieces returns the document's pieces in its order, from the pages that have areas, and the pages' titles.
 func pieces(file string, folder work.Folder) ([]Piece, []string, error) {
-	r, err := read.Open(file)
+	r, d, err := openBuilt("", file, folder)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer r.Close()
-	d, err := draw.New("", file)
-	if err != nil {
-		return nil, nil, err
-	}
 	titles, err := r.Titles()
 	if err != nil {
 		return nil, nil, err

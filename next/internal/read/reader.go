@@ -35,17 +35,22 @@ func (e NoPage) Error() string {
 	return fmt.Sprintf("no %s %d: the file has %d", e.Kind, e.Number, e.Count)
 }
 
-// Open opens a file with the reader of its format.
+// IsDocument reports whether the file is a document, which has no pages of its own: OpenDocx opens it.
+func IsDocument(path string) bool { return strings.ToLower(filepath.Ext(path)) == ".docx" }
+
+// Open opens a file that has pages of its own with the reader of its format.
 func Open(path string) (Reader, error) {
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case ".pptx":
 		return openPptx(path)
 	case ".xlsx", ".xlsm":
 		return openXlsx(path)
+	case ".docx":
+		return nil, fmt.Errorf("%s has no pages until it is laid out", path)
 	default:
 		if ext == "" {
 			ext = fmt.Sprintf("%q", path)
 		}
-		return nil, fmt.Errorf("no reader for %s; one of: .pptx, .xlsx, .xlsm", ext)
+		return nil, fmt.Errorf("no reader for %s; one of: .docx, .pptx, .xlsx, .xlsm", ext)
 	}
 }

@@ -5,12 +5,13 @@ import { TextArea } from "@/components/ui/TextArea";
 import type { NoteFormProps } from "./type";
 import { useNoteForm } from "./useNoteForm";
 
-/** A note on the selected area, to put in the draft. */
+/** A note on the selected area, to put in the draft: of what was read from it on a flow that was read, else of how the
+ * page is divided there. */
 export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormProps) {
   const form = useNoteForm(selected, notes, onNote);
   const id = useId();
   if (selected === null) return <Note className="text-[13px]">Select an area on the page to write a note on it.</Note>;
-  if (selected.box === null) {
+  if (selected.box === null && !selected.area.flow) {
     return <Note className="text-[13px]">Area {selected.area.n} has no place on the page, or no width or height, so a note can&apos;t be put on it.</Note>;
   }
   return (
@@ -27,7 +28,7 @@ export function NoteForm({ page, selected, notes, disabled, onNote }: NoteFormPr
       <TextArea
         id={id}
         rows={3}
-        placeholder="For example: this is a figure, not a table"
+        placeholder={selected.area.flow ? "What was read wrong in the flow. To divide it otherwise, draw a box on the page" : "For example: this is a figure, not a table"}
         value={form.text}
         disabled={disabled}
         onChange={(event) => {

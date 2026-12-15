@@ -28,5 +28,5 @@ export function areaKind(kind: string): string {
 /** Every kind of area build knows, in the order the CLI offers them. */
 export const areaKinds: readonly string[] = Object.keys(colors);
 
-/** Every kind a drawn box can have, in the order the CLI's areas.html offers them. */
+/** Every kind a drawn box can have, in the order the screen offers them. */
 export const boxKinds: readonly string[] = [...areaKinds, ...Object.keys(boxOnly)];

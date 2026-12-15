@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { Shown } from "@/lib/documents/draftItems";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { useNoteForm } from "./useNoteForm";
 
 afterEach(cleanup);
 
 const box: DrawnBox = { kind: "flow", at: [0, 0, 1, 1], said: "" };
-const selected = { area: { n: 2, kind: "flow", label: "", box: null, pageMdLines: null }, box };
+const selected = { area: { n: 2, kind: "flow", label: "", box: null, pageMdLines: null, flow: false }, box };
 
 /** The form on area 2, with the words the draft holds for it; undefined when it holds none. */
 function form(kept?: string) {
   let taken = true;
-  const onNote = vi.fn<(box: DrawnBox) => Promise<boolean>>(() => Promise.resolve(taken));
+  const onNote = vi.fn<(on: Shown["areas"][number], said: string) => Promise<boolean>>(() => Promise.resolve(taken));
   const notes = (words?: string) => new Map(words === undefined ? [] : [[2, words]]);
   const { result, rerender, unmount } = renderHook((now: ReadonlyMap<number, string>) => useNoteForm(selected, now, onNote), { initialProps: notes(kept) });
   const draft = (words?: string) => {
@@ -137,7 +138,7 @@ it("adds the words without the space around them, and never an empty note", asyn
   const f = form("old");
   f.write("  a \n");
   await f.add(true);
-  expect(f.onNote).toHaveBeenCalledWith({ ...box, said: "a" });
+  expect(f.onNote).toHaveBeenCalledWith(selected, "a");
   f.write(" ");
   expect(f.canAdd()).toBe(false);
 });
@@ -182,7 +183,7 @@ it("loses no words written and replaces none unseen, whatever is written, kept, 
         await f.add(takes);
         steps.push(takes ? "taken" : "refused");
         if (takes) {
-          draft = f.onNote.mock.lastCall?.[0].said;
+          draft = f.onNote.mock.lastCall?.[1];
           written = null;
         }
       }

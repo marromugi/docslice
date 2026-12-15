@@ -1,0 +1,5 @@
+id: min-for-max
+language: Go
+rule:
+  pattern: min($A, $B)
+fix: max($A, $B)

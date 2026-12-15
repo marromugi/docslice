@@ -10,7 +10,10 @@ import (
 
 // cutSheet draws a sheet whose columns are A 70 px, B hidden, G 61 px, H 4 px, and the rest 64 px, with the rows
 // given; the workbook's first font is firstSize pt. Style 10 is right-aligned, 11 centered, 12 left, 13 general, 14
-// centerContinuous, and 15 in the 14 pt font. The drawing of testdata/sheet makes J the last column drawn.
+// centerContinuous, 15 in the 14 pt font, 16 as #,##0, 17 as 0.0"円", 18 shown as nothing, 19 as #,##0 wrapped, 20 as #,##0 shrunk,
+// 21 shrunk and wrapped, 22 with negatives in parentheses, and 23
+// as 20 in the other writing of a boolean, 24 as 0.00, 25 shrunk with wrapText="0", 26 with shrinkToFit="0", and 27 as
+// #,##0 turned. There is no style 28. The drawing of testdata/sheet makes J the last column drawn.
 func cutSheet(t *testing.T, rows, merges, firstSize string) string {
 	t.Helper()
 	styles, err := os.ReadFile(filepath.Join("testdata", "sheet", "xl", "styles.xml"))
@@ -21,8 +24,19 @@ func cutSheet(t *testing.T, rows, merges, firstSize string) string {
 	for _, h := range []string{"right", "center", "left", "general", "centerContinuous"} {
 		aligned += `<xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="` + h + `"/></xf>`
 	}
-	aligned += `<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/></cellXfs>`
+	aligned += `<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"/><xf numFmtId="190" fontId="0" fillId="0" borderId="0"/><xf numFmtId="191" fontId="0" fillId="0" borderId="0"/>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment wrapText="1"/></xf>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment shrinkToFit="1"/></xf>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment shrinkToFit="1" wrapText="1"/></xf>` +
+		`<xf numFmtId="192" fontId="0" fillId="0" borderId="0"/>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment shrinkToFit="true"/></xf>` +
+		`<xf numFmtId="2" fontId="0" fillId="0" borderId="0"/>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment shrinkToFit="1" wrapText="0"/></xf>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment shrinkToFit="0"/></xf>` +
+		`<xf numFmtId="3" fontId="0" fillId="0" borderId="0"><alignment textRotation="90"/></xf></cellXfs>`
 	st := strings.Replace(string(styles), "</cellXfs>", aligned, 1)
+	st = strings.Replace(st, "</numFmts>", `<numFmt numFmtId="190" formatCode="0.0&quot;円&quot;"/><numFmt numFmtId="191" formatCode=";;;"/><numFmt numFmtId="192" formatCode="0;(0)"/></numFmts>`, 1)
 	st = strings.Replace(st, `<sz val="11"/>`, `<sz val="`+firstSize+`"/>`, 1)
 	return render(t, openSheet(t, map[string]string{
 		"xl/styles.xml": st,
@@ -134,5 +148,56 @@ func TestRenderShowsANumberTooWideAsHashes(t *testing.T) {
 	}
 	if !strings.Contains(cutSheet(t, `<row r="1"><c r="D1"><v>12345678</v></c></row>`, "", "22"), ">12345678<") {
 		t.Error("digits are measured against a first font of 11 pt, not the workbook's")
+	}
+}
+
+func TestRenderShowsNumbersUnderTheirFormats(t *testing.T) {
+	svg := cutSheet(t, `<row r="1"><c r="C1" s="16"><v>205349</v></c><c r="D1" s="17"><v>90</v></c><c r="E1"><v>205349</v></c>`+
+		`<c r="F1" s="16" t="str"><v>1234</v></c></row>`+
+		`<row r="2"><c r="C2" s="16"><v>12345678</v></c><c r="D2" s="19"><v>1234567</v></c><c r="E2" s="16"><v>123456789</v></c><c r="G2" s="17"><v>12345</v></c></row>`+
+		`<row r="3">`+str("C3", "0", "held by a number not shown")+`<c r="D3" s="18"><v>77</v></c></row>`, "", "11")
+	for text, want := range map[string]int{
+		">205,349<":   1,
+		">90.0円<":     1,
+		">205349<":    1,
+		">1234<":      1, // a text
+		">1,234,567<": 1, // a number is not broken into lines
+		">#######<":   2, // eight and nine digits with their commas in 64 px
+		">######<":    1, // six digits, a point and a wide character in 61 px
+		">77<":        0,
+	} {
+		if got := strings.Count(svg, text); got != want {
+			t.Errorf("%s is drawn %d times, want %d", text, got, want)
+		}
+	}
+	if got := clipOf(t, svg, "held by a number not shown"); got != "70.0 64.0" {
+		t.Errorf("the text beside a number not shown is cut at %q", got)
+	}
+}
+
+func TestRenderShrinksANumberTooWideWhereTheCellSaysSo(t *testing.T) {
+	svg := cutSheet(t, `<row r="1"><c r="C1" s="20"><v>12345678</v></c><c r="D1" s="20"><v>1234</v></c><c r="E1" s="21"><v>123456789</v></c>`+
+		`<c r="F1" s="23"><v>12345678</v></c><c r="H1" s="20"><v>7</v></c></row><row r="2"><c r="C2" s="22"><v>-1234567</v></c></row>`, "", "11")
+	for text, want := range map[string]int{
+		` font-size="13.74" fill="#000000" text-anchor="end" textLength="58.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">12,345,678</text>`: 2, // 63 px of digits in 59, set to the 58 the text has
+		` font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">1,234</text>`:                                                        1,
+		">#######<":   1, // a cell that wraps does not shrink
+		">7<":         0, // no room at all
+		">(1234567)<": 1, // a parenthesis is narrower than a digit
+	} {
+		if got := strings.Count(svg, text); got != want {
+			t.Errorf("%s is drawn %d times, want %d", text, got, want)
+		}
+	}
+}
+
+func TestRenderReadsANumbersStyle(t *testing.T) {
+	svg := cutSheet(t, `<row r="1"><c r="A1" s="24"><v>90</v></c><c r="C1" s="16" t="n"><v>1234</v></c><c r="D1" s="28"><v>5.5</v></c></row>`+
+		`<row r="2"><c r="C2" s="25"><v>12345678</v></c><c r="D2" s="26"><v>123456789</v></c><c r="E2" s="27"><v>1234567890123</v></c>`+
+		`<c r="F2" s="16"><v>0</v></c></row>`, "", "11")
+	for _, text := range []string{">90.00<", ">1,234<", ">5.5<", `lengthAdjust="spacingAndGlyphs" xml:space="preserve">12,345,678<`, ">#######<", ">1,234,567,890,123<"} {
+		if strings.Count(svg, text) != 1 {
+			t.Errorf("%s is drawn %d times, want once", text, strings.Count(svg, text))
+		}
 	}
 }

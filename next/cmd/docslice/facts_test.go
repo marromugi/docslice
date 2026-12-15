@@ -12,9 +12,9 @@ import (
 // Each field of a result goes to its own field of the line, and what a person or the file wrote stays out.
 func TestFactsOfEachResult(t *testing.T) {
 	to := "B2:C3"
-	document := &steps.Document{Pages: 1, NotBuilt: []int{2}, LeftOut: []int{3}, Doubts: 4, DoubtPages: 5, Flows: 6, Areas: true,
-		Text: []steps.Count{{What: "cells", N: 7}}, Open: []steps.Open{{Name: "areas.html", URI: "file:///w/areas.html"}}}
-	const documentSaid = `{"pages":1,"not_built":[2],"left_out":[3],"doubts":4,"doubt_pages":5,"flows":6,"areas":true,"text":[{"what":"cells","n":7}],"open":[{"name":"areas.html","uri":"file:///w/areas.html"}]}`
+	document := &steps.Document{Pages: 1, NotBuilt: []int{2}, LeftOut: []int{3}, Doubts: 4, DoubtPages: 5, Flows: 6,
+		Text: []steps.Count{{What: "cells", N: 7}}}
+	const documentSaid = `{"pages":1,"not_built":[2],"left_out":[3],"doubts":4,"doubt_pages":5,"flows":6,"text":[{"what":"cells","n":7}]}`
 	for _, c := range []struct {
 		name string
 		got  any

@@ -1,0 +1,10 @@
+id: trim-dropped
+language: Go
+rule:
+  kind: call_expression
+  regex: '^(strings\.TrimSpace|pytext\.Strip)\('
+  has:
+    field: arguments
+    has:
+      pattern: $S
+fix: $S

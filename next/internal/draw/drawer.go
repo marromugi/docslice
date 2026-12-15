@@ -2,6 +2,8 @@
 package draw
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +29,22 @@ type Drawer interface {
 	Undrawn(path string, number int) (int, error)
 	// ChartPicture returns the file of a picture of a page that is a chart and nothing else; "" when there is none.
 	ChartPicture(path string, number int) (string, error)
+	// Mark returns the mark of the drawing of the file: two drawings with the same mark, by the same docslice,
+	// give the same pages.
+	Mark(path string) (Mark, error)
+}
+
+// Mark tells one drawing of a file from another.
+type Mark struct {
+	Drawer string // the drawer's name
+	Of     string // what Sum is taken of, in words for the person told the drawing changed
+	Sum    string
+}
+
+// sum is the SHA-256 of data, in hex.
+func sum(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
 }
 
 // drawers are the drawers by the names they are asked for.
@@ -38,9 +56,9 @@ var drawers = map[string]func() (Drawer, error){
 // Names are the names a drawer can be asked for by, in the order they are listed.
 var Names = []string{"libreoffice", "own"}
 
-// New returns the drawer of the name; of an empty name, the one $DOCSLICE_DRAW names, else the one for the file's
-// format. LibreOffice's pages of a sheet do not map to the sheet's cells, so a sheet is drawn by Own.
-func New(name, path string) (Drawer, error) {
+// NameFor returns the name; for an empty one, the one $DOCSLICE_DRAW says, else the one for the file's format.
+// LibreOffice's pages of a sheet do not map to the sheet's cells, so a sheet is drawn by Own.
+func NameFor(name, path string) string {
 	if name == "" {
 		name = os.Getenv("DOCSLICE_DRAW")
 	}
@@ -50,6 +68,12 @@ func New(name, path string) (Drawer, error) {
 			name = "own"
 		}
 	}
+	return name
+}
+
+// New returns the drawer NameFor names.
+func New(name, path string) (Drawer, error) {
+	name = NameFor(name, path)
 	make, ok := drawers[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown drawer '%s'; one of: %s", name, strings.Join(Names, ", "))

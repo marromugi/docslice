@@ -146,14 +146,16 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   });
   const onDoubts = new Map<string, KeptReply>();
   const onAreas = new Map<number, string>();
+  const flowNotes = new Map<number, string>();
   for (const kept of replies) {
     const { reply } = kept;
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
+    if (reply.page === page && reply.on === "flow") flowNotes.set(reply.flow, reply.said);
   }
   if (shown !== null) {
     const boxes = areasOf(shown.page)?.boxes ?? [];
     for (const { area, box } of shown.areas) {
-      const said = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
+      const said = area.flow ? flowNotes.get(area.n) : box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
       if (said !== undefined) onAreas.set(area.n, said);
     }
   }
@@ -175,8 +177,8 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     onDoubts,
     onAreas,
     onPage: areasOf(page)?.said || undefined,
+    ordered: shown === null ? null : (areasOf(shown.page)?.ordered ?? false),
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
-    saving,
     sending,
     saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
     pageSaveProblem: saveProblem?.from === "page" ? saveProblem.text : null,
@@ -185,9 +187,15 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     answer: (reply) => {
       void save(reply, "panel");
     },
-    note: (box: DrawnBox) => {
+    note: ({ area, box }, said) => {
       if (shown === null) throw new Error("a note was put on an area of a page that isn't shown");
-      return keepAreas(shown.page, withNote(areasOf(shown.page), shown, box), "panel");
+      if (area.flow) return save({ on: "flow", page: shown.page, flow: area.n, said }, "panel");
+      if (box === null) throw new Error("a note was put on an area with no place on the page");
+      return keepAreas(shown.page, withNote(areasOf(shown.page), shown, { ...box, said }), "panel");
+    },
+    order: (ordered) => {
+      const current = areasOf(page);
+      if (current !== undefined) void keepAreas(page, { ...current, ordered }, "panel");
     },
     draw: (box: DrawnBox) => {
       return keepAreas(page, withDrawnBox(areasOf(page), page, box), "page");
