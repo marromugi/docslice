@@ -34,7 +34,7 @@ func TestLibreOfficeMarkIsOfTheFileAndThePagesAndWords(t *testing.T) {
 		t.Helper()
 		deck := drawnDeck(t, content)
 		fakePrograms(t, map[string]string{"pdftotext": strings.Replace(read, was, now, 1)})
-		m, err := LibreOffice{}.Mark(deck)
+		m, err := Printed{LibreOffice{}}.Mark(deck)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestLibreOfficeMarkFailsWithoutADrawing(t *testing.T) {
 	fakePrograms(t, map[string]string{"pdftotext": "no pages"})
 	fails := func(what, path, words string) {
 		t.Helper()
-		if m, err := (LibreOffice{}).Mark(path); err == nil || m != (Mark{}) || !strings.Contains(err.Error(), words) {
+		if m, err := (Printed{LibreOffice{}}).Mark(path); err == nil || m != (Mark{}) || !strings.Contains(err.Error(), words) {
 			t.Errorf("%s: %+v, %v; want %q", what, m, err, words)
 		}
 	}

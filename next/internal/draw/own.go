@@ -25,10 +25,14 @@ import (
 )
 
 // Own is the program's own drawing of a sheet: SVG from the file's XML, turned into a PDF by a browser, read with
-// poppler. Charts and EMF images are not drawn by it. Where LibreOffice is present it draws them: a chart takes
-// the place of its hole, an EMF image is placed as a PNG. A linked picture whose saved image is not drawn is drawn
-// as the range of cells it shows.
-type Own struct{ browser string }
+// poppler. Charts and EMF images are not drawn by it. Where it is given a drawer of them, that draws them: a chart
+// takes the place of its hole, an EMF image is placed as a PNG. A linked picture whose saved image is not drawn is
+// drawn as the range of cells it shows.
+type Own struct {
+	browser string
+	chart   ChartDrawer // nil for none: charts stay holes
+	emf     EMFDrawer   // nil for none: EMF images are not drawn
+}
 
 var browsers = []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
 	"google-chrome", "chromium", "chromium-browser", "chrome"}
@@ -61,8 +65,9 @@ func Browser() string {
 	return ""
 }
 
-// NewOwn returns the drawer, or an error naming the program it lacks.
-func NewOwn() (*Own, error) {
+// NewOwn returns the drawer, which has its charts and EMF images drawn by the drawers given, each nil for none; or an
+// error naming the program it lacks.
+func NewOwn(chart ChartDrawer, emf EMFDrawer) (*Own, error) {
 	browser := Browser()
 	if browser == "" {
 		return nil, errors.New("the own drawer needs a Chromium browser (set DOCSLICE_BROWSER to its program)")
@@ -72,7 +77,7 @@ func NewOwn() (*Own, error) {
 			return nil, fmt.Errorf("the own drawer needs `%s` on PATH (poppler)", tool)
 		}
 	}
-	return &Own{browser}, nil
+	return &Own{browser, chart, emf}, nil
 }
 
 // Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
@@ -100,7 +105,7 @@ func SheetSVG(path string, page *model.Page, metafile func(part string) []byte) 
 	return withLinked(drawing, path, page, metafile)
 }
 
-// metafile returns the PNG of LibreOffice's picture of an EMF image of the workbook, or nil. The pictures of a
+// metafile returns the PNG of the EMF drawer's picture of an EMF image of the workbook, or nil. The pictures of a
 // workbook are made in a folder of their own and kept only once all are made, so a failed making is made again.
 func (o *Own) metafile(path, part string) ([]byte, error) {
 	kept, err := fileCache(path)
@@ -109,10 +114,10 @@ func (o *Own) metafile(path, part string) ([]byte, error) {
 	}
 	folder := filepath.Join(kept, "metafiles")
 	if st, err := os.Stat(folder); err != nil || !st.IsDir() {
-		if _, err := exec.LookPath("soffice"); err != nil {
+		if o.emf == nil {
 			return nil, nil
 		}
-		if err := makeMetafiles(path, kept, folder); err != nil {
+		if err := makeMetafiles(o.emf, path, kept, folder); err != nil {
 			return nil, err
 		}
 	}
@@ -123,7 +128,7 @@ func (o *Own) metafile(path, part string) ([]byte, error) {
 	return data, err
 }
 
-func makeMetafiles(path, kept, folder string) (err error) {
+func makeMetafiles(by EMFDrawer, path, kept, folder string) (err error) {
 	defer ooxml.Caught(&err)
 	z, err := ooxml.Open(path)
 	if err != nil {
@@ -143,7 +148,7 @@ func makeMetafiles(path, kept, folder string) (err error) {
 		return err
 	}
 	defer os.RemoveAll(making)
-	if _, err := EMFPictures(emfs, making, pageDPI); err != nil {
+	if _, err := by.EMFPictures(emfs, making, pageDPI); err != nil {
 		return err
 	}
 	if err := os.Rename(making, folder); err != nil {
@@ -154,13 +159,13 @@ func makeMetafiles(path, kept, folder string) (err error) {
 	return nil
 }
 
-// ChartPicture returns the file of LibreOffice's picture of a sheet that is a chart and nothing else, or "".
+// ChartPicture returns the file of the chart drawer's picture of a sheet that is a chart and nothing else, or "".
 func (o *Own) ChartPicture(path string, number int) (string, error) {
 	page, err := sheet(path, number)
 	if err != nil {
 		return "", err
 	}
-	found, err := charts(path)
+	found, err := o.charts(path)
 	if err != nil {
 		return "", err
 	}
@@ -190,7 +195,7 @@ func (o *Own) webPage(path string, page *model.Page) (web string, holes int, err
 	}
 	var drawn map[string]chart
 	if chartHole.MatchString(drawing) {
-		if drawn, err = charts(path); err != nil {
+		if drawn, err = o.charts(path); err != nil {
 			return "", 0, err
 		}
 	}

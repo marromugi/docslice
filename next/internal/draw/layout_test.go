@@ -351,13 +351,13 @@ func TestLibreOfficeSaysWhenSofficeMadeNoPDF(t *testing.T) {
 		if err := writeZip(path, blankDocx); err != nil {
 			t.Fatal(err)
 		}
-		_, err := LibreOffice{}.Pages(path)
+		_, err := Printed{LibreOffice{}}.Pages(path)
 		if err == nil || !strings.Contains(err.Error(), "made no PDF of "+path) || !strings.Contains(err.Error(), "docslice doctor") {
 			t.Errorf("%s: %v", name, err)
 		}
-		_, _, sizeErr := LibreOffice{}.Size(path, 1)
-		_, wordsErr := LibreOffice{}.Words(path, 1)
-		_, picturesErr := LibreOffice{}.Pictures(path, 1)
+		_, _, sizeErr := Printed{LibreOffice{}}.Size(path, 1)
+		_, wordsErr := Printed{LibreOffice{}}.Words(path, 1)
+		_, picturesErr := Printed{LibreOffice{}}.Pictures(path, 1)
 		for what, e := range map[string]error{"Size": sizeErr, "Words": wordsErr, "Pictures": picturesErr} {
 			if e == nil || err == nil || e.Error() != err.Error() {
 				t.Errorf("%s: %s says %v, Pages says %v", name, what, e, err)
@@ -521,13 +521,13 @@ func TestLibreOfficeReadsThePageAskedFor(t *testing.T) {
 	if err := os.WriteFile(pdf, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if w, h, err := (LibreOffice{}).Size(path, 3); w != 200 || h != 100 || err != nil {
+	if w, h, err := (Printed{LibreOffice{}}).Size(path, 3); w != 200 || h != 100 || err != nil {
 		t.Errorf("Size = %v x %v, %v", w, h, err)
 	}
-	if _, err := (LibreOffice{}).Words(path, 3); err != nil {
+	if _, err := (Printed{LibreOffice{}}).Words(path, 3); err != nil {
 		t.Errorf("Words: %v", err)
 	}
-	if got, err := (LibreOffice{}).Pictures(path, 3); err == nil { // the pdftohtml here writes no file
+	if got, err := (Printed{LibreOffice{}}).Pictures(path, 3); err == nil { // the pdftohtml here writes no file
 		t.Errorf("Pictures = %v and no error", got)
 	}
 	for program, want := range map[string]string{"pdfinfo": "-f 3 -l 3 " + pdf, "pdftotext": "-f 3 -l 3 " + pdf, "pdftohtml": "-f 3 -l 3 -zoom 3 " + pdf} {

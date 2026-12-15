@@ -55,13 +55,13 @@ func TestNewChoosesTheDrawer(t *testing.T) {
 		name, path, env string
 		want            Drawer
 	}{
-		{"", "deck.pptx", "", &LibreOffice{}},
-		{"", "letter.DOCX", "", &LibreOffice{}},
-		{"", "book.XLSX", "", &Own{"/a/browser"}},
-		{"", "book.xlsm", "", &Own{"/a/browser"}},
-		{"", "notes.txt", "", &LibreOffice{}},
-		{"", "deck.pptx", "own", &Own{"/a/browser"}},
-		{"libreoffice", "book.xlsx", "own", &LibreOffice{}},
+		{"", "deck.pptx", "", &Printed{LibreOffice{}}},
+		{"", "letter.DOCX", "", &Printed{LibreOffice{}}},
+		{"", "book.XLSX", "", &Own{"/a/browser", LibreOffice{}, LibreOffice{}}},
+		{"", "book.xlsm", "", &Own{"/a/browser", LibreOffice{}, LibreOffice{}}},
+		{"", "notes.txt", "", &Printed{LibreOffice{}}},
+		{"", "deck.pptx", "own", &Own{"/a/browser", LibreOffice{}, LibreOffice{}}},
+		{"libreoffice", "book.xlsx", "own", &Printed{LibreOffice{}}},
 	} {
 		t.Setenv("DOCSLICE_DRAW", c.env)
 		got, err := New(c.name, c.path)
@@ -198,7 +198,7 @@ func TestEMFPicturesLeavesOutWhatHasNoSize(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // LibreOffice is never run
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	folder := filepath.Join(t.TempDir(), "out")
-	got, err := EMFPictures(map[string][]byte{"flat.emf": emf(0, 0, 100, 0), "tiny.emf": emf(0, 0, 1, 1)}, folder, 96)
+	got, err := LibreOffice{}.EMFPictures(map[string][]byte{"flat.emf": emf(0, 0, 100, 0), "tiny.emf": emf(0, 0, 1, 1)}, folder, 96)
 	if err != nil || len(got) != 0 {
 		t.Errorf("EMFPictures = %v, %v; want none", got, err)
 	}
@@ -220,7 +220,7 @@ func TestEMFPicturesSize(t *testing.T) {
 	folder := t.TempDir()
 	// 25.4 by 12.7 mm at 96 dpi is 96 by 48 pixels; 300 by 30 mm is larger than the page and is shrunk to lie on it,
 	// then drawn at its own size: 1134 by 113 pixels at 96 dpi.
-	got, err := EMFPictures(map[string][]byte{"a.emf": emf(0, 0, 2540, 1270), "b.emf": emf(0, 0, 30000, 3000)}, folder, 96)
+	got, err := LibreOffice{}.EMFPictures(map[string][]byte{"a.emf": emf(0, 0, 2540, 1270), "b.emf": emf(0, 0, 30000, 3000)}, folder, 96)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,17 +305,17 @@ func TestWebPageLeavesAChartHoleWithoutLibreOffice(t *testing.T) {
 }
 
 func TestOwnHandlesSheetsOnly(t *testing.T) {
-	o := &Own{"/a/browser"}
+	o := &Own{browser: "/a/browser"}
 	if _, err := o.Picture("deck.pptx", 1); err == nil {
 		t.Error("Own drew a slide")
 	}
 	if _, err := o.TextLines("letter.docx", 1); err == nil {
 		t.Error("Own drew a document")
 	}
-	if n, err := (LibreOffice{}).Undrawn("deck.pptx", 1); n != 0 || err != nil {
+	if n, err := (Printed{LibreOffice{}}).Undrawn("deck.pptx", 1); n != 0 || err != nil {
 		t.Error("LibreOffice leaves charts undrawn")
 	}
-	if _, err := (LibreOffice{}).Picture("book.xlsx", 1); err == nil || !strings.Contains(err.Error(), "handles .pptx and .docx only") {
+	if _, err := (Printed{LibreOffice{}}).Picture("book.xlsx", 1); err == nil || !strings.Contains(err.Error(), "handles .pptx and .docx only") {
 		t.Error("LibreOffice drew a sheet")
 	}
 }
@@ -325,7 +325,7 @@ func TestOwnDrawsASheet(t *testing.T) {
 		t.Skip("runs a browser")
 	}
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
-	o, err := NewOwn()
+	o, err := NewOwn(forSheets())
 	if err != nil {
 		t.Skip(err)
 	}
@@ -372,7 +372,7 @@ func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(kept, "sheet1.pdf.holes"), []byte("0"), 0o644); err != nil { // left by a version that kept it
 			t.Fatal(err)
 		}
-		_, err = (&Own{fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
+		_, err = (&Own{browser: fakeBrowser(t, printed+"\nexit 0")}).Picture(path, 1)
 		want := "sheet 1 could not be drawn: the browser printed no PDF of its 637 x 410 px page, likely too large to print"
 		if !errors.As(err, &NotDrawn{}) || err.Error() != want {
 			t.Errorf("printing %q: %v; want %q", printed, err, want)
@@ -389,7 +389,7 @@ func TestABrowserThatFailsStops(t *testing.T) {
 	for _, browser := range []string{fakeBrowser(t, "echo half > \"$pdf\"\nexit 1"), filepath.Join(t.TempDir(), "no-browser")} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		path := book(t)
-		_, err := (&Own{browser}).Picture(path, 1)
+		_, err := (&Own{browser: browser}).Picture(path, 1)
 		if err == nil || errors.As(err, &NotDrawn{}) {
 			t.Errorf("%s: %v; want an error that is not NotDrawn", browser, err)
 		}
@@ -409,7 +409,7 @@ func TestABrowserThatFailsIsQuoted(t *testing.T) {
 	} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		printWithin(t, 2*time.Second)
-		_, err := (&Own{fakeBrowser(t, c.browser)}).Picture(book(t), 2)
+		_, err := (&Own{browser: fakeBrowser(t, c.browser)}).Picture(book(t), 2)
 		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
 			t.Errorf("%s:\n%v; want it to end with %q", c.browser, err, c.want)
 		}
@@ -457,7 +457,7 @@ func TestABrowserThatFailsAfterPrintingHasPrinted(t *testing.T) {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		printWithin(t, 2*time.Second)
 		path := book(t)
-		_, _, err := (&Own{fakeBrowser(t, "printf '"+c.pdf+"' > \"$pdf\"\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\n"+c.end)}).pdf(path, 1)
+		_, _, err := (&Own{browser: fakeBrowser(t, "printf '"+c.pdf+"' > \"$pdf\"\necho \""+c.said+"\" >&2\necho 'Teardown watchdog expired; recording dump and terminating.' >&2\n"+c.end)}).pdf(path, 1)
 		if (err == nil) != c.printed || errors.As(err, &NotDrawn{}) {
 			t.Errorf("said %q: %v; want printed %v", c.said, err, c.printed)
 		}
@@ -480,7 +480,7 @@ func TestABrowserLeavesNothingToWaitFor(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	began := time.Now()
-	_, err := (&Own{browser}).Picture(path, 1)
+	_, err := (&Own{browser: browser}).Picture(path, 1)
 	if took := time.Since(began); took > 10*time.Second {
 		t.Errorf("took %v", took)
 	}
@@ -491,7 +491,7 @@ func TestABrowserLeavesNothingToWaitFor(t *testing.T) {
 		t.Errorf("the temporary folder held %q, %v", during, err)
 	}
 	t.Setenv("TMPDIR", filepath.Join(tmp, "none"))
-	if _, err := (&Own{browser}).Picture(path, 1); !errors.Is(err, os.ErrNotExist) {
+	if _, err := (&Own{browser: browser}).Picture(path, 1); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("no temporary folder: %v", err)
 	}
 }
@@ -507,7 +507,7 @@ func printWithin(t *testing.T, limit time.Duration) {
 func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	said := filepath.Join(t.TempDir(), "args")
-	(&Own{fakeBrowser(t, "printf '%s\\n' \"$@\" > '"+said+"'\nexit 1")}).Picture(book(t), 1)
+	(&Own{browser: fakeBrowser(t, "printf '%s\\n' \"$@\" > '"+said+"'\nexit 1")}).Picture(book(t), 1)
 	args, err := os.ReadFile(said)
 	if err != nil {
 		t.Fatal(err)
@@ -521,7 +521,7 @@ func TestTheBrowserIsKeptOffTheKeychain(t *testing.T) {
 func TestABrowserThatTakesTooLongStops(t *testing.T) {
 	t.Setenv("DOCSLICE_CACHE", t.TempDir())
 	printWithin(t, 100*time.Millisecond)
-	_, err := (&Own{fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
+	_, err := (&Own{browser: fakeBrowser(t, "exec sleep 5")}).Picture(book(t), 1)
 	if err == nil || !strings.HasSuffix(err.Error(), "could not print sheet 1 in 100ms") {
 		t.Errorf("%v; want could not print sheet 1 in 100ms", err)
 	}
