@@ -232,7 +232,7 @@ func (b *building) linesQuestion(f *Flow) *Question {
 	}
 	number := map[*node]int{}
 	q := Question{Key: LinesKey, Question: asked("フロー図の線を、絵のとおりに全部書き出してください。数字は箱と文字に付けた番号です"),
-		Write: "lines= に続けて、線を 1 本ずつ空白で区切って書く。a>b は a から b への矢印、a-b は矢印のない線。ラベルは :ラベル で付ける。" +
+		Write: "lines= に続けて、線を 1 本ずつ空白で区切って書く。a>b は a から b への矢印、a-b は矢印のない線、点線は a~>b と a~b。ラベルは :ラベル で付け、空白を含むなら \"ラベル\" と囲む。" +
 			"例: lines=1>2 2>3:はい 2>4:いいえ 4-5。線が 1 本もなければ lines=-"}
 	var boxes []model.Box
 	for k, p := range b.picks {
