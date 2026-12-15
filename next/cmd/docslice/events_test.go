@@ -30,6 +30,7 @@ func TestMain(m *testing.M) {
 	}
 	program, here = filepath.Join(dir, "docslice"), filepath.Join(dir, "here")
 	os.Setenv("DOCSLICE_CACHE", filepath.Join(dir, "cache"))
+	os.Unsetenv("DOCSLICE_OFFICE") // a test that chooses none means LibreOffice
 	if err := os.Mkdir(here, 0o755); err != nil {
 		panic(err)
 	}

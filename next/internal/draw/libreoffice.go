@@ -14,7 +14,10 @@ import (
 )
 
 // LibreOffice is the office program run as `soffice`. It plays every role.
-type LibreOffice struct{}
+type LibreOffice struct {
+	profile string        // the folder its PDFs are made with the profile and font settings of; "" for the cache
+	limit   time.Duration // how long making a PDF may take; 0 for as long as any run
+}
 
 var (
 	_ PDFMaker    = LibreOffice{}
@@ -36,13 +39,19 @@ func (LibreOffice) Name() string { return "libreoffice" }
 
 func (LibreOffice) Product() string { return "LibreOffice" }
 
-func (LibreOffice) PDF(src, out string) error {
-	cache, err := CacheDir()
-	if err != nil {
-		return err
+func (l LibreOffice) PDF(src, out string) error {
+	cache, limit := l.profile, l.limit
+	if cache == "" {
+		var err error
+		if cache, err = CacheDir(); err != nil {
+			return err
+		}
+	}
+	if limit == 0 {
+		limit = running
 	}
 	folder := filepath.Dir(out)
-	if err := office(cache, "--convert-to", "pdf", "--outdir", folder, src); err != nil {
+	if err := officeWithin(limit, cache, "--convert-to", "pdf", "--outdir", folder, src); err != nil {
 		return err
 	}
 	made := filepath.Join(folder, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))+".pdf") // soffice names it after the file
@@ -116,9 +125,12 @@ func fontsConf(cache string) (string, error) {
 // inURL writes a path as a file URL holds it: LibreOffice fails or hangs on these characters left as they are.
 var inURL = strings.NewReplacer("%", "%25", " ", "%20", "#", "%23", "?", "%3F")
 
+// running is how long one run of LibreOffice is given.
+const running = 600 * time.Second
+
 // office runs LibreOffice with its own profile, so a conversion never touches the user's LibreOffice settings.
 func office(cache string, args ...string) error {
-	return officeWithin(600*time.Second, cache, args...)
+	return officeWithin(running, cache, args...)
 }
 
 // officeWithin is office, stopped after the limit.

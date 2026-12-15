@@ -70,7 +70,7 @@ func TestNewChoosesTheDrawer(t *testing.T) {
 		}
 	}
 	t.Setenv("DOCSLICE_DRAW", "")
-	if _, err := New("paint", "x.pptx"); err == nil || err.Error() != "unknown drawer 'paint'; one of: libreoffice, own" {
+	if _, err := New("paint", "x.pptx"); err == nil || err.Error() != "unknown drawer 'paint'; one of: libreoffice, microsoft, own" {
 		t.Errorf("New(paint) error = %v", err)
 	}
 }
