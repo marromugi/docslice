@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", createdAt: "2026-12-11T08:00:00Z" };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
 
 /** Stubs fetch with one that answers when the returned function is called. */
 function holdAnswer() {
@@ -56,6 +56,7 @@ it("says it is adding the chosen file, then that it is added, and tells the list
   expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
   expect(screen.getByRole("status").classList.contains("text-error")).toBe(false);
   expect(onAdded).toHaveBeenCalledTimes(1);
+  expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ name: "book.xlsx" }), true);
   expect(input().disabled).toBe(false);
 });
 
@@ -67,6 +68,7 @@ it("says the file is already in the list when the app has it", async () => {
   answer(new Response(JSON.stringify({ document: sent }), { status: 200 }));
   expect(await screen.findByText("This file is already in the list, as book.xlsx.")).toBeDefined();
   expect(onAdded).toHaveBeenCalledTimes(1);
+  expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ name: "book.xlsx" }), false);
 });
 
 it("takes a dropped file", async () => {

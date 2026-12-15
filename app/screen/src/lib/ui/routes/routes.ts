@@ -8,8 +8,8 @@ function counting(text: string | null | undefined): number | undefined {
 }
 
 /** Reads the view a URL's path and query name. The path's first segment is the run's token; `documents/<id>` under
- * it is a document, at the page its `page` query names, or page 1 when that is not a whole number from 1. Any other
- * path is the document list. */
+ * it is a document, at the page its `page` query names, or page 1 when that is not a whole number from 1; `folder` is
+ * the folder its `name` query names, when that is not empty. Any other path is the document list. */
 export function parseRoute(pathname: string, search: string): Route {
   const segments = pathname.split("/").filter((segment) => segment !== "");
   const [token, ...rest] = segments;
@@ -17,6 +17,10 @@ export function parseRoute(pathname: string, search: string): Route {
   if (rest.length === 2 && rest[0] === "documents") {
     const id = counting(rest[1]);
     if (id !== undefined) return { root, view: { screen: "document", id, page: counting(new URLSearchParams(search).get("page")) ?? 1 } };
+  }
+  if (rest.length === 1 && rest[0] === "folder") {
+    const folder = new URLSearchParams(search).get("name");
+    if (folder !== null && folder !== "") return { root, view: { screen: "folder", folder } };
   }
   return { root, view: { screen: "documents" } };
 }
@@ -26,6 +30,8 @@ export function pathOf(root: string, view: View): string {
   switch (view.screen) {
     case "documents":
       return root;
+    case "folder":
+      return `${root}folder?${new URLSearchParams({ name: view.folder }).toString()}`;
     case "document":
       return `${root}documents/${String(view.id)}?page=${String(view.page)}`;
     default: {

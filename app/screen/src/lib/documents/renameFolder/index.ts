@@ -1,0 +1,1 @@
+export { renameFolder } from "./renameFolder";

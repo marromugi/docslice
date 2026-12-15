@@ -447,6 +447,12 @@ func (b *building) done(md []string, body string) *Flow {
 		lines[i] = clean(line, "")
 	}
 	f.Texts = [][]string{lines}
+	for _, n := range b.alone {
+		f.Alone = append(f.Alone, n.box)
+	}
+	for _, n := range b.guessed {
+		f.Guessed = append(f.Guessed, n.box)
+	}
 	for _, s := range b.spots {
 		f.Boxes = append(f.Boxes, s.box)
 		if !s.asked {

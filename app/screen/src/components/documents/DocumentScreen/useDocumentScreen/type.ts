@@ -1,4 +1,4 @@
-import type { LinkProps } from "@/hooks/common/useRoute";
+import type { Crumb } from "@/components/ui/Breadcrumbs";
 import type { ReadState } from "@/hooks/documents/useRead";
 import type { Shown } from "@/lib/documents/draftItems";
 import type { Doubt } from "@/lib/documents/readPage";
@@ -10,8 +10,8 @@ export type UseDocumentScreen = {
   name: string | null;
   /** The document is slides (.pptx); false until it is read. */
   slides: boolean;
-  /** Back to the document list. */
-  back: LinkProps;
+  /** The views above this one: the document list, then the document's folder when it is in one and is read. */
+  trail: Crumb[];
   pages: ReadState<PageItem[]>;
   /** What the shown page is called. */
   title: string;

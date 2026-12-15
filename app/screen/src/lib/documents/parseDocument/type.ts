@@ -6,5 +6,7 @@ export type Document = {
   file: string;
   /** Absolute path of the WORK folder. */
   work: string;
+  /** The folder it is filed in on this screen; empty for none. */
+  folder: string;
   createdAt: Date;
 };

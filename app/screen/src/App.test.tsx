@@ -46,8 +46,8 @@ it("lists each document with the line that slices it in Claude Code", async () =
   serve(
     JSON.stringify({
       documents: [
-        { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", createdAt: "2026-12-11T08:00:00Z" },
-        { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-10T08:00:00Z" },
+        { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", createdAt: "2026-12-11T08:00:00Z" },
+        { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", createdAt: "2026-12-10T08:00:00Z" },
       ],
     }),
   );
@@ -70,9 +70,9 @@ it("starts each name with the picture of its kind, read from the file or, with n
   serve(
     JSON.stringify({
       documents: [
-        { id: 3, name: "deck.xlsx", file: "/d/3/deck.pptx", work: "/d/3/work", createdAt: "2026-12-11T08:00:00Z" },
-        { id: 2, name: "old.xlsx", file: "", work: "/w/old", createdAt: "2026-12-10T08:00:00Z" },
-        { id: 1, name: "notes.txt", file: "", work: "/w/notes", createdAt: "2026-12-09T08:00:00Z" },
+        { id: 3, name: "deck.xlsx", file: "/d/3/deck.pptx", work: "/d/3/work", folder: "", createdAt: "2026-12-11T08:00:00Z" },
+        { id: 2, name: "old.xlsx", file: "", work: "/w/old", folder: "", createdAt: "2026-12-10T08:00:00Z" },
+        { id: 1, name: "notes.txt", file: "", work: "/w/notes", folder: "", createdAt: "2026-12-09T08:00:00Z" },
       ],
     }),
   );
@@ -94,14 +94,14 @@ it("tells the person what to do when the app refuses the page", async () => {
 });
 
 it("says to add again a document the app holds no copy of", async () => {
-  serve(JSON.stringify({ documents: [{ id: 1, name: "old.xlsx", file: "", work: "/w/old", createdAt: "2026-12-10T08:00:00Z" }] }));
+  serve(JSON.stringify({ documents: [{ id: 1, name: "old.xlsx", file: "", work: "/w/old", folder: "", createdAt: "2026-12-10T08:00:00Z" }] }));
   renderApp();
   expect(await screen.findByText("No copy of the file: add it again.")).toBeDefined();
   expect(screen.queryByText(/docslice:slice/)).toBeNull();
 });
 
 it("lists the document added once the upload is done", async () => {
-  const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
+  const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
   let listed: unknown[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
@@ -123,7 +123,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   const answers: ((r: Response) => void)[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
-      const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" };
+      const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
       return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
@@ -136,7 +136,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   const reloaded = answers.at(-1);
   const first = answers.at(-2);
   if (reloaded === undefined || first === undefined) throw new Error(`expected two list requests, got ${String(answers.length)}`);
-  reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-11T08:00:00Z" }] })));
+  reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" }] })));
   expect(await screen.findByTitle("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   first(new Response('{"documents":[]}'));
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -150,8 +150,8 @@ it("shows each document's progress in its row", async () => {
         new Response(
           JSON.stringify({
             documents: [
-              { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", createdAt: "2026-12-11T08:00:00Z" },
-              { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", createdAt: "2026-12-10T08:00:00Z" },
+              { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", createdAt: "2026-12-11T08:00:00Z" },
+              { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", createdAt: "2026-12-10T08:00:00Z" },
             ],
           }),
         ),
