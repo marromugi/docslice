@@ -30,6 +30,7 @@ var commands = map[string]command{
 	"grid":     {[]string{"file", "work"}, []string{"hidden", "pages", "cols"}, 0, grid},
 	"document": {[]string{"file", "work"}, []string{"hidden"}, 0, document},
 	"arrange":  {[]string{"what", "file", "work"}, nil, 0, arrange},
+	"shape":    {[]string{"what", "file", "work", "piece"}, nil, 1, shape},
 	"answer":   {[]string{"file", "work", "page", "doubt", "choice"}, []string{"from", "area", "kind"}, 3, answer},
 	"rules":    {nil, nil, 0, rules},
 	"doctor":   {nil, nil, 0, doctor},
@@ -286,9 +287,47 @@ func arrange(a args) error {
 				fmt.Println("  " + p)
 			}
 		}
+		if len(r.Shaped)+len(r.ShapesNotUsed) > 0 {
+			fmt.Printf("shaped %d | shapes not used %d\n", len(r.Shaped), len(r.ShapesNotUsed))
+			for _, n := range r.ShapesNotUsed {
+				fmt.Printf("  %s is written as it was: %s\n", n.Piece, n.Why)
+			}
+		}
 		a.log.Write(events.Done, arrangedOf(r))
 	default:
 		return usage{"argument what: invalid choice: '" + a.said["what"] + "' (choose from 'list', 'apply')"}
+	}
+	return nil
+}
+
+// shape lists the pieces whose areas keep a comment on how they read, or checks the shape written for one.
+func shape(a args) error {
+	folder, piece := work.Folder(a.said["work"]), a.said["piece"]
+	switch a.said["what"] {
+	case "list":
+		if piece != "" {
+			return usage{"unrecognized arguments: " + piece}
+		}
+		l, err := steps.ListShapes(a.said["file"], folder)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("pieces to shape %d | with a comment and not shaped %d -> %s\n", l.Pieces, l.NotShaped, l.Path)
+	case "check":
+		if piece == "" {
+			return usage{"the following arguments are required: piece"}
+		}
+		why, err := steps.CheckShape(a.said["file"], folder, piece)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			fmt.Printf("%s: the shape is not used: %s\n", piece, why)
+			return nil
+		}
+		fmt.Printf("%s: the shape holds every text of the piece once, as it is\n", piece)
+	default:
+		return usage{"argument what: invalid choice: '" + a.said["what"] + "' (choose from 'list', 'check')"}
 	}
 	return nil
 }

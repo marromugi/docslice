@@ -24,6 +24,7 @@ type Piece struct {
 	Kind  string
 	Label string
 	Text  string
+	Shape *Shape // of an area whose areas.json keeps a comment on how it reads
 }
 
 // pieces returns the document's pieces in its order, from the pages that have areas, and the pages' titles.
@@ -64,7 +65,7 @@ func piecesOf(r read.Reader, d draw.Drawer, file string, folder work.Folder) ([]
 			out = append(out, one)
 			continue
 		}
-		_, p, _, err := placePage(r, d, file, n, folder, func() (int, error) { return 0, nil })
+		page, p, _, err := placePage(r, d, file, n, folder, func() (int, error) { return 0, nil })
 		if err != nil {
 			return nil, nil, err
 		}
@@ -76,6 +77,9 @@ func piecesOf(r read.Reader, d draw.Drawer, file string, folder work.Folder) ([]
 			for _, a := range p.areas {
 				if strconv.Itoa(a.n) == b.key {
 					one.Kind, one.Label = a.kind, a.label
+					if a.reshape != "" {
+						one.Shape = shapeAsked(page, n, a)
+					}
 				}
 			}
 			out = append(out, one)
@@ -130,6 +134,8 @@ type Arranged struct {
 	PiecesChanged      []string
 	Problems           []string
 	Moved              int
+	Shaped             []string       // the pieces written in the shape kept for them
+	ShapesNotUsed      []ShapeNotUsed // the shapes kept for a piece and not written; the piece is written as it was
 }
 
 var (
@@ -169,9 +175,14 @@ func Arrange(file string, folder work.Folder) (*Arranged, error) {
 }
 
 func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
-	byID := map[string]Piece{}
+	byID, shapes := map[string]Piece{}, map[string]*keptShape{}
 	for _, b := range found {
 		byID[b.ID] = b
+		kept, err := shapeKept(folder, b)
+		if err != nil {
+			return nil, err
+		}
+		shapes[b.ID] = kept
 	}
 	data, err := os.ReadFile(filepath.Join(string(folder), "outline.json"))
 	if err != nil {
@@ -182,7 +193,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 		return nil, fmt.Errorf("outline.json: %w", err)
 	}
 	said, _ := parsed.(pyjson.Object)
-	out := &Arranged{Pieces: len(found), Omitted: []string{}, NotInTheOutline: []string{}, PiecesChanged: []string{}, Problems: []string{}}
+	out := &Arranged{Pieces: len(found), Omitted: []string{}, NotInTheOutline: []string{}, PiecesChanged: []string{}, Problems: []string{}, Shaped: []string{}}
 	for _, v := range said.List("omit") {
 		if id, ok := v.(string); ok {
 			if _, there := byID[id]; there {
@@ -192,6 +203,23 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	}
 	var md, used []string
 	level := 0
+	// place returns a piece as it is written: in the shape kept for it, when that holds its texts as they are
+	written := map[string]string{}
+	place := func(b Piece, asHeading bool) string {
+		text := b.Text
+		switch kept := shapes[b.ID]; {
+		case kept == nil:
+		case kept.why != "":
+			out.ShapesNotUsed = append(out.ShapesNotUsed, ShapeNotUsed{b.ID, kept.why})
+		case asHeading:
+			out.ShapesNotUsed = append(out.ShapesNotUsed, ShapeNotUsed{b.ID, "the outline makes the piece a heading"})
+		default:
+			text = kept.text
+			out.Shaped = append(out.Shaped, b.ID)
+		}
+		written[b.ID] = text
+		return text
+	}
 	problem := func(format string, a ...any) { out.Problems = append(out.Problems, fmt.Sprintf(format, a...)) }
 	for k, v := range said.List("outline") {
 		e, _ := v.(pyjson.Object)
@@ -231,7 +259,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 			continue
 		}
 		used = append(used, b.ID)
-		text := b.Text
+		text := place(b, madeHeading)
 		if !madeHeading && title.MatchString(text) { // a title placed as it is
 			level = 1
 		}
@@ -266,7 +294,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	if len(left) > 0 { // nothing goes missing by being forgotten
 		md = append(md, "<!-- 並べ方に無かったもの -->", "")
 		for _, id := range left {
-			md = append(md, "<!-- "+id+" -->", byID[id].Text, "")
+			md = append(md, "<!-- "+id+" -->", place(byID[id], false), "")
 		}
 		out.NotInTheOutline = left
 	}
@@ -274,7 +302,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	// the pieces are copied, not rewritten: each placed piece's lines are in the document as they were
 	copied := asCopied.ReplaceAllString(doc, "")
 	for _, id := range append(append([]string(nil), used...), left...) {
-		if !strings.Contains(copied, asCopied.ReplaceAllString(byID[id].Text, "")) {
+		if !strings.Contains(copied, asCopied.ReplaceAllString(written[id], "")) {
 			out.PiecesChanged = append(out.PiecesChanged, id)
 		}
 	}
@@ -287,8 +315,16 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	if err := os.WriteFile(filepath.Join(string(folder), "arranged.md"), []byte(doc), 0o644); err != nil {
 		return nil, err
 	}
-	return out, work.WriteJSON(filepath.Join(string(folder), "arranged.json"), pyjson.Object{{Key: "pieces", Value: out.Pieces}, {Key: "placed", Value: out.Placed},
+	kept := pyjson.Object{{Key: "pieces", Value: out.Pieces}, {Key: "placed", Value: out.Placed},
 		{Key: "omitted", Value: out.Omitted}, {Key: "not_in_the_outline", Value: out.NotInTheOutline}, {Key: "headings_added", Value: out.HeadingsAdded},
 		{Key: "headings_from_pieces", Value: out.HeadingsFromPieces}, {Key: "pieces_changed", Value: out.PiecesChanged}, {Key: "problems", Value: out.Problems},
-		{Key: "moved", Value: out.Moved}})
+		{Key: "moved", Value: out.Moved}}
+	if len(out.Shaped)+len(out.ShapesNotUsed) > 0 { // a work folder that keeps no shape has the file it always had
+		notUsed := make([]any, len(out.ShapesNotUsed))
+		for i, n := range out.ShapesNotUsed {
+			notUsed[i] = pyjson.Object{{Key: "piece", Value: n.Piece}, {Key: "why", Value: n.Why}}
+		}
+		kept = append(kept, pyjson.Member{Key: "shaped", Value: out.Shaped}, pyjson.Member{Key: "shapes_not_used", Value: notUsed})
+	}
+	return out, work.WriteJSON(filepath.Join(string(folder), "arranged.json"), kept)
 }

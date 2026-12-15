@@ -84,7 +84,7 @@ claude plugin update docslice@docslice
 |---|---|
 | スキル `docslice:slice` | 資料を文書にする一周の進め方。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない）。始める時に、資料を画面の一覧に足す（Word の文書は、画面がまだ扱えないので足さない） |
 | スキル `docslice:ui` | 画面のアプリを起動して、開く URL を渡す。`/docslice:ui` と打つか、画面を開きたいと言う。Claude Code を閉じると止まる |
-| サブエージェント `docslice:worker` | 絵を見て決める作業（領域、怪しい所、並べ方）をすべて受け持つ作業役。既定は安いモデル（Haiku） |
+| サブエージェント `docslice:worker` | 絵を見て決める作業（領域、怪しい所、並べ方、領域の整形）をすべて受け持つ作業役。既定は安いモデル（Haiku） |
 
 作業役への指示は [skills/slice/](skills/slice/) にある。CLI を自分のエージェントから使う時も、そのまま手順として使える。
 
@@ -104,7 +104,7 @@ claude plugin update docslice@docslice
 | 4 | 読むかどうかを答える | Human |
 | 5 | ページごとに、絵を見て領域を決め、文書を作る | Agent |
 | 6 | 怪しい所を確かめて直す。決められないものは残す | Agent |
-| 7 | 文書の順番と見出しを整える | Agent |
+| 7 | 文書の順番と見出しを整える。スライドの、読み方のコメントを付けた領域は、文字を変えずに並べ方と形を整える | Agent |
 | 8 | できたファイルと、残った怪しい所の数を伝える | Agent |
 | 9 | `arranged.md` を読む。違う所があれば、`/docslice:ui` で画面を開いて答えや指摘を書き、送ると出てくる 1 行を貼る（Word の文書は画面で開けないので、領域の分け方の違う所を言葉で伝える） | Human |
 | 10 | 送られたものを取り込み、そのページを確かめて直し、直ったものと直せなかったものを伝える | Agent |
@@ -127,7 +127,10 @@ docslice document FILE WORK      # 3. 全体をつなぐ
 docslice answer FILE WORK ...    # 4. 怪しい所に答える（答えるたびに作り直す）
 docslice arrange list FILE WORK  # 5. 文書をかたまりの一覧にする
 #    エージェントが WORK/outline.json を書く（順番と見出し）
-docslice arrange apply FILE WORK #    並べた文書
+docslice shape list FILE WORK    # 6. コメント（reshape）のある領域を一覧にする（スライドだけ）
+#    エージェントが WORK/pN/shape_K.md を書く（その領域の文字の並べ方と形）
+docslice shape check FILE WORK pN-K  # その整形が、領域の文字をそのまま持っているか
+docslice arrange apply FILE WORK # 7. 並べた文書。文字が合う整形は、その領域の文字の代わりに置く
 ```
 
 Excel の非表示のシートを読むかどうかは `--hidden include|skip`（`grid`、`build`、`document`）で決める。何も言わなければ読む。答えは `WORK/hidden.json` に残る。`docslice pages FILE` が、非表示のシートを `hidden p2 名前` の形で出す。
@@ -151,7 +154,8 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 | ファイル | 中身 |
 |---|---|
 | `document.md` | ページ順の文書 |
-| `arranged.md` | 順番と見出しを整えた文書 |
+| `arranged.md` | 順番と見出しを整えた文書。整形のある領域は、整えた形で出る |
+| `shapes.md`、`pN/shape_K.md` | コメントのある領域の一覧と、エージェントが書いた領域ごとの整形 |
 | `doubts.json` | 残っている怪しい所と、文字の数の確かめ |
 | `pN/page.md`、`pN/area_K.png`、`pN/note_K.png` | ページごとの文書と、図の絵、脚注になった絵 |
 | `pN/flow_K.json`、`pN/flow_K.svg` | フロー図の構造（レーンとその入れ子・箱とそのレーン・線と、それぞれの出どころ）と、そこから描き直した図 |
@@ -177,6 +181,23 @@ docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 
 部品は `picture`（ファイルの絵）、`words`（段落と表）、フロー図には `steps`（番号つきの手順）、`mermaid`、`redraw`（構造から描き直した図）。フロー図に `mermaid` と `steps` の両方を書けば、Mermaid の図と番号つきの手順が、書いた順に 1 つずつ置かれる。
 
+## 領域を整える
+
+今ある種類では書ききれない領域（図形で描いた表、循環図など）は、スライドに限り、種類はそのままにして、`areas.json` のその領域に読み方のコメントを残せる。
+
+```json
+{"from": "C2", "to": "J6", "kind": "figure", "label": "…", "reshape": "Plan から時計回りに回る循環図。箱の横の文はその箱の説明"}
+```
+
+コメントは、領域の種類にも範囲にも、`build` が作る `page.md` と `document.md` にも影響しない。文書ができたあとで、エージェントが領域ごとに、その領域の文字を並べ直した Markdown（整形）を `WORK/pN/shape_K.md` に書く。`arrange apply` は、整形が次のとおりの時だけ、`arranged.md` でその領域の文字の代わりに置く。絵のある領域は、絵のあとに置く。
+
+- その領域にあるファイルの文字（段落と表のセル。文書に書かれていたかどうかによらない）の全部が、1 回ずつ、まるごと入っている。
+- ほかにあるのは、Markdown の記号（`#`、`-`、`1.`、`>`、`**`、`|`、`<br>`）と空白だけ。
+
+言葉を足した、字を変えた、1 つ漏らした、2 回書いた、段落を途中で切った、コメントのない領域に書いた、のどれでも、その整形は使われない。領域は整える前のまま出て、理由が `arrange apply` の出力と `arranged.json` の `shapes_not_used` に出る。文書に出る文字は、整形に書かれたものではなく、ファイルの文字で、空白もファイルのまま（文字の中の改行は `<br>`）。
+
+並べ方がコメントに沿っているか、絵と合っているかは、CLI は確かめない。フロー図、Word の文書のページ、シートの領域は整えない。
+
 ## 文字の出どころ
 
 文書に書く文字は、ファイル（XML）から読んだものを使う。絵の画素から文字を読むことはない。
@@ -200,6 +221,7 @@ docslice build FILE WORK --flow picture,mermaid,redraw --table picture,words
 - ファイルの文字が、文書に書かれたか、図の中にあるか、省かれたかのどれかになっていること。書いたはずの文字が文書に見つからなければ、怪しい所にする。
 - フロー図で、ファイルに結びつきの記録がなく位置から決めた所と、決めきれなかった所を、構造のデータに残すこと。決めきれなかった所は質問にする。
 - 並べ替えで、かたまりが 1 回ずつ使われ、中身が変わらないこと。
+- 領域の整形が、その領域の文字を、1 つも変えず、漏らさず、足さずに持っていること。そうでない整形は使わない。
 
 ## テスト
 

@@ -47,6 +47,8 @@ func TestFactsOfEachResult(t *testing.T) {
 		{"arrange apply", arrangedOf(&steps.Arranged{Pieces: 13, Placed: 14, Omitted: []string{"p1-1"}, NotInTheOutline: []string{"p1-2"}, HeadingsAdded: 15, HeadingsFromPieces: 16,
 			PiecesChanged: []string{"p1-3"}, Problems: []string{"entry 1: no piece p9-9"}, Moved: 17}),
 			`{"pieces":13,"placed":14,"omitted":["p1-1"],"not_in_the_outline":["p1-2"],"headings_added":15,"headings_from_pieces":16,"pieces_changed":["p1-3"],"problems":["entry 1: no piece p9-9"],"moved":17}`},
+		{"arrange apply that read shapes", arrangedOf(&steps.Arranged{Shaped: []string{"p1-2"}, ShapesNotUsed: []steps.ShapeNotUsed{{Piece: "p1-3", Why: `text that is not the area's as it is: "秘密"`}}}),
+			`{"pieces":0,"placed":0,"omitted":[],"not_in_the_outline":[],"headings_added":0,"headings_from_pieces":0,"pieces_changed":[],"problems":[],"moved":0,"shaped":["p1-2"],"shapes_not_used":["p1-3"]}`},
 	} {
 		data, err := json.Marshal(c.got)
 		if err != nil {
