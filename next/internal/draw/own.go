@@ -83,14 +83,20 @@ func NewOwn(chart ChartDrawer, emf EMFDrawer) (*Own, error) {
 // cache is the folder for what is made from the file as it is now. A sheet's picture holds the pictures the chart
 // drawer and the EMF drawer made, so the folder is theirs.
 func (o *Own) cache(path string) (string, error) {
-	chart, emf := "none", "none"
+	chart, emf := o.offices()
+	return fileCache(path, chart+"-"+emf)
+}
+
+// offices returns the names of what draws the charts and the EMF images, "none" for nothing.
+func (o *Own) offices() (chart, emf string) {
+	chart, emf = "none", "none"
 	if o.chart != nil {
 		chart = o.chart.Name()
 	}
 	if o.emf != nil {
 		emf = o.emf.Name()
 	}
-	return fileCache(path, chart+"-"+emf)
+	return chart, emf
 }
 
 // Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.

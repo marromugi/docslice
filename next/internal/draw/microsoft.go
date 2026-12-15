@@ -138,8 +138,7 @@ func (m Microsoft) Installed(app string) (string, error) {
 	return strings.TrimSpace(string(said)), nil
 }
 
-// PDF has Word or PowerPoint open a copy of the file and save it as a PDF. A copy, so that closing it without saving
-// never closes the file itself, open in the app with changes not yet saved. The app is left running.
+// PDF has Word or PowerPoint save the file as a PDF.
 func (m Microsoft) PDF(src, out string) error {
 	app, script := Word, documentToPDF
 	switch strings.ToLower(filepath.Ext(src)) {
@@ -152,10 +151,17 @@ func (m Microsoft) PDF(src, out string) error {
 	if err := onAMac("have LibreOffice make it here"); err != nil {
 		return err
 	}
+	return m.saved(app, script, src, filepath.Base(src), filepath.Base(src)+" needs it", out) // of the same name, for a FILENAME field
+}
+
+// saved has the app open a copy of the file, named as, and save it as a PDF at out; needing says what needs the app,
+// for when it is not installed. A copy, so that closing it without saving never closes the file itself, open in the
+// app with changes not yet saved. The app is left running.
+func (m Microsoft) saved(app, script, src, as, needing, out string) error {
 	if where, err := m.Installed(app); err != nil {
 		return err
 	} else if where == "" {
-		return fmt.Errorf("%s is not installed on this Mac, and %s needs it; `docslice doctor` says what can be drawn here", app, filepath.Base(src))
+		return fmt.Errorf("%s is not installed on this Mac, and %s; `docslice doctor` says what can be drawn here", app, needing)
 	}
 	dir := filepath.Join(filepath.Dir(out), "asked") // always the same: a FILENAME field can show it
 	if err := os.RemoveAll(dir); err != nil {        // what a run that was stopped left
@@ -165,7 +171,7 @@ func (m Microsoft) PDF(src, out string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	copied := filepath.Join(dir, filepath.Base(src)) // of the same name, for a FILENAME field
+	copied := filepath.Join(dir, as)
 	if err := copyFile(src, copied); err != nil {
 		return err
 	}
