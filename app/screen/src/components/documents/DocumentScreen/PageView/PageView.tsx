@@ -28,7 +28,7 @@ export function PageView(props: PageViewProps) {
           {view.selected === null || built === undefined ? (
             <>
               {view.area === null ? null : (
-                <AreaKind area={view.area.area} areas={built?.areas ?? []} kind={view.area.kind} disabled={view.area.disabled} onKind={view.setAreaKind} />
+                <AreaKind area={view.area.area} kind={view.area.kind} shared={view.area.shared} disabled={view.area.disabled} onKind={view.setAreaKind} />
               )}
               <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
             </>

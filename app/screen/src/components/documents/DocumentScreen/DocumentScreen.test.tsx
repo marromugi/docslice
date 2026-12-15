@@ -2008,16 +2008,51 @@ it("takes the box out when the area is given its own kind back with nothing writ
   ]);
 });
 
-it("offers no kind for an area while a drawn box is selected, and none of another area at the very place", async () => {
+/** Page 1 with these areas after its own, until the test ends. */
+function withAreas(...more: object[]) {
   const [status, page] = page1;
   const { areas } = page as { areas: object[] };
-  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: [...areas, { n: 3, kind: "text", label: "", box: [10, 5, 80, 10], pageMdLines: null, flow: false }] }];
+  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: [...areas, ...more] }];
+}
+
+it("offers no kind for an area while a drawn box is selected, for one that shares its place with another, or for one with no size", async () => {
+  withAreas({ n: 3, kind: "text", label: "", box: [10, 5, 80, 10], pageMdLines: null, flow: false }, { n: 4, kind: "note", label: "", box: [10, 60, 0, 10], pageMdLines: null, flow: false });
   await openWith([drawnAt(0.5, 0.5)]);
-  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
-  const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).options].map((o) => o.value);
+  expect(screen.getByText("Drag over the page to draw a box; click an area to select it and change its kind.")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" }).options].map((o) => o.value);
   expect(offered).toContain("omit");
-  expect(offered).not.toContain("text");
   expect(offered).not.toContain("?");
   fireEvent.click(screen.getByRole("button", { name: "Box A, note" }));
   expect(screen.queryByRole("combobox", { name: /^Kind of area/ })).toBeNull();
+  letGo();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  expect(within(screen.getByRole("group", { name: "Area 1" })).getByText("shares its place with another area: draw a box to give it a kind")).toBeDefined();
+  expect(screen.queryByRole("combobox", { name: /^Kind of area/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Area 4,/ }));
+  expect(screen.queryByRole("group", { name: "Area 4" })).toBeNull();
+  expect(changes()).toEqual([]);
+});
+
+it("gives no area a kind while a change is being saved, or on a full page but to an area that has a box", async () => {
+  const boxes = Array.from({ length: 51 }, (_, i) => ({ kind: "note", at: [(i % 10) / 10, 0.9 + Math.floor(i / 10) / 100, 0.05, 0.005], said: "" }));
+  await openWith([...boxes, { kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "" }]);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 2" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  await giveKind(1, "text");
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).disabled).toBe(true);
+  await answered();
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [...boxes, { kind: "text", at: [0.1, 0.1, 0.8, 0.2], said: "" }] }]]);
+});
+
+it("says a kind the app refused over the page, and leaves the area's kind", async () => {
+  await openWith();
+  feedback.refuseSave = "the app is down";
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1,/ }));
+  await giveKind(1, "text");
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(await within(screen.getByRole("region", { name: "Page" })).findByText("Couldn't save it: the app is down.")).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).value).toBe("title");
 });

@@ -286,6 +286,7 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	atArea2 := 0
 	for _, step := range steps {
 		// The screen's test has areas 1 and 2 elsewhere than the book.
 		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
@@ -316,14 +317,20 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 		}
 		for i := range kept[0].Boxes { // told apart by what was said and linked; where other boxes land is reply's test
 			b := &kept[0].Boxes[i]
-			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) && (!reflect.DeepEqual(b.Over, []int{2}) || !near(b.Box, box)) {
-				t.Errorf("%s: box %s, sent at area 2 (%v), is at %v over %v", step.Does, b.Letter, box, b.Box, b.Over)
+			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) {
+				atArea2++
+				if !reflect.DeepEqual(b.Over, []int{2}) || !near(b.Box, box) {
+					t.Errorf("%s: box %s, sent at area 2 (%v), is at %v over %v", step.Does, b.Letter, box, b.Box, b.Over)
+				}
 			}
 			b.Box, b.Over = [4]float64{}, nil
 		}
 		if g, w := fmt.Sprintf("%+v", kept[0]), fmt.Sprintf("%+v", want); g != w {
 			t.Errorf("%s: area_feedback.json holds\n%s, want\n%s", step.Does, g, w)
 		}
+	}
+	if bytes.Contains(data, []byte("[0.1, 0.4, 0.4, 0.5]")) && atArea2 == 0 {
+		t.Errorf("%s has boxes at the screen's area 2, and none was sent at the book's", file)
 	}
 }
 

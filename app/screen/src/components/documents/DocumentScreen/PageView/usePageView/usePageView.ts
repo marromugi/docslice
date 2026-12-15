@@ -3,7 +3,9 @@ import { useWrittenWords } from "@/hooks/documents/useWrittenWords";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { type LinkTo, relinked } from "@/lib/documents/relinked";
+import { noteBox } from "@/lib/documents/noteBox";
 import { sameBox } from "@/lib/documents/sameBox";
+import { sharesPlace } from "@/lib/documents/sharesPlace";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
@@ -59,7 +61,7 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
   };
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
-  const area = built?.areas.find((a) => a.n === selectedArea && a.box !== null);
+  const area = built?.areas.find((a) => a.n === selectedArea && noteBox(a, built.size, "") !== null);
   return {
     built,
     canDraw,
@@ -69,7 +71,12 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
     area:
       area === undefined
         ? null
-        : { area, kind: areaKinds.get(area.n) ?? area.kind, disabled: !pictured || !drafts.ready || (full && !areaKinds.has(area.n)) },
+        : {
+            area,
+            kind: areaKinds.get(area.n) ?? area.kind,
+            shared: sharesPlace(area, built?.areas ?? [], built?.size ?? [1, 1]),
+            disabled: !pictured || !drafts.ready || (full && !areaKinds.has(area.n)),
+          },
     setAreaKind: (kind) => {
       if (area !== undefined) void onAreaKind(area.n, kind);
     },

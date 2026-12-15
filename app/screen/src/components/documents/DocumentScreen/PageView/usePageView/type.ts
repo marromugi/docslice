@@ -44,8 +44,9 @@ export type UsePageView = {
   /** The drawn box selected; null when none is. */
   selected: PageBox | null;
   /** The selected area, to give another kind while no drawn box is selected: the kind the page's boxes give it, its own
-   * when none does, and whether it can be given one now; null when no area with a place on the page is selected. */
-  area: { area: Area; kind: string; disabled: boolean } | null;
+   * when none does, whether another area is at its very place, and whether it can be given one now; null when no area a
+   * box can be put over is selected. */
+  area: { area: Area; kind: string; shared: boolean; disabled: boolean } | null;
   /** Gives the selected area kind in the draft. */
   setAreaKind: (kind: string) => void;
   /** Selects the drawn box at index in the page's areas reply, or none. */
