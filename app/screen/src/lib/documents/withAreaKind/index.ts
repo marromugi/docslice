@@ -1,0 +1,1 @@
+export { withAreaKind } from "./withAreaKind";

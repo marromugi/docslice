@@ -3,11 +3,13 @@ import { useWrittenWords } from "@/hooks/documents/useWrittenWords";
 import { maxBoxes } from "@/lib/documents/boxLetter";
 import type { DrawnBox } from "@/lib/documents/reply";
 import { type LinkTo, relinked } from "@/lib/documents/relinked";
+import { noteBox } from "@/lib/documents/noteBox";
 import { sameBox } from "@/lib/documents/sameBox";
+import { sharesPlace } from "@/lib/documents/sharesPlace";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
-  draw: "Drag over the page to draw a box; click an area to select it.",
+  draw: "Drag over the page to draw a box; click an area to select it and change its kind.",
   selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
   turnedAway: "That change wasn't made: another was still being saved. Do it again.",
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
@@ -20,7 +22,7 @@ const hints = {
  * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked
  * for after it is taken, a box is drawn or taken out, or a box is selected. What is being written of the whole page is
  * kept here, not in the bar, which shows it only while no box is selected. */
-export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange, onTakeOut, onWords, onTakeBackBoxes }: PageViewBoxes): UsePageView {
+export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds, drafts, onDraw, onChange, onTakeOut, onWords, onAreaKind, onTakeBackBoxes }: PageViewBoxes): UsePageView {
   const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
   // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
   const [turnedAway, setTurnedAway] = useState<number | null>(null);
@@ -59,12 +61,25 @@ export function usePageView({ page, boxes, words: kept, drafts, onDraw, onChange
   };
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
+  const area = built?.areas.find((a) => a.n === selectedArea && noteBox(a, built.size, "") !== null);
   return {
     built,
     canDraw,
     canEdit: pictured && drafts.ready,
     hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
     selected,
+    area:
+      area === undefined
+        ? null
+        : {
+            area,
+            kind: areaKinds.get(area.n) ?? area.kind,
+            shared: sharesPlace(area, built?.areas ?? [], built?.size ?? [1, 1]),
+            disabled: !drafts.ready || (full && !areaKinds.has(area.n)),
+          },
+    setAreaKind: (kind) => {
+      if (area !== undefined) void onAreaKind(area.n, kind);
+    },
     select: (index) => {
       const box = index === null ? undefined : boxes[index]?.box;
       setChosen(index === null || box === undefined ? null : { index, box });

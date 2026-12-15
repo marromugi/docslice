@@ -56,11 +56,14 @@ function usePage({ page }: { page: ReadState<Page> }) {
     page,
     boxes: drafts.boxes,
     words: drafts.onPage,
+    selectedArea: null,
+    areaKinds: drafts.areaKinds,
     drafts,
     onDraw: drafts.draw,
     onChange: drafts.changeBox,
     onTakeOut: drafts.takeOutBox,
     onWords: drafts.sayOfPage,
+    onAreaKind: drafts.setAreaKind,
     onTakeBackBoxes: drafts.takeBackBoxes,
   });
   return { drafts, view };

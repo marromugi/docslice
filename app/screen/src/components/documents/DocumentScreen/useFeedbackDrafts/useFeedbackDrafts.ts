@@ -12,6 +12,7 @@ import { type AreasReply, type DrawnBox, type Reply, targetOf } from "@/lib/docu
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { withAreaKind } from "@/lib/documents/withAreaKind";
 import { withBox } from "@/lib/documents/withBox";
 import { withDrawnBox } from "@/lib/documents/withDrawnBox";
 import { withPageWords } from "@/lib/documents/withPageWords";
@@ -155,6 +156,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   });
   const onDoubts = new Map<string, KeptReply>();
   const onAreas = new Map<number, string>();
+  const areaKinds = new Map<number, string>();
   for (const kept of replies) {
     const { reply } = kept;
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
@@ -169,8 +171,10 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   if (shown !== null) {
     const boxes = areasOf(shown.page)?.boxes ?? [];
     for (const { area, box } of shown.areas) {
-      const said = area.flow ? flowNotes.get(area.n) : box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)]?.said;
+      const on = box === null ? undefined : boxes[boxOnArea(boxes, shown.areas, box)];
+      const said = area.flow ? flowNotes.get(area.n) : on?.said;
       if (said !== undefined) onAreas.set(area.n, said);
+      if (on !== undefined) areaKinds.set(area.n, on.kind);
     }
   }
 
@@ -190,6 +194,7 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
     canSend: ready && items.length > 0,
     onDoubts,
     onAreas,
+    areaKinds,
     onPage: areasOf(page)?.said || undefined,
     ordered: shown === null ? null : (areasOf(shown.page)?.ordered ?? false),
     boxes: shown === null ? [] : pageBoxes(areasOf(shown.page), shown),
@@ -206,6 +211,13 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
       if (area.flow) return keepFlow(shown.page, area.n, said);
       if (box === null) throw new Error("a note was put on an area with no place on the page");
       return keepAreas(shown.page, withNote(areasOf(shown.page), shown, { ...box, said }), "panel");
+    },
+    setAreaKind: (n, kind) => {
+      const on = shown?.areas.find(({ area }) => area.n === n);
+      if (shown === null || on === undefined) throw new Error(`area ${String(n)} was given a kind on a page that isn't shown`);
+      const { area, box } = on;
+      if (box === null) throw new Error(`area ${String(n)} was given a kind, and has no place on the page`);
+      return keepAreas(shown.page, withAreaKind(areasOf(shown.page), shown, { area, box }, kind), "page");
     },
     order: (ordered) => {
       const current = areasOf(page);
