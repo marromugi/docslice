@@ -31,7 +31,8 @@ func openDocument(name, file string) (read.Reader, draw.Drawer, error) {
 	}
 	l, ok := d.(read.Layout)
 	if !ok {
-		return nil, nil, refuse("the drawer '%s' does not lay a .docx out on pages; draw it with libreoffice", draw.NameFor(name, file))
+		named, _ := draw.NameFor(name, file) // the name New made d by
+		return nil, nil, refuse("the drawer '%s' does not lay a .docx out on pages; draw it with libreoffice", named)
 	}
 	r, err := read.OpenDocx(file, l)
 	if err != nil {

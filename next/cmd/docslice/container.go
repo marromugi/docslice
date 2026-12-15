@@ -87,8 +87,10 @@ func inContainer(argv []string, a args) int {
 	if replies == "-" {
 		command = append(command, "-i")
 	}
-	if drawer := os.Getenv("DOCSLICE_DRAW"); drawer != "" {
-		command = append(command, "-e", "DOCSLICE_DRAW="+drawer)
+	for _, said := range []string{"DOCSLICE_DRAW", "DOCSLICE_OFFICE"} {
+		if value := os.Getenv(said); value != "" {
+			command = append(command, "-e", said+"="+value)
+		}
 	}
 	folders := make([]string, 0, len(mounts))
 	for folder := range mounts {
