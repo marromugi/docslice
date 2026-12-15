@@ -463,3 +463,19 @@ func TestRenderPutsAQuarterTurnedGroupAndFrameWhereTheFactsDo(t *testing.T) {
 		}
 	}
 }
+
+// A line break inside a shape's text starts a new line, as one between runs does.
+func TestRenderBreaksAShapesTextAtALineBreakInside(t *testing.T) {
+	const part = "xl/drawings/drawing1.xml"
+	data, err := os.ReadFile(filepath.Join("testdata", "sheet", filepath.FromSlash(part)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawing := strings.Replace(string(data), "<a:t>Sideways text</a:t>", "<a:t>Sideways\ntext</a:t>", 1)
+	svg := render(t, openSheet(t, map[string]string{part: drawing}), nil)
+	for _, want := range []string{`>Sideways</text>`, `>text</text>`} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+}
