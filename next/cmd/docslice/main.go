@@ -290,7 +290,7 @@ func arrange(a args) error {
 		if len(r.Shaped)+len(r.ShapesNotUsed) > 0 {
 			fmt.Printf("shaped %d | shapes not used %d\n", len(r.Shaped), len(r.ShapesNotUsed))
 			for _, n := range r.ShapesNotUsed {
-				fmt.Printf("  %s is written as it was: %s\n", n.Piece, n.Why)
+				fmt.Printf("  the shape of %s is not used: %s\n", n.Piece, n.Why)
 			}
 		}
 		a.log.Write(events.Done, arrangedOf(r))
