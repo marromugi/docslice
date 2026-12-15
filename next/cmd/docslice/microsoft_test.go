@@ -89,7 +89,7 @@ func TestTheOfficeProgramIsChosen(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	want := "the microsoft drawer needs `osascript` on PATH (macOS)"
 	if runtime.GOOS != "darwin" {
-		want = "works on a Mac only; draw with another drawer here"
+		want = "works on a Mac only; choose another drawer here"
 	}
 	if r := run(t, "--draw", "microsoft", "grid", testFile(t, "slides.pptx"), t.TempDir()); r.code != 1 || !strings.Contains(r.stderr, want) {
 		t.Errorf("--draw microsoft: exit %d, %q", r.code, r.stderr)

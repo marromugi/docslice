@@ -314,13 +314,17 @@ func TestMicrosoftNamesTheAppThatIsNotInstalled(t *testing.T) {
 		}
 	}
 	lost := Microsoft{func(context.Context, string, ...string) ([]byte, error) {
-		return []byte("execution error: Error: no AppKit (-2700)\n"), errors.New("exit status 1")
+		return []byte("a warning\nexecution error: Error: no AppKit (-2700)\n"), errors.New("exit status 1")
 	}}
 	src, out := officeFile(t, "letter.docx")
-	if err := lost.PDF(src, out); err == nil || err.Error() != "Microsoft Word could not be looked for on this Mac: execution error: Error: no AppKit (-2700) (exit status 1)" {
+	if err := lost.PDF(src, out); err == nil || err.Error() != "Microsoft Word could not be looked for on this Mac: a warning execution error: Error: no AppKit (-2700) (exit status 1)" {
 		t.Errorf("an app that cannot be looked for: %v", err)
 	}
 	gone, out := filepath.Join(t.TempDir(), "gone.pptx"), filepath.Join(t.TempDir(), "made.pdf")
+	silent := Microsoft{func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("signal: killed") }}
+	if _, err := silent.Installed(Word); err == nil || err.Error() != "Microsoft Word could not be looked for on this Mac: (signal: killed)" {
+		t.Errorf("a look that said nothing: %v", err)
+	}
 	m, all := aMac(t, []string{Word, PowerPoint}, "", writes)
 	if err := m.PDF(gone, out); !errors.Is(err, os.ErrNotExist) || len(*all) != 0 {
 		t.Errorf("a file that is not there: %v, asked %d times", err, len(*all))
@@ -414,13 +418,19 @@ func TestMicrosoftIsRefusedOffAMac(t *testing.T) {
 		t.Errorf("DrawsDocx: %v", err)
 	}
 	t.Setenv("DOCSLICE_OFFICE", "libreoffice") // what the words say to choose: the drawer named is then the one refused
-	want = why + "draw with another drawer here (--draw or DOCSLICE_DRAW: libreoffice)"
+	want = why + "choose another drawer here (--draw or DOCSLICE_DRAW)"
 	if _, err := New("microsoft", "deck.pptx"); err == nil || err.Error() != want {
 		t.Errorf("New(microsoft): %v", err)
 	}
 	t.Setenv("DOCSLICE_DRAW", "microsoft")
 	if _, err := New("", "deck.pptx"); err == nil || err.Error() != want {
 		t.Errorf("New with DOCSLICE_DRAW=microsoft: %v", err)
+	}
+	if _, err := New("", "book.xlsx"); err == nil || err.Error() != want {
+		t.Errorf("New for a sheet with DOCSLICE_DRAW=microsoft: %v", err)
+	}
+	if d, err := New("own", "book.xlsx"); err != nil || !reflect.DeepEqual(d, &Own{"/a/browser", LibreOffice{}, LibreOffice{}}) {
+		t.Errorf("New(own) for a sheet, as the words say: %#v, %v", d, err)
 	}
 	if d, err := New("libreoffice", "deck.pptx"); err != nil || !reflect.DeepEqual(d, &Printed{LibreOffice{}}) {
 		t.Errorf("New(libreoffice), as the words say: %#v, %v", d, err)

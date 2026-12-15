@@ -51,7 +51,7 @@ func onAMac(instead string) error {
 
 // NewMicrosoft returns the drawer of Microsoft Office's PDF, or an error saying what it lacks.
 func NewMicrosoft() (*Printed, error) {
-	if err := onAMac("draw with another drawer here (--draw or DOCSLICE_DRAW: libreoffice)"); err != nil {
+	if err := onAMac("choose another drawer here (--draw or DOCSLICE_DRAW)"); err != nil {
 		return nil, err
 	}
 	for _, tool := range [][2]string{{"osascript", "macOS"}, {"pdftoppm", "poppler"}, {"pdftotext", "poppler"}, {"pdfinfo", "poppler"}} {
@@ -129,7 +129,11 @@ func (m Microsoft) Installed(app string) (string, error) {
 	defer cancel()
 	said, err := m.run(ctx, whereIs, "-l", "JavaScript", "-", bundles[app])
 	if err != nil {
-		return "", fmt.Errorf("%s could not be looked for on this Mac: %s (%w)", app, strings.TrimSpace(string(said)), err)
+		why := strings.Join(strings.Fields(string(said)), " ") // one line: doctor says it in a row
+		if why != "" {
+			why += " "
+		}
+		return "", fmt.Errorf("%s could not be looked for on this Mac: %s(%w)", app, why, err)
 	}
 	return strings.TrimSpace(string(said)), nil
 }
