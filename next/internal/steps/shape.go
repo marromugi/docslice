@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/marromugi/docslice/internal/model"
@@ -96,6 +97,48 @@ func shapeKept(folder work.Folder, b Piece) (*keptShape, error) {
 	return &keptShape{text: strings.Join(md, "\n")}, nil
 }
 
+var shapeFileName = regexp.MustCompile(`^shape_(.+)\.md$`)
+
+// shapesOfNoPiece returns the shapes kept in the pages' folders for pieces the document does not have, as an area
+// whose number changed leaves them.
+func shapesOfNoPiece(folder work.Folder, pieces map[string]Piece) ([]ShapeNotUsed, error) {
+	pages, err := os.ReadDir(string(folder))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []ShapeNotUsed
+	for _, page := range pages {
+		if !page.IsDir() || !strings.HasPrefix(page.Name(), "p") {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(string(folder), page.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			m := shapeFileName.FindStringSubmatch(f.Name())
+			if m == nil {
+				continue
+			}
+			id := page.Name() + "-" + m[1]
+			if _, there := pieces[id]; there {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(string(folder), page.Name(), f.Name()))
+			if err != nil {
+				return nil, err
+			}
+			if pytext.Strip(string(data)) != "" {
+				out = append(out, ShapeNotUsed{id, "the document has no piece " + id})
+			}
+		}
+	}
+	return out, nil
+}
+
 // ShapeListing is what listing the pieces to shape made.
 type ShapeListing struct {
 	Pieces    int // the pieces to shape
@@ -161,7 +204,7 @@ func listShapes(found []Piece, file string, folder work.Folder) (*ShapeListing, 
 	}
 	head := []string{fmt.Sprintf("# %s の整える領域（%d 個）", filepath.Base(file), out.Pieces), ""}
 	if len(not) > 0 {
-		md = append(append(md, "## コメントがあり、整えない領域", ""), append(not, "")...)
+		md = append(append(md, "コメントがあり、整えない領域:", ""), append(not, "")...)
 	}
 	return out, os.WriteFile(out.Path, []byte(strings.Join(append(head, md...), "\n")), 0o644)
 }

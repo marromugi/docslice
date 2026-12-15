@@ -6,6 +6,7 @@ package shape
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -25,11 +26,18 @@ var inner = []string{"**", "<br>"}
 const lineBreak = "<br>"
 
 var (
-	lead = regexp.MustCompile(`^(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|[0-9]+[.)][ \t]+)`) // a heading, a quote, a list item
-	rule = regexp.MustCompile(`^\|[ \t:|-]+$`)                                          // the line under a table's first row
+	lead    = regexp.MustCompile(`^(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|[0-9]+[.)][ \t]+)`) // a heading, a quote, a list item
+	rule    = regexp.MustCompile(`^\|[ \t:|-]+$`)                                          // the line under a table's first row
+	picture = regexp.MustCompile(`^!\[[^\]]*\]\(`)
 )
 
-// tries bounds how many readings of a form are tried: texts that begin alike can be read in many ways.
+// The headings a form may write are below the ones an outline gives the document.
+const shallowest = 3
+
+// breaks are the white space that ends a line.
+const breaks = "\n\v\f\r\u0085\u2028\u2029"
+
+// tries bounds how many readings of one line or cell are tried: texts that begin alike can be read in many ways.
 const tries = 20000
 
 func isSpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
@@ -41,8 +49,10 @@ type text struct {
 }
 
 type writer struct {
-	texts []*text
-	tried int
+	texts  []*text // as the area has them
+	longer []*text // the longer first: a line that is one text is read as that text, not as shorter ones side by side
+	tried  int
+	broken bool // a reading failed at a line break the form writes inside a text that has none
 }
 
 // Write returns the form with each of the texts written in it as the text itself is. It returns NotKept when the
@@ -54,17 +64,29 @@ func Write(form string, texts []string) (string, error) {
 			w.texts = append(w.texts, &text{runes: []rune(s)})
 		}
 	}
+	w.longer = append(w.longer, w.texts...)
+	sort.SliceStable(w.longer, func(i, j int) bool { return len(w.longer[i].runes) > len(w.longer[j].runes) })
 	var out []string
+	rows := 0 // of the table the line before belongs to
 	for _, line := range strings.Split(strings.ReplaceAll(form, "\r\n", "\n"), "\n") {
+		line = strings.Map(func(r rune) rune { // a line of the form stays one line of what is written
+			if strings.ContainsRune(breaks, r) {
+				return ' '
+			}
+			return r
+		}, line)
 		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 		rest := strings.TrimRightFunc(line[len(indent):], isSpace)
+		if !strings.HasPrefix(rest, "|") {
+			rows = 0
+		}
 		switch {
 		case rest == "":
 			out = append(out, "")
-		case strings.HasPrefix(rest, "!["):
+		case picture.MatchString(rest):
 			return "", notKept("a picture is written in it; the area's picture is placed before it")
 		case strings.HasPrefix(rest, "|"):
-			if rule.MatchString(rest) {
+			if rows++; rows == 2 && rule.MatchString(rest) {
 				out = append(out, indent+rest)
 				continue
 			}
@@ -127,14 +149,23 @@ func cellsOf(row string) []string {
 // line writes a line that is no row of a table: the marks it leads with, then its texts. A text that begins as a
 // mark does ("1. ", "- ") is read as the text first.
 func (w *writer) line(rest string) (string, error) {
+	numbered := false
 	for at := 0; ; {
 		written, err := w.unit([]rune(rest[at:]), false)
 		if err == nil {
 			return rest[:at] + written, nil
 		}
 		m := lead.FindString(rest[at:])
-		if m == "" {
+		switch {
+		case m == "":
 			return "", err // of the line without its marks
+		case m[0] == '#' && strings.Count(m, "#") < shallowest:
+			return "", notKept("a heading above %s is written: %q", strings.Repeat("#", shallowest), shown([]rune(rest)))
+		case m[0] >= '0' && m[0] <= '9':
+			if numbered || len(strings.TrimRight(m, " \t")) > 4 { // one number of a list, not figures
+				return "", err
+			}
+			numbered = true
 		}
 		at += len(m)
 	}
@@ -143,11 +174,15 @@ func (w *writer) line(rest string) (string, error) {
 // unit writes what stands in one line or one cell: whole texts not yet written, each once, with marks and white space
 // around them.
 func (w *writer) unit(said []rune, cell bool) (string, error) {
+	w.tried, w.broken = 0, false
 	if out, ok := w.read(said, 0, cell, false); ok {
 		return strings.TrimFunc(out, isSpace), nil
 	}
-	if w.tried > tries {
+	switch {
+	case w.tried > tries:
 		return "", notKept("its texts can be read in too many ways: %q", shown(said))
+	case w.broken:
+		return "", notKept("a line break (%s) is written inside a text where the file has none: %q", lineBreak, shown(said))
 	}
 	for _, t := range w.texts {
 		if !t.written && startOf(said, t.runes, cell) {
@@ -155,7 +190,7 @@ func (w *writer) unit(said []rune, cell bool) (string, error) {
 		}
 	}
 	for _, t := range w.texts {
-		if _, _, ok := take(said, skip(said, 0, t.runes[0]), t.runes, cell, new(bool)); ok && t.written {
+		if _, _, ok := take(said, skip(said, 0, t.runes[0]), t.runes, cell, new(reading)); ok && t.written {
 			return "", notKept("text is written twice: %q", pytext.First(string(t.runes), 30))
 		}
 	}
@@ -166,30 +201,35 @@ func shown(said []rune) string { return pytext.First(pytext.Strip(string(said)),
 
 // read writes said from i on as texts not yet written, and marks them written when all of it is read.
 func (w *writer) read(said []rune, i int, cell, strong bool) (string, bool) {
-	if skip(said, i, 0) == len(said) {
-		return string(said[i:]), true
-	}
-	for k, t := range w.texts {
-		if t.written || same(w.texts[:k], t) {
+	for k, t := range w.longer {
+		if t.written || same(w.longer[:k], t) {
 			continue
 		}
 		if w.tried++; w.tried > tries {
 			return "", false
 		}
 		from := skip(said, i, t.runes[0])
-		open := strong != (strings.Count(string(said[i:from]), "**")%2 == 1)
-		j, written, ok := take(said, from, t.runes, cell, &open)
+		state := reading{strong: strong != (strings.Count(string(said[i:from]), "**")%2 == 1)}
+		j, written, ok := take(said, from, t.runes, cell, &state)
+		w.broken = w.broken || state.broken
 		if !ok {
 			continue
 		}
 		t.written = true
-		if rest, ok := w.read(said, j, cell, open); ok {
+		if rest, ok := w.read(said, j, cell, state.strong); ok {
 			return string(said[i:from]) + written + rest, true
 		}
 		t.written = false
 	}
+	if skip(said, i, 0) == len(said) { // after the texts: one that is a mark's characters is read as the text
+		return string(said[i:]), true
+	}
 	return "", false
 }
+
+// reading is what reading a text keeps: whether strong emphasis is open, and whether it met a line break the form
+// writes inside the text where the text has none.
+type reading struct{ strong, broken bool }
 
 // same reports whether a text not yet written, equal to t, stands before it: trying t again would read the same.
 func same(before []*text, t *text) bool {
@@ -228,18 +268,22 @@ func skip(said []rune, i int, next rune) int {
 }
 
 // take reads one text from said at i and returns where it ends and the text as it is written: every character of
-// the text and its own white space, with the marks said has inside it. A character of the text is read before a mark
-// that begins with it. strong follows whether strong emphasis is open, so the text's white space stays outside it.
-func take(said []rune, i int, t []rune, cell bool, strong *bool) (int, string, bool) {
+// the text and its own white space, a break in it as the mark of one, with the strong emphasis said has inside it.
+// A character of the text is read before a mark that begins with it. The text's white space stays outside the
+// emphasis.
+func take(said []rune, i int, t []rune, cell bool, state *reading) (int, string, bool) {
 	var out strings.Builder
 	for k := 0; k < len(t); {
 		space := k
 		for isSpace(t[k]) { // a text ends with no white space
 			k++
 		}
-		own := string(t[space:k])
+		own := strings.ReplaceAll(string(t[space:k]), "\r\n", "\n")
+		breaksOff := strings.ContainsAny(own, breaks)
+		for _, b := range breaks {
+			own = strings.ReplaceAll(own, string(b), lineBreak)
+		}
 		gap := skip(said, i, t[k])
-		broken := false
 		var closing, opening strings.Builder
 		for j := i; j < gap; {
 			m := mark(said, j)
@@ -250,24 +294,16 @@ func take(said []rune, i int, t []rune, cell bool, strong *bool) (int, string, b
 			j += len(m)
 			switch {
 			case m == lineBreak:
-				broken = true
-				if opening.Len() > 0 {
-					opening.WriteString(m)
-				} else {
-					closing.WriteString(m)
+				if !breaksOff {
+					state.broken = true
+					return 0, "", false
 				}
-			case *strong:
-				*strong = false
+			case state.strong:
+				state.strong = false
 				closing.WriteString(m)
 			default:
-				*strong = true
+				state.strong = true
 				opening.WriteString(m)
-			}
-		}
-		if strings.ContainsAny(own, "\n\v\f\r\u0085  ") { // a break inside a text is written as a mark: a line of the form stays one line
-			own = lineBreak
-			if broken {
-				own = ""
 			}
 		}
 		out.WriteString(closing.String() + own + opening.String())

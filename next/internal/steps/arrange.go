@@ -260,7 +260,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 		}
 		used = append(used, b.ID)
 		text := place(b, madeHeading)
-		if !madeHeading && title.MatchString(text) { // a title placed as it is
+		if !madeHeading && title.MatchString(b.Text) { // a title placed as it is
 			level = 1
 		}
 		if madeHeading {
@@ -298,6 +298,16 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 		}
 		out.NotInTheOutline = left
 	}
+	for _, id := range out.Omitted { // a shape that is kept and not written is said, wherever it is
+		if shapes[id] != nil {
+			out.ShapesNotUsed = append(out.ShapesNotUsed, ShapeNotUsed{id, "the outline omits the piece"})
+		}
+	}
+	strays, err := shapesOfNoPiece(folder, byID)
+	if err != nil {
+		return nil, err
+	}
+	out.ShapesNotUsed = append(out.ShapesNotUsed, strays...)
 	doc := strings.TrimRight(strings.Join(md, "\n"), "\n") + "\n"
 	// the pieces are copied, not rewritten: each placed piece's lines are in the document as they were
 	copied := asCopied.ReplaceAllString(doc, "")

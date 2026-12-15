@@ -94,6 +94,8 @@ func TestArrangeDoesNotUseAShapeThatIsNotTheTexts(t *testing.T) {
 		{"a paragraph cut short", "p1/shape_2.md", strings.Replace(goodShape, "first second", "first\n  - second", 1), "", "cut short"},
 		{"an area with no comment", "p1/shape_1.md", "# Quarterly report\n\nIn group\n", "", "no comment"},
 		{"a piece made a heading", "p1/shape_2.md", goodShape, `{"outline": [{"block": "p1-1"}, {"block": "p1-2", "as": "heading", "level": 2}]}`, "a heading"},
+		{"a line break inside a text", "p1/shape_2.md", strings.Replace(goodShape, "Point one", "Point<br>one", 1), "", "a line break"},
+		{"a piece there is not", "p1/shape_9.md", "x\n", "", "no piece p1-9"},
 	}
 	for _, c := range cases {
 		files := map[string]string{c.file: c.shape}
@@ -112,12 +114,33 @@ func TestArrangeDoesNotUseAShapeThatIsNotTheTexts(t *testing.T) {
 		if doc := kept(t, folder, "arranged.md"); doc != asItWas {
 			t.Errorf("%s: arranged.md:\n%s\nwant it as with no shape:\n%s", c.name, doc, asItWas)
 		}
-		if why, err := checkShape(found, folder, piece); c.outline == "" && (err != nil || !strings.Contains(why, c.why)) {
+		if why, err := checkShape(found, folder, piece); c.outline == "" && piece != "p1-9" && (err != nil || !strings.Contains(why, c.why)) {
 			t.Errorf("%s: shape check says %q, %v", c.name, why, err)
 		}
 		if said := kept(t, folder, "arranged.json"); !strings.Contains(said, `"shaped": [],`) || !strings.Contains(said, `"piece": "`+piece+`"`) {
 			t.Errorf("%s: arranged.json: %s", c.name, said)
 		}
+	}
+}
+
+// A shape kept for a piece the outline omits is said, and the document is the one with no shape.
+func TestArrangeSaysAShapeOfAnOmittedPiece(t *testing.T) {
+	outline := `{"outline": [{"block": "p1-1"}], "omit": ["p1-2"]}`
+	found, folder := shapedFolder(t, shapedAreas, map[string]string{"p1/shape_2.md": goodShape, "outline.json": outline})
+	got, err := arrangePieces(found, folder)
+	if err != nil || len(got.Shaped) != 0 || len(got.ShapesNotUsed) != 1 || got.ShapesNotUsed[0] != (ShapeNotUsed{"p1-2", "the outline omits the piece"}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// A heading a shape writes is below the outline's: the levels the outline's entries are checked by stay its own.
+func TestAShapeLeavesTheOutlinesLevelsAlone(t *testing.T) {
+	outline := `{"outline": [{"heading": "章", "level": 1}, {"heading": "節", "level": 2}, {"block": "p1-2"}, {"heading": "項", "level": 3}, {"block": "p1-1"}]}`
+	shape := "### Name (full)\n| Ann | 42 |\n\n- Point one\n- first second\n- Free text\n- Styled\n"
+	found, folder := shapedFolder(t, shapedAreas, map[string]string{"p1/shape_2.md": shape, "outline.json": outline})
+	got, err := arrangePieces(found, folder)
+	if err != nil || len(got.Shaped) != 1 || len(got.Problems) != 0 {
+		t.Errorf("%+v, %v", got, err)
 	}
 }
 
@@ -205,7 +228,7 @@ func TestACommentOnWhatIsNotShapedIsListed(t *testing.T) {
 	if err != nil || got.Pieces != 0 || got.NotShaped != 1 {
 		t.Fatalf("%+v, %v", got, err)
 	}
-	if text := kept(t, folder, "shapes.md"); !strings.Contains(text, "- p1-2 | flow | 流れ | コメント: 順に | 整えない理由: it is a flow\n") {
+	if text := kept(t, folder, "shapes.md"); strings.Count(text, "\n## ") != 0 || !strings.Contains(text, "コメントがあり、整えない領域:\n\n- p1-2 | flow | 流れ | コメント: 順に | 整えない理由: it is a flow\n") {
 		t.Errorf("shapes.md: %s", text)
 	}
 	if why, err := checkShape(found, folder, "p1-2"); err != nil || why != "it is a flow" {

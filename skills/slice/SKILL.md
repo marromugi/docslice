@@ -161,7 +161,7 @@ worker が `WORK/outline.json` を書く（手順は `${CLAUDE_SKILL_DIR}/outlin
 docslice shape list FILE WORK
 ```
 
-`pieces to shape` が 0 なら、何もせずに先へ進む。1 以上なら、`WORK/shapes.md` の `##` の行にある id（`p23-5` など）ごとに worker を 1 つ起こし、その領域の整形（`WORK/pN/shape_K.md`）を書かせる（手順は `${CLAUDE_SKILL_DIR}/shape.md`）。依頼には、コメントの言葉を書き写さない。`with a comment and not shaped` は、コメントがあっても整えない領域（フロー図など）の数で、理由は `shapes.md` の終わりにある。
+`pieces to shape` が 0 なら、何もせずに先へ進む。1 以上なら、`WORK/shapes.md` の `## ` で始まる行の先頭にある id（`p23-5` など）ごとに worker を 1 つ起こし、その領域の整形（`WORK/pN/shape_K.md`）を書かせる（手順は `${CLAUDE_SKILL_DIR}/shape.md`）。依頼には、コメントの言葉を書き写さない。`with a comment and not shaped` は、コメントがあっても整えない領域（フロー図など）の数で、理由は `shapes.md` の終わりにある。
 
 ```bash
 docslice arrange apply FILE WORK
@@ -169,7 +169,7 @@ docslice arrange apply FILE WORK
 
 出力に、置かれなかったかたまりや、変わってしまった中身が出たら、その出力を添えて worker にやり直させる。
 
-整形があると、`shaped N | shapes not used M` の行が出る。使われなかった整形（`shapes not used`）は、文字が領域のものと合わなかったもので、その領域は整える前のまま文書に出ている。理由の行を添えて、その領域の worker を 1 回だけやり直させる。それでも使われなければ、そのまま残し、最後に、どの領域が整えられなかったかと理由を利用者に伝える。
+整形があると、`shaped N | shapes not used M` の行が出る。使われなかった整形（`shapes not used`）の領域は、整える前のまま文書に出ている。理由が、文字が領域のものと合わないというもの（`text that is not the area's as it is`、`left out`、`written twice`、`cut short`、`a line break`、`a heading above ###`、`a picture`、`too many ways`）なら、理由の行を添えて、その領域の worker を 1 回だけやり直させる。それでも使われなければ、そのまま残す。それ以外の理由（並べ方でそのかたまりを見出しにした・省いた、その番号の領域がもうない、コメントがない、整えられない領域）は、worker には直せないので、やり直させない。どちらも、最後に、どの領域が整えられなかったかと理由を利用者に伝える。
 
 このあとで文書が変わった時（怪しい所に答えた、人の指摘で直した）は、`docslice arrange apply FILE WORK` をやり直す。outline.json はそのまま使う。置かれていないかたまりがあると出た時と、領域を直したページがある時（4、8）は、`arrange list` からやり直す。領域を直したページでは、領域の番号が変わって前の整形が合わなくなるので、`shape list` からやり直し、そのページのコメントのある領域を worker に整え直させる。
 
