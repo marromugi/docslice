@@ -421,7 +421,7 @@ func TestADocxAndAPptxAreKeptApart(t *testing.T) {
 		if err := os.Chtimes(path, at, at); err != nil {
 			t.Fatal(err)
 		}
-		folder, err := fileCache(path)
+		folder, err := fileCache(path, "libreoffice")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -513,7 +513,7 @@ func TestLibreOfficeReadsThePageAskedFor(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	folder, err := fileCache(path)
+	folder, err := fileCache(path, "libreoffice")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -80,6 +80,19 @@ func NewOwn(chart ChartDrawer, emf EMFDrawer) (*Own, error) {
 	return &Own{browser, chart, emf}, nil
 }
 
+// cache is the folder for what is made from the file as it is now. A sheet's picture holds the pictures the chart
+// drawer and the EMF drawer made, so the folder is theirs.
+func (o *Own) cache(path string) (string, error) {
+	chart, emf := "none", "none"
+	if o.chart != nil {
+		chart = o.chart.Name()
+	}
+	if o.emf != nil {
+		emf = o.emf.Name()
+	}
+	return fileCache(path, chart+"-"+emf)
+}
+
 // Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
 func (*Own) Mark(path string) (Mark, error) {
 	data, err := os.ReadFile(path)
@@ -108,7 +121,7 @@ func SheetSVG(path string, page *model.Page, metafile func(part string) []byte) 
 // metafile returns the PNG of the EMF drawer's picture of an EMF image of the workbook, or nil. The pictures of a
 // workbook are made in a folder of their own and kept only once all are made, so a failed making is made again.
 func (o *Own) metafile(path, part string) ([]byte, error) {
-	kept, err := fileCache(path)
+	kept, err := o.cache(path)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +338,7 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".xlsx" && ext != ".xlsm" {
 		return "", 0, errors.New("the own drawer handles Excel sheets only")
 	}
-	kept, err := fileCache(path)
+	kept, err := o.cache(path)
 	if err != nil {
 		return "", 0, err
 	}

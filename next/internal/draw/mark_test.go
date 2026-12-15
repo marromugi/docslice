@@ -14,7 +14,7 @@ func drawnDeck(t *testing.T, content string) string {
 	if err := os.WriteFile(deck, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	folder, err := fileCache(deck)
+	folder, err := fileCache(deck, "libreoffice")
 	if err != nil {
 		t.Fatal(err)
 	}

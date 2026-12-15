@@ -24,7 +24,7 @@ func (p Printed) pdf(path string) (string, error) {
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".pptx" && ext != ".docx" {
 		return "", fmt.Errorf("the %s drawer handles .pptx and .docx only: a sheet's pages in the PDF do not map to sheets", p.maker.Name())
 	}
-	folder, err := fileCache(path)
+	folder, err := fileCache(path, p.maker.Name())
 	if err != nil {
 		return "", err
 	}

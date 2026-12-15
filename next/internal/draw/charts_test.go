@@ -243,7 +243,7 @@ func TestTheChartsAreDrawnOnce(t *testing.T) {
 		if _, holes := webPageOf(t, path, 3); holes != run.holes {
 			t.Errorf("when LibreOffice %s, %d holes; want %d", run.what, holes, run.holes)
 		}
-		kept, err := fileCache(path)
+		kept, err := withLibreOffice.cache(path)
 		if err != nil {
 			t.Fatal(err)
 		}

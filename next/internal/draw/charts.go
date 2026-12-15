@@ -35,7 +35,7 @@ func (o *Own) charts(path string) (found map[string]chart, err error) {
 	if o.chart == nil || !slices.ContainsFunc(z.Names(), func(n string) bool { return strings.HasPrefix(n, "xl/charts/") }) {
 		return nil, nil
 	}
-	kept, err := fileCache(path)
+	kept, err := o.cache(path)
 	if err != nil {
 		return nil, err
 	}

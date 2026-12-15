@@ -365,7 +365,7 @@ func TestABrowserThatPrintsNoPDFLeavesTheSheetNotDrawn(t *testing.T) {
 	for _, printed := range []string{"", ": > \"$pdf\""} {
 		t.Setenv("DOCSLICE_CACHE", t.TempDir())
 		path := book(t)
-		kept, err := fileCache(path)
+		kept, err := (&Own{}).cache(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -541,7 +541,7 @@ func fakeBrowser(t *testing.T, lines string) string {
 // keptOf returns the files the own drawer keeps for sheet 1 of the file.
 func keptOf(t *testing.T, path string) []string {
 	t.Helper()
-	kept, err := fileCache(path)
+	kept, err := (&Own{}).cache(path)
 	if err != nil {
 		t.Fatal(err)
 	}
