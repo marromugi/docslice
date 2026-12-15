@@ -1,14 +1,21 @@
 import { useState } from "react";
 import { boxKinds } from "@/lib/documents/areaKind";
+import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Area } from "@/lib/documents/readPage";
 import type { UseBoxInspector } from "./type";
 
 const kindLabels: Record<string, string> = { omit: "omit: leave it out of the document", "?": "?: not chosen" };
 
+/** A box as the list of what a box can be linked to names it. */
+function targetLabel({ name, box, area }: PageBox & { name: string }): string {
+  if (area === null) return `${name} ${box.kind}`;
+  return box.kind === area.kind ? `${name}, the note on Area ${String(area.n)}` : name;
+}
+
 /** The selected box's kind, note and link as the bar over the page edits them. The note is kept here while it is
  * written and goes in the draft when it is left (onSaid); the bar is keyed by the box, so another box starts from
- * its own note. boxes are the page's boxes in the draft and areas its areas, any of which, but the box itself, it can
+ * its own note. boxes are the page's boxes and areas its areas, any of which, but the box itself, it can
  * be linked to. */
 export function useBoxInspector(
   box: PageBox,
@@ -20,6 +27,11 @@ export function useBoxInspector(
 ): UseBoxInspector {
   const [said, setSaid] = useState(box.box.said);
   const { to } = box.box;
+  const linked = typeof box.linkedTo === "number" ? `area ${String(box.linkedTo)}` : undefined;
+  // Offered still, or the list would show the box as not linked and leave no way to take the link off. Not by its
+  // number alone, which can be another area's now.
+  const missing = typeof to === "number" && !areas.some((area) => area.n === box.linkedTo && area.box !== null);
+  const link = to === undefined ? "" : typeof to === "string" ? `box ${to}` : (linked ?? "area gone");
   const keep = () => {
     if (said.trim() !== box.box.said) onSaid(said);
   };
@@ -33,15 +45,13 @@ export function useBoxInspector(
       event.preventDefault();
       keep();
     },
-    link: to === undefined ? "" : typeof to === "string" ? `box ${to}` : `area ${String(to)}`,
+    link,
     targets: [
-      ...boxes
+      ...namedBoxes(boxes)
         .filter((b) => b.index !== box.index)
-        .map(({ letter, box: other, area }) => ({
-          value: `box ${letter}`,
-          label: area === null ? `Box ${letter} ${other.kind}` : `Box ${letter}, the note on Area ${String(area.n)}`,
-        })),
+        .map((b) => ({ value: `box ${b.letter}`, label: targetLabel(b) })),
       ...areas.filter((area) => area.box !== null).map((area) => ({ value: `area ${String(area.n)}`, label: `Area ${String(area.n)} ${area.kind}` })),
+      ...(missing ? [{ value: link, label: `Area ${String(to)}, not on the page now` }] : []),
     ],
     chooseLink: (value) => {
       const [what, name] = value.split(" ");

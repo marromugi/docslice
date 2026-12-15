@@ -3,7 +3,7 @@ import type { Area } from "@/lib/documents/readPage";
 
 export type BoxInspectorProps = {
   box: PageBox;
-  /** The page's boxes in the draft. */
+  /** The page's boxes, in the draft or last sent. */
   boxes: readonly PageBox[];
   /** The page's areas. */
   areas: readonly Area[];

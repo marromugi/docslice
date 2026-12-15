@@ -41,7 +41,7 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
         }
       : document;
   const shownAreas: Shown | null =
-    read?.state === "built" ? { page, areas: read.areas.map((area) => ({ area, box: noteBox(area, read.size, "") })) } : null;
+    read?.state === "built" ? { page, size: read.size, areas: read.areas.map((area) => ({ area, box: noteBox(area, read.size, "") })) } : null;
   return {
     name: document.status === "loaded" ? document.value.document.name : null,
     back: link({ screen: "documents" }),

@@ -1,7 +1,8 @@
+import { takenBackWords } from "@/lib/documents/allTakenBack";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
 import { parseList } from "@/lib/documents/parseList";
-import type { At, DrawnBox, Reply } from "./type";
+import type { At, DrawnBox, Reply, ToArea } from "./type";
 
 function fraction(value: unknown): value is number {
   return typeof value === "number" && value >= 0 && value <= 1;
@@ -14,6 +15,15 @@ function parseAt(value: unknown): At | undefined {
   return fraction(left) && fraction(top) && fraction(width) && fraction(height) ? [left, top, width, height] : undefined;
 }
 
+function parseToArea(value: unknown): ToArea | undefined {
+  if (!isRecord(value) || typeof value.kind !== "string" || !Array.isArray(value.box) || value.box.length !== 4) return undefined;
+  const sides: unknown[] = value.box;
+  const [left, top, width, height] = sides;
+  return typeof left === "number" && typeof top === "number" && typeof width === "number" && typeof height === "number"
+    ? { kind: value.kind, box: [left, top, width, height] }
+    : undefined;
+}
+
 function parseBox(value: unknown): DrawnBox | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, said, as, to } = value;
@@ -21,7 +31,9 @@ function parseBox(value: unknown): DrawnBox | undefined {
   if (typeof kind !== "string" || typeof said !== "string" || at === undefined) return undefined;
   if (as === undefined && to === undefined) return { kind, at, said };
   if ((as !== "on" && as !== "refer") || (typeof to !== "string" && !isWholeNumber(to, 1))) return undefined;
-  return { kind, at, said, as, to };
+  if (value.toArea === undefined) return { kind, at, said, as, to };
+  const toArea = parseToArea(value.toArea);
+  return toArea === undefined ? undefined : { kind, at, said, as, to, toArea };
 }
 
 /** Turns a reply as the app keeps it into a Reply, or undefined when it isn't one of the shapes. */
@@ -29,10 +41,13 @@ export function parseReply(value: unknown): Reply | undefined {
   if (!isRecord(value) || !isWholeNumber(value.page, 1)) return undefined;
   const { page } = value;
   if (value.boxes !== undefined) {
-    const { boxes, said, ordered } = value;
+    const { boxes, said, ordered, takenBack } = value;
+    if (takenBack !== undefined && typeof takenBack !== "boolean") return undefined;
     const parsed = parseList(boxes, parseBox);
     if (parsed === undefined || (said !== undefined && typeof said !== "string") || (ordered !== undefined && typeof ordered !== "boolean")) return undefined;
-    return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false };
+    // One from before the app kept takenBack is told by its words, which the screen wrote for it.
+    const all = parsed.length === 0 && (takenBack ?? said === takenBackWords);
+    return { on: "areas", page, boxes: parsed, said: said ?? "", ordered: ordered ?? false, ...(all ? { takenBack: true } : {}) };
   }
   if (value.flow !== undefined) {
     const { flow, said } = value;
@@ -68,6 +83,7 @@ export function replyBody(reply: Reply): unknown {
         boxes: reply.boxes,
         ...(reply.said === "" ? {} : { said: reply.said }),
         ...(reply.ordered ? { ordered: true } : {}),
+        ...(reply.boxes.length === 0 ? { takenBack: reply.takenBack === true } : {}),
       };
     default: {
       const unknown: never = reply;

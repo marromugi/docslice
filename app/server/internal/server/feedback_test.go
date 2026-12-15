@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/clitest"
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
@@ -145,8 +148,8 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := jsonOf(t, `[{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"flow":3,"said":"線が違う"},
-		{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
+	if want := jsonOf(t, `[{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""},
+		{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"flow":3,"said":"線が違う"}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
 		t.Errorf("the file sent holds %s", data)
 	}
 
@@ -243,6 +246,91 @@ func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 	got := answer(t, a.h, "GET", "/api/documents/1/feedback", "", http.StatusOK)
 	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 1 || r[0].(map[string]any)["sent"] != nil || len(s) != 0 {
 		t.Errorf("after failed sends: %v, want the draft as it was and no send", got)
+	}
+}
+
+// One page's boxes, sent again and again as the screen sends them: each time the CLI is left with the boxes of that send,
+// which hold those carried over from the sends before, and a box at the very place of area 2 is over area 2 alone. The
+// screen's DocumentScreen.test.tsx makes the same replies from what a person does. Skips where the CLI can't draw sheets.
+func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
+	built := clitest.Build(t).BuildBook(t)
+	for _, steps := range []string{"sent-again.json", "page-words.json", "area-kind.json"} {
+		t.Run(steps, func(t *testing.T) { sentInTurn(t, built, steps) })
+	}
+}
+
+func sentInTurn(t *testing.T, built clitest.Document, file string) {
+	data, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []struct {
+		Does  string
+		Reply json.RawMessage
+	}
+	if err := json.Unmarshal(data, &steps); err != nil {
+		t.Fatal(err)
+	}
+	a := newFeedbackApp(t)
+	if err := os.CopyFS(a.doc.Work, os.DirFS(built.Work)); err != nil {
+		t.Fatal(err)
+	}
+	built.Work = a.doc.Work
+	areas := pageAreas(t, built, 1)
+	place, err := json.Marshal(areas[0].Box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, box := built.PageSize(t, 1), *areas[1].Box
+	onArea2, err := json.Marshal([4]float64{box[0] / size[0], box[1] / size[1], box[2] / size[0], box[3] / size[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	atArea2 := 0
+	for _, step := range steps {
+		// The screen's test has areas 1 and 2 elsewhere than the book.
+		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
+		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[0.1, 0.4, 0.4, 0.5]"), onArea2)
+		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
+		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)["send"].(map[string]any)["file"].(string)
+		if written, err := os.ReadFile(sent); err != nil || bytes.Contains(written, []byte("takenBack")) || bytes.Contains(written, []byte("toArea")) {
+			t.Errorf("%s: the file for the CLI holds the app's own members (%v): %s", step.Does, err, written)
+		}
+		got, err := built.Answer(t, sent)
+		if err != nil || got.Refused != 0 || len(got.OnAreas) != 1 {
+			t.Fatalf("%s: the CLI did not take it in: %v\n%s", step.Does, err, got.Printed)
+		}
+		var want clitest.OverAreas
+		if err := json.Unmarshal(step.Reply, &want); err != nil {
+			t.Fatal(err)
+		}
+		for i := range want.Boxes {
+			want.Boxes[i].Letter = string(rune('A' + i))
+		}
+		kept := built.AreaFeedback(t)
+		if len(kept) != 1 {
+			t.Fatalf("%s: area_feedback.json holds %d pages, want 1", step.Does, len(kept))
+		}
+		var sentAt struct{ Boxes []struct{ At json.RawMessage } }
+		if err := json.Unmarshal(step.Reply, &sentAt); err != nil {
+			t.Fatal(err)
+		}
+		for i := range kept[0].Boxes { // told apart by what was said and linked; where other boxes land is reply's test
+			b := &kept[0].Boxes[i]
+			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) {
+				atArea2++
+				if !reflect.DeepEqual(b.Over, []int{2}) || !near(b.Box, box) {
+					t.Errorf("%s: box %s, sent at area 2 (%v), is at %v over %v", step.Does, b.Letter, box, b.Box, b.Over)
+				}
+			}
+			b.Box, b.Over = [4]float64{}, nil
+		}
+		if g, w := fmt.Sprintf("%+v", kept[0]), fmt.Sprintf("%+v", want); g != w {
+			t.Errorf("%s: area_feedback.json holds\n%s, want\n%s", step.Does, g, w)
+		}
+	}
+	if bytes.Contains(data, []byte("[0.1, 0.4, 0.4, 0.5]")) && atArea2 == 0 {
+		t.Errorf("%s has boxes at the screen's area 2, and none was sent at the book's", file)
 	}
 }
 
@@ -374,4 +462,14 @@ func TestAReplyThatCanNotBeReadIsRefused(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "could not be read") {
 		t.Errorf("a body that fails: %d %q, want 400", w.Code, w.Body)
 	}
+}
+
+// near says whether two places on a page are the same but for rounding in turning one into fractions of the page and back.
+func near(a, b [4]float64) bool {
+	for i := range a {
+		if d := a[i] - b[i]; d > 1e-6 || d < -1e-6 {
+			return false
+		}
+	}
+	return true
 }

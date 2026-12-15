@@ -58,8 +58,10 @@ func TestNoContainerWithoutACache(t *testing.T) {
 // Drawing leaves nothing in the folder it runs in, whichever drawer draws.
 func TestDrawingLeavesTheCurrentFolderAsItWas(t *testing.T) {
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "soffice"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for drawer, file := range map[string]string{"own": withAChart(t), "libreoffice": testFile(t, "slides.pptx")} {
 		dir, home := t.TempDir(), t.TempDir()

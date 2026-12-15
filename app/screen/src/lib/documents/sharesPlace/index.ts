@@ -1,0 +1,1 @@
+export { sharesPlace } from "./sharesPlace";

@@ -1,0 +1,41 @@
+[
+  {
+    "does": "writes of the whole page, with no box",
+    "reply": { "page": 1, "boxes": [], "said": "この二つは、ひとつの領域", "takenBack": false }
+  },
+  {
+    "does": "draws two boxes under the same words",
+    "reply": {
+      "page": 1,
+      "boxes": [
+        { "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "" },
+        { "kind": "?", "at": [0.6, 0.5, 0.3, 0.2], "said": "" }
+      ],
+      "said": "この二つは、ひとつの領域"
+    }
+  },
+  {
+    "does": "takes back all the boxes, the words left",
+    "reply": { "page": 1, "boxes": [], "said": "この二つは、ひとつの領域", "takenBack": false }
+  },
+  {
+    "does": "takes back the words too",
+    "reply": { "page": 1, "boxes": [], "said": "前に送ったこのページの領域への指摘は、すべて取り消す", "takenBack": true }
+  },
+  {
+    "does": "draws the cut anew",
+    "reply": { "page": 1, "boxes": [{ "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "" }] }
+  },
+  {
+    "does": "writes the very words the screen has for everything taken back",
+    "reply": {
+      "page": 1,
+      "boxes": [{ "kind": "?", "at": [0.1, 0.8, 0.8, 0.1], "said": "" }],
+      "said": "前に送ったこのページの領域への指摘は、すべて取り消す"
+    }
+  },
+  {
+    "does": "takes back the box, those words left as the person's",
+    "reply": { "page": 1, "boxes": [], "said": "前に送ったこのページの領域への指摘は、すべて取り消す", "takenBack": false }
+  }
+]

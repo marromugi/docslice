@@ -14,7 +14,7 @@ export type DetailPanelProps = {
   areas: readonly number[];
   /** The selected area; null when none is. */
   selected: Shown["areas"][number] | null;
-  /** How many boxes the draft holds on the shown page, notes on its areas included. */
+  /** How many boxes stand on the shown page, notes on its areas included. */
   boxes: number;
   /** The draft, as useFeedbackDrafts gives it. */
   drafts: {
@@ -25,16 +25,17 @@ export type DetailPanelProps = {
     /** Why it couldn't be read; null when it was or is still being read. */
     readProblem: string | null;
     items: DraftItem[];
+    /** What was sent and still stands, which the draft doesn't repeat. */
+    sentItems: DraftItem[];
     onDoubts: ReadonlyMap<string, KeptReply>;
     onAreas: ReadonlyMap<number, string>;
-    onPage: { said: string; ordered: boolean } | null;
+    /** Whether the shown page is to be read in the order of its boxes; null until the page is read and built. */
+    ordered: boolean | null;
     saveProblem: string | null;
   };
   onAnswer: (reply: Reply) => void;
-  /** Puts a note on an area of the shown page in the draft. */
-  onNote: (on: Shown["areas"][number], said: string) => void;
-  /** Puts a note on the shown page as a whole in the draft. */
-  onNotePage: (said: string) => void;
+  /** Puts a note on an area of the shown page in the draft; resolves to whether the draft took it. */
+  onNote: (on: Shown["areas"][number], said: string) => Promise<boolean>;
   /** Says whether the shown page is to be read in the order of its boxes. */
   onOrder: (ordered: boolean) => void;
   onRemove: (removal: DraftRemoval) => void;

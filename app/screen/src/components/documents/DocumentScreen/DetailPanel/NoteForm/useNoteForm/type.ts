@@ -1,7 +1,4 @@
-export type UseNoteForm = {
-  text: string;
-  write: (text: string) => void;
-  /** Whether the note can go in the draft: something is written, and it isn't what the draft holds already. */
-  canAdd: boolean;
-  add: () => void;
-};
+import type { UseWrittenWords } from "@/hooks/documents/useWrittenWords";
+
+/** The words being written, of which canAdd also says that a note can be put on the area. */
+export type UseNoteForm = UseWrittenWords;

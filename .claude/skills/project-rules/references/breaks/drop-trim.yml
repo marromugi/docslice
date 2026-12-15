@@ -1,0 +1,7 @@
+id: drop-trim
+language: TypeScript
+rule:
+  pattern: $S.trim()
+fix: $S
+ignores:
+  - "**/*.test.ts"

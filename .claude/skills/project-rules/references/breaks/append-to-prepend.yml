@@ -1,0 +1,7 @@
+id: append-to-prepend
+language: TypeScript
+rule:
+  pattern: "[...$LIST, $ITEM]"
+fix: "[$ITEM, ...$LIST]"
+ignores:
+  - "**/*.test.ts"
