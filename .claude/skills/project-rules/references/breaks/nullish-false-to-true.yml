@@ -1,0 +1,15 @@
+id: nullish-false-to-true
+language: TypeScript
+rule:
+  pattern: "$A ?? false"
+fix: "$A ?? true"
+ignores:
+  - "**/*.test.ts"
+---
+id: nullish-false-to-true-tsx
+language: Tsx
+rule:
+  pattern: "$A ?? false"
+fix: "$A ?? true"
+ignores:
+  - "**/*.test.tsx"

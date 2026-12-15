@@ -1,0 +1,7 @@
+id: null-branch-shown
+language: Tsx
+rule:
+  pattern: "$C ? null : $E"
+fix: "$E"
+ignores:
+  - "**/*.test.tsx"

@@ -29,8 +29,7 @@ export type DetailPanelProps = {
     sentItems: DraftItem[];
     onDoubts: ReadonlyMap<string, KeptReply>;
     onAreas: ReadonlyMap<number, string>;
-    /** Whether the shown page is to be read in the order of its boxes; null until the page is read, and for a page
-     * without areas. */
+    /** Whether the shown page is to be read in the order of its boxes; null until the page is read and built. */
     ordered: boolean | null;
     saveProblem: string | null;
   };

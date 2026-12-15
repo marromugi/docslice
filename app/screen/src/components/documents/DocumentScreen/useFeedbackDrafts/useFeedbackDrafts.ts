@@ -146,10 +146,15 @@ export function useFeedbackDrafts(id: number, page: number, shown: Shown | null)
   });
   const onDoubts = new Map<string, KeptReply>();
   const onAreas = new Map<number, string>();
-  const flowNotes = new Map<number, string>();
   for (const kept of replies) {
     const { reply } = kept;
     if (reply.page === page && (reply.on === "answer" || reply.on === "said")) onDoubts.set(reply.id, kept);
+  }
+  // The note that stands on each flow of the page: the draft's, else the last sent, as for the boxes, so words sent
+  // aren't offered to be put in the draft again.
+  const flowNotes = new Map<number, string>();
+  for (const kept of [...all.filter((r) => r.sent !== null), ...replies]) {
+    const { reply } = kept;
     if (reply.page === page && reply.on === "flow") flowNotes.set(reply.flow, reply.said);
   }
   if (shown !== null) {

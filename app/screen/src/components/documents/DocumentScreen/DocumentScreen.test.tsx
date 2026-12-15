@@ -1672,15 +1672,20 @@ it("keeps reading in the order of the boxes through words about the page and a s
 
 it("keeps a note on a flow that was read in a reply of its own, apart from the boxes carried over a send, and sends it once", async () => {
   readFlow();
-  await openWithSent([area2Note]);
+  const onPage3 = { id: 5, target: "p3 flow 2", reply: { page: 3, flow: 2, said: "三ページ目" }, updatedAt: "2026-12-12T12:00:00Z", sent: null };
+  await openWithSent([area2Note], [onPage3]);
   fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
   const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
-  expect(note.value).toBe("");
+  expect([note.value, note.placeholder]).toEqual(["", "What was read wrong in the flow. To divide it otherwise, draw a box on the page"]);
   fireEvent.change(note, { target: { value: "矢印が逆" } });
   fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
   await screen.findByText("p1 · flow 2");
-  await send(1);
+  await send(2);
   expect(lastSent()).toEqual({ page: 1, flow: 2, said: "矢印が逆" });
+  // The note sent stands in the field, so it isn't offered to the draft again.
+  await answered();
+  expect(note.value).toBe("矢印が逆");
+  expect(screen.getByRole("button", { name: "Change it in the draft" }).hasAttribute("disabled")).toBe(true);
 
   drag([180, 90], [20, 80]);
   await screen.findByRole("group", { name: "Box B" });
@@ -1690,6 +1695,44 @@ it("keeps a note on a flow that was read in a reply of its own, apart from the b
     "POST api/documents/7/feedback/send",
   ]);
   expect(changes().filter((c) => JSON.stringify(c).includes("矢印が逆"))).toHaveLength(1);
+});
+
+it("offers reading in the order of the boxes on a built page only, unticked until it is said, and only with two boxes", async () => {
+  await openWith();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect([orderOf().checked, orderOf().disabled]).toEqual([false, true]);
+  expect(screen.getByText(/needs two boxes or more$/)).toBeDefined();
+  cleanup();
+  open("/TOKEN/documents/7?page=2");
+  fireEvent.click(await screen.findByRole("tab", { name: /^Notes/ }));
+  await answered();
+  expect(screen.queryByRole("checkbox", { name: /in the order of its boxes/ })).toBeNull();
+});
+
+it("says in the panel, not over the page, why a note on a flow or an area, or the order, wasn't kept, and keeps the words", async () => {
+  readFlow();
+  await openWith([drawnAt(0, 0.8), drawnAt(0.4, 0.8)]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  feedback.refuseSave = "the disk is full";
+  const inPanel = async () => {
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toMatch(/the disk is full/);
+    expect(screen.getByRole("region", { name: "Page" }).contains(said)).toBe(false);
+    expect(screen.getByRole("tabpanel").contains(said)).toBe(true);
+  };
+  for (const [area, name] of [[2, "Note on p1 · Area 2 flow"], [1, "Note on p1 · Area 1 title"]] as const) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Area ${String(area)}`) }));
+    const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name });
+    fireEvent.change(note, { target: { value: "書いた言葉" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+    await inPanel();
+    expect(note.value).toBe("書いた言葉");
+  }
+  fireEvent.click(orderOf());
+  await inPanel();
+  await waitFor(() => {
+    expect(orderOf().checked).toBe(false);
+  });
 });
 
 it("says over the page why the boxes couldn't be taken back or the words kept, and loses neither", async () => {
