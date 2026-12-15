@@ -24,17 +24,15 @@ type PDFMaker interface {
 // ErrNoPDF is a program that ended well and made no PDF.
 var ErrNoPDF = errors.New("made no PDF")
 
-// ChartDrawer draws the charts of a workbook.
 type ChartDrawer interface {
 	// Name is the program's name, as PDFMaker's.
 	Name() string
 	// ChartPictures draws the workbook at book, in which each chart lies alone on a sheet after the workbook's own,
 	// and returns the files of the charts' pictures, written into the folder, in the order of those sheets. nil when
-	// it made nothing of the workbook.
+	// it made nothing of the workbook. The parts of those sheets are not in the workbook's list of types.
 	ChartPictures(book, folder string) ([]string, error)
 }
 
-// EMFDrawer draws EMFs.
 type EMFDrawer interface {
 	// Name is the program's name, as PDFMaker's.
 	Name() string
