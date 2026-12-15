@@ -2,6 +2,7 @@ package read_test
 
 import (
 	"errors"
+	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -205,5 +206,49 @@ func TestPptxReadsTheChosenBranchAndLeavesOutHiddenShapes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(ids, []string{"3", "noid-1", "6"}) {
 		t.Errorf("shapes %+v, want 3, noid-1 and 6", pg.Shapes)
+	}
+}
+
+func TestPptxKeepsTheStrokeOfAFreeformAndABlockArrowOnTheShape(t *testing.T) {
+	sp := func(id, geometry, xfrm, text string) string {
+		body := ""
+		if text != "" {
+			body = `<p:txBody><a:bodyPr/><a:p><a:r><a:t>` + text + `</a:t></a:r></a:p></p:txBody>`
+		}
+		return `<p:sp><p:nvSpPr><p:cNvPr id="` + id + `" name="s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm` + xfrm + `>` +
+			`<a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm>` + geometry + `</p:spPr>` + body + `</p:sp>`
+	}
+	free := `<a:custGeom><a:pathLst><a:path w="100" h="50" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>` +
+		`<a:lnTo><a:pt x="100" y="50"/></a:lnTo></a:path></a:pathLst></a:custGeom>`
+	slide := `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">` +
+		`<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+		sp("3", free, "", "") + sp("4", `<a:prstGeom prst="rightArrow"/>`, ` flipH="1"`, "") + sp("5", `<a:prstGeom prst="rect"/>`, "", "") +
+		sp("6", `<a:prstGeom prst="rightArrow"/>`, "", "戻す") + `</p:spTree></p:cSld></p:sld>`
+	r, err := read.Open(zipDir(t, "slides", ".pptx", map[string]string{"ppt/slides/slide2.xml": slide}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	pg, err := r.Page(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.Lines) != 0 {
+		t.Errorf("a freeform or block arrow read as a line of the page: %v", pg.Lines)
+	}
+	got := map[string]*model.Line{}
+	for _, s := range pg.Shapes {
+		got[s.ID] = s.Stroke
+	}
+	w, h := 1270000/9525.0, 635000/9525.0 // the shape's size on the page
+	want := map[string][2]model.Point{"3": {{X: 0, Y: 0}, {X: w, Y: h}}, "4": {{X: w, Y: h / 2}, {X: 0, Y: h / 2}}, "6": {{X: 0, Y: h / 2}, {X: w, Y: h / 2}}}
+	for id, ends := range want {
+		ln := got[id]
+		if ln == nil || math.Hypot(ln.Ends[0].X-ends[0].X, ln.Ends[0].Y-ends[0].Y) > 1e-6 || math.Hypot(ln.Ends[1].X-ends[1].X, ln.Ends[1].Y-ends[1].Y) > 1e-6 {
+			t.Errorf("shape %s: stroke %+v, want ends %v", id, ln, ends)
+		}
+	}
+	if got["5"] != nil {
+		t.Errorf("a rectangle has a stroke: %+v", got["5"])
 	}
 }

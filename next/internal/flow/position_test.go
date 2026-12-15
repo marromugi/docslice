@@ -204,3 +204,111 @@ func TestAFlowWithNoLineTiedFindsTheLanesDrawnOnThePage(t *testing.T) {
 		t.Errorf("no lanes:\n%s", text)
 	}
 }
+
+func TestAnEndAimedAtTwoBoxesAtOnceGoesToNeither(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "申請", 20, 30, 100, 40), rect("b", "受付", 220, 10, 60, 40), rect("c", "承認", 220, 50, 60, 40)},
+		Lines:  []model.Line{stroke("l", true, pt(120, 50), pt(200, 50))}}
+	for _, e := range edges(t, page) {
+		if e == "申請>受付" || e == "申請>承認" {
+			t.Errorf("an end aimed at two boxes at once went to one: %v", edges(t, page))
+		}
+	}
+}
+
+func TestAnEndAimsPastABoxThatHoldsBothEndsOfItsLine(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("all", "全体", 0, 0, 340, 200), rect("a", "申請", 20, 30, 100, 40), rect("b", "受付", 360, 30, 100, 40)},
+		Lines:  []model.Line{stroke("l", true, pt(120, 50), pt(335, 50))}}
+	want(t, edges(t, page), "申請>受付")
+}
+
+func TestAnEndAimsAtABoxNoFartherThanThirtyPixels(t *testing.T) {
+	for _, c := range []struct {
+		gap  float64
+		want []string
+	}{{30, []string{"申請>受付"}}, {31, []string{"申請>"}}} {
+		page := &model.Page{Number: 1, Width: 600, Height: 300,
+			Shapes: []model.Shape{rect("a", "申請", 20, 30, 100, 40), rect("b", "受付", 300, 30, 100, 40)},
+			Lines:  []model.Line{stroke("l", true, pt(120, 50), pt(300-c.gap, 50))}}
+		if got := edges(t, page); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%vpx short: %v, want %v", c.gap, got, c.want)
+		}
+	}
+}
+
+func TestPiecesWithNoArrowAndTwoFreeEndsAreOneLine(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 300, 120, 100, 40)},
+		Lines:  []model.Line{stroke("p", false, pt(120, 40), pt(200, 40)), stroke("q", false, pt(200, 40), pt(200, 140), pt(300, 140))}}
+	want(t, edges(t, page), "A-B")
+}
+
+func TestALineJoinedFromPiecesIsDashedWhenAPieceIs(t *testing.T) {
+	p, q := stroke("p", false, pt(120, 40), pt(200, 40)), stroke("q", true, pt(200, 40), pt(200, 140), pt(300, 140))
+	q.Dashed = true
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 300, 120, 100, 40)}, Lines: []model.Line{p, q}}
+	f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, nil, nil, nil)
+	if f == nil || !strings.Contains(strings.Join(f.Texts[0], "\n"), "-.->") {
+		t.Errorf("the joined line is not dashed: %v", f)
+	}
+}
+
+func TestOnlyASmallTriangleWithNoTextIsAnArrowhead(t *testing.T) {
+	for _, c := range []struct {
+		head  model.Shape
+		arrow bool
+	}{
+		{model.Shape{ID: "h", Box: model.Box{X: 208, Y: 34, W: 12, H: 12}, Kind: model.KindShape, Geometry: "triangle"}, true},
+		{model.Shape{ID: "h", Box: model.Box{X: 210, Y: 30, W: 10, H: 20}, Kind: model.KindShape, Geometry: "triangle"}, false},
+		{model.Shape{ID: "h", Box: model.Box{X: 208, Y: 34, W: 12, H: 12}, Kind: model.KindShape, Geometry: "triangle", Text: "!"}, false},
+		{model.Shape{ID: "h", Box: model.Box{X: 208, Y: 34, W: 12, H: 12}, Kind: model.KindShape, Geometry: "ellipse"}, false},
+	} {
+		page := &model.Page{Number: 1, Width: 600, Height: 200,
+			Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40), c.head},
+			Lines:  []model.Line{stroke("l", false, pt(120, 40), pt(220, 40))}}
+		arrow := false
+		for _, e := range edges(t, page) {
+			arrow = arrow || strings.Contains(e, ">")
+		}
+		if arrow != c.arrow {
+			t.Errorf("%+v: %v, want an arrow %v", c.head, edges(t, page), c.arrow)
+		}
+	}
+}
+
+func TestLinesThatMeetAtABoxAreNotJoined(t *testing.T) {
+	boxes := []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 250, 100, 100, 40), rect("c", "C", 480, 20, 100, 40)}
+	touching := &model.Page{Number: 1, Width: 600, Height: 300, Shapes: boxes,
+		Lines: []model.Line{stroke("p", false, pt(120, 40), pt(300, 40), pt(300, 100)), stroke("q", false, pt(480, 40), pt(300, 40), pt(300, 100))}}
+	want(t, edges(t, touching), "A-B", "C-B")
+	p, q := stroke("p", false, pt(120, 40), pt(300, 40), pt(300, 80)), stroke("q", false, pt(480, 40), pt(300, 40), pt(300, 80))
+	p.Connects, q.Connects = [2]string{"a", "b"}, [2]string{"c", "b"}
+	p.Path, q.Path = []model.Point{pt(120, 40), pt(300, 40)}, []model.Point{pt(480, 40), pt(300, 40)}
+	p.Ends[1], q.Ends[1] = pt(300, 40), pt(300, 40)
+	tied := &model.Page{Number: 1, Width: 600, Height: 300, Shapes: boxes, Lines: []model.Line{p, q}}
+	want(t, edges(t, tied), "A-B", "C-B")
+}
+
+func TestLinesThatMeetWhereTheyAimAtABoxAreNotJoined(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 250, 100, 100, 40), rect("c", "C", 480, 20, 100, 40)},
+		Lines:  []model.Line{stroke("p", false, pt(120, 40), pt(300, 40), pt(300, 80)), stroke("q", false, pt(480, 40), pt(300, 40), pt(300, 80))}}
+	want(t, edges(t, page), "A-B", "C-B")
+}
+
+func TestPiecesJoinWhenTheirEndsAreNoMoreThanFourPixelsApart(t *testing.T) {
+	for _, c := range []struct {
+		gap  float64
+		want []string
+	}{{4, []string{"A>B"}}, {5, nil}} {
+		page := &model.Page{Number: 1, Width: 600, Height: 300,
+			Shapes: []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 300, 120, 100, 40)},
+			Lines:  []model.Line{stroke("p", false, pt(120, 40), pt(200, 40)), stroke("q", true, pt(200, 40+c.gap), pt(200, 140), pt(300, 140))}}
+		got := edges(t, page)
+		if joined := reflect.DeepEqual(got, []string{"A>B"}); joined != (c.want != nil) {
+			t.Errorf("%vpx apart: %v", c.gap, got)
+		}
+	}
+}
