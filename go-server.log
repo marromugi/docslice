@@ -1,0 +1,9 @@
+ok  	github.com/marromugi/docslice/app/cmd/docslice-app	(cached)
+?   	github.com/marromugi/docslice/app/internal/clitest	[no test files]
+ok  	github.com/marromugi/docslice/app/internal/events	7.756s
+ok  	github.com/marromugi/docslice/app/internal/reply	8.494s
+ok  	github.com/marromugi/docslice/app/internal/server	15.800s
+ok  	github.com/marromugi/docslice/app/internal/store	(cached)
+ok  	github.com/marromugi/docslice/app/internal/upload	(cached)
+ok  	github.com/marromugi/docslice/app/internal/work	(cached)
+ok  	github.com/marromugi/docslice/app/screen	(cached)

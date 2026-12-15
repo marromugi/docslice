@@ -1,0 +1,17 @@
+
+ RUN  v5.1.2 /Users/marromugi/Lab/officedoc/.claude/worktrees/feedback-instructions/app/screen
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+
+ Test Files  94 passed (94)
+      Tests  813 passed (813)
+   Start at  20:11:55
+   Duration  7.50s (environment 43%, tests 35%, import 15%, transform 6%, worker 1%)
+
+    Isolate  94 workers spawned · ~241ms startup each (spawn + environment, per file)
+             at least ~2.28s faster with isolate: false — reuses workers across files instead of one per file
+
