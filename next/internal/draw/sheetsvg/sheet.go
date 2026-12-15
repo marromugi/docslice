@@ -62,7 +62,7 @@ type sheet struct {
 	digit        float64 // the width of a digit of the workbook's first font, in px
 	digitSize    float64 // the size of that font, in px
 	merged       map[model.Cell]model.Cell
-	covered      map[model.Cell]bool
+	covered      map[model.Cell]model.Cell // the merged cell each lies under
 	anchors      []*ooxml.Node
 	drawingPart  string
 	fonts, fills []*ooxml.Node
@@ -115,7 +115,7 @@ func render(z *ooxml.Zip, index int, x, y string, width, height float64, maxRows
 
 func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sheet {
 	st := z.Tree("xl/styles.xml")
-	s := &sheet{colWidth: map[int]float64{}, rowHeight: map[int]float64{}, merged: map[model.Cell]model.Cell{}, covered: map[model.Cell]bool{},
+	s := &sheet{colWidth: map[int]float64{}, rowHeight: map[int]float64{}, merged: map[model.Cell]model.Cell{}, covered: map[model.Cell]model.Cell{},
 		drawingPart: drawingPart, fonts: st.Find(ooxml.X, "fonts").Kids(), fills: st.Find(ooxml.X, "fills").Kids(),
 		borders: st.Find(ooxml.X, "borders").Kids(), xfs: st.Find(ooxml.X, "cellXfs").Kids()}
 	digit := 8.0
@@ -250,7 +250,7 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		for r := first.Row; r <= last.Row; r++ {
 			for col := first.Col; col <= last.Col; col++ {
 				if k := (model.Cell{Row: r, Col: col}); k != first {
-					s.covered[k] = true
+					s.covered[k] = first
 				}
 			}
 		}
@@ -309,11 +309,25 @@ func (s *sheet) drawCells(c *context) {
 				}
 			}
 		}
+		place := model.Cell{Row: k.row, Col: k.col}
+		first, covered := s.covered[place]
+		if !covered {
+			first = place
+		}
+		last, merged := s.merged[first]
+		if !merged {
+			last = first
+		}
 		b := at(s.borders, ooxml.Int(xf.AttrOr("borderId", "0")), "border")
 		for _, side := range []struct {
 			name           string
 			ax, ay, bx, by float64
-		}{{"left", x0, y0, x0, y1}, {"right", x1, y0, x1, y1}, {"top", x0, y0, x1, y0}, {"bottom", x0, y1, x1, y1}} {
+			inside         bool // a merged cell shows only the borders at its own edges
+		}{{"left", x0, y0, x0, y1, k.col > first.Col}, {"right", x1, y0, x1, y1, k.col < last.Col},
+			{"top", x0, y0, x1, y0, k.row > first.Row}, {"bottom", x0, y1, x1, y1, k.row < last.Row}} {
+			if side.inside {
+				continue
+			}
 			e := b.Find(ooxml.X, side.name)
 			style, _ := e.Attr("style")
 			if style == "" {
@@ -332,11 +346,9 @@ func (s *sheet) drawCells(c *context) {
 			borders = append(borders, `<line x1="`+f1(side.ax)+`" y1="`+f1(side.ay)+`" x2="`+f1(side.bx)+`" y2="`+f1(side.by)+`" `+
 				`stroke="`+sheetColorOr(e.Find(ooxml.X, "color"), c.th, "#000")+`" stroke-width="`+width+`"`+dash+`/>`)
 		}
-		at := model.Cell{Row: k.row, Col: k.col}
-		if k.value == "" || s.covered[at] {
+		if k.value == "" || covered {
 			continue
 		}
-		last, merged := s.merged[at]
 		if merged {
 			x1, y1 = s.xs[min(last.Col, s.lastCol)+1], s.ys[min(last.Row, s.lastRow)+1]
 		}

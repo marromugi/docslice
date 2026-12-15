@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -199,5 +200,40 @@ func TestRenderReadsANumbersStyle(t *testing.T) {
 		if strings.Count(svg, text) != 1 {
 			t.Errorf("%s is drawn %d times, want once", text, strings.Count(svg, text))
 		}
+	}
+}
+
+var drawnLine = regexp.MustCompile(`<line x1="([0-9.]+)" y1="([0-9.]+)" x2="([0-9.]+)" y2="([0-9.]+)"[^>]*/>`)
+
+// A merged cell shows the borders at its own edges only, whatever its cells say inside it.
+func TestRenderDrawsNoBorderInsideAMergedCell(t *testing.T) {
+	var rows string
+	for r := 3; r <= 5; r++ {
+		rows += `<row r="` + strconv.Itoa(r) + `">`
+		for _, col := range "CDE" {
+			rows += `<c r="` + string(col) + strconv.Itoa(r) + `" s="6"/>` // a border of its own on each side
+		}
+		rows += `</row>`
+	}
+	apart := drawnLine.FindAllStringSubmatch(cutSheet(t, rows, "", "11"), -1)
+	merged := drawnLine.FindAllString(cutSheet(t, rows, `<mergeCells count="1"><mergeCell ref="C3:E5"/></mergeCells>`, "11"), -1)
+	// C3:E5 runs from x 70 to 262 and from y 40 to 100.
+	inside := func(at string, from, to float64) bool {
+		v, _ := strconv.ParseFloat(at, 64)
+		return v > from && v < to
+	}
+	var want []string
+	for _, l := range apart {
+		vertical, horizontal := l[1] == l[3], l[2] == l[4]
+		if vertical && inside(l[1], 70, 262) || horizontal && inside(l[2], 40, 100) {
+			continue
+		}
+		want = append(want, l[0])
+	}
+	if len(want) == len(apart) {
+		t.Fatal("the cells drew no border inside the merge")
+	}
+	if strings.Join(merged, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the merged cell draws\n%s\nwant\n%s", strings.Join(merged, "\n"), strings.Join(want, "\n"))
 	}
 }
