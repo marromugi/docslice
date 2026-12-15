@@ -181,3 +181,14 @@ func TestALinkDoubtListsTheShapesNoLineReachesThenTheTexts(t *testing.T) {
 	}
 	t.Errorf("no link doubt")
 }
+
+func TestALinkDoubtMarksANamelessArrowShapeBehindEveryBox(t *testing.T) {
+	arrowShape := shape("c", "", box(10, 10, 580, 280))
+	arrowShape.Geometry = "circularArrow"
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{arrowShape, shape("a", "計画", box(20, 20, 100, 40)), shape("b", "実行", box(220, 20, 100, 40)), shape("e", "評価", box(420, 200, 100, 40))},
+		Lines:  []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+	if !marked(doubtsOf(t, page, doubt.Answers{}, nil, nil), arrowShape.Box) {
+		t.Errorf("the circular arrow behind the boxes is in no link doubt")
+	}
+}

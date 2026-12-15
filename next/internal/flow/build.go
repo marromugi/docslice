@@ -153,14 +153,14 @@ type building struct {
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
 }
 
-// panel reports whether a box is a panel behind the whole flow: nameless, a preset shape (not a picture, not a
-// freeform), and holding the middle of every other box.
+// panel reports whether a box is a panel behind the whole flow: a nameless rectangle holding the middle of every
+// other box.
 func (b *building) panel(n *node) bool {
 	if n.name != "" {
 		return false
 	}
 	for i := range b.page.Shapes {
-		if s := &b.page.Shapes[i]; n.ids[s.ID] && (s.Kind == model.KindPicture || s.Geometry == "custom") {
+		if s := &b.page.Shapes[i]; n.ids[s.ID] && (s.Kind == model.KindPicture || s.Geometry != "rect" && s.Geometry != "roundRect") {
 			return false
 		}
 	}
