@@ -789,6 +789,31 @@ func (b *building) labelLines() {
 	}
 }
 
+// Lines counts the lines a flow in box reads: the lines with an end in it, and the strokes of the shapes in it.
+func Lines(page *model.Page, box model.Box) int {
+	_, links := drawnIn(page, box)
+	return len(links)
+}
+
+// drawnIn returns the shapes in box and the lines with an end in it, with the strokes and arrowheads shapes draw put
+// on the lines, and no line of no length.
+func drawnIn(page *model.Page, box model.Box) ([]*model.Shape, []*model.Line) {
+	var links []*model.Line
+	for i := range page.Lines {
+		if ln := &page.Lines[i]; box.Holds(ln.Ends[0]) || box.Holds(ln.Ends[1]) {
+			links = append(links, ln)
+		}
+	}
+	var shapes []*model.Shape
+	for i := range page.Shapes {
+		if s := &page.Shapes[i]; box.Holds(s.Box.Centre()) {
+			shapes = append(shapes, s)
+		}
+	}
+	shapes, links = drawnTips(shapes, links)
+	return shapes, drawnOut(links)
+}
+
 // Build reads the flow inside a box, or returns nil when there is no line there, or no box to draw: none that a line
 // reaches or that is left unlinked.
 //
@@ -801,24 +826,15 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 		byLine: map[*model.Line]*edge{}, onLine: map[*model.Shape]bool{}}
 	in := box.Holds
 	tied := map[string]bool{}
-	for i := range page.Lines {
-		if ln := &page.Lines[i]; in(ln.Ends[0]) || in(ln.Ends[1]) {
-			b.links = append(b.links, ln)
-			for _, id := range ln.Connects {
-				if id != "" {
-					tied[id] = true
-				}
+	var shapes []*model.Shape
+	shapes, b.links = drawnIn(page, box)
+	for _, ln := range b.links {
+		for _, id := range ln.Connects {
+			if id != "" {
+				tied[id] = true
 			}
 		}
 	}
-	var shapes []*model.Shape
-	for i := range page.Shapes {
-		if s := &page.Shapes[i]; in(s.Box.Centre()) {
-			shapes = append(shapes, s)
-		}
-	}
-	shapes, b.links = drawnTips(shapes, b.links)
-	b.links = drawnOut(b.links)
 	if len(b.links) == 0 {
 		return nil
 	}

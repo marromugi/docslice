@@ -212,23 +212,37 @@ func drawnTips(shapes []*model.Shape, links []*model.Line) ([]*model.Shape, []*m
 	return left, links
 }
 
-// endAt returns the line end nearest a point that lies within headPx of it and on the line's side of it: a head drawn
-// at a point where two lines meet heads the line it lies along.
+// endAt returns the line end nearest a point that lies within headPx of it. An end the point lies on the line's side
+// of comes first, so a head drawn at a point where two lines meet heads the line it lies along; else a head drawn past
+// an end, where the line stops at its base, heads that end.
 func endAt(links []*model.Line, p model.Point) (int, int, bool) {
-	best, at, k := headPx, -1, 0
+	var best [2]float64 // along the line, past the end
+	var at, k [2]int
+	for side := range best {
+		best[side], at[side] = headPx, -1
+	}
 	for i, ln := range links {
 		for e := 0; e < 2; e++ {
 			end := ln.Ends[e]
 			inner, ok := inward(pathOf(ln), e)
-			if !ok || (p.X-end.X)*(inner.X-end.X)+(p.Y-end.Y)*(inner.Y-end.Y) < 0 {
+			if !ok {
 				continue
 			}
-			if d := dist(end, p); d < best {
-				best, at, k = d, i, e
+			side := 0
+			if (p.X-end.X)*(inner.X-end.X)+(p.Y-end.Y)*(inner.Y-end.Y) < 0 {
+				side = 1
+			}
+			if d := dist(end, p); d < best[side] {
+				best[side], at[side], k[side] = d, i, e
 			}
 		}
 	}
-	return at, k, at >= 0
+	for side := range at {
+		if at[side] >= 0 {
+			return at[side], k[side], true
+		}
+	}
+	return -1, 0, false
 }
 
 // stretch is the run of a path from a to b, both on it or near it, with the bends between them.

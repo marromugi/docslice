@@ -312,3 +312,24 @@ func TestPiecesJoinWhenTheirEndsAreNoMoreThanFourPixelsApart(t *testing.T) {
 		}
 	}
 }
+
+func TestATriangleAtTheEndOfALineThatStopsAtItsBaseHeadsIt(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40),
+			{ID: "h", Box: model.Box{X: 208, Y: 34, W: 12, H: 12}, Kind: model.KindShape, Geometry: "triangle"}},
+		Lines: []model.Line{stroke("l", false, pt(120, 40), pt(208, 40))}}
+	want(t, edges(t, page), "申請>受付")
+}
+
+func TestLinesCountsWhatAFlowReads(t *testing.T) {
+	arrow := model.Shape{ID: "r", Box: model.Box{X: 150, Y: 30, W: 40, H: 20}, Kind: model.KindShape, Geometry: "rightArrow",
+		Stroke: &model.Line{ID: "r", Ends: [2]model.Point{pt(150, 40), pt(190, 40)}, Path: []model.Point{pt(150, 40), pt(190, 40)}, Arrow: [2]bool{false, true}}}
+	said := arrow
+	said.ID, said.Text = "s", "次へ"
+	page := &model.Page{Number: 1, Width: 600, Height: 300, Shapes: []model.Shape{arrow, said},
+		Lines: []model.Line{stroke("in", true, pt(100, 100), pt(500, 100)), stroke("half", true, pt(250, 150), pt(500, 150)),
+			stroke("dot", false, pt(100, 200), pt(100, 200)), stroke("out", false, pt(400, 250), pt(500, 250))}}
+	if got := flow.Lines(page, model.Box{W: 300, H: 300}); got != 3 {
+		t.Errorf("%d lines, want 3: one inside, one with an end inside, and the stroke of the arrow with no text", got)
+	}
+}
