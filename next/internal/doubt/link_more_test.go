@@ -192,3 +192,42 @@ func TestALinkDoubtMarksANamelessArrowShapeBehindEveryBox(t *testing.T) {
 		t.Errorf("the circular arrow behind the boxes is in no link doubt")
 	}
 }
+
+// panelPage is a linked flow of two boxes over a shape p round both of them.
+func panelPage(p model.Shape, more ...model.Shape) *model.Page {
+	return &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: append([]model.Shape{p, shape("a", "申請", box(20, 20, 100, 40)), shape("b", "受付", box(220, 20, 100, 40))}, more...),
+		Lines:  []model.Line{arrow("l", model.Point{X: 120, Y: 40}, model.Point{X: 220, Y: 40}, [2]string{"a", "b"})}}
+}
+
+func TestWhatIsAPanelBehindTheFlow(t *testing.T) {
+	round := shape("p", "", box(5, 5, 590, 290))
+	round.Geometry = "roundRect"
+	picture := model.Shape{ID: "x", Box: box(400, 200, 60, 40), Kind: model.KindPicture}
+	star := shape("y", "", box(480, 200, 30, 30))
+	star.Geometry = "star5"
+	named := shape("p", "全体", box(5, 5, 590, 290))
+	for _, c := range []struct {
+		name  string
+		page  *model.Page
+		panel bool
+	}{
+		{"a nameless rounded rectangle", panelPage(round), true},
+		{"a nameless rectangle, with a picture and a star elsewhere on the page", panelPage(shape("p", "", box(5, 5, 590, 290)), picture, star), true},
+		{"a named rectangle", panelPage(named), false},
+	} {
+		if marked(doubtsOf(t, c.page, doubt.Answers{}, nil, nil), box(5, 5, 590, 290)) == c.panel {
+			t.Errorf("%s: taken as a panel %v, want %v", c.name, !c.panel, c.panel)
+		}
+	}
+}
+
+func TestANamelessRectangleBehindTheOnlyOtherBoxIsAPanel(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{shape("p", "", box(5, 5, 590, 290)), shape("a", "申請", box(20, 20, 100, 40))},
+		Lines:  []model.Line{arrow("l", model.Point{X: 120, Y: 30}, model.Point{X: 120, Y: 50}, [2]string{"a", "a"})}}
+	f, doubts := doubt.ReadFlow(page, 3, box(0, 0, 600, 300), []string{kinds.Mermaid}, doubt.Answers{}, nil, nil, map[string]bool{}, map[string]string{})
+	if f != nil && marked(doubts, box(5, 5, 590, 290)) {
+		t.Error("the panel behind a flow of one box is marked")
+	}
+}
