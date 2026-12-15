@@ -232,7 +232,8 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 		l.line = &ln
 	default:
 		filled, outlined := ooxml.Drawn(el, sp)
-		l.shape = &model.Shape{ID: id, Box: box, Turned: turn, Kind: model.KindShape, Geometry: geometry, Group: group, FrameOnly: !filled && !outlined}
+		l.shape = &model.Shape{ID: id, Box: box, Turned: turn, Kind: model.KindShape, Geometry: geometry, Group: group, FrameOnly: !filled && !outlined,
+			Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, group)}
 		if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
 			l.shape.Tip = &tip
 		}

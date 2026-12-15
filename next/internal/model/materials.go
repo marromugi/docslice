@@ -59,6 +59,7 @@ type Shape struct {
 	Shows     string // for a linked picture: the range of cells it shows, with its sheet's page number (p2「素材」の $5:$5)
 	Turned    *Box   // the box it covers once turned by its rotation; nil when it is not turned
 	Tip       *Point // for a callout: where its tail ends; nil for a shape with no tail, or one that ends inside its box
+	Stroke    *Line  // the line it draws, for an open freeform or a block arrow; a flow reads it as a line when it holds no text
 	Guessed   bool   // the box was worked out from the file, not found on the drawn page
 }
 

@@ -17,7 +17,8 @@ type tip struct {
 // lies on another line, and an end that touches or aims at a box is not loose. Where the lines that meet have arrows,
 // each end without one is a start and each end with one a goal, and there is a line from every start to every goal:
 // an elbow drawn in pieces is one line, a fork one line per branch, a merge one line per feeder. Lines that meet with
-// no arrow and two free ends are one line; any other meeting is left as drawn.
+// no arrow and two free ends are one line; any other meeting is left as drawn. A loose end runs into a line whose end
+// it meets before one it only touches, so lines drawn in pieces across each other are not joined at the crossing.
 func (b *building) nets(links []*model.Line) []*model.Line {
 	group := make([]int, len(links))
 	for i := range group {
@@ -36,12 +37,21 @@ func (b *building) nets(links []*model.Line) []*model.Line {
 			if !b.loose(ln, k) {
 				continue
 			}
-			for j, o := range links {
-				if j != i && toPath(ln.Ends[k], pathOf(o)) <= joinPx {
-					meets[tip{ln, k}] = j
-					group[root(i)] = root(j)
+			j := -1
+			for o, other := range links {
+				if o != i && (dist(ln.Ends[k], other.Ends[0]) <= joinPx || dist(ln.Ends[k], other.Ends[1]) <= joinPx) {
+					j = o
 					break
 				}
+			}
+			for o, other := range links {
+				if j < 0 && o != i && toPath(ln.Ends[k], pathOf(other)) <= joinPx {
+					j = o
+				}
+			}
+			if j >= 0 {
+				meets[tip{ln, k}] = j
+				group[root(i)] = root(j)
 			}
 		}
 	}
@@ -96,6 +106,9 @@ func (b *building) nets(links []*model.Line) []*model.Line {
 			}
 			continue
 		}
+		for _, m := range made {
+			b.joined[m] = true
+		}
 		out = append(out, made...)
 	}
 	return out
@@ -134,34 +147,33 @@ func (b *building) way(links []*model.Line, idx []int, meets map[tip]int, from, 
 		}
 	}
 	type visit struct {
-		ln   *model.Line
-		path []model.Point
-		ids  []string
+		ln    *model.Line
+		path  []model.Point // where it starts, then each point where it goes on to the next line
+		lines []*model.Line
 	}
-	queue := []visit{{from.ln, []model.Point{from.ln.Ends[from.k]}, []string{from.ln.ID}}}
+	queue := []visit{{from.ln, []model.Point{from.ln.Ends[from.k]}, []*model.Line{from.ln}}}
 	seen := map[*model.Line]bool{from.ln: true}
 	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
 		if v.ln == to.ln {
-			path := append(append([]model.Point(nil), v.path...), to.ln.Ends[to.k])
+			stops := append(append([]model.Point(nil), v.path...), to.ln.Ends[to.k])
+			path := []model.Point{stops[0]}
 			var boxes []model.Box
+			var ids []string
 			dashed := false
-			for _, id := range v.ids {
-				for _, i := range idx {
-					if links[i].ID == id {
-						boxes, dashed = append(boxes, links[i].Box), dashed || links[i].Dashed
-					}
-				}
+			for i, ln := range v.lines {
+				path = append(path, stretch(pathOf(ln), stops[i], stops[i+1])[1:]...)
+				boxes, ids, dashed = append(boxes, ln.Box), append(ids, ln.ID), dashed || ln.Dashed
 			}
-			return &model.Line{ID: strings.Join(v.ids, "+"), Box: model.Union(boxes), Ends: [2]model.Point{path[0], path[len(path)-1]}, Path: path,
+			return &model.Line{ID: strings.Join(ids, "+"), Box: model.Union(boxes), Ends: [2]model.Point{path[0], path[len(path)-1]}, Path: path,
 				Connects: [2]string{from.ln.Connects[from.k], to.ln.Connects[to.k]}, Dashed: dashed, Arrow: [2]bool{from.ln.Arrow[from.k], to.ln.Arrow[to.k]},
 				Group: from.ln.Group}
 		}
 		for _, s := range next[v.ln] {
 			if !seen[s.to] {
 				seen[s.to] = true
-				queue = append(queue, visit{s.to, append(append([]model.Point(nil), v.path...), s.at), append(append([]string(nil), v.ids...), s.to.ID)})
+				queue = append(queue, visit{s.to, append(append([]model.Point(nil), v.path...), s.at), append(append([]*model.Line(nil), v.lines...), s.to)})
 			}
 		}
 	}
@@ -172,9 +184,10 @@ func (b *building) way(links []*model.Line, idx []int, meets map[tip]int, from, 
 // it heads.
 const headPx = 16.0
 
-// drawnTips takes the arrows drawn as shapes of their own. A small triangle with no text whose middle lies at a
-// line's end is that end's arrowhead. A block arrow with no text is a line from its tail to its head, its middle
-// across. It returns the shapes left, and the lines with the heads put on them and the block arrows added.
+// drawnTips takes the lines and arrowheads drawn as shapes of their own. A small triangle with no text whose middle
+// lies at a line's end, on the line's side of it, is that end's arrowhead. A shape with no text that draws a stroke (an
+// open freeform, a block arrow) is a line. It returns the shapes left, and the lines with the heads put on them and the
+// strokes added.
 func drawnTips(shapes []*model.Shape, links []*model.Line) ([]*model.Shape, []*model.Line) {
 	var left []*model.Shape
 	for _, s := range shapes {
@@ -190,8 +203,8 @@ func drawnTips(shapes []*model.Shape, links []*model.Line) ([]*model.Shape, []*m
 				continue
 			}
 		}
-		if ln, ok := blockArrow(s); ok {
-			links = append(links, ln)
+		if s.Stroke != nil {
+			links = append(links, s.Stroke)
 			continue
 		}
 		left = append(left, s)
@@ -199,12 +212,18 @@ func drawnTips(shapes []*model.Shape, links []*model.Line) ([]*model.Shape, []*m
 	return left, links
 }
 
-// endAt returns the line end nearest a point, when one lies within headPx of it.
+// endAt returns the line end nearest a point that lies within headPx of it and on the line's side of it: a head drawn
+// at a point where two lines meet heads the line it lies along.
 func endAt(links []*model.Line, p model.Point) (int, int, bool) {
 	best, at, k := headPx, -1, 0
 	for i, ln := range links {
 		for e := 0; e < 2; e++ {
-			if d := dist(ln.Ends[e], p); d <= best {
+			end := ln.Ends[e]
+			inner, ok := inward(pathOf(ln), e)
+			if !ok || (p.X-end.X)*(inner.X-end.X)+(p.Y-end.Y)*(inner.Y-end.Y) < 0 {
+				continue
+			}
+			if d := dist(end, p); d < best {
 				best, at, k = d, i, e
 			}
 		}
@@ -212,21 +231,47 @@ func endAt(links []*model.Line, p model.Point) (int, int, bool) {
 	return at, k, at >= 0
 }
 
-// blockArrow returns the line a block arrow stands for: from the middle of its tail edge to its tip.
-func blockArrow(s *model.Shape) (*model.Line, bool) {
-	b := s.Box
-	var from, to model.Point
-	switch s.Geometry {
-	case "rightArrow", "notchedRightArrow", "stripedRightArrow":
-		from, to = model.Point{X: b.X, Y: b.Y + b.H/2}, model.Point{X: b.X + b.W, Y: b.Y + b.H/2}
-	case "leftArrow":
-		from, to = model.Point{X: b.X + b.W, Y: b.Y + b.H/2}, model.Point{X: b.X, Y: b.Y + b.H/2}
-	case "downArrow":
-		from, to = model.Point{X: b.X + b.W/2, Y: b.Y}, model.Point{X: b.X + b.W/2, Y: b.Y + b.H}
-	case "upArrow":
-		from, to = model.Point{X: b.X + b.W/2, Y: b.Y + b.H}, model.Point{X: b.X + b.W/2, Y: b.Y}
-	default:
-		return nil, false
+
+// stretch is the run of a path from a to b, both on it or near it, with the bends between them.
+func stretch(path []model.Point, a, b model.Point) []model.Point {
+	ta, tb := runTo(path, a), runTo(path, b)
+	out := []model.Point{a}
+	if ta <= tb {
+		for i := int(math.Floor(ta)) + 1; float64(i) < tb; i++ {
+			out = append(out, path[i])
+		}
+	} else {
+		for i := int(math.Ceil(ta)) - 1; float64(i) > tb; i-- {
+			out = append(out, path[i])
+		}
 	}
-	return &model.Line{ID: s.ID, Box: b, Ends: [2]model.Point{from, to}, Path: []model.Point{from, to}, Arrow: [2]bool{false, true}, Group: s.Group}, true
+	return append(out, b)
+}
+
+// runTo is where on a path the point nearest p lies: the number of the stretch it lies on, and how far along it.
+func runTo(path []model.Point, p model.Point) float64 {
+	best, at := math.Inf(1), 0.0
+	for i := 0; i+1 < len(path); i++ {
+		a, c := path[i], path[i+1]
+		dx, dy := c.X-a.X, c.Y-a.Y
+		f := 0.0
+		if l := dx*dx + dy*dy; l > 0 {
+			f = math.Max(0, math.Min(1, ((p.X-a.X)*dx+(p.Y-a.Y)*dy)/l))
+		}
+		if d := dist(p, model.Point{X: a.X + f*dx, Y: a.Y + f*dy}); d < best {
+			best, at = d, float64(i)+f
+		}
+	}
+	return at
+}
+
+// drawnOut leaves out the lines that run nowhere: all their points are one.
+func drawnOut(links []*model.Line) []*model.Line {
+	var out []*model.Line
+	for _, ln := range links {
+		if _, ok := inward(pathOf(ln), 0); ok {
+			out = append(out, ln)
+		}
+	}
+	return out
 }

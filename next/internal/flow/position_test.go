@@ -122,9 +122,71 @@ func TestAnArrowheadDrawnAsATriangleHeadsTheLine(t *testing.T) {
 	want(t, edges(t, page), "申請>受付")
 }
 
-func TestABlockArrowIsALineFromItsTailToItsTip(t *testing.T) {
-	block := model.Shape{ID: "r", Box: model.Box{X: 125, Y: 32, W: 90, H: 16}, Kind: model.KindShape, Geometry: "leftArrow"}
+func TestAShapeThatDrawsAStrokeIsALine(t *testing.T) {
+	stroke := stroke("r", true, pt(215, 40), pt(125, 40))
+	block := model.Shape{ID: "r", Box: model.Box{X: 125, Y: 32, W: 90, H: 16}, Kind: model.KindShape, Geometry: "leftArrow", Stroke: &stroke}
 	page := &model.Page{Number: 1, Width: 600, Height: 200,
 		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40), block}}
 	want(t, edges(t, page), "受付>申請")
+}
+
+func TestLinesDrawnInPiecesAcrossEachOtherAreNotJoinedAtTheCrossing(t *testing.T) {
+	boxes := []model.Shape{rect("a", "A", 20, 120, 60, 40), rect("b", "B", 320, 120, 60, 40), rect("c", "C", 170, 0, 60, 40), rect("d", "D", 170, 240, 60, 40)}
+	v, h1, h2 := stroke("v", true, pt(200, 40), pt(200, 240)), stroke("h1", false, pt(80, 140), pt(200, 140)), stroke("h2", true, pt(200, 140), pt(320, 140))
+	for _, lines := range [][]model.Line{{v, h1, h2}, {h1, h2, v}} {
+		page := &model.Page{Number: 1, Width: 400, Height: 300, Shapes: boxes, Lines: lines}
+		want(t, edges(t, page), "A>B", "C>D")
+	}
+}
+
+func TestALineJoinedFromPiecesKeepsTheBendsOfEach(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 700, Height: 300,
+		Shapes: []model.Shape{rect("s", "差戻し", 520, 20, 100, 40), rect("r", "受付", 340, 200, 20, 40)},
+		Lines:  []model.Line{stroke("p", false, pt(520, 40), pt(500, 40)), stroke("q", true, pt(500, 40), pt(500, 100), pt(350, 100), pt(350, 188))}}
+	want(t, edges(t, page), "差戻し>受付")
+}
+
+func TestATriangleWhereTwoLinesMeetHeadsTheLineItLiesAlong(t *testing.T) {
+	head := model.Shape{ID: "h", Box: model.Box{X: 208, Y: 34, W: 12, H: 12}, Kind: model.KindShape, Geometry: "triangle"}
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40), rect("c", "C", 240, 120, 60, 40), head},
+		Lines:  []model.Line{stroke("l", false, pt(120, 40), pt(220, 40)), stroke("m", false, pt(220, 40), pt(270, 120))}}
+	got := edges(t, page)
+	for _, e := range got {
+		if e == "申請>受付" {
+			return
+		}
+	}
+	t.Errorf("got %v, want 申請>受付 among them", got)
+}
+
+func TestAJoinedLineIsCountedAsReadByPositionThoughItsEndsAreTied(t *testing.T) {
+	c1 := stroke("c1", false, pt(120, 40), pt(300, 40))
+	c1.Connects = [2]string{"a", ""}
+	c2 := stroke("c2", true, pt(300, 160), pt(300, 40), pt(420, 40))
+	c2.Connects = [2]string{"c", "b"}
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{rect("a", "A", 20, 20, 100, 40), rect("b", "B", 420, 20, 100, 40), rect("c", "C", 250, 160, 100, 40)},
+		Lines:  []model.Line{c1, c2}}
+	f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Steps}, nil, nil, nil)
+	if f == nil || f.ByPosition == 0 {
+		t.Errorf("a line joined by where it is drawn is counted as from the file: %+v", f)
+	}
+}
+
+func TestBoxesOfOneGroupThatLinesReachByPositionAreBoxesOfTheirOwn(t *testing.T) {
+	a, b := rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40)
+	a.Group, b.Group = "g", "g"
+	page := &model.Page{Number: 1, Width: 600, Height: 200, Shapes: []model.Shape{a, b},
+		Lines: []model.Line{stroke("l", true, pt(120, 40), pt(220, 40))}}
+	want(t, edges(t, page), "申請>受付")
+}
+
+func TestALineOfNoLengthIsNoFlow(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40)},
+		Lines:  []model.Line{stroke("l", true, pt(170, 40), pt(170, 40))}}
+	if f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, nil, nil, nil); f != nil {
+		t.Errorf("read a flow from a line of no length: %v", f.Texts)
+	}
 }

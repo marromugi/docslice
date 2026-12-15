@@ -704,7 +704,18 @@ func (p *placing) readFlow(a *Area, flowForms []string, answers doubt.Answers) {
 	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, flowForms, answers, others, nil, p.applied, p.refused)
 	a.Flow = f
 	if p.doubts = append(p.doubts, asked...); f == nil {
-		p.mismatch(a, "線がありません")
+		lines := 0
+		for _, ln := range p.page.Lines {
+			if a.Box.Holds(ln.Ends[0]) || a.Box.Holds(ln.Ends[1]) {
+				lines++
+			}
+		}
+		for _, s := range p.page.Shapes {
+			if s.Stroke != nil && s.Text == "" && a.Box.Holds(s.Box.Centre()) {
+				lines++
+			}
+		}
+		p.mismatch(a, doubt.NoFlow(lines))
 	}
 }
 

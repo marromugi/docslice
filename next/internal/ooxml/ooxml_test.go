@@ -506,3 +506,44 @@ func TestOpenPathReadsAnOpenStrokeOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestStrokeOfABlockArrowFollowsItsTurnAndFlips(t *testing.T) {
+	b := model.Box{X: 10, Y: 20, W: 100, H: 40}
+	for _, c := range []struct {
+		attrs, geometry string
+		from, to        model.Point
+	}{
+		{``, "rightArrow", p(10, 40), p(110, 40)},
+		{`flipH="1"`, "rightArrow", p(110, 40), p(10, 40)},
+		{`rot="10800000"`, "rightArrow", p(110, 40), p(10, 40)},
+		{`rot="5400000"`, "rightArrow", p(60, -10), p(60, 90)},
+		{`flipV="1"`, "downArrow", p(60, 60), p(60, 20)},
+		{``, "upArrow", p(60, 60), p(60, 20)},
+	} {
+		el := tree(t, `<p:sp `+ns+`><p:spPr><a:prstGeom prst="`+c.geometry+`"/></p:spPr></p:sp>`)
+		sp := el.Child("spPr")
+		ln := ooxml.StrokeOf(el, sp, xfrm(t, c.attrs, ""), sp.Child("prstGeom"), "3", b, c.geometry, "")
+		if ln == nil || dist(ln.Ends[0], c.from) > 1e-9 || dist(ln.Ends[1], c.to) > 1e-9 || !ln.Arrow[1] || ln.Arrow[0] {
+			t.Errorf("%s %s: %+v, want %v to %v with an arrow at its end", c.geometry, c.attrs, ln, c.from, c.to)
+		}
+	}
+	el := tree(t, `<p:sp `+ns+`><p:spPr><a:prstGeom prst="rect"/></p:spPr></p:sp>`)
+	if ln := ooxml.StrokeOf(el, el.Child("spPr"), xfrm(t, "", ""), nil, "3", b, "rect", ""); ln != nil {
+		t.Errorf("a rectangle draws a stroke: %+v", ln)
+	}
+}
+
+func dist(a, b model.Point) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
+
+func TestOpenPathRefusesAGuideNamedLikeANumberAndMeasuresAPathWithNoSize(t *testing.T) {
+	for _, x := range []string{"NaN", "Inf", "-Infinity"} {
+		sp := `<p:spPr ` + ns + `><a:custGeom><a:pathLst><a:path w="100" h="50" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="` + x + `" y="0"/></a:lnTo></a:path></a:pathLst></a:custGeom></p:spPr>`
+		if got, ok := ooxml.OpenPath(tree(t, sp)); ok {
+			t.Errorf("x=%s read as a point: %v", x, got)
+		}
+	}
+	sp := `<p:spPr ` + ns + `><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000" cy="500"/></a:xfrm><a:custGeom><a:pathLst><a:path fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="1000" y="250"/></a:lnTo></a:path></a:pathLst></a:custGeom></p:spPr>`
+	if got, ok := ooxml.OpenPath(tree(t, sp)); !ok || !reflect.DeepEqual(got, []model.Point{p(0, 0), p(1, 0.5)}) {
+		t.Errorf("a path with no size of its own: %v, %v; want it measured in the shape's size", got, ok)
+	}
+}

@@ -61,10 +61,6 @@ func enterGroup(m ooxml.Map, xfrm *ooxml.Node, box model.Box, top, id string) (o
 
 // isLine reports whether a shape is drawn as a line.
 func isLine(el *ooxml.Node, geometry string) bool {
-	if geometry == "custom" && len(paragraphsOf(el)) == 0 {
-		_, open := ooxml.OpenPath(el.Child("spPr"))
-		return open
-	}
 	return el.Local == "cxnSp" || ooxml.IsLineGeometry(geometry)
 }
 

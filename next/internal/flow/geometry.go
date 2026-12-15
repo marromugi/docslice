@@ -148,14 +148,15 @@ func pathOf(ln *model.Line) []model.Point {
 // when the end lies in the box, +Inf when it never does.
 func ahead(ln *model.Line, k int, b model.Box) float64 {
 	path := pathOf(ln)
-	q, p := path[len(path)-1], path[len(path)-2]
+	q := path[len(path)-1]
 	if k == 0 {
-		q, p = path[0], path[1]
+		q = path[0]
 	}
-	length := dist(p, q)
-	if length == 0 {
+	p, ok := inward(path, k)
+	if !ok {
 		return math.Inf(1)
 	}
+	length := dist(p, q)
 	dx, dy := (q.X-p.X)/length, (q.Y-p.Y)/length
 	lo, hi := 0.0, math.Inf(1)
 	for _, s := range [][4]float64{{q.X, dx, b.X, b.X + b.W}, {q.Y, dy, b.Y, b.Y + b.H}} {
@@ -173,4 +174,21 @@ func ahead(ln *model.Line, k int, b model.Box) float64 {
 		return math.Inf(1)
 	}
 	return lo
+}
+
+// inward returns the first point of a path, going in from its end k, that is not that end: where the line comes from.
+func inward(path []model.Point, k int) (model.Point, bool) {
+	i, step := 0, 1
+	if k == 1 {
+		i, step = len(path)-1, -1
+	}
+	if len(path) == 0 {
+		return model.Point{}, false
+	}
+	for end := path[i]; i >= 0 && i < len(path); i += step {
+		if path[i] != end {
+			return path[i], true
+		}
+	}
+	return model.Point{}, false
 }

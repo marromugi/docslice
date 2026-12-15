@@ -114,7 +114,7 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
 	shape := model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && !filled && !outlined}
+		FrameOnly: text != "" && !filled && !outlined, Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top)}
 	if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
 		shape.Tip = &tip
 	}

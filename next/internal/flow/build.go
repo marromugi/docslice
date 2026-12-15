@@ -127,6 +127,7 @@ type building struct {
 	hidden  map[string]bool
 
 	links  []*model.Line
+	joined map[*model.Line]bool // lines nets made of several drawn ones: their ends are settled by position
 	nodes  []*node
 	nodeOf map[string]*node
 	free   []*model.Shape
@@ -240,6 +241,9 @@ func textNode(f *model.Shape, told bool) *node {
 // endOf says what the file or the page puts a line's end at.
 func (b *building) endOf(ln *model.Line, k int) end {
 	if n, ok := b.nodeOf[ln.Connects[k]]; ok && ln.Connects[k] != "" {
+		if b.joined[ln] {
+			return end{n: n, mark: byPosition}
+		}
 		return end{n: n}
 	}
 	pt := ln.Ends[k]
@@ -785,15 +789,15 @@ func (b *building) labelLines() {
 	}
 }
 
-// Build reads the flow inside a box, or returns nil when no line there is tied to a shape or there is no box to draw:
-// none that a line reaches or that is left unlinked.
+// Build reads the flow inside a box, or returns nil when there is no line there, or no box to draw: none that a line
+// reaches or that is left unlinked.
 //
 // forms are kinds.Mermaid and kinds.Steps, each at most once; none is kinds.Mermaid. answers gives each question's key kinds.Accept or an answer written as
 // `name=3 A=2`; the key Every answers every question. others are the ids of shapes another area names: one that
 // nothing in this flow reaches is not listed as left over here. hidden are the ids of pictures left out of the
 // area's picture: no box is said to carry them.
 func Build(page *model.Page, box model.Box, forms []string, answers map[string]string, others, hidden map[string]bool) *Flow {
-	b := &building{page: page, answers: answers, others: others, hidden: hidden, nodeOf: map[string]*node{}, refused: map[string]string{},
+	b := &building{page: page, answers: answers, others: others, hidden: hidden, nodeOf: map[string]*node{}, refused: map[string]string{}, joined: map[*model.Line]bool{},
 		byLine: map[*model.Line]*edge{}, onLine: map[*model.Shape]bool{}}
 	in := box.Holds
 	tied := map[string]bool{}
@@ -814,11 +818,13 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 		}
 	}
 	shapes, b.links = drawnTips(shapes, b.links)
+	b.links = drawnOut(b.links)
 	if len(b.links) == 0 {
 		return nil
 	}
-	shapes = b.ownLanes(shapes, tied, in)
-	b.makeNodes(shapes, tied)
+	reached := reachedBy(shapes, b.links, tied)
+	shapes = b.ownLanes(shapes, reached, in)
+	b.makeNodes(shapes, tied, reached)
 
 	b.links = b.nets(b.links)
 	later := b.makeEdges()
@@ -901,11 +907,11 @@ func (b *building) markOnLine() {
 
 // ownLanes finds the lanes drawn on the page itself: their headers are not boxes of the flow, and the lines that
 // part them are not lines of it. It returns the shapes that are left.
-func (b *building) ownLanes(shapes []*model.Shape, tied map[string]bool, in func(model.Point) bool) []*model.Shape {
+func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in func(model.Point) bool) []*model.Shape {
 	past := [2]float64{math.Inf(1), math.Inf(1)} // by axis: where the flow's own shapes begin
 	drawn := false
 	for _, s := range shapes {
-		if tied[s.ID] {
+		if reached[s.ID] {
 			c := s.Box.Centre()
 			past, drawn = [2]float64{math.Min(past[0], c.Y), math.Min(past[1], c.X)}, true
 		}
@@ -929,7 +935,7 @@ func (b *building) ownLanes(shapes []*model.Shape, tied map[string]bool, in func
 		}
 		return false
 	}
-	own := lanesOf(append(pageHeads(shapes, tied), cellHeads(b.page.Cells, in)...), past[1], past[0], parted)
+	own := lanesOf(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0], parted)
 	if len(own) == 0 {
 		return shapes
 	}
@@ -971,21 +977,21 @@ func (b *building) ownLanes(shapes []*model.Shape, tied map[string]bool, in func
 }
 
 // makeNodes makes the flow's boxes. A group, or a shape on its own, is one node; a bare text no line is tied to is a
-// free text until a line end lands on it. A group that holds several shapes lines are tied to is a drawing of many
-// nodes, not one node.
-func (b *building) makeNodes(shapes []*model.Shape, tied map[string]bool) {
+// free text until a line end lands on it. A group that holds several shapes lines reach is a drawing of many nodes, not
+// one node.
+func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]bool) {
 	inGroup := map[string][]*model.Shape{}
 	for _, s := range shapes {
 		if s.Group != "" {
 			inGroup[s.Group] = append(inGroup[s.Group], s)
 		}
 	}
-	// shapes of one group that lie over each other are one drawing, however many of them lines are tied to
+	// shapes of one group that lie over each other are one drawing, however many of them lines reach
 	many := map[string]bool{}
 	for g, members := range inGroup {
 		for _, p := range members {
 			for _, q := range members {
-				if tied[p.ID] && tied[q.ID] && between(p.Box, q.Box) > 0 {
+				if reached[p.ID] && reached[q.ID] && between(p.Box, q.Box) > 0 {
 					many[g] = true
 				}
 			}
@@ -1229,4 +1235,22 @@ func (b *building) walk() {
 	sort.SliceStable(b.unlinked, func(i, j int) bool { return byPlace(b.unlinked[i].box, b.unlinked[j].box) })
 	sort.SliceStable(b.alone, func(i, j int) bool { return byPlace(b.alone[i].box, b.alone[j].box) })
 	sort.SliceStable(b.guessed, func(i, j int) bool { return byPlace(b.guessed[i].box, b.guessed[j].box) })
+}
+
+// reachedBy returns the ids of the shapes lines reach: those the file ties a line to or, when it ties none, those an
+// end of a line with an arrow touches or aims at. A line with no arrow may part lanes, so it reaches nothing by where
+// it is drawn.
+func reachedBy(shapes []*model.Shape, links []*model.Line, tied map[string]bool) map[string]bool {
+	if len(tied) > 0 {
+		return tied
+	}
+	reached := map[string]bool{}
+	for _, s := range shapes {
+		for _, ln := range links {
+			for k := 0; k < 2 && !reached[s.ID] && (ln.Arrow[0] || ln.Arrow[1]); k++ {
+				reached[s.ID] = toBox(ln.Ends[k], s.Box) <= nearPx || ahead(ln, k, s.Box) <= reachPx
+			}
+		}
+	}
+	return reached
 }

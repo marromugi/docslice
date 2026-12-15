@@ -696,7 +696,13 @@ func (p *placing) check(answers doubt.Answers, pageNumbers []model.Box) {
 		case a.Kind == kinds.Flow:
 			p.doubts = append(p.doubts, p.readFlow(a, answers)...)
 			if a.Flow == nil {
-				shows = "線がありません"
+				lines := a.Links
+				for _, s := range p.page.Shapes {
+					if s.Stroke != nil && s.Text == "" && a.Box.Holds(s.Box.Centre()) {
+						lines++
+					}
+				}
+				shows = doubt.NoFlow(lines)
 			} else {
 				p.written += a.Flow.NotInFile
 			}
