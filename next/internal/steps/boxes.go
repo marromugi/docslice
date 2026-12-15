@@ -337,26 +337,37 @@ func ints(ns []int) []int {
 	return ns
 }
 
-// written is what area_feedback.json keeps of a page.
+// asked is what a person chose for the box with the screen's controls, apart from the words they wrote: a kind other
+// than unsure, a layout, and what it is to another box or area.
+func (b Box) asked() pyjson.Object {
+	asked := pyjson.Object{}
+	if b.Kind != marks.Unsure {
+		asked = append(asked, pyjson.Member{Key: "kind", Value: b.Kind})
+	}
+	if b.Reshape != "" {
+		asked = append(asked, pyjson.Member{Key: "reshape", Value: b.Reshape})
+	}
+	if b.As != "" {
+		var to, rng any = b.ToArea, nil
+		if b.ToBox != "" {
+			to = b.ToBox
+		}
+		if b.ToRange != nil {
+			rng = *b.ToRange
+		}
+		asked = append(asked, pyjson.Member{Key: "as", Value: b.As}, pyjson.Member{Key: "to", Value: to}, pyjson.Member{Key: "to_range", Value: rng})
+	}
+	return asked
+}
+
+// written is what area_feedback.json keeps of a page: where each box lies, what was chosen for it and the page
+// (asked), and the words written (said), each apart.
 func (d *Drawn) written() pyjson.Object {
 	boxes := []any{}
 	for _, b := range d.Boxes {
-		one := pyjson.Object{{Key: "letter", Value: b.Letter}, {Key: "kind", Value: b.Kind}, {Key: "said", Value: b.Said},
-			{Key: "box", Value: []any{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}}, {Key: "range", Value: b.Range}, {Key: "parts", Value: ints(b.Parts)}, {Key: "over", Value: ints(b.Over)}}
-		if b.Reshape != "" {
-			one = append(one, pyjson.Member{Key: "reshape", Value: b.Reshape})
-		}
-		if b.As != "" {
-			var to, rng any = b.ToArea, nil
-			if b.ToBox != "" {
-				to = b.ToBox
-			}
-			if b.ToRange != nil {
-				rng = *b.ToRange
-			}
-			one = append(one, pyjson.Member{Key: "as", Value: b.As}, pyjson.Member{Key: "to", Value: to}, pyjson.Member{Key: "to_range", Value: rng})
-		}
-		boxes = append(boxes, one)
+		boxes = append(boxes, pyjson.Object{{Key: "letter", Value: b.Letter}, {Key: "box", Value: []any{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}},
+			{Key: "range", Value: b.Range}, {Key: "parts", Value: ints(b.Parts)}, {Key: "over", Value: ints(b.Over)}, {Key: "asked", Value: b.asked()}, {Key: "said", Value: b.Said}})
 	}
-	return pyjson.Object{{Key: "page", Value: d.Page}, {Key: "said", Value: d.Said}, {Key: "ordered", Value: d.Ordered}, {Key: "boxes", Value: boxes}, {Key: "picture", Value: d.Picture}}
+	return pyjson.Object{{Key: "page", Value: d.Page}, {Key: "asked", Value: pyjson.Object{{Key: "ordered", Value: d.Ordered}}}, {Key: "said", Value: d.Said},
+		{Key: "boxes", Value: boxes}, {Key: "picture", Value: d.Picture}}
 }

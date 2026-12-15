@@ -183,28 +183,66 @@ func (d Document) Answer(t testing.TB, file string) (Taken, error) {
 	return last.Taken, nil
 }
 
-// OverAreas is what WORK/area_feedback.json holds of a page.
+// OverAreas is a page's boxes as the screen sends them, and as AreaFeedback gives what WORK/area_feedback.json holds
+// of a page.
 type OverAreas struct {
-	Page    int    `json:"page"`
-	Said    string `json:"said"`
-	Ordered bool   `json:"ordered"`
-	Boxes   []struct {
-		Letter  string          `json:"letter"`
-		Kind    string          `json:"kind"`
-		Said    string          `json:"said"`
-		Reshape string          `json:"reshape"`
-		Box     [4]float64      `json:"box"` // x, y, width, height, in the units of PageSize
-		Over    []int           `json:"over"`
-		As      string          `json:"as"`
-		To      json.RawMessage `json:"to"` // a box's letter or an area's number
+	Page    int       `json:"page"`
+	Said    string    `json:"said"`
+	Ordered bool      `json:"ordered"`
+	Boxes   []OverBox `json:"boxes"`
+}
+
+// OverBox is one of OverAreas' boxes.
+type OverBox struct {
+	Letter  string          `json:"letter"`
+	Kind    string          `json:"kind"`
+	Said    string          `json:"said"`
+	Reshape string          `json:"reshape"`
+	Box     [4]float64      `json:"box"` // x, y, width, height, in the units of PageSize
+	Over    []int           `json:"over"`
+	As      string          `json:"as"`
+	To      json.RawMessage `json:"to"` // a box's letter or an area's number
+}
+
+// keptAreas is what WORK/area_feedback.json holds of a page: what was chosen (asked) apart from what was written (said).
+type keptAreas struct {
+	Page  int    `json:"page"`
+	Said  string `json:"said"`
+	Asked struct {
+		Ordered bool `json:"ordered"`
+	} `json:"asked"`
+	Boxes []struct {
+		Letter string     `json:"letter"`
+		Said   string     `json:"said"`
+		Box    [4]float64 `json:"box"`
+		Over   []int      `json:"over"`
+		Asked  struct {
+			Kind    *string         `json:"kind"` // absent when no kind was chosen
+			Reshape string          `json:"reshape"`
+			As      string          `json:"as"`
+			To      json.RawMessage `json:"to"`
+		} `json:"asked"`
 	} `json:"boxes"`
 }
 
-// AreaFeedback reads WORK/area_feedback.json.
+// AreaFeedback reads WORK/area_feedback.json, in the shape the screen sends: a box no kind was chosen for is "?".
 func (d Document) AreaFeedback(t testing.TB) []OverAreas {
 	t.Helper()
-	var all []OverAreas
-	d.ReadJSON(t, "area_feedback.json", &all)
+	var kept []keptAreas
+	d.ReadJSON(t, "area_feedback.json", &kept)
+	all := make([]OverAreas, len(kept))
+	for i, k := range kept {
+		all[i] = OverAreas{Page: k.Page, Said: k.Said, Ordered: k.Asked.Ordered}
+		all[i].Boxes = make([]OverBox, len(k.Boxes))
+		for j, b := range k.Boxes {
+			one := &all[i].Boxes[j]
+			one.Letter, one.Said, one.Box, one.Over = b.Letter, b.Said, b.Box, b.Over
+			one.Kind, one.Reshape, one.As, one.To = "?", b.Asked.Reshape, b.Asked.As, b.Asked.To
+			if b.Asked.Kind != nil {
+				one.Kind = *b.Asked.Kind
+			}
+		}
+	}
 	return all
 }
 
