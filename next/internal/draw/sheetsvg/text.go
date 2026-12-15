@@ -168,7 +168,9 @@ func (c *context) drawTextBody(tx *ooxml.Node, box rect, defaultColor, defaultAn
 					col, _ = drawingColor(rpr.Child("solidFill"), c.th)
 				}
 				if t := r.Child("t"); t != nil {
-					segs[len(segs)-1] += t.Text
+					broken := strings.Split(t.Text, "\n")
+					segs[len(segs)-1] += broken[0]
+					segs = append(segs, broken[1:]...)
 				}
 			case "br":
 				segs = append(segs, "")
