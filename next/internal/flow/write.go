@@ -450,10 +450,8 @@ func (b *building) done(md []string, body string) *Flow {
 	for _, n := range b.alone {
 		f.Alone = append(f.Alone, n.box)
 	}
-	for _, n := range b.nodes {
-		if n.guess {
-			f.Guessed = append(f.Guessed, n.box)
-		}
+	for _, n := range b.guessed {
+		f.Guessed = append(f.Guessed, n.box)
 	}
 	for _, s := range b.spots {
 		f.Boxes = append(f.Boxes, s.box)

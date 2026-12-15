@@ -150,6 +150,17 @@ type building struct {
 	reached  map[*node]bool
 	unlinked []*node
 	alone    []*node // the boxes no line reaches, named or not, that are this area's
+	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
+}
+
+// holdsAnother reports whether another box's middle lies inside a box: a nameless one is then a panel behind the flow.
+func (b *building) holdsAnother(n *node) bool {
+	for _, o := range b.nodes {
+		if o != n && n.box.Holds(o.box.Centre()) {
+			return true
+		}
+	}
+	return false
 }
 
 func set(ids ...string) map[string]bool {
@@ -1150,6 +1161,13 @@ func (b *building) walk() {
 			b.inner = append(b.inner, l)
 		}
 	}
+	asked := map[*node]bool{} // what an open question is about is asked there, not again as alone
+	for _, a := range b.asks {
+		asked[a.node] = true
+		for _, t := range a.things {
+			asked[t.n] = true
+		}
+	}
 	for _, n := range b.nodes {
 		told := len(n.told) > 0
 		for id := range n.told {
@@ -1162,7 +1180,13 @@ func (b *building) walk() {
 		for id := range n.ids {
 			elsewhere = elsewhere && (b.others[id] || b.hidden[id])
 		}
-		if !b.reached[n] && !told && !elsewhere {
+		if elsewhere || told || asked[n] {
+			continue
+		}
+		if n.guess {
+			b.guessed = append(b.guessed, n)
+		}
+		if !b.reached[n] && !(n.name == "" && b.holdsAnother(n)) {
 			b.alone = append(b.alone, n)
 		}
 	}
