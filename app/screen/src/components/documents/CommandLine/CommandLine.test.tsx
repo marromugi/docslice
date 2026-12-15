@@ -28,3 +28,11 @@ it("tells the person to copy by hand when the browser refuses", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Copy" }));
   expect(await screen.findByText("The browser didn't allow copying: select the line and copy it.")).toBeDefined();
 });
+
+it("shows only the button when the line is hidden, and the line once copying fails", async () => {
+  clipboard(() => Promise.reject(new DOMException("denied", "NotAllowedError")));
+  render(<CommandLine command="/docslice:slice /d/book.xlsx /d/work" hideCommand />);
+  expect(screen.queryByText("/docslice:slice /d/book.xlsx /d/work")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+  expect(await screen.findByText("/docslice:slice /d/book.xlsx /d/work")).toBeDefined();
+});
