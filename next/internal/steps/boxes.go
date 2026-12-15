@@ -3,6 +3,7 @@ package steps
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -33,12 +34,34 @@ type builtArea struct {
 	kind     string
 	box      *model.Box
 	doubtful bool
+	omitted  bool // left out of the document: its own kind on the screen is omit
+}
+
+// ownKind is the kind the screen gives an area when nothing is asked of it.
+func (a builtArea) ownKind() string {
+	if a.omitted {
+		return marks.Omit
+	}
+	return a.kind
+}
+
+// onAreaAsItIs says the box lies where one of areas does, to within a page unit, in that area's own kind: the screen
+// puts a note on an area so, and a kind chosen for an area other than its own. Such a box asks for no kind.
+func onAreaAsItIs(box model.Box, kind string, areas []builtArea) bool {
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 1 }
+	for _, a := range areas {
+		if b := a.box; b != nil && a.ownKind() == kind && near(b.X, box.X) && near(b.Y, box.Y) && near(b.W, box.W) && near(b.H, box.H) {
+			return true
+		}
+	}
+	return false
 }
 
 // Box is a box a person drew, with what it covers.
 type Box struct {
 	Letter  string
 	Kind    string
+	OwnKind bool // Kind is the kind of the area the box lies on as it is: a note on the area, no kind chosen
 	Said    string
 	Reshape string // how its text is to be laid out, for the reshape of the area it becomes; "" when nothing is asked
 	Box     model.Box
@@ -143,7 +166,8 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 	for _, v := range list {
 		a, _ := v.(pyjson.Object)
 		n, _ := a.Int("n")
-		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n]}
+		omitted, _ := a.Lookup("omitted").(bool)
+		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n], omitted: omitted}
 		if b := a.List("box"); len(b) == 4 {
 			var f [4]float64
 			for i := range f {
@@ -200,7 +224,7 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 			words = shown(b.Lookup("said"))
 		}
 		layout, _ := b.Lookup("reshape").(string) // anything but words asks nothing
-		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
+		k := Box{Letter: slidefacts.ColName(i), Kind: kind, OwnKind: onAreaAsItIs(box, kind, areas), Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
 		k.Range, k.Parts = covered(pg, box, cols)
 		one.Boxes = append(one.Boxes, k)
 	}
@@ -338,10 +362,10 @@ func ints(ns []int) []int {
 }
 
 // asked is what a person chose for the box with the screen's controls, apart from the words they wrote: a kind other
-// than unsure, a layout, and what it is to another box or area.
+// than unsure and other than that of the area the box lies on as it is, a layout, and what it is to another box or area.
 func (b Box) asked() pyjson.Object {
 	asked := pyjson.Object{}
-	if b.Kind != marks.Unsure {
+	if b.Kind != marks.Unsure && !b.OwnKind {
 		asked = append(asked, pyjson.Member{Key: "kind", Value: b.Kind})
 	}
 	if b.Reshape != "" {

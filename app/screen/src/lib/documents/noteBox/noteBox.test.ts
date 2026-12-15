@@ -26,3 +26,7 @@ it("gives no box for an area with no width or no height, which the CLI refuses",
   expect(noteBox({ ...area, box: [0, 60, 70, 0] }, [100, 100], "x")).toBeNull();
   expect(noteBox({ ...area, box: [70, 60, 0, 0] }, [100, 100], "x")).toBeNull();
 });
+
+it("puts a note on an area build left out in omit, so it asks nothing back", () => {
+  expect(noteBox({ ...area, box: [10, 20, 40, 25], omitted: true }, [100, 50], "x")?.kind).toBe("omit");
+});

@@ -6,6 +6,7 @@ import { type LinkTo, relinked } from "@/lib/documents/relinked";
 import { noteBox } from "@/lib/documents/noteBox";
 import { sameBox } from "@/lib/documents/sameBox";
 import { sharesPlace } from "@/lib/documents/sharesPlace";
+import { takesNote } from "@/lib/documents/takesNote";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
@@ -63,8 +64,7 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
   const area = built?.areas.find((a) => a.n === selectedArea && noteBox(a, built.size, "") !== null);
-  // As PageView puts a note on it: a flow that was read, or an area with a place on the page.
-  const noted = built?.areas.some((a) => a.n === selectedArea && (a.flow || noteBox(a, built.size, "") !== null)) === true;
+  const noted = built?.areas.some((a) => a.n === selectedArea && takesNote({ area: a, box: noteBox(a, built.size, "") })) === true;
   return {
     built,
     canDraw,

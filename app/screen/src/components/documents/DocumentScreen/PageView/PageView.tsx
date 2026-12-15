@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { takesNote } from "@/lib/documents/takesNote";
 import { AreaKind } from "./AreaKind";
 import { AreaNote } from "./AreaNote";
 import { BoxBar } from "./BoxBar";
@@ -21,7 +22,7 @@ export function PageView(props: PageViewProps) {
   const { page, title, areas, doubts, picture, doubted, selected, onSelect, selectedArea, notes, onNote, boxes, drafts, slides } = props;
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView({ ...props, selectedArea: selected });
-  const noted = selectedArea !== null && (selectedArea.area.flow || selectedArea.box !== null) ? selectedArea : null;
+  const noted = selectedArea !== null && takesNote(selectedArea) ? selectedArea : null;
   const { built } = view;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">

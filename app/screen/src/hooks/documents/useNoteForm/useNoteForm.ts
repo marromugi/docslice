@@ -1,5 +1,6 @@
 import { useWrittenWords } from "@/hooks/documents/useWrittenWords";
 import type { Shown } from "@/lib/documents/draftItems";
+import { takesNote } from "@/lib/documents/takesNote";
 import type { UseNoteForm } from "./type";
 
 /** The note being written on the selected area, kept in the form as useWrittenWords keeps words. A note can be put on a
@@ -10,7 +11,7 @@ export function useNoteForm(
   notes: ReadonlyMap<number, string>,
   onNote: (on: Shown["areas"][number], said: string) => Promise<boolean>,
 ): UseNoteForm {
-  const takes = selected !== null && (selected.area.flow || selected.box !== null);
+  const takes = selected !== null && takesNote(selected);
   const words = useWrittenWords(selected === null ? undefined : notes.get(selected.area.n), (said) => {
     if (selected === null || !takes) throw new Error("a note was put on an area with no place on the page");
     return onNote(selected, said);
