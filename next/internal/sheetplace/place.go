@@ -704,7 +704,8 @@ func (p *placing) readFlow(a *Area, flowForms []string, answers doubt.Answers) {
 	}
 	f, asked := doubt.ReadFlow(p.page, a.N, a.Box, flowForms, answers, others, nil, p.applied, p.refused)
 	a.Flow = f
-	if p.doubts = append(p.doubts, asked...); f == nil {
+	p.doubts = append(p.doubts, asked...)
+	if f == nil || f.Lines == 0 && !slices.Contains(f.Applied, flow.LinesKey) { // a flow of boxes alone is kept so its lines can be written out
 		p.mismatch(a, doubt.NoFlow(flow.Lines(p.page, a.Box)))
 	}
 }

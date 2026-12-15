@@ -183,12 +183,12 @@ func TestBoxesOfOneGroupThatLinesReachByPositionAreBoxesOfTheirOwn(t *testing.T)
 	want(t, edges(t, page), "申請>受付")
 }
 
-func TestALineOfNoLengthIsNoFlow(t *testing.T) {
+func TestALineOfNoLengthIsNoLine(t *testing.T) {
 	page := &model.Page{Number: 1, Width: 600, Height: 200,
 		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "受付", 220, 20, 100, 40)},
 		Lines:  []model.Line{stroke("l", true, pt(170, 40), pt(170, 40))}}
-	if f := flow.Build(page, model.Box{W: page.Width, H: page.Height}, []string{kinds.Mermaid}, nil, nil, nil); f != nil {
-		t.Errorf("read a flow from a line of no length: %v", f.Texts)
+	if got := edges(t, page); len(got) != 0 {
+		t.Errorf("read a line of no length: %v", got)
 	}
 }
 
