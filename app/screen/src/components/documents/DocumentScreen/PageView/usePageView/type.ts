@@ -64,6 +64,8 @@ export type UsePageView = {
   /** Changes the selected box's kind, what is written of it, or what it is to what it is linked to. */
   setKind: (kind: string) => void;
   setSaid: (said: string) => void;
+  /** Changes how the selected box's text is to be laid out; with nothing but white space, nothing is asked. */
+  setLayout: (words: string) => void;
   setAs: (as: "on" | "refer") => void;
   /** Links the selected box to a box's letter or an area's number, or to nothing. */
   linkSelected: (to: string | number | null) => void;

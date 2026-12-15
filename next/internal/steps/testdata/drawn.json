@@ -145,6 +145,48 @@
   },
   {
    "step": "boxes",
+   "boxes": [
+    {
+     "at": [
+      0.0,
+      0.0,
+      0.5,
+      0.5
+     ],
+     "kind": "table",
+     "said": " 表 ",
+     "reshape": "  行が月、 列が店\n二行目 \n"
+    },
+    {
+     "at": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ],
+     "kind": "zzz",
+     "reshape": " "
+    },
+    {
+     "at": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ],
+     "kind": "zzz",
+     "reshape": 3
+    }
+   ],
+   "said": "",
+   "printed": "",
+   "refused": null,
+   "written": {
+    "area_feedback.json": "[\n {\n  \"page\": 1,\n  \"said\": \"\",\n  \"ordered\": false,\n  \"boxes\": [\n   {\n    \"letter\": \"A\",\n    \"kind\": \"table\",\n    \"said\": \"表\",\n    \"box\": [\n     0.0,\n     0.0,\n     318.8,\n     205.5\n    ],\n    \"range\": \"A1:I11\",\n    \"parts\": [],\n    \"over\": [\n     1\n    ],\n    \"reshape\": \"行が月、 列が店\\n二行目\"\n   },\n   {\n    \"letter\": \"B\",\n    \"kind\": \"?\",\n    \"said\": \"\",\n    \"box\": [\n     63.8,\n     41.1,\n     127.5,\n     82.2\n    ],\n    \"range\": \"A2:G7\",\n    \"parts\": [],\n    \"over\": [\n     1\n    ]\n   },\n   {\n    \"letter\": \"C\",\n    \"kind\": \"?\",\n    \"said\": \"\",\n    \"box\": [\n     63.8,\n     41.1,\n     127.5,\n     82.2\n    ],\n    \"range\": \"A2:G7\",\n    \"parts\": [],\n    \"over\": [\n     1\n    ],\n    \"reshape\": \"3\"\n   }\n  ],\n  \"picture\": \"p1/drawn.png\"\n }\n]"
+   }
+  },
+  {
+   "step": "boxes",
    "boxes": [],
    "said": "書いただけ",
    "printed": "",

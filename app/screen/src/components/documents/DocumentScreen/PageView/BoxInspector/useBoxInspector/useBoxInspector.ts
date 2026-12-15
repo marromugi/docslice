@@ -22,19 +22,21 @@ function keepOnEnter(keep: () => void) {
   };
 }
 
-/** The selected box's kind, note and link as the bar over the page edits them. The note is kept here while it is
- * written and goes in the draft when it is left (onSaid); the bar is keyed by the box, so another box starts from
- * its own note. boxes are the page's boxes and areas its areas, any of which, but the box itself, it can
+/** The selected box's kind, note, layout and link as the bar over the page edits them. The note and the layout are kept
+ * here while they are written and go in the draft when their field is left (onSaid, onLayout); the bar is keyed by the
+ * box, so another box starts from its own. boxes are the page's boxes and areas its areas, any of which, but the box itself, it can
  * be linked to. */
 export function useBoxInspector(
   box: PageBox,
   boxes: readonly PageBox[],
   areas: readonly Area[],
   onSaid: (said: string) => void,
+  onLayout: (words: string) => void,
   onLink: (to: string | number | null) => void,
   onAs: (as: "on" | "refer") => void,
 ): UseBoxInspector {
   const [said, setSaid] = useState(box.box.said);
+  const [layout, setLayout] = useState(box.box.reshape ?? "");
   const { to } = box.box;
   const linked = typeof box.linkedTo === "number" ? `area ${String(box.linkedTo)}` : undefined;
   // Offered still, or the list would show the box as not linked and leave no way to take the link off. Not by its
@@ -44,12 +46,19 @@ export function useBoxInspector(
   const keep = () => {
     if (said.trim() !== box.box.said) onSaid(said);
   };
+  const keepLayout = () => {
+    if (layout.trim() !== (box.box.reshape ?? "")) onLayout(layout);
+  };
   return {
     kinds: boxKinds.map((value) => ({ value, label: kindLabels[value] ?? value })),
     said,
     write: setSaid,
     keep,
     onNoteKeyDown: keepOnEnter(keep),
+    layout,
+    writeLayout: setLayout,
+    keepLayout,
+    onLayoutKeyDown: keepOnEnter(keepLayout),
     link,
     targets: [
       ...namedBoxes(boxes)

@@ -24,6 +24,11 @@ const shapes: [unknown, Reply, string][] = [
     "p3 areas",
   ],
   [{ page: 2, boxes: [{ kind: "text", at: [0, 0, 1, 1], said: "z" }] }, { on: "areas", page: 2, boxes: [{ kind: "text", at: [0, 0, 1, 1], said: "z" }], said: "", ordered: false }, "p2 areas"],
+  [
+    { page: 2, boxes: [{ kind: "figure", at: [0, 0, 1, 1], said: "", reshape: "行が月、列が店", as: "on", to: 1, toArea: { kind: "text", box: [0, 0, 1, 1] } }] },
+    { on: "areas", page: 2, boxes: [{ kind: "figure", at: [0, 0, 1, 1], said: "", reshape: "行が月、列が店", as: "on", to: 1, toArea: { kind: "text", box: [0, 0, 1, 1] } }], said: "", ordered: false },
+    "p2 areas",
+  ],
 ];
 
 it.each(shapes)("reads %j as the reply it is, and writes it back as it was", (body, reply, target) => {
@@ -35,6 +40,13 @@ it.each(shapes)("reads %j as the reply it is, and writes it back as it was", (bo
 it("leaves out what an areas reply says of nothing: an empty said, ordered false", () => {
   const box: DrawnBox = { kind: "text", at: [0, 0, 1, 1], said: "" };
   expect(replyBody({ on: "areas", page: 1, boxes: [box], said: "", ordered: false })).toEqual({ page: 1, boxes: [box] });
+});
+
+it("reads a box that asks no layout without one, and no box whose layout isn't words", () => {
+  const box = { kind: "text", at: [0, 0, 1, 1], said: "" };
+  expect(parseReply({ page: 1, boxes: [{ ...box, reshape: "" }] })).toEqual({ on: "areas", page: 1, boxes: [box], said: "", ordered: false });
+  expect(parseReply({ page: 1, boxes: [{ ...box, reshape: "表にする" }] })).toEqual({ on: "areas", page: 1, boxes: [{ ...box, reshape: "表にする" }], said: "", ordered: false });
+  expect(parseReply({ page: 1, boxes: [{ ...box, reshape: 1 }] })).toBeUndefined();
 });
 
 it("keeps whether the words on a page without a box are a person's, whatever they are, and tells one kept before it did by its words", () => {

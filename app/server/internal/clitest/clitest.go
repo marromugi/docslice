@@ -189,13 +189,14 @@ type OverAreas struct {
 	Said    string `json:"said"`
 	Ordered bool   `json:"ordered"`
 	Boxes   []struct {
-		Letter string          `json:"letter"`
-		Kind   string          `json:"kind"`
-		Said   string          `json:"said"`
-		Box    [4]float64      `json:"box"` // x, y, width, height, in the units of PageSize
-		Over   []int           `json:"over"`
-		As     string          `json:"as"`
-		To     json.RawMessage `json:"to"` // a box's letter or an area's number
+		Letter  string          `json:"letter"`
+		Kind    string          `json:"kind"`
+		Said    string          `json:"said"`
+		Reshape string          `json:"reshape"`
+		Box     [4]float64      `json:"box"` // x, y, width, height, in the units of PageSize
+		Over    []int           `json:"over"`
+		As      string          `json:"as"`
+		To      json.RawMessage `json:"to"` // a box's letter or an area's number
 	} `json:"boxes"`
 }
 

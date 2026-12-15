@@ -70,6 +70,7 @@ export function draftItems(replies: readonly KeptReply[], shown: Shown | null): 
             where: `${page} · ${where}`,
             kind: box.kind,
             text: box.said,
+            ...(box.reshape === undefined ? {} : { layout: box.reshape }),
             overNoArea: here === null ? undefined : overNone(box, here),
             remove: { replyId: id, note: i },
           });

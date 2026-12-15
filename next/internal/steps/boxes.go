@@ -40,6 +40,7 @@ type Box struct {
 	Letter  string
 	Kind    string
 	Said    string
+	Reshape string // how its text is to be laid out, for the reshape of the area it becomes; "" when nothing is asked
 	Box     model.Box
 	Range   string // the range areas.json would name it by
 	Parts   []int  // of a slide: the numbered parts whose centre is in it
@@ -198,7 +199,7 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 		if _, has := b.Get("said"); has && !isText {
 			words = shown(b.Lookup("said"))
 		}
-		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Box: box, Over: overlapped(box, areas)}
+		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Reshape: textOf(b, "reshape"), Box: box, Over: overlapped(box, areas)}
 		k.Range, k.Parts = covered(pg, box, cols)
 		one.Boxes = append(one.Boxes, k)
 	}
@@ -341,6 +342,9 @@ func (d *Drawn) written() pyjson.Object {
 	for _, b := range d.Boxes {
 		one := pyjson.Object{{Key: "letter", Value: b.Letter}, {Key: "kind", Value: b.Kind}, {Key: "said", Value: b.Said},
 			{Key: "box", Value: []any{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}}, {Key: "range", Value: b.Range}, {Key: "parts", Value: ints(b.Parts)}, {Key: "over", Value: ints(b.Over)}}
+		if b.Reshape != "" {
+			one = append(one, pyjson.Member{Key: "reshape", Value: b.Reshape})
+		}
 		if b.As != "" {
 			var to, rng any = b.ToArea, nil
 			if b.ToBox != "" {

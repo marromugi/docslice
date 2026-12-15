@@ -53,12 +53,13 @@ type wire struct {
 }
 
 type box struct {
-	Kind   *string         `json:"kind"`
-	At     *[]*float64     `json:"at"`
-	Said   *string         `json:"said"`
-	As     *string         `json:"as"`
-	To     json.RawMessage `json:"to"`
-	ToArea *struct {
+	Kind    *string         `json:"kind"`
+	At      *[]*float64     `json:"at"`
+	Said    *string         `json:"said"`
+	Reshape *string         `json:"reshape"` // how the box's text is to be laid out, for the reshape of the area it becomes
+	As      *string         `json:"as"`
+	To      json.RawMessage `json:"to"`
+	ToArea  *struct {
 		Kind *string     `json:"kind"`
 		Box  *[]*float64 `json:"box"`
 	} `json:"toArea"`
@@ -92,12 +93,13 @@ type (
 		Said string `json:"said"`
 	}
 	drawn struct {
-		Kind   string          `json:"kind"`
-		At     [4]float64      `json:"at"`
-		Said   string          `json:"said"`
-		As     string          `json:"as,omitempty"`
-		To     json.RawMessage `json:"to,omitempty"`
-		ToArea *Area           `json:"toArea,omitempty"`
+		Kind    string          `json:"kind"`
+		At      [4]float64      `json:"at"`
+		Said    string          `json:"said"`
+		Reshape string          `json:"reshape,omitempty"`
+		As      string          `json:"as,omitempty"`
+		To      json.RawMessage `json:"to,omitempty"`
+		ToArea  *Area           `json:"toArea,omitempty"`
 	}
 	overAreas struct {
 		Page    int     `json:"page"`
@@ -247,7 +249,7 @@ func readBoxes(page int, boxes []box, said *string, ordered *bool) (*overAreas, 
 		if b.Kind == nil || strip(*b.Kind) == "" {
 			return nil, refuse("%s needs kind; ? when none was chosen", name)
 		}
-		d := drawn{Kind: strip(*b.Kind), Said: trimmed(b.Said)}
+		d := drawn{Kind: strip(*b.Kind), Said: trimmed(b.Said), Reshape: trimmed(b.Reshape)}
 		if b.At == nil || len(*b.At) != 4 {
 			return nil, refuse("%s needs at, four numbers: left, top, width, height", name)
 		}

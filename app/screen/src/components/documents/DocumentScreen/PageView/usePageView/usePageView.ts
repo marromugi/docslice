@@ -109,6 +109,14 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
     setSaid: (said) => {
       changeSelected((box) => ({ ...box, said: said.trim() }));
     },
+    setLayout: (words) => {
+      const reshape = words.trim();
+      changeSelected((box) => {
+        const laid: DrawnBox = { ...box, reshape };
+        if (reshape === "") delete laid.reshape;
+        return laid;
+      });
+    },
     linkSelected: (to) => {
       changeSelected((box) => relinked(box, to === null ? null : { as: box.as ?? "on", ...linkTo(to) }));
     },

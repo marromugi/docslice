@@ -26,14 +26,16 @@ function parseToArea(value: unknown): ToArea | undefined {
 
 function parseBox(value: unknown): DrawnBox | undefined {
   if (!isRecord(value)) return undefined;
-  const { kind, said, as, to } = value;
+  const { kind, said, reshape, as, to } = value;
   const at = parseAt(value.at);
   if (typeof kind !== "string" || typeof said !== "string" || at === undefined) return undefined;
-  if (as === undefined && to === undefined) return { kind, at, said };
+  if (reshape !== undefined && typeof reshape !== "string") return undefined;
+  const box: DrawnBox = { kind, at, said, ...(reshape === undefined || reshape === "" ? {} : { reshape }) };
+  if (as === undefined && to === undefined) return box;
   if ((as !== "on" && as !== "refer") || (typeof to !== "string" && !isWholeNumber(to, 1))) return undefined;
-  if (value.toArea === undefined) return { kind, at, said, as, to };
+  if (value.toArea === undefined) return { ...box, as, to };
   const toArea = parseToArea(value.toArea);
-  return toArea === undefined ? undefined : { kind, at, said, as, to, toArea };
+  return toArea === undefined ? undefined : { ...box, as, to, toArea };
 }
 
 /** Turns a reply as the app keeps it into a Reply, or undefined when it isn't one of the shapes. */

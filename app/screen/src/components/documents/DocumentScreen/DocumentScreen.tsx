@@ -70,6 +70,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           areas={screen.areaCount}
           doubts={screen.doubtCount}
           picture={screen.picture}
+          slides={screen.slides}
           doubted={screen.doubted}
           selected={screen.selected}
           onSelect={screen.select}

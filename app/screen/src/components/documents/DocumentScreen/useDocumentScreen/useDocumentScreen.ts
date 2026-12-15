@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRoute } from "@/hooks/common/useRoute";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { doubtAreas } from "@/lib/documents/doubtAreas";
+import { fileKind } from "@/lib/documents/fileKind";
 import type { Shown } from "@/lib/documents/draftItems";
 import { noteBox } from "@/lib/documents/noteBox";
 import { pageTitle } from "@/lib/documents/pageTitle";
@@ -44,6 +45,7 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
     read?.state === "built" ? { page, size: read.size, areas: read.areas.map((area) => ({ area, box: noteBox(area, read.size, "") })) } : null;
   return {
     name: document.status === "loaded" ? document.value.document.name : null,
+    slides: document.status === "loaded" && fileKind(document.value.document) === "pptx",
     back: link({ screen: "documents" }),
     pages,
     title: pageTitle(page, summary?.name ?? null),
