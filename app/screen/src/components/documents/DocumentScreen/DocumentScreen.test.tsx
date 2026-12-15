@@ -1699,12 +1699,12 @@ it("keeps a note on a flow that was read in a reply of its own, apart from the b
 
 it("shows the later of two notes sent on a flow, the draft's over them, and takes the draft's out when the words sent are written back", async () => {
   readFlow();
-  const flowSent = (id: number, said: string, n: number): Kept => ({ id, target: "p1 flow 2", reply: { page: 1, flow: 2, said }, updatedAt: "2026-12-12T12:00:00Z", sent: { n, at: "2026-12-12T12:00:00Z" } });
-  await openWithSent([area2Note], [flowSent(2, "最初", 1), flowSent(3, "A", 2)]);
+  const sentOn = (id: number, flow: number, said: string, n: number): Kept => ({ id, target: `p1 flow ${String(flow)}`, reply: { page: 1, flow, said }, updatedAt: "2026-12-12T12:00:00Z", sent: { n, at: "2026-12-12T12:00:00Z" } });
+  await openWithSent([area2Note], [sentOn(2, 2, "最初", 1), sentOn(3, 2, "A", 2), sentOn(4, 1, "別のフロー", 3)]);
   fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
   const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note on p1 · Area 2 flow" });
   expect(note.value).toBe("A");
-  for (const words of ["B", "A"]) {
+  const write = async (words: string) => {
     fireEvent.change(note, { target: { value: words } });
     const change = screen.getByRole("button", { name: "Change it in the draft" });
     await waitFor(() => {
@@ -1713,9 +1713,22 @@ it("shows the later of two notes sent on a flow, the draft's over them, and take
     fireEvent.click(change);
     await answered();
     expect(note.value).toBe(words);
-  }
+  };
+  await write("B");
+  await write("A");
   expect(feedback.kept.filter((k) => k.sent === null)).toEqual([]);
-  expect(changes()).toEqual([["POST", { page: 1, flow: 2, said: "B" }], "DELETE api/documents/7/feedback/10"]);
+  // A draft the app no longer holds can't be taken out: the panel says why.
+  await write("B");
+  feedback.kept = feedback.kept.filter((k) => k.sent !== null);
+  await write("A");
+  const said = await screen.findByRole("alert");
+  expect(screen.getByRole("tabpanel").contains(said)).toBe(true);
+  expect(changes()).toEqual([
+    ["POST", { page: 1, flow: 2, said: "B" }],
+    "DELETE api/documents/7/feedback/10",
+    ["POST", { page: 1, flow: 2, said: "B" }],
+    "DELETE api/documents/7/feedback/11",
+  ]);
 });
 
 it("offers reading in the order of the boxes on a built page only, unticked until it is said, and only with two boxes", async () => {
