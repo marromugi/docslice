@@ -9,9 +9,9 @@ Not implemented: navigation to another Document
 
  Test Files  95 passed (95)
       Tests  815 passed (815)
-   Start at  20:23:28
-   Duration  5.43s (environment 38%, tests 36%, import 15%, transform 9%, worker 1%)
+   Start at  20:41:29
+   Duration  5.23s (environment 39%, tests 37%, import 15%, transform 8%, worker 1%)
 
-    Isolate  95 workers spawned · ~177ms startup each (spawn + environment, per file)
-             at least ~1.69s faster with isolate: false — reuses workers across files instead of one per file
+    Isolate  95 workers spawned · ~171ms startup each (spawn + environment, per file)
+             at least ~1.63s faster with isolate: false — reuses workers across files instead of one per file
 

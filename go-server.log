@@ -1,9 +1,9 @@
-ok  	github.com/marromugi/docslice/app/cmd/docslice-app	2.555s
+ok  	github.com/marromugi/docslice/app/cmd/docslice-app	3.567s
 ?   	github.com/marromugi/docslice/app/internal/clitest	[no test files]
-ok  	github.com/marromugi/docslice/app/internal/events	6.029s
-ok  	github.com/marromugi/docslice/app/internal/reply	6.801s
-ok  	github.com/marromugi/docslice/app/internal/server	12.836s
-ok  	github.com/marromugi/docslice/app/internal/store	1.293s
-ok  	github.com/marromugi/docslice/app/internal/upload	0.784s
-ok  	github.com/marromugi/docslice/app/internal/work	0.322s
-ok  	github.com/marromugi/docslice/app/screen	0.252s
+ok  	github.com/marromugi/docslice/app/internal/events	6.167s
+ok  	github.com/marromugi/docslice/app/internal/reply	6.882s
+ok  	github.com/marromugi/docslice/app/internal/server	12.988s
+ok  	github.com/marromugi/docslice/app/internal/store	1.355s
+ok  	github.com/marromugi/docslice/app/internal/upload	0.783s
+ok  	github.com/marromugi/docslice/app/internal/work	0.313s
+ok  	github.com/marromugi/docslice/app/screen	0.237s
