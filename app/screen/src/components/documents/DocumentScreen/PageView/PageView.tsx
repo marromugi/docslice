@@ -1,7 +1,10 @@
 import { clsx } from "clsx";
+import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { takesNote } from "@/lib/documents/takesNote";
 import { AreaKind } from "./AreaKind";
+import { AreaNote } from "./AreaNote";
 import { BoxBar } from "./BoxBar";
 import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
@@ -12,11 +15,14 @@ import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 
 /** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
- * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it, which otherwise takes words about the whole page, after the kind of the area selected. */
+ * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it.
+ * Otherwise the bar takes the kind of the area selected and a note on it, or, with no area selected, words about the
+ * whole page. */
 export function PageView(props: PageViewProps) {
-  const { page, title, areas, doubts, picture, doubted, selected, onSelect, boxes, drafts, slides } = props;
+  const { page, title, areas, doubts, picture, doubted, selected, onSelect, selectedArea, notes, onNote, boxes, drafts, slides } = props;
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView({ ...props, selectedArea: selected });
+  const noted = selectedArea !== null && takesNote(selectedArea) ? selectedArea : null;
   const { built } = view;
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
@@ -27,10 +33,38 @@ export function PageView(props: PageViewProps) {
         <BoxBar hint={view.hint}>
           {view.selected === null || built === undefined ? (
             <>
+              {noted === null ? null : (
+                <Button
+                  type="button"
+                  tone="outline"
+                  className="mr-2 shrink-0 text-xs/4"
+                  aria-label="Back to the whole page"
+                  title="Back to the whole page"
+                  onClick={() => {
+                    onSelect(null);
+                  }}
+                >
+                  ×
+                </Button>
+              )}
               {view.area === null ? null : (
                 <AreaKind area={view.area.area} kind={view.area.kind} shared={view.area.shared} disabled={view.area.disabled} onKind={view.setAreaKind} />
               )}
-              <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
+              {noted === null ? (
+                <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
+              ) : (
+                <AreaNote
+                  key={noted.area.n}
+                  selected={noted}
+                  notes={notes}
+                  disabled={!drafts.ready}
+                  onNote={onNote}
+                  onEnter={view.enterWords}
+                  onLeave={() => {
+                    onSelect(null);
+                  }}
+                />
+              )}
             </>
           ) : (
             <BoxInspector

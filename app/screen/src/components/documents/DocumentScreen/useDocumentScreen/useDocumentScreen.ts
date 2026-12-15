@@ -60,7 +60,7 @@ export function useDocumentScreen(id: number, page: number, document: ReadState<
     doubted: new Set(doubts?.flatMap(doubtAreas)),
     selected,
     select: (area) => {
-      setSelection({ page, area });
+      setSelection(area === null ? null : { page, area });
     },
     lines: linesOfArea(read, selected),
     shown: shownAreas,

@@ -317,6 +317,11 @@ func sentInTurn(t *testing.T, built clitest.Document, file string) {
 		if err := json.Unmarshal(step.Reply, &sentAt); err != nil {
 			t.Fatal(err)
 		}
+		for i := range want.Boxes { // a note on area 2 lies on it as it is, in its kind: the CLI keeps it as asking for no kind
+			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) && want.Boxes[i].Kind == areas[1].Kind {
+				want.Boxes[i].Kind = "?"
+			}
+		}
 		for i := range kept[0].Boxes { // told apart by what was said and linked; where other boxes land is reply's test
 			b := &kept[0].Boxes[i]
 			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) {

@@ -1,4 +1,5 @@
 import type { ReadState } from "@/hooks/documents/useRead";
+import type { Shown } from "@/lib/documents/draftItems";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Page } from "@/lib/documents/readPage";
 import type { DrawnBox } from "@/lib/documents/reply";
@@ -17,7 +18,14 @@ export type PageViewProps = {
   /** The areas some doubt is about. */
   doubted: ReadonlySet<number>;
   selected: number | null;
-  onSelect: (area: number) => void;
+  /** Selects an area by its number, or lets the selected one go with null. */
+  onSelect: (area: number | null) => void;
+  /** The selected area, with the box a note on it is put as; null when none is. */
+  selectedArea: Shown["areas"][number] | null;
+  /** The note that stands on each of the page's areas, by the area's number. */
+  notes: ReadonlyMap<number, string>;
+  /** Puts a note on an area in the draft; resolves to whether the draft took it. */
+  onNote: (on: Shown["areas"][number], said: string) => Promise<boolean>;
   /** The page's boxes, in the draft or last sent: notes on its areas, and boxes a person drew. */
   boxes: PageBox[];
   /** What a person wrote of the whole page, in the draft or last sent; undefined when nothing is. */

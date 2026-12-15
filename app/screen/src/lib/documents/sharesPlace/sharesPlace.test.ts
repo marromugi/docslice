@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Area } from "@/lib/documents/readPage";
 import { sharesPlace } from "./sharesPlace";
 
-const area = (n: number, kind: string, box: Area["box"]): Area => ({ n, kind, label: "", box, pageMdLines: null, flow: false });
+const area = (n: number, kind: string, box: Area["box"]): Area => ({ n, kind, label: "", box, pageMdLines: null, flow: false, omitted: false });
 const text = area(1, "text", [0, 0, 10, 5]);
 
 it("tells an area at the very place of another, of any kind, from one alone there", () => {

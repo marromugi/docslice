@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { noteBox } from "./noteBox";
 
-const area = { n: 2, kind: "flow", label: "業務フロー", pageMdLines: null, flow: false };
+const area = { n: 2, kind: "flow", label: "業務フロー", pageMdLines: null, flow: false, omitted: false };
 
 it("places the box as the area is, in fractions of the page, with the area's kind", () => {
   expect(noteBox({ ...area, box: [10, 20, 40, 25] }, [100, 50], "x")).toEqual({ kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "x" });
@@ -25,4 +25,8 @@ it("gives no box for an area with no place on the page", () => {
 it("gives no box for an area with no width or no height, which the CLI refuses", () => {
   expect(noteBox({ ...area, box: [0, 60, 70, 0] }, [100, 100], "x")).toBeNull();
   expect(noteBox({ ...area, box: [70, 60, 0, 0] }, [100, 100], "x")).toBeNull();
+});
+
+it("puts a note on an area build left out in omit, so it asks nothing back", () => {
+  expect(noteBox({ ...area, box: [10, 20, 40, 25], omitted: true }, [100, 50], "x")?.kind).toBe("omit");
 });

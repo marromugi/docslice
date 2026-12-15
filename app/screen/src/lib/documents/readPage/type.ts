@@ -15,6 +15,8 @@ export type Area = {
   pageMdLines: Lines | null;
   /** build read boxes and lines from it, so the CLI takes a note on it as one on a flow. */
   flow: boolean;
+  /** Nothing of it is written in page.md: areas.json or an answer leaves it out. */
+  omitted: boolean;
 };
 
 /** One answer offered to a flow question. */

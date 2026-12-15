@@ -15,6 +15,7 @@ export function placeFrames(areas: Area[], size: [number, number], picture: { wi
       n: area.n,
       kind: area.kind,
       label: area.label,
+      omitted: area.omitted,
       x: ((x * scale) / picture.width) * 100,
       y: ((y * scale) / picture.height) * 100,
       width: ((width * scale) / picture.width) * 100,

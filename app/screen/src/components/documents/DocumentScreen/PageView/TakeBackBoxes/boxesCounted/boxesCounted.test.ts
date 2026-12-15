@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import { boxesCounted } from "./boxesCounted";
 
-const area = { n: 1, kind: "text", label: "", box: null, pageMdLines: null, flow: false };
+const area = { n: 1, kind: "text", label: "", box: null, pageMdLines: null, flow: false, omitted: false };
 const boxes = (drawn: number, notes: number): PageBox[] =>
   Array.from({ length: drawn + notes }, (_, index) => ({ index, letter: "A", box: { kind: "text", at: [0, 0, 1, 1], said: "" }, area: index < drawn ? null : area, linkedTo: undefined }));
 

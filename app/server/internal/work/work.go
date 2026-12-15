@@ -123,6 +123,8 @@ type Area struct {
 	Lines *[2]int
 	// Flow says build read the area as a flow with boxes and lines, so the CLI takes a reply on it as a flow.
 	Flow bool
+	// Omitted says nothing of the area is written in page.md: areas.json or an answer leaves it out.
+	Omitted bool
 }
 
 // An Option is one answer a question offers.
@@ -310,11 +312,12 @@ func parseReport(data []byte) (*Report, error) {
 	var kept struct {
 		Size  []*float64 `json:"size"`
 		Areas *[]struct {
-			N     *int       `json:"n"`
-			Kind  *string    `json:"kind"`
-			Label *string    `json:"label"`
-			Box   []*float64 `json:"box"`
-			Lines []*int     `json:"page_md_lines"`
+			N       *int       `json:"n"`
+			Kind    *string    `json:"kind"`
+			Label   *string    `json:"label"`
+			Box     []*float64 `json:"box"`
+			Lines   []*int     `json:"page_md_lines"`
+			Omitted bool       `json:"omitted"`
 		} `json:"areas"`
 		Doubts *[]struct {
 			ID      *string `json:"id"`
@@ -374,7 +377,7 @@ func parseReport(data []byte) (*Report, error) {
 		if a.N == nil || a.Kind == nil || a.Label == nil {
 			return nil, errors.New("an area lacks its n, kind or label")
 		}
-		one := Area{N: *a.N, Kind: *a.Kind, Label: *a.Label}
+		one := Area{N: *a.N, Kind: *a.Kind, Label: *a.Label, Omitted: a.Omitted}
 		if a.Box != nil {
 			box, ok := numbers(a.Box, 4)
 			if !ok {

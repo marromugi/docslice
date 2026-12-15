@@ -3,6 +3,7 @@ package steps
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,8 +19,8 @@ import (
 	"github.com/marromugi/docslice/internal/work"
 )
 
-// A box a person drew over a page's areas says how the page should be cut. It is a hint for the agent to check,
-// never an area by itself.
+// A box a person drew over a page's areas says how the page should be cut. The agent follows it by writing
+// areas.json; it is never an area by itself.
 
 // What a box can be to another box or area.
 const (
@@ -33,12 +34,57 @@ type builtArea struct {
 	kind     string
 	box      *model.Box
 	doubtful bool
+	omitted  bool // left out of the document: its own kind on the screen is omit
+}
+
+// ownKind is the kind the screen gives an area when nothing is asked of it.
+func (a builtArea) ownKind() string {
+	if a.omitted {
+		return marks.Omit
+	}
+	return a.kind
+}
+
+// onAreaAsItIs says the box lies where one of areas does, to within a page unit, in that area's own kind: the screen
+// puts a note on an area so, and a kind chosen for an area other than its own. Such a box asks for no kind. An area's
+// place is taken as the screen puts a note's box on a page w by h: each of x, y, width and height kept within the page.
+func onAreaAsItIs(box model.Box, kind string, areas []builtArea, w, h float64) bool {
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 1 }
+	within := func(v, most float64) float64 { return min(most, max(0, v)) }
+	for _, a := range areas {
+		if b := a.box; b != nil && a.ownKind() == kind &&
+			near(within(b.X, w), box.X) && near(within(b.Y, h), box.Y) && near(within(b.W, w), box.W) && near(within(b.H, h), box.H) {
+			return true
+		}
+	}
+	return false
+}
+
+// readAreas reads the areas a page's doubts.json lists; open holds the numbers of those a doubt is about.
+func readAreas(list []any, open map[int]bool) []builtArea {
+	var areas []builtArea
+	for _, v := range list {
+		a, _ := v.(pyjson.Object)
+		n, _ := a.Int("n")
+		omitted, _ := a.Lookup("omitted").(bool)
+		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n], omitted: omitted}
+		if b := a.List("box"); len(b) == 4 {
+			var f [4]float64
+			for i := range f {
+				f[i], _ = number(b[i])
+			}
+			one.box = &model.Box{X: f[0], Y: f[1], W: f[2], H: f[3]}
+		}
+		areas = append(areas, one)
+	}
+	return areas
 }
 
 // Box is a box a person drew, with what it covers.
 type Box struct {
 	Letter  string
 	Kind    string
+	OwnKind bool // Kind is the kind of the area the box lies on as it is: a note on the area, no kind chosen
 	Said    string
 	Reshape string // how its text is to be laid out, for the reshape of the area it becomes; "" when nothing is asked
 	Box     model.Box
@@ -137,22 +183,8 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 	if !ok {
 		return nil, refuse("'areas'")
 	}
-	open := doubtful(rep)
-	var areas []builtArea
 	list, _ := built.([]any)
-	for _, v := range list {
-		a, _ := v.(pyjson.Object)
-		n, _ := a.Int("n")
-		one := builtArea{n: n, kind: a.Text("kind"), doubtful: open[n]}
-		if b := a.List("box"); len(b) == 4 {
-			var f [4]float64
-			for i := range f {
-				f[i], _ = number(b[i])
-			}
-			one.box = &model.Box{X: f[0], Y: f[1], W: f[2], H: f[3]}
-		}
-		areas = append(areas, one)
-	}
+	areas := readAreas(list, doubtful(rep))
 	if len(drawn) == 0 && said == "" {
 		return nil, refuse("nothing was drawn or written")
 	}
@@ -200,7 +232,7 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 			words = shown(b.Lookup("said"))
 		}
 		layout, _ := b.Lookup("reshape").(string) // anything but words asks nothing
-		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
+		k := Box{Letter: slidefacts.ColName(i), Kind: kind, OwnKind: onAreaAsItIs(box, kind, areas, w, h), Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
 		k.Range, k.Parts = covered(pg, box, cols)
 		one.Boxes = append(one.Boxes, k)
 	}
@@ -337,26 +369,37 @@ func ints(ns []int) []int {
 	return ns
 }
 
-// written is what area_feedback.json keeps of a page.
+// asked is what a person chose for the box with the screen's controls, apart from the words they wrote: a kind other
+// than unsure and other than that of the area the box lies on as it is, a layout, and what it is to another box or area.
+func (b Box) asked() pyjson.Object {
+	asked := pyjson.Object{}
+	if b.Kind != marks.Unsure && !b.OwnKind {
+		asked = append(asked, pyjson.Member{Key: "kind", Value: b.Kind})
+	}
+	if b.Reshape != "" {
+		asked = append(asked, pyjson.Member{Key: "reshape", Value: b.Reshape})
+	}
+	if b.As != "" {
+		var to, rng any = b.ToArea, nil
+		if b.ToBox != "" {
+			to = b.ToBox
+		}
+		if b.ToRange != nil {
+			rng = *b.ToRange
+		}
+		asked = append(asked, pyjson.Member{Key: "as", Value: b.As}, pyjson.Member{Key: "to", Value: to}, pyjson.Member{Key: "to_range", Value: rng})
+	}
+	return asked
+}
+
+// written is what area_feedback.json keeps of a page: where each box lies, what was chosen for it and the page
+// (asked), and the words written (said), each apart.
 func (d *Drawn) written() pyjson.Object {
 	boxes := []any{}
 	for _, b := range d.Boxes {
-		one := pyjson.Object{{Key: "letter", Value: b.Letter}, {Key: "kind", Value: b.Kind}, {Key: "said", Value: b.Said},
-			{Key: "box", Value: []any{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}}, {Key: "range", Value: b.Range}, {Key: "parts", Value: ints(b.Parts)}, {Key: "over", Value: ints(b.Over)}}
-		if b.Reshape != "" {
-			one = append(one, pyjson.Member{Key: "reshape", Value: b.Reshape})
-		}
-		if b.As != "" {
-			var to, rng any = b.ToArea, nil
-			if b.ToBox != "" {
-				to = b.ToBox
-			}
-			if b.ToRange != nil {
-				rng = *b.ToRange
-			}
-			one = append(one, pyjson.Member{Key: "as", Value: b.As}, pyjson.Member{Key: "to", Value: to}, pyjson.Member{Key: "to_range", Value: rng})
-		}
-		boxes = append(boxes, one)
+		boxes = append(boxes, pyjson.Object{{Key: "letter", Value: b.Letter}, {Key: "box", Value: []any{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}},
+			{Key: "range", Value: b.Range}, {Key: "parts", Value: ints(b.Parts)}, {Key: "over", Value: ints(b.Over)}, {Key: "asked", Value: b.asked()}, {Key: "said", Value: b.Said}})
 	}
-	return pyjson.Object{{Key: "page", Value: d.Page}, {Key: "said", Value: d.Said}, {Key: "ordered", Value: d.Ordered}, {Key: "boxes", Value: boxes}, {Key: "picture", Value: d.Picture}}
+	return pyjson.Object{{Key: "page", Value: d.Page}, {Key: "asked", Value: pyjson.Object{{Key: "ordered", Value: d.Ordered}}}, {Key: "said", Value: d.Said},
+		{Key: "boxes", Value: boxes}, {Key: "picture", Value: d.Picture}}
 }

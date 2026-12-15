@@ -8,7 +8,7 @@ import { useNoteForm } from "./useNoteForm";
 afterEach(cleanup);
 
 const box: DrawnBox = { kind: "flow", at: [0, 0, 1, 1], said: "" };
-const selected = { area: { n: 2, kind: "flow", label: "", box: null, pageMdLines: null, flow: false }, box };
+const selected = { area: { n: 2, kind: "flow", label: "", box: null, pageMdLines: null, flow: false, omitted: false }, box };
 
 /** The form on area 2, with the words the draft holds for it; undefined when it holds none. */
 function form(kept?: string) {

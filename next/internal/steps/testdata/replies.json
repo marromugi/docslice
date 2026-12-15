@@ -36,7 +36,7 @@
     "said": "y"
    }
   ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 5 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 3\n  p1 flow 2: p1 has no flow in area 2\n  p1 flow 3: nothing was written\n  p3 flow 1: p3 has no flow in area 1\nwritten under a flow, for the agent to check the flow against (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"矢印が逆\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"上書き\"\n",
+  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 5 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 3\n  p1 flow 2: p1 has no flow in area 2\n  p1 flow 3: nothing was written\n  p3 flow 1: p3 has no flow in area 1\nwritten under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"矢印が逆\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"上書き\"\n",
   "refused": null,
   "written": {
    "feedback.json": "[\n {\n  \"page\": 1,\n  \"flow\": 3,\n  \"said\": \"上書き\",\n  \"picture\": \"p1/area_3.png\",\n  \"read\": \"p1/flow_3.json\",\n  \"drawn\": \"p1/flow_3.svg\"\n }\n]",
@@ -214,7 +214,7 @@
     "answer": "9"
    }
   ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 3 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 1\n  p1 flow-3-q1: flow-3-q1 lists options 1 to 3\nwritten under a flow, for the agent to check the flow against (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"a\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"b\"\n",
+  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 3 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 1\n  p1 flow-3-q1: flow-3-q1 lists options 1 to 3\nwritten under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"a\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"b\"\n",
   "refused": null,
   "written": {
    "feedback.json": "[\n {\n  \"page\": 1,\n  \"flow\": 3,\n  \"said\": \"b\",\n  \"picture\": \"p1/area_3.png\",\n  \"read\": \"p1/flow_3.json\",\n  \"drawn\": \"p1/flow_3.svg\"\n }\n]",

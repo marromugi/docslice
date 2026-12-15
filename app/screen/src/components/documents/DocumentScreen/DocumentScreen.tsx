@@ -74,6 +74,9 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           doubted={screen.doubted}
           selected={screen.selected}
           onSelect={screen.select}
+          selectedArea={screen.selectedArea}
+          notes={drafts.onAreas}
+          onNote={drafts.note}
           boxes={drafts.boxes}
           words={drafts.onPage}
           areaKinds={drafts.areaKinds}

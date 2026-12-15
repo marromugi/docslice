@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePage, readPage } from "./readPage";
 
-const area = { n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false };
+const area = { n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false, omitted: false };
 const doubt = { id: "loose", what: "…", areas: [], within: null, options: null, write: null, choices: ["accept", "into", "omit"], note: null };
 const flow = {
   id: "flow-2-n2",
@@ -40,7 +40,7 @@ describe("parsePage", () => {
       picture: true,
       linesKept: true,
       size: [637.5, 411],
-      areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false }],
+      areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false, omitted: false }],
       doubts: [doubt, flow],
       markdown: "見出し\n",
     });
@@ -48,7 +48,7 @@ describe("parsePage", () => {
 
   it("reads a page built before lines were kept, with an area that has no place and no lines", () => {
     const page = parsePage({ ...built, picture: false, linesKept: false, pageMdLinesInNoArea: null, areas: [{ ...area, box: null, pageMdLines: null }] });
-    expect(page).toMatchObject({ state: "built", picture: false, linesKept: false, areas: [{ box: null, pageMdLines: null, flow: false }] });
+    expect(page).toMatchObject({ state: "built", picture: false, linesKept: false, areas: [{ box: null, pageMdLines: null, flow: false, omitted: false }] });
   });
 
   it("reads a page not built", () => {
