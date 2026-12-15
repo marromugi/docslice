@@ -16,8 +16,8 @@ import (
 
 // Microsoft is Microsoft Office on a Mac, asked through AppleScript. It makes PDFs only.
 type Microsoft struct {
-	// osascript runs `osascript` with the arguments and the script on its standard input, and returns what it wrote.
-	// nil is the program itself.
+	// osascript runs `osascript` with the arguments and the script on its standard input, and returns what the script
+	// returned, or with an error what osascript said of it. nil is the program itself.
 	osascript func(ctx context.Context, script string, args ...string) ([]byte, error)
 }
 
@@ -38,17 +38,20 @@ var system = runtime.GOOS
 // asking is how long an app is given to answer one request.
 var asking = 300 * time.Second
 
-// onAMac refuses Microsoft Office anywhere but on a Mac.
-func onAMac() error {
+// macOnly is why Microsoft Office is refused anywhere but on a Mac.
+const macOnly = "Microsoft Office is asked through AppleScript, which works on a Mac only"
+
+// onAMac refuses Microsoft Office anywhere but on a Mac; instead says what to choose in its place.
+func onAMac(instead string) error {
 	if system != "darwin" {
-		return errors.New("Microsoft Office is asked through AppleScript, which works on a Mac only; draw with LibreOffice here (DOCSLICE_OFFICE=libreoffice, or --draw libreoffice)")
+		return errors.New(macOnly + "; " + instead)
 	}
 	return nil
 }
 
 // NewMicrosoft returns the drawer of Microsoft Office's PDF, or an error saying what it lacks.
 func NewMicrosoft() (*Printed, error) {
-	if err := onAMac(); err != nil {
+	if err := onAMac("draw with another drawer here (--draw or DOCSLICE_DRAW: libreoffice)"); err != nil {
 		return nil, err
 	}
 	for _, tool := range [][2]string{{"osascript", "macOS"}, {"pdftoppm", "poppler"}, {"pdftotext", "poppler"}, {"pdfinfo", "poppler"}} {
@@ -119,15 +122,16 @@ const untilWritten = `	repeat 120 times
 	end repeat
 `
 
-// Installed returns where the app is on this Mac; "" when it is not installed, or cannot be looked for.
-func (m Microsoft) Installed(app string) string {
+// Installed returns where the app is on this Mac, "" when it is not installed; an error when it could not be looked
+// for.
+func (m Microsoft) Installed(app string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	said, err := m.run(ctx, whereIs, "-l", "JavaScript", "-", bundles[app])
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("%s could not be looked for on this Mac: %s (%w)", app, strings.TrimSpace(string(said)), err)
 	}
-	return strings.TrimSpace(string(said))
+	return strings.TrimSpace(string(said)), nil
 }
 
 // PDF has Word or PowerPoint open a copy of the file and save it as a PDF. A copy, so that closing it without saving
@@ -141,14 +145,19 @@ func (m Microsoft) PDF(src, out string) error {
 	default:
 		return fmt.Errorf("Microsoft Office makes the PDF of a .docx or a .pptx only: %s", src)
 	}
-	if err := onAMac(); err != nil {
+	if err := onAMac("have LibreOffice make it here"); err != nil {
 		return err
 	}
-	if m.Installed(app) == "" {
+	if where, err := m.Installed(app); err != nil {
+		return err
+	} else if where == "" {
 		return fmt.Errorf("%s is not installed on this Mac, and %s needs it; `docslice doctor` says what can be drawn here", app, filepath.Base(src))
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(out), "asked-")
-	if err != nil {
+	dir := filepath.Join(filepath.Dir(out), "asked") // always the same: a FILENAME field can show it
+	if err := os.RemoveAll(dir); err != nil {        // what a run that was stopped left
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
@@ -156,20 +165,21 @@ func (m Microsoft) PDF(src, out string) error {
 	if err := copyFile(src, copied); err != nil {
 		return err
 	}
+	// The app saves beside the copy, and the PDF is moved to out once it is whole: a file at out is taken for the
+	// file's PDF, also one a run that was stopped left empty.
+	made := filepath.Join(dir, filepath.Base(out))
 	if app == PowerPoint {
-		if err := os.WriteFile(out, nil, 0o644); err != nil {
+		if err := os.WriteFile(made, nil, 0o644); err != nil {
 			return err
 		}
 	}
-	if err := m.ask(app, script, copied, out); err != nil {
-		os.Remove(out) // empty, or half written: a PDF found there is taken for the file's
+	if err := m.ask(app, script, copied, made); err != nil {
 		return err
 	}
-	if st, err := os.Stat(out); err != nil || st.Size() == 0 {
-		os.Remove(out)
+	if st, err := os.Stat(made); err != nil || st.Size() == 0 {
 		return fmt.Errorf("%s %w", app, ErrNoPDF)
 	}
-	return nil
+	return os.Rename(made, out)
 }
 
 // ask has the app run the script, and says what the person can do when it did not.
@@ -183,12 +193,18 @@ func (m Microsoft) ask(app, script string, args ...string) error {
 		return nil
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return fmt.Errorf("%s did not answer within %v: %s", app, asking, stuck)
-	case bytes.Contains(said, []byte("(-1712)")):
+	case failedWith(said, -1712):
 		return fmt.Errorf("%s did not answer within the time AppleScript waits: %s", app, stuck)
-	case bytes.Contains(said, []byte("(-1743)")):
+	case failedWith(said, -1743):
 		return fmt.Errorf("macOS has not let this terminal control %s: allow it in System Settings > Privacy & Security > Automation, under the terminal or the app docslice runs in, and run this again", app)
 	}
 	return fmt.Errorf("%s could not make the PDF: %s (%w)", app, strings.TrimSpace(string(said)), err)
+}
+
+// failedWith reports whether what osascript said ends with the number of the error, as it ends what it says of a
+// script that failed. Anywhere else the number may be part of a file's name.
+func failedWith(said []byte, number int) bool {
+	return bytes.HasSuffix(bytes.TrimSpace(said), fmt.Appendf(nil, "(%d)", number))
 }
 
 func (m Microsoft) run(ctx context.Context, script string, args ...string) ([]byte, error) {
@@ -200,8 +216,12 @@ func (m Microsoft) run(ctx context.Context, script string, args ...string) ([]by
 
 func osascript(ctx context.Context, script string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "osascript", args...)
-	cmd.Stdin = strings.NewReader(script)
-	return cmd.CombinedOutput()
+	var out, said bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(script), &out, &said
+	if err := cmd.Run(); err != nil {
+		return said.Bytes(), err
+	}
+	return out.Bytes(), nil
 }
 
 func copyFile(from, to string) error {

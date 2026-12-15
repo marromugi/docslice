@@ -20,7 +20,7 @@ func fakeOsascript(installed, answer string) string {
 const (
 	bothApps  = "com.microsoft.Word|com.microsoft.Powerpoint"
 	savesPDF  = `printf pdf > "$3"`
-	notLet    = `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)"; exit 1`
+	notLet    = `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)" >&2; exit 1`
 	fewWords  = `<doc><page width="10" height="10"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></page></doc>`
 	sayWords  = "#!/bin/sh\ncat <<'END'\n" + fewWords + "\nEND\n"
 	doNothing = "#!/bin/sh\n"
@@ -48,6 +48,7 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 		{"no osascript", append([]string{"soffice"}, poppler...), "", false, true, true, false, ""},
 		{"no pdfinfo", []string{"pdftoppm", "pdftotext", "pdftohtml"}, fakeOsascript(bothApps, savesPDF), false, true, false, false, ""},
 		{"no pdftohtml", []string{"pdftoppm", "pdftotext", "pdfinfo"}, fakeOsascript(bothApps, savesPDF), true, true, false, false, ErrNoPdftohtml.Error()},
+		{"osascript fails", poppler, "#!/bin/sh\necho broken >&2; exit 1\n", false, true, false, false, ""},
 		{"not let", poppler, fakeOsascript(bothApps, notLet), true, true, false, false, "macOS has not let this terminal control Microsoft Word"},
 		{"Word saves nothing", poppler, fakeOsascript(bothApps, ""), true, true, false, false, "Microsoft Word made no PDF"},
 	} {
@@ -114,4 +115,36 @@ func TestPagesOfTheOtherOfficeProgramAreRefused(t *testing.T) {
 	t.Setenv("DOCSLICE_OFFICE", "")
 	stopsUnchanged(t, deck, builtFolder(t, `{"drawer": "microsoft", "sum": "any"}`), "",
 		"were drawn by microsoft and are now drawn by libreoffice", true)
+}
+
+// With nothing chosen, slides and documents need LibreOffice and all of poppler, and LibreOffice's line says all it
+// is for.
+func TestDoctorWithLibreOfficeNeedsItAndPoppler(t *testing.T) {
+	for _, c := range []struct {
+		name              string
+		tools             []string
+		slides, documents bool
+	}{
+		{"everything", []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"}, true, true},
+		{"no pdftoppm", []string{"soffice", "pdftotext", "pdfinfo", "pdftohtml"}, false, false},
+		{"no LibreOffice", []string{"pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"}, false, false},
+	} {
+		bin := t.TempDir()
+		for _, tool := range c.tools {
+			script := doNothing
+			if tool == "soffice" {
+				script = writerSoffice
+			}
+			writeFile(t, filepath.Join(bin, tool), script)
+		}
+		t.Setenv("PATH", bin)
+		t.Setenv("DOCSLICE_BROWSER", "/x/chromium")
+		h := Doctor()
+		if h.Slides != c.slides || h.Documents != c.documents || h.Docx != nil {
+			t.Errorf("%s: slides %v documents %v, %v; want %v %v", c.name, h.Slides, h.Documents, h.Docx, c.slides, c.documents)
+		}
+		if p := h.Programs[0]; p.Name != "soffice (LibreOffice)" || p.Use != "pictures of slides and documents; pictures of a sheet's charts and EMF images" {
+			t.Errorf("%s: the first program is %+v", c.name, p)
+		}
+	}
 }

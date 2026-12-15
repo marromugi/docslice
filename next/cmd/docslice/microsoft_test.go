@@ -24,25 +24,33 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 		name, osascript string
 		code            int
 		want            []string
+		noPdftohtml     bool
 	}{
+		{"no pdftohtml", osascript(both, `printf pdf > "$3"`), 0, []string{"documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"}, true},
 		{"ready", osascript(both, `printf pdf > "$3"`), 0, []string{
 			"ok       osascript (macOS): BIN/osascript  - for asking Microsoft Office",
 			"ok       Microsoft PowerPoint: /Applications/com.microsoft.Powerpoint.app  - for pictures of slides",
 			"ok       Microsoft Word: /Applications/com.microsoft.Word.app  - for pictures of documents",
 			"ok       soffice (LibreOffice): BIN/soffice  - for pictures of a sheet's charts and EMF images",
-			"slides (.pptx): ready", "sheets (.xlsx): ready", "documents (.docx): ready"}},
+			"slides (.pptx): ready", "sheets (.xlsx): ready", "documents (.docx): ready"}, false},
 		{"no Office", osascript("none", ""), 1, []string{
-			"missing  Microsoft PowerPoint: not found (installed on this Mac)  - for pictures of slides",
-			"missing  Microsoft Word: not found (installed on this Mac)  - for pictures of documents",
-			"slides (.pptx): not ready", "sheets (.xlsx): ready", "documents (.docx): not ready"}},
-		{"not let", osascript(both, `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)"; exit 1`), 0, []string{
+			"missing  Microsoft PowerPoint: not found (among the apps installed on this Mac)  - for pictures of slides",
+			"missing  Microsoft Word: not found (among the apps installed on this Mac)  - for pictures of documents",
+			"slides (.pptx): not ready", "sheets (.xlsx): ready", "documents (.docx): not ready"}, false},
+		{"osascript fails", "#!/bin/sh\necho broken >&2; exit 1\n", 1, []string{
+			"missing  Microsoft Word: not found (Microsoft Word could not be looked for on this Mac: broken (exit status 1))  - for pictures of documents",
+			"documents (.docx): not ready"}, false},
+		{"not let", osascript(both, `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)" >&2; exit 1`), 0, []string{
 			"slides (.pptx): ready",
-			"documents (.docx): not ready (macOS has not let this terminal control Microsoft Word: allow it in System Settings > Privacy & Security > Automation, under the terminal or the app docslice runs in, and run this again)"}},
+			"documents (.docx): not ready (macOS has not let this terminal control Microsoft Word: allow it in System Settings > Privacy & Security > Automation, under the terminal or the app docslice runs in, and run this again)"}, false},
 	} {
 		bin := t.TempDir()
 		programs := map[string]string{"osascript": c.osascript}
 		for _, name := range []string{"soffice", "pdftoppm", "pdftotext", "pdfinfo", "pdftohtml"} {
 			programs[name] = "#!/bin/sh\n"
+		}
+		if c.noPdftohtml {
+			delete(programs, "pdftohtml")
 		}
 		for name, script := range programs {
 			if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
@@ -81,7 +89,7 @@ func TestTheOfficeProgramIsChosen(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	want := "the microsoft drawer needs `osascript` on PATH (macOS)"
 	if runtime.GOOS != "darwin" {
-		want = "works on a Mac only"
+		want = "works on a Mac only; draw with another drawer here"
 	}
 	if r := run(t, "--draw", "microsoft", "grid", testFile(t, "slides.pptx"), t.TempDir()); r.code != 1 || !strings.Contains(r.stderr, want) {
 		t.Errorf("--draw microsoft: exit %d, %q", r.code, r.stderr)

@@ -70,8 +70,9 @@ var Names = []string{"libreoffice", "microsoft", "own"}
 // Offices are the names an office program is chosen by.
 var Offices = []string{"libreoffice", "microsoft"}
 
-// Office returns the office program $DOCSLICE_OFFICE chooses, LibreOffice when it says nothing. It is the one asked
-// wherever an office program is.
+// Office returns the office program $DOCSLICE_OFFICE chooses, LibreOffice when it says nothing, and "" with the
+// reason for one that cannot be chosen here. It makes the PDF of slides and of a document; a sheet's charts and EMF
+// images are forSheets'.
 func Office() (string, error) {
 	switch name := os.Getenv("DOCSLICE_OFFICE"); name {
 	case "":
@@ -79,7 +80,10 @@ func Office() (string, error) {
 	case "libreoffice":
 		return name, nil
 	case "microsoft":
-		return name, onAMac()
+		if err := onAMac("choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)"); err != nil {
+			return "", err
+		}
+		return name, nil
 	default:
 		return "", fmt.Errorf("DOCSLICE_OFFICE is '%s'; one of: %s", name, strings.Join(Offices, ", "))
 	}

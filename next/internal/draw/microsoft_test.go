@@ -21,12 +21,13 @@ type asked struct {
 	script string
 	args   []string
 	copied []byte // the file the app is given to open
+	kept   bool   // something lay where the PDF is kept when the app was asked
 	made   string // what lay at the place to save when the app was asked: "none", "empty" or "something"
 }
 
 // aMac is a Mac with the apps named installed; a request to one is answered by answer, which gets the place to
-// save. It returns what was asked, in order, the looks for an app left out.
-func aMac(t *testing.T, installed []string, answer func(ctx context.Context, made string) ([]byte, error)) (Microsoft, *[]asked) {
+// save. It returns what was asked, in order, the looks for an app left out. kept is where the PDFs are kept.
+func aMac(t *testing.T, installed []string, kept string, answer func(ctx context.Context, made string) ([]byte, error)) (Microsoft, *[]asked) {
 	t.Helper()
 	was := system
 	system = "darwin"
@@ -50,6 +51,9 @@ func aMac(t *testing.T, installed []string, answer func(ctx context.Context, mad
 			a.made = "empty"
 		} else if err == nil {
 			a.made = "something"
+		}
+		if left, _ := filepath.Glob(filepath.Join(kept, "*.pdf")); len(left) != 0 {
+			a.kept = true
 		}
 		all = append(all, a)
 		return answer(ctx, args[2])
@@ -75,6 +79,47 @@ func officeFile(t *testing.T, name string) (src, out string) {
 	return src, filepath.Join(t.TempDir(), "made.pdf")
 }
 
+// The scripts as they were written from the spike's, whole: a change to one is a change here too, and is run against
+// Microsoft Office before it is made.
+const (
+	wordScript = `on run {src, made}
+	tell application "Microsoft Word"
+		open (POSIX file src)
+		set doc to active document
+		try
+			save as doc file name made file format format PDF
+		on error what number n
+			close doc saving no
+			error what number n
+		end try
+		close doc saving no
+	end tell
+end run
+`
+	powerPointScript = `on run {src, made}
+	set target to POSIX file made
+	tell application "Microsoft PowerPoint"
+		open src
+		set deck to active presentation
+		try
+			save deck in target as save as PDF
+		on error what number n
+			close deck saving no
+			error what number n
+		end try
+	end tell
+	repeat 120 times
+		try
+			do shell script "test -s " & quoted form of made
+			exit repeat
+		end try
+		delay 1
+	end repeat
+	tell application "Microsoft PowerPoint" to close deck saving no
+end run
+`
+)
+
 // inOrder reports whether the parts lie in the text one after another.
 func inOrder(text string, parts ...string) bool {
 	for _, p := range parts {
@@ -90,8 +135,8 @@ func inOrder(text string, parts ...string) bool {
 // Word is given a copy of the .docx, of the same name, and the place to save; nothing lies there before, and only the
 // PDF is left after.
 func TestMicrosoftAsksWordForADocx(t *testing.T) {
-	m, all := aMac(t, []string{Word}, writes)
 	src, out := officeFile(t, "letter.DOCX")
+	m, all := aMac(t, []string{Word}, filepath.Dir(out), writes)
 	if err := m.PDF(src, out); err != nil {
 		t.Fatal(err)
 	}
@@ -99,16 +144,16 @@ func TestMicrosoftAsksWordForADocx(t *testing.T) {
 		t.Fatalf("asked %d times", len(*all))
 	}
 	a := (*all)[0]
-	if a.script != documentToPDF || !inOrder(a.script, `tell application "Microsoft Word"`, `open (POSIX file src)`, `set doc to active document`,
+	if a.script != wordScript || !inOrder(a.script, `tell application "Microsoft Word"`, `open (POSIX file src)`, `set doc to active document`,
 		`save as doc file name made file format format PDF`, `on error`, `close doc saving no`, `end try`, `close doc saving no`) {
 		t.Errorf("Word was given\n%s", a.script)
 	}
 	want, _ := os.ReadFile(src)
-	if len(a.args) != 3 || a.args[0] != "-" || a.args[2] != out || a.args[1] == src || filepath.Base(a.args[1]) != "letter.DOCX" || !bytes.Equal(a.copied, want) {
+	if !reflect.DeepEqual(a.args, []string{"-", filepath.Join(filepath.Dir(out), "asked", "letter.DOCX"), filepath.Join(filepath.Dir(out), "asked", "made.pdf")}) || !bytes.Equal(a.copied, want) {
 		t.Errorf("osascript was run with %q on a file of %d bytes", a.args, len(a.copied))
 	}
-	if a.made != "none" {
-		t.Errorf("at the place to save lay %s", a.made)
+	if a.made != "none" || a.kept {
+		t.Errorf("at the place to save lay %s; where the PDF is kept, something: %v", a.made, a.kept)
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "*")); !reflect.DeepEqual(left, []string{out}) {
 		t.Errorf("left %v", left)
@@ -118,8 +163,8 @@ func TestMicrosoftAsksWordForADocx(t *testing.T) {
 // PowerPoint writes only where a file already lies, so an empty one is there before it is asked; the place is made a
 // file outside the tell block, and the deck is closed only after the wait for the PDF.
 func TestMicrosoftAsksPowerPointForAPptx(t *testing.T) {
-	m, all := aMac(t, []string{PowerPoint}, writes)
 	src, out := officeFile(t, "deck.pptx")
+	m, all := aMac(t, []string{PowerPoint}, filepath.Dir(out), writes)
 	if err := m.PDF(src, out); err != nil {
 		t.Fatal(err)
 	}
@@ -127,16 +172,16 @@ func TestMicrosoftAsksPowerPointForAPptx(t *testing.T) {
 		t.Fatalf("asked %d times", len(*all))
 	}
 	a := (*all)[0]
-	if a.script != slidesToPDF || !inOrder(a.script, `set target to POSIX file made`, `tell application "Microsoft PowerPoint"`, `open src`,
+	if a.script != powerPointScript || !inOrder(a.script, `set target to POSIX file made`, `tell application "Microsoft PowerPoint"`, `open src`,
 		`set deck to active presentation`, `save deck in target as save as PDF`, `on error`, `close deck saving no`, `end tell`,
 		untilWritten, `tell application "Microsoft PowerPoint" to close deck saving no`) {
 		t.Errorf("PowerPoint was given\n%s", a.script)
 	}
-	if len(a.args) != 3 || a.args[0] != "-" || a.args[2] != out || a.args[1] == src || filepath.Base(a.args[1]) != "deck.pptx" {
+	if !reflect.DeepEqual(a.args, []string{"-", filepath.Join(filepath.Dir(out), "asked", "deck.pptx"), filepath.Join(filepath.Dir(out), "asked", "made.pdf")}) {
 		t.Errorf("osascript was run with %q", a.args)
 	}
-	if a.made != "empty" {
-		t.Errorf("at the place to save lay %s; want an empty file", a.made)
+	if a.made != "empty" || a.kept {
+		t.Errorf("at the place to save lay %s, want an empty file; where the PDF is kept, something: %v", a.made, a.kept)
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "*")); !reflect.DeepEqual(left, []string{out}) {
 		t.Errorf("left %v", left)
@@ -205,8 +250,8 @@ func TestMicrosoftSaysWhatThePersonCanDo(t *testing.T) {
 			"Microsoft Word made no PDF", "Microsoft PowerPoint made no PDF"},
 	} {
 		for name, want := range map[string]string{"letter.docx": c.docx, "deck.pptx": c.pptx} {
-			m, _ := aMac(t, []string{Word, PowerPoint}, c.answer)
 			src, out := officeFile(t, name)
+			m, all := aMac(t, []string{Word, PowerPoint}, filepath.Dir(out), c.answer)
 			err := m.PDF(src, out)
 			if err == nil || err.Error() != want {
 				t.Errorf("%s, %s: %v", c.name, name, err)
@@ -217,7 +262,36 @@ func TestMicrosoftSaysWhatThePersonCanDo(t *testing.T) {
 			if left, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "*")); len(left) != 0 {
 				t.Errorf("%s, %s: left %v", c.name, name, left)
 			}
+			if len(*all) != 1 || (*all)[0].kept {
+				t.Errorf("%s, %s: asked %+v; want once, with nothing yet where the PDF is kept", c.name, name, *all)
+			}
 		}
+	}
+}
+
+// What a run that was stopped left beside the PDF's place is cleared, and is never taken for the PDF.
+func TestMicrosoftAfterARunThatWasStopped(t *testing.T) {
+	src, out := officeFile(t, "deck.pptx")
+	left := filepath.Join(filepath.Dir(out), "asked")
+	if err := os.Mkdir(left, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"made.pdf", "other.pptx"} {
+		if err := os.WriteFile(filepath.Join(left, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, all := aMac(t, []string{PowerPoint}, filepath.Dir(out), func(_ context.Context, made string) ([]byte, error) {
+		if here, _ := filepath.Glob(filepath.Join(filepath.Dir(made), "*")); len(here) != 2 {
+			t.Errorf("PowerPoint is asked with %v beside the copy", here)
+		}
+		return writes(nil, made)
+	})
+	if err := m.PDF(src, out); err != nil || len(*all) != 1 {
+		t.Fatalf("%v, asked %d times", err, len(*all))
+	}
+	if data, _ := os.ReadFile(out); string(data) != "%PDF" {
+		t.Errorf("the PDF holds %q", data)
 	}
 }
 
@@ -227,18 +301,56 @@ func TestMicrosoftNamesTheAppThatIsNotInstalled(t *testing.T) {
 		"letter.docx": "Microsoft Word is not installed on this Mac, and letter.docx needs it; `docslice doctor` says what can be drawn here",
 		"deck.pptx":   "Microsoft PowerPoint is not installed on this Mac, and deck.pptx needs it; `docslice doctor` says what can be drawn here",
 	} {
-		m, all := aMac(t, nil, writes)
 		src, out := officeFile(t, name)
+		m, all := aMac(t, nil, filepath.Dir(out), writes)
 		if err := m.PDF(src, out); err == nil || err.Error() != want {
 			t.Errorf("%s: %v", name, err)
 		}
 		if len(*all) != 0 {
 			t.Errorf("%s: asked %d times", name, len(*all))
 		}
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "*")); len(left) != 0 {
+			t.Errorf("%s: left %v", name, left)
+		}
 	}
-	m, all := aMac(t, []string{Word, PowerPoint}, writes)
+	lost := Microsoft{func(context.Context, string, ...string) ([]byte, error) {
+		return []byte("execution error: Error: no AppKit (-2700)\n"), errors.New("exit status 1")
+	}}
+	src, out := officeFile(t, "letter.docx")
+	if err := lost.PDF(src, out); err == nil || err.Error() != "Microsoft Word could not be looked for on this Mac: execution error: Error: no AppKit (-2700) (exit status 1)" {
+		t.Errorf("an app that cannot be looked for: %v", err)
+	}
+	gone, out := filepath.Join(t.TempDir(), "gone.pptx"), filepath.Join(t.TempDir(), "made.pdf")
+	m, all := aMac(t, []string{Word, PowerPoint}, "", writes)
+	if err := m.PDF(gone, out); !errors.Is(err, os.ErrNotExist) || len(*all) != 0 {
+		t.Errorf("a file that is not there: %v, asked %d times", err, len(*all))
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "*")); len(left) != 0 {
+		t.Errorf("a file that is not there: left %v", left)
+	}
 	if err := m.PDF("/a/book.xlsx", "/a/book.pdf"); err == nil || !strings.Contains(err.Error(), "a .docx or a .pptx only") || len(*all) != 0 {
 		t.Errorf("a workbook: %v, asked %d times", err, len(*all))
+	}
+}
+
+// The number of an error is read where osascript ends with it, not out of a file's name; and what osascript warns
+// of beside a script's answer is not the answer.
+func TestWhatOsascriptSaidIsReadWhereItSaysIt(t *testing.T) {
+	src, out := officeFile(t, "budget (-1743) (-1712).docx")
+	m, _ := aMac(t, []string{Word}, filepath.Dir(out), fails("execution error: Microsoft Word got an error: cannot open “"+src+"” (-50)\n"))
+	if err := m.PDF(src, out); err == nil || !strings.HasPrefix(err.Error(), "Microsoft Word could not make the PDF: ") {
+		t.Errorf("a failure that names the file: %v", err)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "osascript"), []byte("#!/bin/sh\necho a warning >&2\n[ \"$1\" = -l ] || echo an answer\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if where, err := (Microsoft{}).Installed(Word); where != "" || err != nil {
+		t.Errorf("Word is at %q, %v; want nowhere", where, err)
+	}
+	if said, err := osascript(context.Background(), "", "-"); string(said) != "an answer\n" || err != nil {
+		t.Errorf("osascript said %q, %v", said, err)
 	}
 }
 
@@ -285,24 +397,35 @@ func TestMicrosoftIsRefusedOffAMac(t *testing.T) {
 	was := system
 	system = "linux"
 	defer func() { system = was }()
-	const want = "Microsoft Office is asked through AppleScript, which works on a Mac only; draw with LibreOffice here (DOCSLICE_OFFICE=libreoffice, or --draw libreoffice)"
+	const why = "Microsoft Office is asked through AppleScript, which works on a Mac only; "
+	want := why + "choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)"
 	t.Setenv("DOCSLICE_OFFICE", "microsoft")
-	if _, err := Office(); err == nil || err.Error() != want {
-		t.Errorf("Office: %v", err)
+	if name, err := Office(); err == nil || err.Error() != want || name != "" {
+		t.Errorf("Office: %q, %v", name, err)
 	}
-	for _, path := range []string{"deck.pptx", "letter.docx", "book.xlsx"} {
-		if _, err := New("", path); err == nil || err.Error() != want {
-			t.Errorf("New for %s: %v", path, err)
+	for _, name := range []string{"", "libreoffice", "own"} {
+		for _, path := range []string{"deck.pptx", "letter.docx", "book.xlsx"} {
+			if _, err := New(name, path); err == nil || err.Error() != want {
+				t.Errorf("New(%q) for %s: %v", name, path, err)
+			}
 		}
 	}
 	if err := DrawsDocx(); err == nil || err.Error() != want {
 		t.Errorf("DrawsDocx: %v", err)
 	}
-	t.Setenv("DOCSLICE_OFFICE", "")
+	t.Setenv("DOCSLICE_OFFICE", "libreoffice") // what the words say to choose: the drawer named is then the one refused
+	want = why + "draw with another drawer here (--draw or DOCSLICE_DRAW: libreoffice)"
 	if _, err := New("microsoft", "deck.pptx"); err == nil || err.Error() != want {
 		t.Errorf("New(microsoft): %v", err)
 	}
-	if err := (Microsoft{}).PDF("/a/deck.pptx", "/a/deck.pdf"); err == nil || err.Error() != want {
+	t.Setenv("DOCSLICE_DRAW", "microsoft")
+	if _, err := New("", "deck.pptx"); err == nil || err.Error() != want {
+		t.Errorf("New with DOCSLICE_DRAW=microsoft: %v", err)
+	}
+	if d, err := New("libreoffice", "deck.pptx"); err != nil || !reflect.DeepEqual(d, &Printed{LibreOffice{}}) {
+		t.Errorf("New(libreoffice), as the words say: %#v, %v", d, err)
+	}
+	if err := (Microsoft{}).PDF("/a/deck.pptx", "/a/deck.pdf"); err == nil || err.Error() != why+"have LibreOffice make it here" {
 		t.Errorf("PDF: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.SplitList(os.Getenv("PATH"))[0], "osascript.out.args")); err == nil {
@@ -388,7 +511,7 @@ func TestPrintedByMicrosoft(t *testing.T) {
 	fakePrograms(t, map[string]string{"pdftotext": `<doc><page width="10" height="10"><word xMin="1" yMin="2" xMax="3" yMax="4">a</word></page></doc>`})
 	cache := t.TempDir()
 	t.Setenv("DOCSLICE_CACHE", cache)
-	m, all := aMac(t, []string{Word, PowerPoint}, writes)
+	m, all := aMac(t, []string{Word, PowerPoint}, "", writes)
 	dir := t.TempDir()
 	dated := filepath.Join(dir, "dated.docx")
 	parts := maps.Clone(blankDocx)
@@ -417,7 +540,7 @@ func TestPrintedByMicrosoft(t *testing.T) {
 		t.Errorf("Word was given %q, %d bytes; want the copy that keeps the file's date", a.args[1], len(a.copied))
 	}
 
-	m, _ = aMac(t, []string{Word, PowerPoint}, func(context.Context, string) ([]byte, error) { return nil, nil })
+	m, _ = aMac(t, []string{Word, PowerPoint}, "", func(context.Context, string) ([]byte, error) { return nil, nil })
 	deck := filepath.Join(dir, "deck.pptx")
 	if err := writeZip(deck, blankDocx); err != nil {
 		t.Fatal(err)
@@ -446,4 +569,21 @@ func sameParts(t *testing.T, a, b []byte) bool {
 		return parts
 	}
 	return reflect.DeepEqual(read(a), read(b))
+}
+
+// Doctor's trial has LibreOffice make its PDF with a profile inside the trial's own folder, not the cache's.
+func TestDrawsDocxWithAProfileOfItsOwn(t *testing.T) {
+	fakePrograms(t, map[string]string{"soffice": ""})
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("DOCSLICE_CACHE", t.TempDir())
+	if err := DrawsDocx(); !errors.Is(err, ErrNoWriter) {
+		t.Errorf("DrawsDocx = %v", err)
+	}
+	if a := argsOf(t, "soffice"); !strings.HasPrefix(a, "-env:UserInstallation=file://"+tmp+"/docslice-doctor-") || !strings.Contains(a, "/cache/profile --headless") {
+		t.Errorf("soffice was run with %q", a)
+	}
 }

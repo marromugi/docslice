@@ -79,7 +79,7 @@ func sourceIsAnInput(t testing.TB, next string) {
 // Run runs the CLI, with the drawer it takes by itself, and returns what it printed, on both outputs.
 func (c CLI) Run(args ...string) (string, error) {
 	cmd := exec.Command(c.path, args...)
-	cmd.Env = append(os.Environ(), "DOCSLICE_CACHE="+c.cache, "DOCSLICE_DRAW=")
+	cmd.Env = append(os.Environ(), "DOCSLICE_CACHE="+c.cache, "DOCSLICE_DRAW=", "DOCSLICE_OFFICE=")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

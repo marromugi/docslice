@@ -45,12 +45,20 @@ func Doctor() Health {
 	programs := []Program{{"soffice (LibreOffice)", soffice, "on PATH", "pictures of slides and documents; pictures of a sheet's charts and EMF images"}}
 	if office, _ := draw.Office(); office == "microsoft" {
 		m := draw.Microsoft{}
-		script, deck, doc := onPath("osascript"), m.Installed(draw.PowerPoint), m.Installed(draw.Word)
-		slides, documents = script != "" && deck != "", script != "" && doc != ""
+		script := onPath("osascript")
+		installed := func(app, use string) Program {
+			where, err := m.Installed(app)
+			if err != nil {
+				return Program{app, "", err.Error(), use}
+			}
+			return Program{app, where, "among the apps installed on this Mac", use}
+		}
+		deck, doc := installed(draw.PowerPoint, "pictures of slides"), installed(draw.Word, "pictures of documents")
+		slides, documents = script != "" && deck.Found != "", script != "" && doc.Found != ""
 		programs = []Program{
 			{"osascript (macOS)", script, "on PATH", "asking Microsoft Office"},
-			{draw.PowerPoint, deck, "installed on this Mac", "pictures of slides"},
-			{draw.Word, doc, "installed on this Mac", "pictures of documents"},
+			deck,
+			doc,
 			{"soffice (LibreOffice)", soffice, "on PATH", "pictures of a sheet's charts and EMF images"},
 		}
 	}
