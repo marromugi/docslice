@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
@@ -68,9 +69,16 @@ func readLines(value string, count int) ([]written, string) {
 	if strings.TrimSpace(rest) == "-" {
 		return []written{}, ""
 	}
+	tokens, ok := lineTokens(rest)
+	if !ok {
+		return nil, "a quoted label is not closed"
+	}
 	var out []written
-	for _, token := range pytext.Fields(rest) {
+	for _, token := range tokens {
 		pair, label, _ := strings.Cut(token, ":")
+		if strings.HasPrefix(label, `"`) {
+			label, _ = strconv.Unquote(label)
+		}
 		sep, arrow := "-", false
 		if strings.Contains(pair, ">") {
 			sep, arrow = ">", true
@@ -90,6 +98,30 @@ func readLines(value string, count int) ([]written, string) {
 		return nil, "an answer to the lines question writes at least one line, or lines=-"
 	}
 	return out, ""
+}
+
+// lineTokens splits an answer's lines at blanks, keeping a label in double quotes whole: 2>3:"OK 後で".
+func lineTokens(s string) ([]string, bool) {
+	var out []string
+	var cur strings.Builder
+	quoted := false
+	for _, r := range s {
+		switch {
+		case r == '"' && (!quoted || !strings.HasSuffix(cur.String(), `\`)):
+			quoted = !quoted
+			cur.WriteRune(r)
+		case !quoted && unicode.IsSpace(r):
+			if cur.Len() > 0 {
+				out, cur = append(out, cur.String()), strings.Builder{}
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out, !quoted
 }
 
 // redraw puts the lines an answer writes out in place of the lines read from the page, and reports whether it did.
@@ -171,7 +203,7 @@ func (b *building) unsure() bool {
 // linesQuestion asks for every line of the flow written out from its picture, when the page leaves any line in
 // doubt: an end found by position or not found, a box no line reaches, or a text made a box.
 func (b *building) linesQuestion(f *Flow) *Question {
-	if b.linesSaid || b.answers[Every] == kinds.Accept || !b.unsure() && f.Unsettled+len(f.Alone)+len(f.Guessed) == 0 {
+	if b.linesSaid || b.answers[Every] == kinds.Accept || !b.unsure() && len(f.Alone)+len(f.Guessed) == 0 {
 		return nil
 	}
 	number := map[*node]int{}
@@ -183,6 +215,11 @@ func (b *building) linesQuestion(f *Flow) *Question {
 		name, box := strconv.Itoa(k+1), p.box()
 		if p.n != nil {
 			number[p.n] = k + 1
+		}
+		for _, n := range b.nodes { // a text a line's end made a box after the numbering
+			if p.text != nil && n.ids[p.text.ID] && len(n.ids) == 1 {
+				number[n] = k + 1
+			}
 		}
 		boxes = append(boxes, box)
 		q.Texts = append(q.Texts, pyjson.Member{Key: name, Value: asked(p.name())})
@@ -199,8 +236,11 @@ func (b *building) linesQuestion(f *Flow) *Question {
 			sep = ">"
 		}
 		w := strconv.Itoa(number[from]) + sep + strconv.Itoa(number[to])
-		if e.label != "" && !strings.ContainsAny(e.label, " 　:") {
-			w += ":" + strings.NewReplacer(byPosition, "", unsettled, "").Replace(e.label)
+		if label := strings.NewReplacer(byPosition, "", unsettled, "").Replace(e.label); label != "" {
+			if strings.ContainsAny(label, " 　:\"") {
+				label = strconv.Quote(label)
+			}
+			w += ":" + label
 		}
 		now = append(now, w)
 	}
@@ -208,7 +248,8 @@ func (b *building) linesQuestion(f *Flow) *Question {
 	if len(now) > 0 {
 		value = linesSlot + strings.Join(now, " ")
 	}
-	q.Options = append(q.Options, Option{asked("いまのまま（" + strings.TrimPrefix(value, linesSlot) + "）。端の決まらない線は外す"), value})
+	q.Options = append(q.Options, Option{asked("いまのまま。決まらない線の端は、端ごとの質問で答える"), kinds.Accept},
+		Option{asked("書き出したとおり（" + strings.TrimPrefix(value, linesSlot) + "）。端の決まらない線は外す"), value})
 	for _, ln := range b.links { // a line that loops round the boxes is in the picture too
 		boxes = append(boxes, ln.Box)
 	}
