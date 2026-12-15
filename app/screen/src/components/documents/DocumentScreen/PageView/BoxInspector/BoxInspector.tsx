@@ -67,11 +67,12 @@ export function BoxInspector({ box, boxes, areas, disabled, onKind, onSaid, onLa
       />
       {onLayout === null ? null : (
         <>
-          <label htmlFor={layoutId} className="sr-only">
-            Layout of box {letter}
+          <label htmlFor={layoutId} className="shrink-0 text-xs text-muted">
+            Layout
           </label>
           <TextArea
             id={layoutId}
+            aria-label={`Layout of box ${letter}`}
             rows={1}
             className="min-w-24 flex-1 resize-none"
             placeholder="How to lay out its text (may be left empty)"

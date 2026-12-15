@@ -199,7 +199,8 @@ func keepBoxes(file string, folder work.Folder, drawerName string, page int, dra
 		if _, has := b.Get("said"); has && !isText {
 			words = shown(b.Lookup("said"))
 		}
-		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Reshape: textOf(b, "reshape"), Box: box, Over: overlapped(box, areas)}
+		layout, _ := b.Lookup("reshape").(string) // anything but words asks nothing
+		k := Box{Letter: slidefacts.ColName(i), Kind: kind, Said: pytext.Strip(words), Reshape: pytext.Strip(layout), Box: box, Over: overlapped(box, areas)}
 		k.Range, k.Parts = covered(pg, box, cols)
 		one.Boxes = append(one.Boxes, k)
 	}
