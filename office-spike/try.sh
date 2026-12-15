@@ -1,6 +1,6 @@
 #!/bin/bash
 # Asks Microsoft Office, through AppleScript, for what docslice asks LibreOffice for, and writes what happened.
-#   ./try.sh                                     files/deck.pptx: what is still not answered
+#   ./try.sh                                     files/deck.pptx and files/wide.xlsx: what is still not answered
 #   ./try.sh deck.pptx letter.docx book.xlsx [picture.emf]
 # Everything it makes is in ~/docslice-office-spike and in Office's own folder (see SPIKE.md).
 set -u
@@ -179,12 +179,6 @@ workbook() { # src folder
 	mkdir -p "$to"
 	excel "count" "$src" "$to/none" 'set said to "sheets: " & (count of sheets of book) & ", worksheets: " & (count of worksheets of book) & ", chart sheets: " & (count of chart sheets of book)'
 	excel "the workbook as a PDF" "$src" "$to/book.pdf" 'save workbook as book filename made file format PDF file format'
-	excel "worksheet 1 as a PDF" "$src" "$to/sheet1.pdf" 'save as (worksheet 1 of book) filename made file format PDF file format'
-	excel "worksheet 2 as a PDF" "$src" "$to/sheet2.pdf" 'save as (worksheet 2 of book) filename made file format PDF file format'
-	excel "worksheet 2 made the active one, then the workbook as a PDF" "$src" "$to/active2.pdf" 'activate object (worksheet 2 of book)
-			save workbook as book filename made file format PDF file format'
-	excel "the chart sheet as a PDF" "$src" "$to/chartsheet.pdf" 'save as (chart sheet 1 of book) filename made file format PDF file format'
-	excel "a chart as a PDF" "$src" "$to/chart.pdf" 'save as (chart of chart object 1 of worksheet 1 of book) filename made file format PDF file format'
 }
 
 # An EMF is put on an empty slide and the slide saved as a PDF, as docslice has LibreOffice do with a drawing.
@@ -211,7 +205,7 @@ end run
 EOF
 }
 
-[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/deck.pptx # what is still not answered; name files to try others
+[ $# -eq 0 ] && set -- "$(dirname "$0")"/files/deck.pptx "$(dirname "$0")"/files/wide.xlsx # what is still not answered; name files to try others
 for file in "$@"; do
 	[ -f "$file" ] || { say "$file: no such file"; continue; }
 	name="$(basename "$file")"

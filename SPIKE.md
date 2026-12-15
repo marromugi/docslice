@@ -23,7 +23,7 @@ On the Mac with Office:
 
     office-spike/try.sh
 
-That tries `office-spike/files/deck.pptx`, the one question not answered yet; other files are tried by naming them. Only the `office-spike` folder
+That tries `office-spike/files/deck.pptx` and `wide.xlsx`, the questions not answered yet; other files are tried by naming them. Only the `office-spike` folder
 is needed; it uses nothing else of this repository.
 
 The samples: `deck.pptx` (3 slides: a title, a table and a text box in メイリオ, a chart), `letter.docx` (2 pages: a
@@ -81,6 +81,13 @@ Third run, the same Mac:
   empty 30 s later. The run before, the same requests gave no error at all. Where, if anywhere, it writes is the open
   question: `try.sh` now tries seven ways and then looks for anything written under PowerPoint's own folder, Office's
   folder and its own.
+
+Seen by the developer in the PDFs of the third run: a chart wider than a page is cut over several pages.
+
+- `files/wide.xlsx` asks whether a sheet set to fit one page keeps a chart whole. It holds the same 60 cm wide chart
+  on a sheet as it is (WIDE-PLAIN) and on a sheet set to fit one page (WIDE-FIT), and a 70 cm tall one set to fit
+  (TALL-FIT). LibreOffice makes 4 pages of the first and 1 of each of the others; Excel is asked next. The copy of a
+  workbook docslice gives to draw its charts is written by docslice, so it can set this on each chart's sheet.
 
 The Mac this is written on has no Microsoft Office, so each change to the AppleScript in `try.sh` is first run on the
 other Mac. A failure that says the script could not be understood is a mistake in the script, not an answer.
