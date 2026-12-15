@@ -109,7 +109,7 @@ var closing = regexp.MustCompile(`</(?:\w+:)?(?:sheets|Relationships)\s*>`)
 var overCells = []string{"drawing", "vmlDrawing", "comments", "control", "ctrlProp", "oleObject", "package", "image"}
 
 // chartsAlone returns the parts to change or add so that nothing lies over the workbook's own sheets and each chart
-// lies alone on an empty sheet after them, and the charts' parts in the order of those sheets. On one sheet, the
+// lies alone on a sheet after them, and the charts' parts in the order of those sheets. On one sheet, the
 // order LibreOffice writes the pictures in hangs on the cells under each chart. The added parts are not in the list of
 // types: LibreOffice does not ask for it.
 func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []string, err error) {
@@ -143,7 +143,10 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 			parts = append(parts, sh.Chart)
 			n := strconv.Itoa(len(parts))
 			sheet, drawing := "xl/docslice/sheet"+n+".xml", "xl/docslice/drawing"+n+".xml"
-			changed[sheet] = `<worksheet xmlns="` + ooxml.X + `" xmlns:r="` + ooxml.R + `"><sheetData/><drawing r:id="rId1"/></worksheet>`
+			name := "docslice chart " + n
+			own, rows := pivotOnCells(z.Read(sh.Chart), name)
+			changed[sh.Chart] = own
+			changed[sheet] = `<worksheet xmlns="` + ooxml.X + `" xmlns:r="` + ooxml.R + `"><sheetData>` + rows + `</sheetData><drawing r:id="rId1"/></worksheet>`
 			changed[relsPart(sheet)] = relationships(relationship("rId1", "drawing", drawing))
 			changed[drawing] = fmt.Sprintf(`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="%s"><xdr:oneCellAnchor>`+
 				`<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="%d" cy="%d"/>`+
@@ -151,7 +154,7 @@ func chartsAlone(path string, z *ooxml.Zip) (changed map[string]string, parts []
 				`<a:graphic><a:graphicData uri="%s"><c:chart xmlns:c="%[4]s" xmlns:r="%s" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
 				ooxml.A, int(max(sh.Box.W, 1)*ooxml.EMU), int(max(sh.Box.H, 1)*ooxml.EMU), ooxml.C, ooxml.R)
 			changed[relsPart(drawing)] = relationships(relationship("rId1", "chart", sh.Chart))
-			fmt.Fprintf(&sheets, `<sheet xmlns="%s" xmlns:r="%s" name="docslice chart %s" sheetId="%d" r:id="docslice%[3]s"/>`, ooxml.X, ooxml.R, n, 60000+len(parts))
+			fmt.Fprintf(&sheets, `<sheet xmlns="%s" xmlns:r="%s" name="%s" sheetId="%d" r:id="docslice%s"/>`, ooxml.X, ooxml.R, name, 60000+len(parts), n)
 			links.WriteString(relationship("docslice"+n, "worksheet", sheet))
 		}
 	}

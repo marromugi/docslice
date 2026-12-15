@@ -43,7 +43,7 @@ func CacheDir() (string, error) {
 }
 
 // drawing is raised when the same file comes to be drawn otherwise, so pictures kept by an earlier version are not used.
-const drawing = 4
+const drawing = 5
 
 // fileCache returns a folder for what is made from the file as it is now, made if it is not there.
 func fileCache(path string) (string, error) {

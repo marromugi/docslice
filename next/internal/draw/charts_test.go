@@ -423,6 +423,10 @@ func TestLibreOfficeDrawsEachChartAsItself(t *testing.T) {
 			links := regexp.MustCompile(`<(/?)(\w)`).ReplaceAllString(parts["xl/_rels/workbook.xml.rels"], `<${1}p:$2`)
 			parts["xl/_rels/workbook.xml.rels"] = strings.Replace(links, `xmlns=`, `xmlns:p=`, 1)
 		},
+		"a pivot chart, whose reference leads to the pivot table's corner": func(parts map[string]string) {
+			replacing(t, greenPart, `<c:f>Data!$A$1:$A$1</c:f>`, `<c:f>Notes!$A$1</c:f>`)(parts)
+			replacing(t, greenPart, `<c:chart>`, `<c:pivotSource><c:name>[b.xlsx]Data!P1</c:name><c:fmtId val="0"/></c:pivotSource><c:chart>`)(parts)
+		},
 		"rows hidden unless listed": func(parts map[string]string) {
 			replacing(t, shown, hidRows, ``)(parts)
 			replacing(t, shown, `<cols>`, `<sheetFormatPr zeroHeight="1" defaultRowHeight="15"/><cols>`)(parts)
@@ -465,5 +469,86 @@ func checkColors(t *testing.T, found map[string]chart) {
 		if got := at(3, 3).A == 0; got != want.clear {
 			t.Errorf("the corner of the picture of %s is clear: %t; want %t", part, got, want.clear)
 		}
+	}
+}
+
+// pivotChart is a pivot chart of two series over categories of two levels. The second series keeps NaN and #N/A, and a
+// value past its count.
+const pivotChart = `<c:chartSpace ` + chartNS + `><c:pivotSource><c:name>[b.xlsx]Data!P1</c:name><c:fmtId val="0"/></c:pivotSource><c:chart><c:plotArea><c:barChart>` +
+	`<c:ser><c:tx><c:strRef><c:f>Data!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>East &amp; co</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
+	`<c:cat><c:multiLvlStrRef><c:f>Data!$A$1</c:f><c:multiLvlStrCache><c:ptCount val="3"/>` +
+	`<c:lvl><c:pt idx="0"><c:v>a</c:v></c:pt><c:pt idx="1"><c:v>b</c:v></c:pt><c:pt idx="2"><c:v>c</c:v></c:pt></c:lvl>` +
+	`<c:lvl><c:pt idx="0"><c:v>One</c:v></c:pt><c:pt idx="2"><c:v>Two</c:v></c:pt></c:lvl></c:multiLvlStrCache></c:multiLvlStrRef></c:cat>` +
+	`<c:val><c:numRef><c:f>Data!$A$1</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="3"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>0x1.4p1</c:v></c:pt><c:pt idx="2"><c:v>3</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>` +
+	`<c:ser><c:tx><c:strRef><c:f>Data!$C$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>West</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
+	`<c:val><c:numRef><c:f>Data!$A$1</c:f><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>4</c:v></c:pt><c:pt idx="1"><c:v>NaN</c:v></c:pt><c:pt idx="2"><c:v>#N/A</c:v></c:pt><c:pt idx="7"><c:v>9</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>` +
+	`</c:barChart></c:plotArea></c:chart></c:chartSpace>`
+
+// A pivot chart's references lead to cells that hold what the chart keeps: its own lead only to the pivot table's corner.
+func TestAPivotChartShowsCellsOfWhatItKeeps(t *testing.T) {
+	changed, rows := pivotOnCells([]byte(pivotChart), "own")
+	var formulas []string
+	for _, m := range regexp.MustCompile(`<c:f>([^<]*)</c:f>`).FindAllStringSubmatch(changed, -1) {
+		formulas = append(formulas, m[1])
+	}
+	if want := []string{"'own'!$A$1:$A$1", "'own'!$B$1:$C$3", "'own'!$D$1:$D$3", "'own'!$E$1:$E$1", "'own'!$F$1:$F$3"}; !reflect.DeepEqual(formulas, want) {
+		t.Errorf("the references are %v; want %v", formulas, want)
+	}
+	if formula.ReplaceAllString(changed, "") != formula.ReplaceAllString(pivotChart, "") {
+		t.Errorf("the chart is\n%s\nwant it kept but for the references", changed)
+	}
+	text := func(ref, v string) string {
+		return `<c r="` + ref + `" t="inlineStr"><is><t xml:space="preserve">` + v + `</t></is></c>`
+	}
+	want := `<row r="1">` + text("A1", "East &amp; co") + text("B1", "One") + text("C1", "a") + `<c r="D1"><v>1</v></c>` + text("E1", "West") + `<c r="F1"><v>4</v></c></row>` +
+		`<row r="2">` + text("C2", "b") + `<c r="D2"><v>2.5</v></c></row>` +
+		`<row r="3">` + text("B3", "Two") + text("C3", "c") + `<c r="D3"><v>3</v></c></row>`
+	if rows != want {
+		t.Errorf("the cells are\n%s\nwant\n%s", rows, want)
+	}
+}
+
+// A chart that is no pivot chart, or cannot be read, stays as it is.
+func TestOnlyAPivotChartIsChanged(t *testing.T) {
+	for _, part := range []string{barChart("00FF00", true), strings.TrimSuffix(pivotChart, "</c:chartSpace>")} {
+		if changed, rows := pivotOnCells([]byte(part), "own"); changed != part || rows != "" {
+			t.Errorf("%s\nbecomes\n%s\nwith %s", part, changed, rows)
+		}
+	}
+}
+
+// A reference of a pivot chart that has no formula stays as it is, and takes no cells.
+func TestAPivotChartsReferenceWithNoFormulaStays(t *testing.T) {
+	part := strings.Replace(pivotChart, `<c:f>Data!$B$1</c:f>`, `<c:f/>`, 1)
+	changed, rows := pivotOnCells([]byte(part), "own")
+	if !strings.Contains(changed, `<c:strRef><c:f/>`) || !strings.Contains(changed, `<c:f>'own'!$A$1:$B$3</c:f>`) || strings.Contains(rows, "East") {
+		t.Errorf("the chart is\n%s\nwith %s", changed, rows)
+	}
+}
+
+// A reference of a pivot chart that keeps no values, or more rows or columns than a sheet has, stays as it is; so does
+// a chart whose values cannot be read.
+func TestAPivotChartsOddReferencesStay(t *testing.T) {
+	val := func(cache string) string {
+		return `<c:ser><c:val><c:numRef><c:f>Data!$A$1</c:f>` + cache + `</c:numRef></c:val></c:ser>`
+	}
+	chart := func(series string) string {
+		return `<c:chartSpace ` + chartNS + `><c:pivotSource><c:name>P</c:name></c:pivotSource><c:chart><c:plotArea><c:barChart>` + series + `</c:barChart></c:plotArea></c:chart></c:chartSpace>`
+	}
+	one := `<c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache>`
+	for what, part := range map[string]string{
+		"no values":         chart(val(``)),
+		"a count of none":   chart(val(`<c:numCache><c:ptCount val="0"/></c:numCache>`)),
+		"more rows":         chart(val(`<c:numCache><c:ptCount val="1048577"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache>`)),
+		"values unreadable": chart(val(`<c:numCache><c:ptCount val="1"></c:numCache>`)),
+	} {
+		if changed, rows := pivotOnCells([]byte(part), "own"); strings.Contains(changed, "own") || rows != "" {
+			t.Errorf("%s: %s\nbecomes\n%s\nwith %s", what, part, changed, rows)
+		}
+	}
+	many := strings.Repeat(val(one), 16385)
+	changed, _ := pivotOnCells([]byte(chart(many)), "own")
+	if n := strings.Count(changed, "'own'!"); n != 16384 {
+		t.Errorf("%d references lead to cells; want as many as a sheet has columns, 16384", n)
 	}
 }
