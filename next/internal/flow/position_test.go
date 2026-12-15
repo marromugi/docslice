@@ -333,3 +333,15 @@ func TestLinesCountsWhatAFlowReads(t *testing.T) {
 		t.Errorf("%d lines, want 3: one inside, one with an end inside, and the stroke of the arrow with no text", got)
 	}
 }
+
+func TestAForkWhoseTrunkIsDrawnTwiceIsALineEach(t *testing.T) {
+	for _, gap := range []float64{0, 4} {
+		page := &model.Page{Number: 1, Width: 800, Height: 400,
+			Shapes: []model.Shape{rect("k", "区分", 20, 160, 100, 40), rect("x", "個人", 300, 60, 100, 40), rect("y", "法人", 300, 260, 100, 40)},
+			Lines: []model.Line{stroke("s1", false, pt(120, 180), pt(200, 180)), stroke("sx", true, pt(200, 180), pt(200, 80), pt(300, 80)),
+				stroke("s2", false, pt(120, 180+gap), pt(200, 180+gap)), stroke("sy", true, pt(200, 180+gap), pt(200, 280), pt(300, 280))}}
+		if got := edges(t, page); !reflect.DeepEqual(got, []string{"区分>個人", "区分>法人"}) {
+			t.Errorf("trunks %vpx apart: %v", gap, got)
+		}
+	}
+}

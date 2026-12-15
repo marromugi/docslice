@@ -90,7 +90,7 @@ func (b *building) nets(links []*model.Line) []*model.Line {
 		case len(goals) > 0 && len(starts) > 0:
 			for _, s := range starts {
 				for _, g := range goals {
-					if way := b.way(links, idx, meets, s, g); way != nil {
+					if way := b.way(links, idx, meets, s, g); way != nil && !sameWay(made, way) {
 						made = append(made, way)
 					}
 				}
@@ -125,6 +125,17 @@ func (b *building) loose(ln *model.Line, k int) bool {
 		}
 	}
 	return b.aimedAt(ln, k) == nil
+}
+
+// sameWay reports whether a line runs between the same two points as one already made: a piece drawn twice over
+// gives one line, not two.
+func sameWay(made []*model.Line, ln *model.Line) bool {
+	for _, m := range made {
+		if dist(m.Ends[0], ln.Ends[0]) <= joinPx && dist(m.Ends[1], ln.Ends[1]) <= joinPx {
+			return true
+		}
+	}
+	return false
 }
 
 // way is the line through a group of lines from one free end to another, or nil when none runs between them. It goes
