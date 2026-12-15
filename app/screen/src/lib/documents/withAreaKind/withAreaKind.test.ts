@@ -52,3 +52,10 @@ it("leaves the reply as it is for the area's own kind on an area with no box", (
   expect(withAreaKind(current, shown, area1, "text")).toBe(current);
   expect(withAreaKind(undefined, shown, area1, "text")).toBeUndefined();
 });
+
+it("asks for an area build left out back with the kind it was built as, and asks nothing when it is given omit", () => {
+  const left = { ...area1, area: { ...area1.area, omitted: true } };
+  expect(withAreaKind(undefined, shown, left, "text")).toEqual({ on: "areas", page: 3, boxes: [text], said: "", ordered: false });
+  expect(withAreaKind(undefined, shown, left, "omit")).toBeUndefined();
+  expect(withAreaKind(reply(drawn, { ...text, kind: "omit" }), shown, left, "omit")).toEqual({ ...reply(drawn), ordered: false });
+});

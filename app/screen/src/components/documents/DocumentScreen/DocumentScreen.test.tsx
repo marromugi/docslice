@@ -244,6 +244,8 @@ it("draws an area left out of the document dashed in omit's color, and says so o
   const kept = screen.getByRole("button", { name: "Area 2, flow: 業務フロー, doubted" });
   expect(kept.parentElement?.className).toContain("text-kind-flow");
   expect(kept.parentElement?.querySelector("rect")?.getAttribute("stroke-dasharray")).toBeNull();
+  fireEvent.click(omitted);
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind of area 1" }).value).toBe("omit");
 });
 
 it("marks the lines of page.md an area wrote when the area is selected, and shows them as they read", async () => {
@@ -467,6 +469,19 @@ it("takes a note on the selected area in the bar over the page, and goes back to
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Note on area 2" }), { key: "Escape" });
   expect(screen.getByRole("textbox", { name: "Words about the whole page" })).toBeDefined();
   expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "title", at: [0.1, 0.1, 0.8, 0.2], said: "見出し" }] }]]);
+});
+
+it("says in the bar which note on the area its words would replace, once the draft holds another", async () => {
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 1/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on area 1" }), { target: { value: "A" } });
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note on p1 · Area 1 title" }), { target: { value: "B" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
+  expect((await screen.findByText(/^Replaces:/)).textContent).toBe("Replaces: B");
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note on area 1" }).value).toBe("A");
 });
 
 it("puts a note on a flow build read nothing from in the page's areas reply, as the CLI takes none on it as a flow", async () => {

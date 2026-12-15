@@ -63,18 +63,20 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
   const full = boxes.length >= maxBoxes;
   const canDraw = pictured && drafts.ready && !full;
   const area = built?.areas.find((a) => a.n === selectedArea && noteBox(a, built.size, "") !== null);
+  // As PageView puts a note on it: a flow that was read, or an area with a place on the page.
+  const noted = built?.areas.some((a) => a.n === selectedArea && (a.flow || noteBox(a, built.size, "") !== null)) === true;
   return {
     built,
     canDraw,
     canEdit: pictured && drafts.ready,
-    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : area !== undefined ? hints.area : hints.draw,
+    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : noted ? hints.area : hints.draw,
     selected,
     area:
       area === undefined
         ? null
         : {
             area,
-            kind: areaKinds.get(area.n) ?? area.kind,
+            kind: areaKinds.get(area.n) ?? (area.omitted ? "omit" : area.kind),
             shared: sharesPlace(area, built?.areas ?? [], built?.size ?? [1, 1]),
             disabled: !drafts.ready || (full && !areaKinds.has(area.n)),
           },
