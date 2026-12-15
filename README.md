@@ -35,21 +35,19 @@ Mac では、LibreOffice の代わりに Microsoft Office（PowerPoint、Word、
 
 - Office には AppleScript（`osascript`）で頼む。初めて頼む時、macOS が、docslice を動かしているターミナルにそのアプリを操作させてよいかを、アプリごとに聞く。許していないと `macOS has not let this terminal control Microsoft Word: …` で止まる。
 - Office が作るのは PDF まで。PDF を読むのは poppler のまま。
-- シートは docslice が自分で描き、Excel が描くのはグラフの絵だけ。Excel が無いと、グラフのあるブックは描かれずに止まる。
+- シートは docslice が自分で描き、Excel が描くのはグラフの絵だけ。Excel が無いと、グラフのあるシートは描かれずに止まる。
 - EMF 画像は LibreOffice が描く。`soffice` が無ければ描かれない。
-- Mac でない所では `Microsoft Office is asked through AppleScript, which works on a Mac only; choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)` で止まる。
+- Mac でない所では、`doctor` と、描き手を使うコマンドが `Microsoft Office is asked through AppleScript, which works on a Mac only; choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)` で止まる。
 
 描き手を名前で選ぶなら、コマンドの名前の前に `--draw libreoffice|microsoft|own` を書くか、`DOCSLICE_DRAW` に入れる。`libreoffice` と `microsoft` が描くのはスライドと Word の文書で、シートは描かない（シートは自前の描き手 `own`）。シートのグラフは、この時も `DOCSLICE_OFFICE` で決まる。
 
-そろっているかは `docslice doctor` で分かる。選んだ Office に要るものを並べ、Word の文書は、要るものがあれば 1 行の文書をその Office に描かせて試す。`microsoft` で Office が入っていない Mac では、こうなる（poppler と Chrome の行は省いた）。
+そろっているかは `docslice doctor` で分かる。選んだ Office に要るものを並べ、Word の文書は、要るものがあれば 1 行の文書をその Office に描かせて試す。`microsoft` で Office が入っていない Mac では、こうなる（`ok` の行は省いた）。
 
 ```console
 $ DOCSLICE_OFFICE=microsoft docslice doctor
-ok       osascript (macOS): /usr/bin/osascript  - for asking Microsoft Office
 missing  Microsoft PowerPoint: not found (among the apps installed on this Mac)  - for pictures of slides
 missing  Microsoft Word: not found (among the apps installed on this Mac)  - for pictures of documents
 missing  Microsoft Excel: not found (among the apps installed on this Mac)  - for pictures of a sheet's charts
-ok       soffice (LibreOffice): /opt/homebrew/bin/soffice  - for pictures of a sheet's EMF images
 slides (.pptx): not ready
 sheets (.xlsx): ready (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo)
 documents (.docx): not ready
@@ -57,7 +55,7 @@ documents (.docx): not ready
 
 `missing` が 1 つでもあれば、終了コードは 1。`microsoft` でも `soffice` が無ければ `missing` になる。
 
-Word のファイルには、ページの区切りが書かれていない。docslice のページは、選んだ Office が描いたページ。LibreOffice が描いたページは、Word で開いた時のページとは、数も区切りも違うことがある。`microsoft` では Word が描いたページになる。フォントが違っても変わるので、同じファイルでも、機械やコンテナによってページの番号は変わる。今日の日付や時刻を出す所（DATE と TIME のフィールド）には、今日でなく、ファイルに残っている文字、つまり最後に保存した時のものが出る。文字が残っていなければ、描いた時の日付や時刻になる。
+Word のファイルには、ページの区切りが書かれていない。docslice のページは、文書を描いたプログラムのページ。LibreOffice が描いたページは、Word で開いた時のページとは、数も区切りも違うことがある。描き手が `microsoft` の時は、Word が描いたページになる。フォントが違っても変わるので、同じファイルでも、機械やコンテナによってページの番号は変わる。今日の日付や時刻を出す所（DATE と TIME のフィールド）には、今日でなく、ファイルに残っている文字、つまり最後に保存した時のものが出る。文字が残っていなければ、描いた時の日付や時刻になる。
 
 ### 通信を切ったコンテナで動かす
 
@@ -168,7 +166,7 @@ docslice arrange apply FILE WORK # 7. 並べた文書。文字が合う整形は
 
 Excel の非表示のシートを読むかどうかは `--hidden include|skip`（`grid`、`build`、`document`）で決める。何も言わなければ読む。答えは `WORK/hidden.json` に残る。`docslice pages FILE` が、非表示のシートを `hidden p2 名前` の形で出す。
 
-`grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。`DOCSLICE_OFFICE` を変えると、描き手か、シートのグラフを描くプログラムが変わるので、前の作業フォルダはここで止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
+`grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。`DOCSLICE_OFFICE` を変えると、シートではグラフを描くプログラムが、スライドと Word の文書では（描き手を名前で選んでいなければ）描き手が変わるので、前の作業フォルダの `grid`、`build`、`answer` は止まる。Word の文書の `document` と `arrange` は、作業フォルダの印にある描き手で描くので、これだけでは止まらない。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 
