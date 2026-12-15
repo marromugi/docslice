@@ -14,6 +14,7 @@ const (
 	touchPx  = 6.0  // a free text this close to a nameless shape is its name
 	onLinePx = 2.0  // a free text this close to a line lies on it
 	samePx   = 1.0  // boxes that differ by no more than this are the same place
+	reachPx  = 30.0 // a loose line end aims at the first box its line, run on, enters within this
 )
 
 // hypot is the length of (x, y), rounded as the exact length rounds.
@@ -141,4 +142,53 @@ func pathOf(ln *model.Line) []model.Point {
 		return ln.Path
 	}
 	return ln.Ends[:]
+}
+
+// ahead is how far a line, run on past its end k in the way its last stretch points, goes before it enters a box: 0
+// when the end lies in the box, +Inf when it never does.
+func ahead(ln *model.Line, k int, b model.Box) float64 {
+	path := pathOf(ln)
+	q := path[len(path)-1]
+	if k == 0 {
+		q = path[0]
+	}
+	p, ok := inward(path, k)
+	if !ok {
+		return math.Inf(1)
+	}
+	length := dist(p, q)
+	dx, dy := (q.X-p.X)/length, (q.Y-p.Y)/length
+	lo, hi := 0.0, math.Inf(1)
+	for _, s := range [][4]float64{{q.X, dx, b.X, b.X + b.W}, {q.Y, dy, b.Y, b.Y + b.H}} {
+		from, d, start, end := s[0], s[1], s[2], s[3]
+		if d == 0 {
+			if from < start || from > end {
+				return math.Inf(1)
+			}
+			continue
+		}
+		t1, t2 := (start-from)/d, (end-from)/d
+		lo, hi = math.Max(lo, math.Min(t1, t2)), math.Min(hi, math.Max(t1, t2))
+	}
+	if lo > hi {
+		return math.Inf(1)
+	}
+	return lo
+}
+
+// inward returns the first point of a path, going in from its end k, that is not that end: where the line comes from.
+func inward(path []model.Point, k int) (model.Point, bool) {
+	i, step := 0, 1
+	if k == 1 {
+		i, step = len(path)-1, -1
+	}
+	if len(path) == 0 {
+		return model.Point{}, false
+	}
+	for end := path[i]; i >= 0 && i < len(path); i += step {
+		if path[i] != end {
+			return path[i], true
+		}
+	}
+	return model.Point{}, false
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/marromugi/docslice/internal/doubt"
 	"github.com/marromugi/docslice/internal/draw"
+	"github.com/marromugi/docslice/internal/flow"
 	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
@@ -696,7 +697,7 @@ func (p *placing) check(answers doubt.Answers, pageNumbers []model.Box) {
 		case a.Kind == kinds.Flow:
 			p.doubts = append(p.doubts, p.readFlow(a, answers)...)
 			if a.Flow == nil {
-				shows = "図形に結ばれた線がありません"
+				shows = doubt.NoFlow(flow.Lines(p.page, model.Union([]model.Box{a.Hint, *a.Box})))
 			} else {
 				p.written += a.Flow.NotInFile
 			}
