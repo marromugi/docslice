@@ -235,7 +235,18 @@ func (b *building) linesQuestion(f *Flow) *Question {
 		Write: "lines= に続けて、線を 1 本ずつ空白で区切って書く。a>b は a から b への矢印、a-b は矢印のない線、点線は a~>b と a~b。ラベルは :ラベル で付け、空白を含むなら \"ラベル\" と囲む。" +
 			"例: lines=1>2 2>3:はい 2>4:いいえ 4-5。線が 1 本もなければ lines=-"}
 	var boxes []model.Box
+	named := map[string]bool{} // texts the boxes took as their names
+	for _, n := range b.nodes {
+		if n.shape != "文字" { // a box made from a text keeps that text's number
+			for id := range n.told {
+				named[id] = true
+			}
+		}
+	}
 	for k, p := range b.picks {
+		if p.text != nil && named[p.text.ID] {
+			continue
+		}
 		name, box := strconv.Itoa(k+1), p.box()
 		if p.n != nil {
 			number[p.n] = k + 1

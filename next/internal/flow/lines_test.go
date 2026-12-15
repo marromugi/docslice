@@ -274,3 +274,54 @@ func TestALabelSaidByATextTheAnswerMakesABoxIsInTheFile(t *testing.T) {
 		t.Errorf("not in the file %d, want 0: the page says 戻す", f.NotInFile)
 	}
 }
+
+func TestAWrittenAnswerStillNamesTheBoxesFromTheirTexts(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "", 260, 20, 100, 40),
+			{ID: "t1", Box: model.Box{X: 290, Y: 30, W: 40, H: 20}, Kind: model.KindShape, Text: "受付", FrameOnly: true},
+			{ID: "t2", Box: model.Box{X: 30, Y: 38, W: 30, H: 14}, Kind: model.KindShape, Text: "急ぎ", FrameOnly: true},
+			{ID: "t3", Box: model.Box{X: 224, Y: 33, W: 30, H: 14}, Kind: model.KindShape, Text: "はい", FrameOnly: true}},
+		Lines: []model.Line{stroke("l", true, pt(120, 40), pt(250, 40))}}
+	q := linesQuestion(build(t, page, nil))
+	if q == nil {
+		t.Fatal("no lines question")
+	}
+	var shown []string
+	for _, m := range q.Texts {
+		shown = append(shown, m.Key+"="+m.Value.(string))
+	}
+	if want := []string{"1=申請 急ぎ", "2=受付", "4=はい"}; !reflect.DeepEqual(shown, want) {
+		t.Errorf("numbered %v, want %v: a text that names a box is not numbered on its own", shown, want)
+	}
+	f := build(t, page, map[string]string{flow.LinesKey: "lines=1>2"})
+	var s struct{ Nodes []struct{ Name string } }
+	json.Unmarshal([]byte(pyjson.Dump(f.Structure)), &s)
+	var names []string
+	for _, n := range s.Nodes {
+		names = append(names, n.Name)
+	}
+	sort.Strings(names)
+	if want := []string{"受付", "申請 急ぎ"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("boxes %v, want %v: the nameless box takes the text over it, a box the text inside it, and a text on a line is no name", names, want)
+	}
+}
+
+func TestAWrittenAnswerTakesNoTextOnAPagesLineAsABoxsName(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("a", "申請", 20, 20, 100, 40), rect("b", "", 260, 20, 100, 40),
+			{ID: "t3", Box: model.Box{X: 224, Y: 33, W: 30, H: 14}, Kind: model.KindShape, Text: "はい", FrameOnly: true}},
+		Lines: []model.Line{stroke("l", true, pt(120, 40), pt(250, 40))}}
+	f := build(t, page, map[string]string{flow.LinesKey: "lines=1>2"})
+	if lines, texts := linesOf(t, f); !reflect.DeepEqual(texts, []string{"はい"}) {
+		t.Errorf("lines %v, texts %v: はい lies on a line of the page, so it is no box's name", lines, texts)
+	}
+}
+
+func TestTheLinesAsReadOfAFlowOfBoxesAloneAreNone(t *testing.T) {
+	page := linesPage()
+	page.Shapes, page.Lines = page.Shapes[:2], nil
+	q := linesQuestion(build(t, page, nil))
+	if q == nil || q.Options[1].Value != "lines=-" {
+		t.Errorf("%+v, want the option lines=-", q)
+	}
+}
