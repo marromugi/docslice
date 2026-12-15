@@ -99,13 +99,16 @@ func (o *Own) offices() (chart, emf string) {
 	return chart, emf
 }
 
-// Mark is taken of the file: a sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
-func (*Own) Mark(path string) (Mark, error) {
+// Mark is taken of the file, and of the names of what draws its charts and its EMF images, whose pictures a sheet's
+// picture holds. A sheet's pages are its sheets and its areas are named by cells, whatever the fonts.
+func (o *Own) Mark(path string) (Mark, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Mark{}, err
 	}
-	return Mark{"own", "the file", sum(data)}, nil
+	chart, emf := o.offices()
+	of := "the file, or the programs that draw its charts (" + chart + ") and its EMF images (" + emf + "),"
+	return Mark{"own", of, sum([]byte(sum(data) + " " + chart + " " + emf))}, nil
 }
 
 // SheetSVG draws a sheet in the page's own size, so the row and column names laid over the picture fall on the

@@ -55,13 +55,18 @@ var drawers = map[string]func() (Drawer, error){
 	"own":         func() (Drawer, error) { return NewOwn(forSheets()) },
 }
 
-// forSheets returns what draws a sheet's charts and its EMF images: LibreOffice where `soffice` is on PATH, else
-// nothing.
-func forSheets() (ChartDrawer, EMFDrawer) {
-	if _, err := exec.LookPath("soffice"); err != nil {
-		return nil, nil
+// forSheets returns what draws a sheet's charts and its EMF images. The charts are the office program's that
+// $DOCSLICE_OFFICE chooses: Excel's, or LibreOffice's where `soffice` is on PATH, else nobody's. The EMF images are
+// LibreOffice's where `soffice` is on PATH, else nobody's. An office program that cannot be chosen here is refused
+// by NameFor before a drawer is made.
+func forSheets() (chart ChartDrawer, emf EMFDrawer) {
+	if _, err := exec.LookPath("soffice"); err == nil {
+		chart, emf = LibreOffice{}, LibreOffice{}
 	}
-	return LibreOffice{}, LibreOffice{}
+	if office, _ := Office(); office == "microsoft" {
+		chart = Microsoft{}
+	}
+	return chart, emf
 }
 
 // Names are the names a drawer can be asked for by, in the order they are listed.
@@ -71,8 +76,8 @@ var Names = []string{"libreoffice", "microsoft", "own"}
 var Offices = []string{"libreoffice", "microsoft"}
 
 // Office returns the office program $DOCSLICE_OFFICE chooses, LibreOffice when it says nothing, and "" with the
-// reason for one that cannot be chosen here. It makes the PDF of slides and of a document; a sheet's charts and EMF
-// images are forSheets'.
+// reason for one that cannot be chosen here. It makes the PDF of slides and of a document, and draws a sheet's
+// charts; a sheet's EMF images are forSheets'.
 func Office() (string, error) {
 	switch name := os.Getenv("DOCSLICE_OFFICE"); name {
 	case "":

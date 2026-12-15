@@ -10,7 +10,8 @@ import (
 )
 
 // With Microsoft Office chosen, doctor says which of its apps are here, and why Word drew no docx in words that say
-// what to do. An app that is not installed is a missing program; Word that is not let is not.
+// what to do. An app that is not installed is a missing program; Word that is not let is not. A sheet's charts are
+// Excel's, and LibreOffice is for its EMF images only.
 func TestDoctorWithMicrosoftOffice(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Microsoft Office is chosen on a Mac only")
@@ -20,27 +21,34 @@ func TestDoctorWithMicrosoftOffice(t *testing.T) {
 			"cat > /dev/null\n" + answer + "\n"
 	}
 	const both = "com.microsoft.Word|com.microsoft.Powerpoint"
+	const all = both + "|com.microsoft.Excel"
 	for _, c := range []struct {
 		name, osascript string
 		code            int
 		want            []string
 		noPdftohtml     bool
 	}{
-		{"no pdftohtml", osascript(both, `printf pdf > "$3"`), 0, []string{"documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"}, true},
-		{"ready", osascript(both, `printf pdf > "$3"`), 0, []string{
+		{"no pdftohtml", osascript(all, `printf pdf > "$3"`), 0, []string{"documents (.docx): not ready (pdftohtml (poppler) is not on PATH)"}, true},
+		{"ready", osascript(all, `printf pdf > "$3"`), 0, []string{
 			"ok       osascript (macOS): BIN/osascript  - for asking Microsoft Office",
 			"ok       Microsoft PowerPoint: /Applications/com.microsoft.Powerpoint.app  - for pictures of slides",
 			"ok       Microsoft Word: /Applications/com.microsoft.Word.app  - for pictures of documents",
-			"ok       soffice (LibreOffice): BIN/soffice  - for pictures of a sheet's charts and EMF images",
+			"ok       Microsoft Excel: /Applications/com.microsoft.Excel.app  - for pictures of a sheet's charts",
+			"ok       soffice (LibreOffice): BIN/soffice  - for pictures of a sheet's EMF images",
+			"ok       pdfinfo (poppler): BIN/pdfinfo  - for pictures of slides; pages of documents; pictures of a sheet's charts",
 			"slides (.pptx): ready", "sheets (.xlsx): ready", "documents (.docx): ready"}, false},
+		{"no Excel", osascript(both, `printf pdf > "$3"`), 1, []string{
+			"missing  Microsoft Excel: not found (among the apps installed on this Mac)  - for pictures of a sheet's charts",
+			"slides (.pptx): ready", "sheets (.xlsx): ready (a sheet with charts is not drawn without Microsoft Excel)", "documents (.docx): ready"}, false},
 		{"no Office", osascript("none", ""), 1, []string{
 			"missing  Microsoft PowerPoint: not found (among the apps installed on this Mac)  - for pictures of slides",
 			"missing  Microsoft Word: not found (among the apps installed on this Mac)  - for pictures of documents",
-			"slides (.pptx): not ready", "sheets (.xlsx): ready", "documents (.docx): not ready"}, false},
+			"missing  Microsoft Excel: not found (among the apps installed on this Mac)  - for pictures of a sheet's charts",
+			"slides (.pptx): not ready", "sheets (.xlsx): ready (a sheet with charts is not drawn without Microsoft Excel)", "documents (.docx): not ready"}, false},
 		{"osascript fails", "#!/bin/sh\necho broken >&2; exit 1\n", 1, []string{
 			"missing  Microsoft Word: not found (Microsoft Word could not be looked for on this Mac: broken (exit status 1))  - for pictures of documents",
 			"documents (.docx): not ready"}, false},
-		{"not let", osascript(both, `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)" >&2; exit 1`), 0, []string{
+		{"not let", osascript(all, `echo "execution error: Not authorized to send Apple events to Microsoft Word. (-1743)" >&2; exit 1`), 0, []string{
 			"slides (.pptx): ready",
 			"documents (.docx): not ready (macOS has not let this terminal control Microsoft Word: allow it in System Settings > Privacy & Security > Automation, under the terminal or the app docslice runs in, and run this again)"}, false},
 	} {

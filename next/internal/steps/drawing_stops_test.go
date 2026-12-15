@@ -94,7 +94,7 @@ func TestEveryStepStopsBeforeKeepingAnything(t *testing.T) {
 	nothingDraws(t)
 	book := testFile(t, "book.xlsx")
 	stopsUnchanged(t, book, builtFolder(t, `{"drawer": "own", "sum": "of another file"}`), "own",
-		"no longer fit the drawing: the file changed since they were drawn by own", true)
+		"no longer fit the drawing: the file, or the programs that draw its charts (libreoffice) and its EMF images (libreoffice), changed since they were drawn by own", true)
 	stopsUnchanged(t, book, builtFolder(t, `{"drawer": "libreoffice", "sum": "any"}`), "own",
 		"were drawn by libreoffice and are now drawn by own", true)
 }

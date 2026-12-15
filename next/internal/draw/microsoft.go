@@ -14,23 +14,28 @@ import (
 	"time"
 )
 
-// Microsoft is Microsoft Office on a Mac, asked through AppleScript. It makes PDFs only.
+// Microsoft is Microsoft Office on a Mac, asked through AppleScript. It makes PDFs only: a sheet's charts are cut from
+// the pages of the PDF Excel makes of the workbook.
 type Microsoft struct {
 	// osascript runs `osascript` with the arguments and the script on its standard input, and returns what the script
 	// returned, or with an error what osascript said of it. nil is the program itself.
 	osascript func(ctx context.Context, script string, args ...string) ([]byte, error)
 }
 
-var _ PDFMaker = Microsoft{}
+var (
+	_ PDFMaker     = Microsoft{}
+	_ ChartPrinter = Microsoft{}
+)
 
 // The apps of Microsoft Office, by the names AppleScript and a person know them by.
 const (
 	Word       = "Microsoft Word"
 	PowerPoint = "Microsoft PowerPoint"
+	Excel      = "Microsoft Excel"
 )
 
 // bundles are the apps' names to macOS.
-var bundles = map[string]string{Word: "com.microsoft.Word", PowerPoint: "com.microsoft.Powerpoint"}
+var bundles = map[string]string{Word: "com.microsoft.Word", PowerPoint: "com.microsoft.Powerpoint", Excel: "com.microsoft.Excel"}
 
 // system is the kind of machine this runs on.
 var system = runtime.GOOS
@@ -111,6 +116,27 @@ const slidesToPDF = `on run {src, made}
 end run
 `
 
+// workbookToPDF has Excel save the workbook at src, every sheet of it, as a PDF at made.
+const workbookToPDF = `on run {src, made}
+	set srcFile to POSIX file src
+	tell application "Microsoft Excel"
+		try
+			open srcFile
+		on error
+			open workbook workbook file name src
+		end try
+		set book to active workbook
+		try
+			save workbook as book filename made file format PDF file format
+		on error what number n
+			close book saving no
+			error what number n
+		end try
+		close book saving no
+	end tell
+end run
+`
+
 // untilWritten waits until the file at made holds something: PowerPoint's save returns before the PDF is written,
 // and a deck closed by then leaves none.
 const untilWritten = `	repeat 120 times
@@ -152,6 +178,32 @@ func (m Microsoft) PDF(src, out string) error {
 		return err
 	}
 	return m.saved(app, script, src, filepath.Base(src), filepath.Base(src)+" needs it", out) // of the same name, for a FILENAME field
+}
+
+// askedCharts is the name Excel is given the workbook of the charts by. Excel opens no second workbook of a name, so
+// it is one no workbook a person has open is likely to have.
+const askedCharts = "docslice-charts.xlsx"
+
+func (Microsoft) printsCharts() {}
+
+// ChartPictures has Excel save the workbook as a PDF, and cuts the charts from its last pages.
+func (m Microsoft) ChartPictures(book, folder string) ([]string, error) {
+	if err := onAMac("choose LibreOffice here (DOCSLICE_OFFICE=libreoffice)"); err != nil {
+		return nil, err
+	}
+	sizes, err := framedSizes(book)
+	if err != nil {
+		return nil, err
+	}
+	if len(sizes) == 0 {
+		return []string{}, nil
+	}
+	pdf := filepath.Join(folder, "charts.pdf")
+	if err := m.saved(Excel, workbookToPDF, book, askedCharts, "the charts of a sheet need it", pdf); err != nil {
+		return nil, err
+	}
+	defer os.Remove(pdf)
+	return chartsOfPages(pdf, sizes, folder)
 }
 
 // saved has the app open a copy of the file, named as, and save it as a PDF at out; needing says what needs the app,

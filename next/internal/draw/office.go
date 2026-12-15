@@ -33,6 +33,13 @@ type ChartDrawer interface {
 	ChartPictures(book, folder string) ([]string, error)
 }
 
+// ChartPrinter is a ChartDrawer that draws a workbook's charts only by printing the workbook. The workbook it is
+// given is chartsToPrint's.
+type ChartPrinter interface {
+	ChartDrawer
+	printsCharts()
+}
+
 type EMFDrawer interface {
 	// Name is the program's name, as PDFMaker's.
 	Name() string
