@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import { TextArea } from "@/components/ui/TextArea";
 import type { NoteFormProps } from "./type";
-import { useNoteForm } from "./useNoteForm";
+import { useNoteForm } from "@/hooks/documents/useNoteForm";
 
 /** A note on the selected area, to put in the draft: of what was read from it on a flow that was read, else of how the
  * page is divided there. */

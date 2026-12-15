@@ -9,7 +9,8 @@ import { sharesPlace } from "@/lib/documents/sharesPlace";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
-  draw: "Drag over the page to draw a box; click an area to select it and change its kind.",
+  draw: "Drag over the page to draw a box; click an area to select it, change its kind or write a note on it.",
+  area: "Write a note on the selected area, or change its kind. × or Escape goes back to words about the whole page.",
   selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
   turnedAway: "That change wasn't made: another was still being saved. Do it again.",
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
@@ -66,7 +67,7 @@ export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds,
     built,
     canDraw,
     canEdit: pictured && drafts.ready,
-    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : hints.draw,
+    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : area !== undefined ? hints.area : hints.draw,
     selected,
     area:
       area === undefined
