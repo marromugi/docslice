@@ -41,6 +41,7 @@ type wire struct {
 	Area   *int    `json:"area"`
 	Kind   *string `json:"kind"`
 	Said   *string `json:"said"`
+	What   *string `json:"what"` // the doubt as the person read it, with Said: the doubt may be closed when it is taken
 
 	// on a page: what a person wrote of all of it, in Said, and the boxes drawn on it with what was written of each
 	Boxes *[]struct {
@@ -62,6 +63,7 @@ type (
 		Page int    `json:"page"`
 		ID   string `json:"id"`
 		Said string `json:"said"`
+		What string `json:"what,omitempty"`
 	}
 	place struct {
 		At   [4]float64 `json:"at"`
@@ -153,11 +155,14 @@ func readDoubt(page int, w wire) (any, error) {
 		return nil, refuse("a reply on a doubt holds answer or said, not both")
 	case said != "":
 		if w.Answer != nil || w.Area != nil || w.Kind != nil {
-			return nil, refuse("a note beside a doubt holds page, id and said only")
+			return nil, refuse("a note beside a doubt holds page, id, said and what only")
 		}
-		return doubtNote{page, id, said}, nil
+		return doubtNote{page, id, said, trimmed(w.What)}, nil
 	case answer == "" || answer == "?" || answer == "？":
 		return nil, refuse("a reply on a doubt needs answer, or said for what was written freely; a doubt left open is not sent")
+	}
+	if w.What != nil {
+		return nil, refuse("what goes with said, what was written freely beside the doubt")
 	}
 	r := doubtAnswer{Page: page, ID: id, Answer: answer}
 	if w.Said != nil {
@@ -180,7 +185,7 @@ func readDoubt(page int, w wire) (any, error) {
 }
 
 func readWords(page int, w wire) (any, error) {
-	if w.Answer != nil || w.Area != nil || w.Kind != nil {
+	if w.Answer != nil || w.Area != nil || w.Kind != nil || w.What != nil {
 		return nil, refuse("words on a page are page, said and boxes; an answer needs id, the doubt's id")
 	}
 	r := pageWords{Page: page, Said: trimmed(w.Said), Boxes: []place{}}
