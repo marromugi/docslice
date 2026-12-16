@@ -19,8 +19,8 @@ type Look struct {
 	Open       bool    // the outline is lines, which nothing fills
 	Turn       float64 // how far a shape is turned, in degrees clockwise
 	Width      float64 // of its line, in points; 0 when the file does not say
-	Cols, Rows int     // of a cell of a slide's table: how many it spans
-	Covered    bool    // of a cell of a slide's table: it lies under one that spans
+	Cols, Rows int     // of a cell of a table in slides or a document: how many it spans
+	Covered    bool    // of a cell of such a table: it lies under one that spans
 }
 
 // Piece is a part of a text and what is said of it.

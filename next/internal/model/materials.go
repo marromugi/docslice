@@ -30,7 +30,8 @@ type Paragraph struct {
 type Table struct {
 	Box   Box
 	Rows  [][]string
-	Looks [][]*Look // of each cell, as Rows; nil when they were not read
+	Plain [][]string // as Rows, without the numbers and marks of lists that the page draws; nil when Rows has none
+	Looks [][]*Look  // of each cell, as Rows; nil when they were not read
 	ID    string
 	// Guessed: the box, or that one of the rows or all of a cell is on this page, was worked out from the file, not found on
 	// the drawn page.

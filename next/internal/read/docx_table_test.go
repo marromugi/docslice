@@ -25,7 +25,7 @@ func TestDocxRowGoesOnWhereOnlyOneOfItsCellsDoes(t *testing.T) {
 		r := openDocx(t, grid(row(cell(pars("左の欄の一番目", "左の欄の二番目", "左の欄の三番目")), cell(right)))+pars("表の後にある段落"), drawnAs{
 			{words: []model.BoxText{w("左の欄の一番目", 60, 700), w("左の欄の二番目", 60, 730), w(long, 260, 700)}}, lines("左の欄の三番目", "表の後にある段落")}, nil)
 		one, two := pageOf(t, r, 1).Tables, pageOf(t, r, 2).Tables
-		if one[0].Rows[0][0] != "左の欄の一番目 左の欄の二番目" || len(two) != 1 || two[0].Rows[0][0] != "左の欄の三番目" || two[0].Rows[0][1] != "" {
+		if one[0].Rows[0][0] != "左の欄の一番目\n左の欄の二番目" || len(two) != 1 || two[0].Rows[0][0] != "左の欄の三番目" || two[0].Rows[0][1] != "" {
 			t.Errorf("%s: page 1 %+v, page 2 %+v", what, one, two)
 		}
 	}
@@ -196,7 +196,7 @@ func TestDocxTextARowHasOnBothItsPagesStaysOnBoth(t *testing.T) {
 	r := openDocx(t, grid(row(cell(pars("同じ段落の字", "左の欄の二番目", "同じ段落の字")), cell(pars("右の欄の一番目", "右の欄の二番目")))), drawnAs{
 		{words: []model.BoxText{w("同じ段落の字", 60, 700), w("右の欄の一番目", 260, 700)}}, {words: []model.BoxText{w("左の欄の二番目", 60, 50), w("同じ段落の字", 60, 80), w("右の欄の二番目", 260, 50)}}}, nil)
 	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"同じ段落の字", "右の欄の一番目"}})
-	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"左の欄の二番目 同じ段落の字", "右の欄の二番目"}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"左の欄の二番目\n同じ段落の字", "右の欄の二番目"}})
 }
 
 func TestDocxCellIsNotTakenForTextWithMoreInIt(t *testing.T) {
@@ -318,7 +318,7 @@ func TestDocxRowsWithWrappedLabelsStayOnTheirPages(t *testing.T) {
 			[][][]string{{{label, "あり"}}, {{label, "あり"}}}},
 		{"the label last in its cell", grid(form(pars("左の欄の一番目の段落", label), pars("右の欄の一番目の段落", "右の欄の二番目の段落"))) + pars(label, after),
 			drawnAs{words(w("左の欄の一番目の段落", 60, 700), w("右の欄の一番目の段落", 260, 700), w("受付", 60, 720), w("右の欄の二番目の段落", 260, 720), w("番号", 60, 740)), lines(label, after)},
-			[][][]string{{{"左の欄の一番目の段落 " + label, "右の欄の一番目の段落 右の欄の二番目の段落"}}, nil}},
+			[][][]string{{{"左の欄の一番目の段落\n" + label, "右の欄の一番目の段落\n右の欄の二番目の段落"}}, nil}},
 		{"a label after a row that crosses pages", grid(form(pars("左の欄の一番目の段落", "左の欄の二番目の段落"), par()), form(pars(label), par())) + pars(label, after),
 			drawnAs{words(w("左の欄の一番目の段落", 60, 700)), words(w("左の欄の二番目の段落", 60, 50), w("受付", 60, 80), w("※", 200, 85), w("番号", 60, 100)), lines(label, after)},
 			[][][]string{{{"左の欄の一番目の段落", ""}}, {{"左の欄の二番目の段落", ""}, {label, ""}}, nil}},
@@ -366,7 +366,7 @@ func TestDocxCellGoesOnToTheNextPageAboveTheSameText(t *testing.T) {
 			w("ただし、ほかの様式で郵便の番", 475, 176), w("住所", 102, 218), w("住所＋全角スペー", 206, 218), w("（宛名以外）", 102, 246), w("ス＋方書", 206, 246),
 			w(town, 348, 204), w("号を番地に付けて書く場合はそ", 475, 204), w("□□□マンショ", 348, 232), w("の様式の「書き方の決まりなど", 475, 232), w("ン", 348, 260), w("」にそのことを書いておく。", 475, 260)}}}, nil)
 	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{"住所", "住所＋改行＋方書", town, "届書の標準様式に定めたとおり"}})
-	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"（宛名）", "", house, "に、届出をする人の欄は番地と棟の間を改行とする。 " + second}, {"住所 （宛名以外）", "住所＋全角スペース＋方書", town + "　" + house, ""}})
+	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{"（宛名）", "", house, "に、届出をする人の欄は番地と棟の間を改行とする。\n" + second}, {"住所\n（宛名以外）", "住所＋全角スペース＋方書", town + "　" + house, ""}})
 }
 
 func TestDocxLabelBeginsOnThePageBeforeWithAFewOfItsCharacters(t *testing.T) {

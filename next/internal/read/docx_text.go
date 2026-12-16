@@ -94,11 +94,12 @@ type docxRow struct {
 }
 
 type docxCell struct {
-	table *docxTable
-	row   *docxRow // of the outermost table it is in
-	col   int      // the first column of the grid it covers
-	span  int
-	paras []*docxPara
+	table  *docxTable
+	row    *docxRow // of the outermost table it is in
+	col    int      // the first column of the grid it covers
+	span   int
+	paras  []*docxPara
+	goesOn bool // it is merged into the cell above it
 }
 
 // docxSection is the page the file asks for, in CSS pixels.
@@ -412,6 +413,9 @@ func (b *docxBody) cells(n *ooxml.Node, t *docxTable, row *docxRow, col *int, in
 			}
 			span = min(span, maxColumns)
 			c := &docxCell{table: t, row: row, col: *col, span: span}
+			if down := el.Child("tcPr").Child("vMerge"); down != nil {
+				c.goesOn = wval(down) != "restart"
+			}
 			if in.cell != nil {
 				c.row = in.cell.row
 			}

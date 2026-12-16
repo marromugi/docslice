@@ -355,7 +355,11 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 		}
 	}
 	for _, t := range v.page.Tables {
-		for _, r := range t.Rows {
+		rows := t.Plain // a list may be numbered in the document its own way
+		if rows == nil {
+			rows = t.Rows
+		}
+		for _, r := range rows {
 			for _, cell := range r {
 				spots = append(spots, spot{t.Box, 0, -1, v.at(t.Box), cell})
 			}

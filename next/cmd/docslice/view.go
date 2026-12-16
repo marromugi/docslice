@@ -234,7 +234,7 @@ func (v *view) inspect() string {
 			}
 		}
 	}
-	head := fmt.Sprintf("# p%d %s %s\n本文とセルと表の文字 %d、図形 %d、線 %d。<b> <u> <sup> <sub> ~~ は文字飾り、⏎ と <br> は元の改行", p.Number, p.Name, v.where, texts, len(p.Shapes), len(p.Lines))
+	head := fmt.Sprintf("# p%d %s %s\n本文とセルと表の文字 %d、図形 %d、線 %d。<b> <u> <sup> <sub> ~~ は文字飾り（Word の変更履歴で消された文字も ~~）、⏎ と <br> は元の改行", p.Number, p.Name, v.where, texts, len(p.Shapes), len(p.Lines))
 	return head + "\n" + strings.Join(body, "\n") + "\n"
 }
 
