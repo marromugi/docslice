@@ -20,6 +20,7 @@ var screenWrites = []struct{ in, out, target string }{
 	{`{"page":1,"id":"flow-2-e8b","answer":"A=1"}`, `{"page":1,"id":"flow-2-e8b","answer":"A=1"}`, "p1 doubt flow-2-e8b"},
 	{`{"page":1,"id":"loose","said":" 思ったこと \n"}`, `{"page":1,"id":"loose","said":"思ったこと"}`, "p1 doubt loose"},
 	// on a page: words of the whole of it, of boxes, and of both
+	{`{"page":1,"id":"loose","said":"x","what":" 何か "}`, `{"page":1,"id":"loose","said":"x","what":"何か"}`, "p1 doubt loose"},
 	{`{"page": 1, "said": " 線が違う\n"}`, `{"page":1,"said":"線が違う","boxes":[]}`, "p1 words"},
 	{`{"page": 2, "said": "y", "boxes": [{"at": [0.1, 0.2, 0.3, 0.4], "said": " x "}, {"at": [0, 0, 1, 1]}]}`,
 		`{"page":2,"said":"y","boxes":[{"at":[0.1,0.2,0.3,0.4],"said":"x"},{"at":[0,0,1,1],"said":""}]}`, "p2 words"},
@@ -55,7 +56,7 @@ var bothRefuse = []string{
 	`{"page":1,"id":"loose","answer":"into","area":0}`, `{"page":1,"id":"kind-3","answer":"kind","kind":" "}`,
 	// on a page
 	`{"page":1,"answer":"1"}`, `{"page":1}`, `{"page":1,"said":" "}`, `{"page":1,"said":"\u001e","boxes":[]}`, `{"page":1,"flow":2,"said":"x"}`,
-	`{"page":1,"said":"x","ordered":true}`, `{"page":1,"said":"x","kind":"table"}`,
+	`{"page":1,"said":"x","ordered":true}`, `{"page":1,"said":"x","kind":"table"}`, `{"page":1,"said":"x","what":"y"}`,
 	onPage1("x", `{"said":"y"}`), onPage1("x", `{"at":[0,0,1]}`), onPage1("x", `{"at":[0,0,1,1,1]}`),
 	onPage1("x", `{"at":[0,0,1,null]}`), onPage1("x", `{"at":[0,0,1,"1"]}`), onPage1("x", `{"at":[0,0,1,1],"kind":"table"}`),
 	onPage1("x", `{"at":[-0.1,0,1,1]}`), onPage1("x", `{"at":[0,0,1.1,1]}`), onPage1("x", manyBoxes(MaxBoxes+1)...),
@@ -76,6 +77,7 @@ var onlyReadRefuses = []string{
 	`{"page":1,"id":"flow-2-e8b","answer":"1","said":"x"}`, `{"page":1,"id":"flow-2-e8b","answer":"1","said":""}`,
 	`{"page":1,"id":"loose","said":"x","area":2}`, `{"page":1,"id":"loose","said":"x","answer":""}`, `{"page":1,"id":"loose","said":"x","kind":"table"}`,
 	`{"page":1,"id":"loose","answer":"accept","area":2}`, `{"page":1,"id":"loose","answer":"accept","kind":"table"}`,
+	`{"page":1,"id":"loose","answer":"accept","what":"x"}`,
 	// a member of another type
 	`{"page":1,"id":"flow-2-e8b","answer":1}`, `{"page":1,"id":"loose","said":1}`,
 	// a box with no width or height

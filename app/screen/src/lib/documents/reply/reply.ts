@@ -20,13 +20,16 @@ function parseBox(value: unknown): WordsBox | undefined {
 /** Turns a reply as the app keeps it into a Reply, or undefined when it isn't one of the shapes. */
 export function parseReply(value: unknown): Reply | undefined {
   if (!isRecord(value) || !isWholeNumber(value.page, 1)) return undefined;
-  const { page, id, said, answer, area, kind } = value;
+  const { page, id, said, what, answer, area, kind } = value;
   if (value.boxes !== undefined) {
     const boxes = parseList(value.boxes, parseBox);
     return boxes === undefined || typeof said !== "string" ? undefined : { on: "words", page, said, boxes };
   }
   if (typeof id !== "string") return undefined;
-  if (typeof said === "string") return { on: "said", page, id, said };
+  if (typeof said === "string") {
+    if (what !== undefined && typeof what !== "string") return undefined;
+    return { on: "said", page, id, said, ...(what === undefined ? {} : { what }) };
+  }
   if (typeof answer !== "string") return undefined;
   if (area !== undefined && !isWholeNumber(area, 1)) return undefined;
   if (kind !== undefined && typeof kind !== "string") return undefined;
@@ -45,7 +48,7 @@ export function replyBody(reply: Reply): unknown {
         ...(reply.kind === undefined ? {} : { kind: reply.kind }),
       };
     case "said":
-      return { page: reply.page, id: reply.id, said: reply.said };
+      return { page: reply.page, id: reply.id, said: reply.said, ...(reply.what === undefined ? {} : { what: reply.what }) };
     case "words":
       return { page: reply.page, said: reply.said, boxes: reply.boxes };
     default: {

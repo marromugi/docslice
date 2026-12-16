@@ -28,8 +28,8 @@ type Place struct {
 // Asked is the doubt words answer.
 type Asked struct {
 	ID      string `json:"id"`
-	What    string `json:"what"`
-	Picture string `json:"picture"`
+	What    string `json:"what"`    // "" when the doubt was closed and the reply did not say it
+	Picture string `json:"picture"` // "" when the doubt was closed
 }
 
 // Words is what a person wrote of a built page, for the agent to follow in page.md.
