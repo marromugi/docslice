@@ -196,62 +196,62 @@ var madeByBuild = regexp.MustCompile(`^((area|doubt|note)_.*\.png|flow_[0-9]+\.(
 
 // placePage places a page in the areas of its areas.json, with the answers kept for it. charts says how many of a
 // sheet's charts its picture lacks.
-func placePage(r read.Reader, d draw.Drawer, file string, number int, folder work.Folder, charts func() (int, error)) (*model.Page, placed, []work.Note, error) {
+func placePage(r read.Reader, d draw.Drawer, file string, number int, folder work.Folder, charts func() (int, error)) (*model.Page, placed, error) {
 	out := folder.Page(number)
 	page, err := r.Page(number)
 	if err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	hint, err := os.ReadFile(filepath.Join(out, work.AreasFile))
 	if err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
-	answers, notes, err := work.Saved(out)
+	answers, err := work.Saved(out)
 	if err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	if err := kindsNamed(number, hint); err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	forms, err := formsOf(folder)
 	if err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	if page.Cells != nil {
 		var areas sheetplace.Hint
 		if err := json.Unmarshal(hint, &areas); err != nil {
-			return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
+			return nil, placed{}, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 		}
 		undrawn, err := charts()
 		if err != nil {
-			return nil, placed{}, nil, err
+			return nil, placed{}, err
 		}
-		return page, sheetPlaced(sheetplace.Place(page, areas, answers, undrawn, forms)), notes, nil
+		return page, sheetPlaced(sheetplace.Place(page, areas, answers, undrawn, forms)), nil
 	}
 	var onCells struct {
 		Notes []json.RawMessage `json:"notes"`
 	}
 	if err := json.Unmarshal(hint, &onCells); err != nil {
-		return nil, placed{}, nil, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
+		return nil, placed{}, fmt.Errorf("p%d %s: %w", number, work.AreasFile, err)
 	}
 	if len(onCells.Notes) > 0 {
 		what := "a slide"
 		if page.Document {
 			what = "a document's page"
 		}
-		return nil, placed{}, nil, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is %s", number, work.AreasFile, what)
+		return nil, placed{}, refuse("p%d %s: notes tie a note to a cell of a sheet, and this is %s", number, work.AreasFile, what)
 	}
 	var areas place.Hint
 	if err := json.Unmarshal(hint, &areas); err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	lines, err := d.TextLines(file, number)
 	if err != nil {
-		return nil, placed{}, nil, err
+		return nil, placed{}, err
 	}
 	put := place.Put(page, lines, areas, answers, forms)
 	put.Close(write.NotFound(put, write.Markdown(put)))
-	return page, slidePlaced(put), notes, nil
+	return page, slidePlaced(put), nil
 }
 
 // buildPage places a page in the areas of its areas.json and writes what the page's folder keeps of it: page.md,
@@ -259,7 +259,7 @@ func placePage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 // read of it and the flow drawn again.
 func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder work.Folder) (*Report, error) {
 	out := folder.Page(number)
-	page, p, notes, err := placePage(r, d, file, number, folder, func() (int, error) { return d.Undrawn(file, number) })
+	page, p, err := placePage(r, d, file, number, folder, func() (int, error) { return d.Undrawn(file, number) })
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 	if err := c.Save(filepath.Join(out, work.AreasPicture)); err != nil {
 		return nil, err
 	}
-	if err := work.WriteJSON(filepath.Join(out, work.ReportFile), written(p, notes, pic)); err != nil {
+	if err := work.WriteJSON(filepath.Join(out, work.ReportFile), written(p, pic)); err != nil {
 		return nil, err
 	}
 	return &Report{Areas: len(p.areas), Doubts: p.doubts, Settled: p.settled, AnswersNotApplied: p.answersNotApplied, Refusals: p.refusals}, nil
@@ -461,7 +461,7 @@ func pageLines(blocks []block, markdown string) map[string][2]int {
 }
 
 // written is a page's report as doubts.json keeps it.
-func written(p placed, notes []work.Note, pic *canvas.Canvas) pyjson.Object {
+func written(p placed, pic *canvas.Canvas) pyjson.Object {
 	doubts, areas := []any{}, []any{}
 	for _, dd := range p.doubts {
 		ns := dd.Areas
@@ -486,11 +486,6 @@ func written(p placed, notes []work.Note, pic *canvas.Canvas) pyjson.Object {
 		}
 		one = append(one, dd.More...)
 		one = append(one, pyjson.Member{Key: "choices", Value: dd.Choices()}, pyjson.Member{Key: "picture", Value: "doubt_" + dd.ID + ".png"})
-		for _, n := range notes {
-			if n.Doubt == dd.ID {
-				one = one.Set("note", n.Said)
-			}
-		}
 		doubts = append(doubts, one)
 	}
 	at := pageLines(p.blocks, p.markdown)

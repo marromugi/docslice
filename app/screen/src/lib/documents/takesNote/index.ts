@@ -1,1 +1,0 @@
-export { takesNote } from "./takesNote";

@@ -2,7 +2,7 @@ import { getJson, type Read } from "@/lib/documents/getJson";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
 import { parseList } from "@/lib/documents/parseList";
-import type { Area, Box, Doubt, DoubtOption, Lines, Page, PageMarkdown } from "./type";
+import type { Area, Box, Doubt, DoubtOption, Lines, MissingText, Page, PageMarkdown, TextCheck } from "./type";
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -55,6 +55,19 @@ function parseDoubt(item: unknown): Doubt | undefined {
   return { id, what, areas, within, options, write, choices, note };
 }
 
+function parseMissing(item: unknown): MissingText | undefined {
+  if (!isRecord(item)) return undefined;
+  const { text, now, built } = item;
+  return typeof text === "string" && isWholeNumber(now, 0) && isWholeNumber(built, 1) ? { text, now, built } : undefined;
+}
+
+function parseTextCheck(value: unknown): TextCheck | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value) || typeof value.current !== "boolean") return undefined;
+  const missing = parseList(value.missing, parseMissing);
+  return missing === undefined ? undefined : { missing, current: value.current };
+}
+
 /** Turns the body of GET api/documents/{id}/pages/{n} into a Page, or undefined when it isn't that shape. */
 export function parsePage(body: unknown): Page | undefined {
   if (!isRecord(body)) return undefined;
@@ -65,7 +78,9 @@ export function parsePage(body: unknown): Page | undefined {
   if (markdown !== null && typeof markdown !== "string") return undefined;
   if (markdownMark !== null && typeof markdownMark !== "string") return undefined;
   if (typeof handEdited !== "boolean") return undefined;
-  const pageMd: PageMarkdown = { markdown, markdownMark, handEdited };
+  const textCheck = parseTextCheck(body.textCheck);
+  if (textCheck === undefined) return undefined;
+  const pageMd: PageMarkdown = { markdown, markdownMark, handEdited, textCheck };
   if (!built) return { state: "unbuilt", n, ...pageMd };
   const doubts = parseList(body.doubts, parseDoubt);
   if (doubts === undefined) return undefined;

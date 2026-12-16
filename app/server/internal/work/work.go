@@ -30,9 +30,9 @@ const (
 // ErrNoPage is returned for a page WORK has no folder for.
 var ErrNoPage = errors.New("no such page")
 
-// ErrMalformed is returned for a doubts.json that is not as build writes it. It is so for a moment while build writes
-// the file again.
-var ErrMalformed = errors.New("doubts.json is not as build writes it")
+// ErrMalformed is returned for a doubts.json or check.json that is not as the CLI writes it. It is so for a moment while
+// the CLI writes the file again.
+var ErrMalformed = errors.New("the file is not as the CLI writes it")
 
 // ErrNoPicture is returned for a page whose folder has no page.png.
 var ErrNoPicture = errors.New("the page has no picture")
@@ -145,8 +145,7 @@ type Doubt struct {
 	Options []Option // a flow question's answers; nil for other doubts
 	Write   *string  // how a flow question's own answer is written
 	Choices []string
-	// Note is doubts.json's note: what a person wrote beside the doubt with answer, or, for a pointer doubt build
-	// made, the start of the sheet's note it points from. A person's note takes the place of build's.
+	// Note is doubts.json's note: for a pointer doubt, the start of the sheet's note it points from.
 	Note *string
 }
 
@@ -175,6 +174,8 @@ type PageRead struct {
 	Markdown *string
 	// HandEdited says page.md is not the one build last wrote. A page built before build kept a mark never is.
 	HandEdited bool
+	// Check is what `docslice check` last found of page.md; nil when it was not run since build wrote the page.
+	Check *Check
 	// Picture says page.png is there.
 	Picture bool
 }
@@ -229,6 +230,9 @@ func (f *Folder) Page(n int) (PageRead, error) {
 			return PageRead{}, err
 		}
 		out.HandEdited = mark != "" && mark != PageMark(s)
+		if out.Check, err = f.check(n, s); err != nil {
+			return PageRead{}, err
+		}
 	case !errors.Is(err, fs.ErrNotExist):
 		return PageRead{}, fmt.Errorf("read page %d's %s in %s: %w", n, PageFile, f.root.Name(), err)
 	}

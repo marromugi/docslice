@@ -1,1 +1,1 @@
-export { areaKind, areaKinds, boxKinds } from "./areaKind";
+export { areaKind, areaKinds } from "./areaKind";

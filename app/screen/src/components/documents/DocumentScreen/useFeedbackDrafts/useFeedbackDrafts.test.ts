@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Shown } from "@/lib/documents/draftItems";
-import type { DrawnBox } from "@/lib/documents/reply";
 import { useFeedbackDrafts } from "./useFeedbackDrafts";
 
 afterEach(() => {
@@ -10,36 +8,52 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const note: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "sent" };
-const area: Shown["areas"][number]["area"] = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false, omitted: false };
-const shown: Shown = { page: 1, size: [100, 50], areas: [{ area, box: { ...note, said: "" } }] };
-const kept = (id: number, said: string, sent: object | null) => ({ id, target: "p1 areas", reply: { page: 1, boxes: [{ ...note, said }] }, updatedAt: "2026-12-12T12:00:00Z", sent });
+const kept = (id: number, said: string) => ({ id, target: "p1 words", reply: { page: 1, said, boxes: [] }, updatedAt: "2026-12-12T12:00:00Z" });
 
-it("tells whether the app took a note, one that takes the page back to what was last sent among them", async () => {
-  let refuse = false;
-  const asked: string[] = [];
+/** The draft read with replies, over an app that answers what is written with write, and reads again with again. */
+async function draft(again: () => Response, write: () => Response) {
+  let reads = 0;
   vi.stubGlobal("fetch", (_url: string, init: RequestInit | undefined) => {
-    const method = init?.method ?? "GET";
-    if (method === "GET") return Promise.resolve(new Response(JSON.stringify({ replies: [kept(1, "sent", { n: 1, at: "" }), kept(2, "changed", null)], sends: [] })));
-    asked.push(method);
-    if (refuse) return Promise.resolve(new Response("the disk is full", { status: 500 }));
-    return Promise.resolve(method === "DELETE" ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ reply: kept(3, "again", null) })));
+    if ((init?.method ?? "GET") !== "GET") return Promise.resolve(write());
+    return Promise.resolve(reads++ === 0 ? new Response(JSON.stringify({ replies: [kept(1, "before")], sends: [] })) : again());
   });
-  const { result } = renderHook(() => useFeedbackDrafts(7, 1, shown));
+  const { result } = renderHook(() => useFeedbackDrafts(7, 1));
   await waitFor(() => {
     expect(result.current.ready).toBe(true);
   });
-  const put = (said: string) => act(() => result.current.note({ area, box: note }, said));
+  return result;
+}
 
-  refuse = true;
-  expect(await put("sent")).toBe(false);
-  expect(result.current.onAreas.get(2)).toBe("changed");
+it("tells whether the app took the words, and keeps those before when it didn't", async () => {
+  let refuse = true;
+  const result = await draft(
+    () => new Response(null, { status: 500 }),
+    () => (refuse ? new Response("the disk is full", { status: 500 }) : new Response(JSON.stringify({ reply: kept(1, "after") }))),
+  );
+  expect(await act(() => result.current.sayOfPage("after"))).toBe(false);
+  expect(result.current.words).toBe("before");
+  expect(result.current.pageSaveProblem).not.toBeNull();
   refuse = false;
-  expect(await put("sent")).toBe(true);
-  expect(result.current.onAreas.get(2)).toBe("sent");
-  expect(result.current.items).toEqual([]);
-  expect(await put("sent")).toBe(true); // as it is, so the app is asked nothing
-  expect(await put("again")).toBe(true);
-  expect(result.current.onAreas.get(2)).toBe("again");
-  expect(asked).toEqual(["DELETE", "DELETE", "POST"]);
+  expect(await act(() => result.current.sayOfPage("after"))).toBe(true);
+  expect(result.current.words).toBe("after");
+  expect(result.current.pageSaveProblem).toBeNull();
+});
+
+it("reads the draft again when the app put the words beside the reply it was thought to hold", async () => {
+  const result = await draft(
+    () => new Response(JSON.stringify({ replies: [kept(2, "after")], sends: [{ n: 1, at: "", file: "", line: "" }] })),
+    () => new Response(JSON.stringify({ reply: kept(2, "after") })),
+  );
+  await act(() => result.current.sayOfPage("after"));
+  expect([result.current.items.map((item) => item.id), result.current.sends, result.current.ready]).toEqual([[2], 1, true]);
+});
+
+it("lets nothing be changed or sent when the draft can't be read again", async () => {
+  const result = await draft(
+    () => new Response("no", { status: 500 }),
+    () => new Response(JSON.stringify({ reply: kept(2, "after") })),
+  );
+  await act(() => result.current.sayOfPage("after"));
+  expect([result.current.ready, result.current.canSend]).toEqual([false, false]);
+  expect(result.current.readProblem).not.toBeNull();
 });

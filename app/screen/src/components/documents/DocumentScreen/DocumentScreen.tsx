@@ -23,7 +23,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const { page: shown, edit } = usePage(id, page);
   const progress = useProgress(id);
   const screen = useDocumentScreen(id, page, document, shown);
-  const drafts = useFeedbackDrafts(id, page, screen.shown);
+  const drafts = useFeedbackDrafts(id, page);
   const markdownWidth = useMarkdownWidth();
   const files = useCallback((name: string) => pageFileUrl(id, page, name), [id, page]);
   const widthStyle: CSSProperties & { "--markdown-width"?: string } =
@@ -70,23 +70,15 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           areas={screen.areaCount}
           doubts={screen.doubtCount}
           picture={screen.picture}
-          slides={screen.slides}
           doubted={screen.doubted}
           selected={screen.selected}
           onSelect={screen.select}
-          selectedArea={screen.selectedArea}
-          notes={drafts.onAreas}
-          onNote={drafts.note}
-          boxes={drafts.boxes}
-          words={drafts.onPage}
-          areaKinds={drafts.areaKinds}
           drafts={drafts}
           onDraw={drafts.draw}
-          onChange={drafts.changeBox}
+          onReshape={drafts.reshapeBox}
+          onComment={drafts.sayOfBox}
           onTakeOut={drafts.takeOutBox}
           onWords={drafts.sayOfPage}
-          onAreaKind={drafts.setAreaKind}
-          onTakeBackBoxes={drafts.takeBackBoxes}
         />
       </div>
       <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
@@ -99,12 +91,8 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           doubts={screen.doubts}
           page={page}
           areas={screen.areaNumbers}
-          selected={screen.selectedArea}
-          boxes={drafts.boxes.length}
           drafts={drafts}
           onAnswer={drafts.answer}
-          onNote={drafts.note}
-          onOrder={drafts.order}
           onRemove={drafts.remove}
         />
       </div>

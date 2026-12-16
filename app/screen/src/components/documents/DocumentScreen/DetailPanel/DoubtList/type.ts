@@ -1,4 +1,3 @@
-import type { DraftRemoval } from "@/lib/documents/draftItems";
 import type { KeptReply } from "@/lib/documents/readFeedback";
 import type { Doubt } from "@/lib/documents/readPage";
 import type { Reply } from "@/lib/documents/reply";
@@ -15,5 +14,6 @@ export type DoubtListProps = {
   /** The draft can't be changed now. */
   disabled: boolean;
   onAnswer: (reply: Reply) => void;
-  onRemove: (removal: DraftRemoval) => void;
+  /** Takes the reply with that id out of the draft. */
+  onRemove: (replyId: number) => void;
 };

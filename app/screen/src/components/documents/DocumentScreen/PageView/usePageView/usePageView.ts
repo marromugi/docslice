@@ -1,147 +1,126 @@
 import { useRef, useState } from "react";
 import { useWrittenWords } from "@/hooks/documents/useWrittenWords";
 import { maxBoxes } from "@/lib/documents/boxLetter";
-import type { DrawnBox } from "@/lib/documents/reply";
-import { type LinkTo, relinked } from "@/lib/documents/relinked";
-import { noteBox } from "@/lib/documents/noteBox";
-import { sameBox } from "@/lib/documents/sameBox";
-import { sharesPlace } from "@/lib/documents/sharesPlace";
-import { takesNote } from "@/lib/documents/takesNote";
+import type { PageBox } from "@/lib/documents/pageBoxes";
+import type { At } from "@/lib/documents/reply";
+import { samePlace } from "@/lib/documents/samePlace";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
-  draw: "Drag over the page to draw a box; click an area to select it, change its kind or write a note on it.",
-  area: "Write a note on the selected area, or change its kind. × or Escape goes back to words about the whole page.",
-  selected: "Drag the box to move it, a handle to resize it, its dot to link it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
+  draw: "Write about the whole page, or drag over it to draw a box and comment on that. Click an area to see its lines in page.md.",
+  write: "Write what to improve: on the box selected, or on the whole page when none is.",
+  selected: "Drag the box to move it, a handle to resize it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
   turnedAway: "That change wasn't made: another was still being saved. Do it again.",
   full: `This page holds ${String(maxBoxes)} boxes, the most the draft takes for a page.`,
+  noPicture: "Write what to improve. This page has no picture to draw a box on.",
 };
 
-/** The boxes drawn on the page, as the person draws, selects and changes them. boxes are the page's
- * boxes, in the draft or last sent, notes on areas among them. The selected box is kept by its place in the reply and the box it was: it is
- * selected only while that place still holds that box, so a box taken out, added or changed from elsewhere never
- * moves the selection onto another. Boxes are drawn and changed only on a built page with a picture, once the draft
- * is read, and not while a change is on its way: one made then is dropped, and the bar says so until a change asked
- * for after it is taken, a box is drawn or taken out, or a box is selected. What is being written of the whole page is
- * kept here, not in the bar, which shows it only while no box is selected. */
-export function usePageView({ page, boxes, words: kept, selectedArea, areaKinds, drafts, onDraw, onChange, onTakeOut, onWords, onAreaKind, onTakeBackBoxes }: PageViewBoxes): UsePageView {
-  const [chosen, setChosen] = useState<{ index: number; box: DrawnBox } | null>(null);
-  // The number of the change last turned away, counted with asked; null when the bar has nothing to say of one.
-  const [turnedAway, setTurnedAway] = useState<number | null>(null);
-  const asked = useRef(0);
+/** The words and the boxes of the page, as the person writes, draws, selects and changes them. The selected box is kept
+ * by its place among the page's boxes and where it is on the picture: it is selected only while that place still holds a
+ * box there, so a box taken out never moves the selection onto another. Boxes are drawn and changed only on a built page
+ * with a picture, once the draft is read, and not while a change is on its way: one made then is dropped, and the hint
+ * says so until a box is next drawn, changed or selected. A comment being written stays with its box, by where the box is,
+ * until the draft has it. */
+export function usePageView({ page, drafts, onDraw, onReshape, onComment, onTakeOut, onWords }: PageViewBoxes): UsePageView {
+  const { boxes } = drafts;
+  const [chosen, setChosen] = useState<{ index: number; at: At; drawn: boolean } | null>(null);
+  const [comments, setComments] = useState<readonly { at: At; text: string }[]>([]);
+  const [turnedAway, setTurnedAway] = useState(false);
   // How many times the person has gone to the field for the whole page: selecting a box takes that field away.
   const entered = useRef(0);
-  const words = useWrittenWords(kept, onWords);
+  const words = useWrittenWords(drafts.words, onWords, drafts.sends);
   const at = chosen === null ? undefined : boxes[chosen.index];
-  const selected = chosen === null || at === undefined || at.area !== null || !sameBox(at.box, chosen.box) ? null : at;
+  const selected = chosen === null || at === undefined || !samePlace(at.at, chosen.at) ? null : at;
   const built = page.status === "loaded" && page.value.state === "built" ? page.value : undefined;
   const pictured = built?.picture === true;
-  const change = (index: number, edit: (box: DrawnBox) => DrawnBox) => {
-    asked.current += 1;
-    const number = asked.current;
-    if (!drafts.ready) {
-      setTurnedAway(number);
-      return Promise.resolve(false);
-    }
-    const box = boxes[index]?.box;
-    if (box === undefined) throw new Error(`the page has no box ${String(index)} to change`);
-    const changed = edit(box);
-    return onChange(index, changed).then((taken) => {
-      if (!taken) return taken;
-      setTurnedAway((now) => (now !== null && now < number ? null : now));
-      setChosen((now) => (now?.index === index && sameBox(now.box, box) ? { index, box: changed } : now));
-      return taken;
-    });
-  };
-  const changeSelected = (edit: (box: DrawnBox) => DrawnBox) => {
-    if (selected !== null) void change(selected.index, edit);
-  };
-  /** to with the area it is the number of, as the page shows it. */
-  const linkTo = (to: string | number): LinkTo => {
-    const area = typeof to === "number" ? built?.areas.find((a) => a.n === to) : undefined;
-    return area === undefined || area.box === null ? { to } : { to, toArea: { kind: area.kind, box: area.box } };
-  };
   const full = boxes.length >= maxBoxes;
-  const canDraw = pictured && drafts.ready && !full;
-  const area = built?.areas.find((a) => a.n === selectedArea && noteBox(a, built.size, "") !== null);
-  const noted = built?.areas.some((a) => a.n === selectedArea && takesNote({ area: a, box: noteBox(a, built.size, "") })) === true;
+  const hint = () => {
+    if (built === undefined || !drafts.loaded) return null;
+    if (!pictured) return hints.noPicture;
+    if (turnedAway) return hints.turnedAway;
+    if (full && selected === null) return hints.full;
+    if (boxes.length > 0 && drafts.words === undefined && boxes.every((box) => box.said === "")) return hints.write;
+    return selected === null ? hints.draw : hints.selected;
+  };
+  const commentOn = (box: PageBox, drawn: boolean) => {
+    const text = comments.find((c) => samePlace(c.at, box.at))?.text ?? box.said;
+    const canAdd = text.trim() !== box.said;
+    const add = () => {
+      void onComment(box.index, text.trim()).then((taken) => {
+        // What was written while the draft was taking this stays.
+        if (taken) setComments((now) => now.filter((c) => !samePlace(c.at, box.at) || c.text !== text));
+      });
+    };
+    return {
+      text,
+      write: (text: string) => {
+        setComments((now) => [...now.filter((c) => !samePlace(c.at, box.at)), { at: box.at, text }]);
+      },
+      canAdd,
+      add,
+      adds: box.said === "" ? "Add to the draft" : "Change it in the draft",
+      replaces: null,
+      begun: drawn,
+      keep: () => {
+        if (canAdd && drafts.ready) add();
+      },
+    };
+  };
   return {
     built,
-    canDraw,
+    canDraw: pictured && drafts.ready && !full,
     canEdit: pictured && drafts.ready,
-    hint: !pictured || !drafts.loaded ? null : turnedAway !== null ? hints.turnedAway : selected !== null ? hints.selected : full ? hints.full : noted ? hints.area : hints.draw,
+    hint: hint(),
     selected,
-    area:
-      area === undefined
-        ? null
-        : {
-            area,
-            kind: areaKinds.get(area.n) ?? (area.omitted ? "omit" : area.kind),
-            shared: sharesPlace(area, built?.areas ?? [], built?.size ?? [1, 1]),
-            disabled: !drafts.ready || (full && !areaKinds.has(area.n)),
-          },
-    setAreaKind: (kind) => {
-      if (area !== undefined) void onAreaKind(area.n, kind);
-    },
     select: (index) => {
-      const box = index === null ? undefined : boxes[index]?.box;
-      setChosen(index === null || box === undefined ? null : { index, box });
-      setTurnedAway(null);
+      const box = index === null ? undefined : boxes[index];
+      setChosen(box === undefined ? null : { index: box.index, at: box.at, drawn: false });
+      setTurnedAway(false);
     },
-    draw: (place) => {
-      if (!canDraw) return;
+    draw: (at) => {
+      if (!pictured || full) return;
+      if (!drafts.ready) {
+        setTurnedAway(true);
+        return;
+      }
       const index = boxes.length;
-      const box = { kind: "?", at: place, said: "" };
       const before = entered.current;
-      void onDraw(box).then((taken) => {
+      void onDraw(at).then((taken) => {
         if (!taken) return;
-        setTurnedAway(null);
-        if (entered.current === before) setChosen({ index, box });
+        setTurnedAway(false);
+        // A new box has no comment, whatever was written on one that was there before.
+        setComments((now) => now.filter((c) => !samePlace(c.at, at)));
+        if (entered.current === before) setChosen({ index, at, drawn: true });
       });
     },
-    reshape: (index, at) => change(index, (box) => ({ ...box, at })),
-    link: (index, to) => {
-      void change(index, (box) => relinked(box, { as: box.as ?? "on", ...linkTo(to) }));
-    },
-    unlink: (index) => {
-      void change(index, (box) => relinked(box, null));
-    },
-    setKind: (kind) => {
-      changeSelected((box) => ({ ...box, kind }));
-    },
-    setSaid: (said) => {
-      changeSelected((box) => ({ ...box, said: said.trim() }));
-    },
-    setLayout: (words) => {
-      const reshape = words.trim();
-      changeSelected((box) => {
-        const laid: DrawnBox = { ...box, reshape };
-        if (reshape === "") delete laid.reshape;
-        return laid;
+    reshape: (index, at) => {
+      const before = boxes[index]?.at;
+      if (before === undefined) return Promise.resolve(false);
+      if (!drafts.ready) {
+        setTurnedAway(true);
+        return Promise.resolve(false);
+      }
+      return onReshape(index, at).then((taken) => {
+        if (!taken) return false;
+        setTurnedAway(false);
+        setChosen((now) => (now?.index === index && samePlace(now.at, before) ? { ...now, at } : now));
+        setComments((now) => now.map((c) => (samePlace(c.at, before) ? { ...c, at } : c)));
+        return true;
       });
-    },
-    linkSelected: (to) => {
-      changeSelected((box) => relinked(box, to === null ? null : { as: box.as ?? "on", ...linkTo(to) }));
-    },
-    setAs: (as) => {
-      changeSelected((box) => (box.to === undefined ? box : { ...box, as }));
     },
     takeOut: () => {
       if (selected === null) return;
       onTakeOut(selected.index);
       setChosen(null);
-      setTurnedAway(null);
+      setTurnedAway(false);
     },
     words,
     enterWords: () => {
       entered.current += 1;
     },
-    takeBackBoxes: () => {
-      void onTakeBackBoxes().then((taken) => {
-        if (!taken) return;
-        setChosen(null);
-        setTurnedAway(null);
-      });
+    keepWords: () => {
+      if (words.addsOnLeaving && drafts.ready) words.add();
     },
+    comment: selected === null ? null : commentOn(selected, chosen?.drawn === true),
   };
 }

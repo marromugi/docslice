@@ -13,11 +13,11 @@ export type PagePictureProps = {
   doubted: ReadonlySet<number>;
   selected: number | null;
   onSelect: (area: number) => void;
-  /** The page's boxes, in the draft or last sent: notes on areas, and boxes a person drew. */
+  /** The page's boxes in the draft. */
   boxes: PageBox[];
-  /** The selected drawn box, by its place in the page's areas reply; null when none is. */
+  /** The selected drawn box, by its place among the page's boxes; null when none is. */
   selectedBox: number | null;
-  /** Selects a drawn box, by its place in the page's areas reply, or none. */
+  /** Selects a drawn box, by its place among the page's boxes, or none. */
   onSelectBox: (index: number | null) => void;
   /** A new box can be drawn. */
   canDraw: boolean;
@@ -27,10 +27,6 @@ export type PagePictureProps = {
   onDraw: (at: At) => void;
   /** The box at index was moved or resized to at; settles once the draft has it or refused it. */
   onReshape: (index: number, at: At) => Promise<unknown>;
-  /** The box at index was linked to a box's letter or an area's number. */
-  onLink: (index: number, to: string | number) => void;
-  /** The box at index was unlinked. */
-  onUnlink: (index: number) => void;
   /** Takes the selected box out of the draft. */
   onTakeOut: () => void;
   /** How wide the picture is drawn, as a share of the pane's width. */

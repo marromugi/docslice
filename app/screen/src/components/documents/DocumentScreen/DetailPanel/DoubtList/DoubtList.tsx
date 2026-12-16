@@ -20,7 +20,7 @@ export function DoubtList({ doubts, page, areas, drafts, disabled, onAnswer, onR
             disabled={disabled}
             onAnswer={onAnswer}
             onRemove={() => {
-              if (kept !== undefined) onRemove({ replyId: kept.id });
+              if (kept !== undefined) onRemove(kept.id);
             }}
           />
         );

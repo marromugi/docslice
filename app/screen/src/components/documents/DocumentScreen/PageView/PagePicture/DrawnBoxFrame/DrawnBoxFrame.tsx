@@ -1,5 +1,4 @@
 import { clsx } from "clsx";
-import { areaKind } from "@/lib/documents/areaKind";
 import { type Handle, handles } from "@/lib/documents/reshape";
 import type { DrawnBoxFrameProps } from "./type";
 
@@ -15,13 +14,11 @@ const handleClasses: Record<Handle, string> = {
   nw: "top-0 left-0 cursor-nwse-resize",
 };
 
-/** A box a person drew, where it is shown now: a thick frame in its kind's color (dashed for ?, shaded for omit) with
- * its letter and kind inside its top left corner, a button that selects it. Its body and tag are what a drag moves;
- * selected, it has a handle on each side and corner to resize it and a knob on its right to drag a link out of. The
- * marks tell the picture's drags what was taken hold of. */
+/** A box a person drew, where it is shown now: a thick dashed frame with its letter inside its top left corner, a button
+ * that selects it. Its body and tag are what a drag moves; selected, it has a handle on each side and corner to resize
+ * it. The marks tell the picture's drags what was taken hold of. */
 export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFrameProps) {
   const [left, top, width, height] = box.at;
-  const { kind, said } = box;
   return (
     <div
       data-box={box.index}
@@ -29,7 +26,7 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
         // place
         "absolute",
         // color
-        areaKind(kind),
+        "text-ink",
         // pointer
         "pointer-events-auto",
       )}
@@ -39,8 +36,8 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
         <rect
           width="100%"
           height="100%"
-          strokeDasharray={kind === "?" ? "8 5" : undefined}
-          className={clsx("stroke-current stroke-4", kind === "omit" || selected ? "fill-current/20" : "fill-current/5")}
+          strokeDasharray="8 5"
+          className={clsx("stroke-current stroke-4", selected ? "fill-current/20" : "fill-current/5")}
         />
       </svg>
       <div
@@ -57,7 +54,8 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
         type="button"
         data-grip="move"
         aria-pressed={selected}
-        aria-label={`Box ${box.letter}, ${kind}${said === "" ? "" : `: ${said}`}`}
+        title={box.said === "" ? undefined : box.said}
+        aria-label={`Box ${box.letter}${box.said === "" ? "" : `: ${box.said}`}`}
         onClick={() => {
           onSelect(box.index);
         }}
@@ -73,9 +71,7 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
           canEdit ? "cursor-move" : "cursor-pointer",
         )}
       >
-        <span className="text-[11px]/4 font-semibold whitespace-nowrap text-white">
-          {box.letter} {kind}
-        </span>
+        <span className="text-[11px]/4 font-semibold whitespace-nowrap text-white">{box.letter}</span>
       </button>
       {selected && canEdit
         ? handles.map((handle) => (
@@ -93,21 +89,6 @@ export function DrawnBoxFrame({ box, selected, canEdit, onSelect }: DrawnBoxFram
             />
           ))
         : null}
-      {selected && canEdit ? (
-        <span
-          data-grip="link"
-          title={`Drag to a box or area to link box ${box.letter} to it`}
-          aria-hidden="true"
-          className={clsx(
-            // place: out from the right side's handle
-            "absolute top-1/2 left-[calc(100%+14px)] -translate-y-1/2",
-            // shape and color
-            "size-3.5 rounded-full border-2 border-white bg-current shadow",
-            // pointer
-            "cursor-crosshair",
-          )}
-        />
-      ) : null}
     </div>
   );
 }

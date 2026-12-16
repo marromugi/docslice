@@ -2,30 +2,22 @@ import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
-import { takesNote } from "@/lib/documents/takesNote";
-import { AreaKind } from "./AreaKind";
-import { AreaNote } from "./AreaNote";
 import { BoxBar } from "./BoxBar";
-import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
 import { PageToolbar } from "./PageToolbar";
-import { PageWords } from "./PageWords";
 import { PageZoom } from "./PageZoom";
-import { TakeBackBoxes } from "./TakeBackBoxes";
 import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
 import { usePageZoom } from "./usePageZoom";
+import { WordsField } from "./WordsField";
 
-/** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
- * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it.
- * Otherwise the bar takes the kind of the area selected and a note on it, or, with no area selected, words about the
- * whole page. */
+/** The page's picture with its areas framed on it, or why it can't be shown, and over it the field for what to improve: of
+ * the whole page, or of the box selected. Boxes drawn on the picture go straight into the draft. */
 export function PageView(props: PageViewProps) {
-  const { page, title, areas, doubts, picture, doubted, selected, onSelect, selectedArea, notes, onNote, boxes, drafts, slides } = props;
+  const { page, title, areas, doubts, picture, doubted, selected, onSelect, drafts } = props;
   const read = page.status === "loaded" ? page.value : undefined;
-  const view = usePageView({ ...props, selectedArea: selected });
-  const noted = selectedArea !== null && takesNote(selectedArea) ? selectedArea : null;
-  const { built } = view;
+  const view = usePageView(props);
+  const { built, comment } = view;
   // Taken apart: the React Compiler's lint reads every field of an object one field of which is a ref as a ref.
   const { scale, percent, canZoomIn, canZoomOut, zoomIn, zoomOut, fit, zoomBy, panBy, scroller, scrollerRef, stageRef, onKeyDown } = usePageZoom(picture);
   return (
@@ -41,65 +33,54 @@ export function PageView(props: PageViewProps) {
             onFit={fit}
           />
         ) : null}
-        {view.hint === null || boxes.length === 0 ? null : <TakeBackBoxes boxes={boxes} disabled={!drafts.ready} onTakeBack={view.takeBackBoxes} />}
       </PageToolbar>
       {view.hint === null ? null : (
         <BoxBar hint={view.hint}>
-          {view.selected === null || built === undefined ? (
-            <>
-              {noted === null ? null : (
-                <Button
-                  type="button"
-                  tone="outline"
-                  className="mr-2 shrink-0 text-xs/4"
-                  aria-label="Back to the whole page"
-                  title="Back to the whole page"
-                  onClick={() => {
-                    onSelect(null);
-                  }}
-                >
-                  ×
-                </Button>
-              )}
-              {view.area === null ? null : (
-                <AreaKind area={view.area.area} kind={view.area.kind} shared={view.area.shared} disabled={view.area.disabled} onKind={view.setAreaKind} />
-              )}
-              {noted === null ? (
-                <PageWords words={view.words} disabled={!drafts.ready} onEnter={view.enterWords} />
-              ) : (
-                <AreaNote
-                  key={noted.area.n}
-                  selected={noted}
-                  notes={notes}
-                  disabled={!drafts.ready}
-                  onNote={onNote}
-                  onEnter={view.enterWords}
-                  onLeave={() => {
-                    onSelect(null);
-                  }}
-                />
-              )}
-            </>
-          ) : (
-            <BoxInspector
-              key={view.selected.index}
-              box={view.selected}
-              boxes={boxes}
-              areas={built.areas}
+          {comment === null || view.selected === null ? (
+            <WordsField
+              key="page"
+              name="What to improve on the page"
+              placeholder="What to improve on the whole page, e.g. write the steps as a numbered list"
+              words={view.words}
               disabled={!drafts.ready}
-              onKind={view.setKind}
-              onSaid={view.setSaid}
-              onLayout={slides ? view.setLayout : null}
-              onLink={view.linkSelected}
-              onAs={view.setAs}
-              onTakeOut={view.takeOut}
+              onFocus={view.enterWords}
+              onBlur={view.keepWords}
             />
+          ) : (
+            <>
+              <WordsField
+                key={view.selected.index}
+                name={`Comment on box ${view.selected.letter}`}
+                placeholder="What to improve here, e.g. this text is on the line, not in the box beside it"
+                words={comment}
+                disabled={!drafts.ready}
+                autoFocus={comment.begun}
+                onBlur={comment.keep}
+                onEscape={() => {
+                  comment.keep();
+                  view.select(null);
+                }}
+              />
+              <Button
+                type="button"
+                tone="outline"
+                className="shrink-0 text-xs/4"
+                disabled={!drafts.ready}
+                onMouseDown={(event) => {
+                  // The comment keeps the focus: losing it would save the comment, and disable this button under the click.
+                  event.preventDefault();
+                }}
+                onClick={view.takeOut}
+              >
+                Take out box {view.selected.letter}
+              </Button>
+            </>
           )}
         </BoxBar>
       )}
       {view.words.replaces === null ? null : (
         <Note role="status" className="border-b border-line bg-white px-4 py-2 text-xs">
-          The draft now holds other words about the whole page, and changing them replaces these: {view.words.replaces}
+          The draft now holds other words about this page, and changing them replaces these: {view.words.replaces}
         </Note>
       )}
       {drafts.pageSaveProblem === null ? null : (
@@ -113,8 +94,8 @@ export function PageView(props: PageViewProps) {
         className={clsx(
           // layout
           "min-h-0 flex-1 overflow-auto",
-          // spacing: room above for the tags over the frames at the top of the page, and right for a box's link knob
-          "pt-8 pr-10 pb-6 pl-6",
+          // spacing: room above for the tags over the frames at the top of the page, and right for a box's handles
+          "pt-8 px-6 pb-6",
         )}
       >
         {page.status === "loading" ? <Note className="text-sm">Loading the page…</Note> : null}
@@ -132,15 +113,13 @@ export function PageView(props: PageViewProps) {
             doubted={doubted}
             selected={selected}
             onSelect={onSelect}
-            boxes={boxes}
+            boxes={drafts.boxes}
             selectedBox={view.selected?.index ?? null}
             onSelectBox={view.select}
             canDraw={view.canDraw}
             canEdit={view.canEdit}
             onDraw={view.draw}
             onReshape={view.reshape}
-            onLink={view.link}
-            onUnlink={view.unlink}
             onTakeOut={view.takeOut}
             scale={scale}
             stageRef={stageRef}

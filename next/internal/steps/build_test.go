@@ -44,7 +44,7 @@ func TestWrittenGivesEachAreaItsLines(t *testing.T) {
 	p := placed{areas: []area{{n: 1, kind: "title"}, {n: 2, kind: "text", omitted: true}, {n: 3, kind: "text"}},
 		blocks:   []block{{"1", "# T"}, {"3", "a\nb"}, {"note1", "> n"}, {"loose", "x"}},
 		markdown: "# T\n\na\nb\n\n> n\n\nx\n"}
-	data := []byte(pyjson.Dump(written(p, nil, &canvas.Canvas{W: 4, H: 2, Px: make([]byte, 24), Scale: 2})))
+	data := []byte(pyjson.Dump(written(p, &canvas.Canvas{W: 4, H: 2, Px: make([]byte, 24), Scale: 2})))
 	var got struct {
 		Areas []struct {
 			N     int    `json:"n"`
@@ -150,7 +150,7 @@ func TestBuildKeepsEachPiecesLinesAndThePlainPicture(t *testing.T) {
 				t.Errorf("%s is %v, page.png is %v", work.AreasPicture, a, p)
 			}
 
-			_, p, _, err := placePage(r, plainDrawer{}, file, 1, work.Folder(dir), func() (int, error) { return 0, nil })
+			_, p, err := placePage(r, plainDrawer{}, file, 1, work.Folder(dir), func() (int, error) { return 0, nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -230,7 +230,7 @@ func TestBuildKeepsThePictureOfANote(t *testing.T) {
 	if pic.ID == "" {
 		t.Fatal("no picture on the sheet")
 	}
-	at, _ := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1}, 0)
+	at := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1})
 	dir := lay(t, map[string]string{"p1/note_99.png": "old",
 		"p1/areas.json": `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}], "notes": [{"range": "` + at + `", "on": "A1"}]}`}, nil)
 	if _, err := buildPage(r, placesDrawer{}, file, 1, work.Folder(dir)); err != nil {

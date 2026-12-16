@@ -1,9 +1,6 @@
-// Package marks is how areas and a person's boxes are marked on a page's picture: one color for each kind, the same
-// in areas.png and drawn.png. An area is a thin frame with its number in the kind's color, and "?" after
-// the number when a doubt is left on it. A person's box is a thick frame with its letter in white on the kind's
-// color; a box the person left without a kind is dashed, and a box over what is not to be written is gray. A box
-// that is a note on another box or area has a solid arrow to it in its own color; one to be written apart and
-// referred to from it, a dashed arrow.
+// Package marks is how areas and a person's boxes are marked on a page's picture. An area is a thin frame with its
+// number in its kind's color, and "?" after the number when a doubt is left on it. A person's box is a thick black
+// frame with its letter.
 package marks
 
 import (
@@ -13,17 +10,11 @@ import (
 	"github.com/marromugi/docslice/internal/model"
 )
 
-// What a person's box can be besides an area's kind.
-const (
-	Unsure = "?"    // its kind is left open
-	Omit   = "omit" // it lies over what need not be written at all
-)
-
 // Colors are the colors of the kinds, as HTML writes them.
 var Colors = map[string]string{"title": "#DC2626", "text": "#2563EB", "table": "#059669", "form": "#0891B2", "figure": "#9333EA", "flow": "#EA580C",
-	"image": "#DB2777", "note": "#CA8A04", "other": "#4B5563", Omit: "#94A3B8", Unsure: "#111827"}
+	"image": "#DB2777", "note": "#CA8A04", "other": "#4B5563"}
 
-var white = canvas.Color{255, 255, 255}
+var white, person = canvas.Color{255, 255, 255}, canvas.Color{17, 24, 39}
 
 // Color returns the color of a kind; of a word that is no kind, the color of "other".
 func Color(kind string) canvas.Color {
@@ -50,13 +41,7 @@ func Area(c *canvas.Canvas, box model.Box, n int, kind string, doubtful bool) {
 }
 
 // Person marks a box a person drew.
-func Person(c *canvas.Canvas, box model.Box, letter, kind string) {
-	color := Color(kind)
-	c.Frame(box, color, 6, kind == Unsure)
-	c.Text(box.X+4, box.Y+4, letter, white, 3, &color)
-}
-
-// Link draws an arrow from a person's box to the box or area it is a note on (solid) or is referred to from (dashed).
-func Link(c *canvas.Canvas, start, end model.Point, kind string, refer bool) {
-	c.Arrow(start, end, Color(kind), 4, refer)
+func Person(c *canvas.Canvas, box model.Box, letter string) {
+	c.Frame(box, person, 6, false)
+	c.Text(box.X+4, box.Y+4, letter, white, 3, &person)
 }

@@ -1,11 +1,11 @@
-import type { Placed } from "@/lib/documents/linkLines";
+import type { PageBox } from "@/lib/documents/pageBoxes";
 
 export type DrawnBoxFrameProps = {
   /** The box, where it is shown now. */
-  box: Placed;
+  box: PageBox;
   selected: boolean;
-  /** It can be moved, resized and linked now. */
+  /** It can be moved and resized now. */
   canEdit: boolean;
-  /** Selects the box, by its place in the page's areas reply. */
+  /** Selects the box, by its place among the page's boxes. */
   onSelect: (index: number) => void;
 };

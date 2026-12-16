@@ -13,7 +13,7 @@ export type Area = {
   box: Box | null;
   /** The lines of page.md written from the area; null when none were, or the page was built before build kept them. */
   pageMdLines: Lines | null;
-  /** build read boxes and lines from it, so the CLI takes a note on it as one on a flow. */
+  /** build read boxes and lines from it. */
   flow: boolean;
   /** Nothing of it is written in page.md: areas.json or an answer leaves it out. */
   omitted: boolean;
@@ -37,6 +37,16 @@ export type Doubt = {
   note: string | null;
 };
 
+/** A text of the file that page.md holds fewer times (now) than the one build wrote (built). */
+export type MissingText = { text: string; now: number; built: number };
+
+/** What the last check of page.md against the file's texts found. */
+export type TextCheck = {
+  missing: MissingText[];
+  /** page.md is still the one that was checked. */
+  current: boolean;
+};
+
 /** A page's page.md. */
 export type PageMarkdown = {
   /** page.md, null when there is none. */
@@ -45,6 +55,8 @@ export type PageMarkdown = {
   markdownMark: string | null;
   /** page.md is not the one build last wrote: it was changed by hand. */
   handEdited: boolean;
+  /** null when it was never checked. */
+  textCheck: TextCheck | null;
 };
 
 /** One page as WORK holds it. */

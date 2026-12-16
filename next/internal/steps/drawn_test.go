@@ -1,18 +1,16 @@
 package steps
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
-	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/work"
 )
 
 // A sheet is built, then answered step by step, as the first implementation builds and answers it: an answer that
-// does not fit is refused and not kept, one that is not taken is refused, answering again takes the earlier answer
-// back, and what is written freely is a note that is settled with the doubt. G1 is under its number format, which the
+// does not fit is refused and not kept, one that is not taken is refused, and answering again takes the earlier answer
+// back. G1 is under its number format, which the
 // first implementation leaves out. This draws the sheet.
 func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 	if testing.Short() {
@@ -24,7 +22,6 @@ func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 		Areas string
 		Steps []struct {
 			Step, Doubt, Said string
-			Boxes             json.RawMessage
 			Printed           string
 			Refused           *string
 			Written           map[string]string
@@ -35,7 +32,7 @@ func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 	dir := lay(t, map[string]string{"p1/areas.json": c.Areas}, nil)
 	folder := work.Folder(dir)
 	for _, s := range c.Steps {
-		what := strings.TrimSpace(s.Step + " " + s.Doubt + " " + string(s.Boxes) + " " + s.Said)
+		what := strings.TrimSpace(s.Step + " " + s.Doubt + " " + s.Said)
 		var said string
 		var err error
 		switch s.Step {
@@ -48,14 +45,6 @@ func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 			if got, err = Answer(AnswerAsk{File: file, Work: folder, Page: 1, Doubt: s.Doubt, Choice: s.Said}); err == nil {
 				said = fmt.Sprintf("p%d doubts %s | settled %s\n", got.Page, orZero(got.Doubts), orZero(got.Settled))
 			}
-		case "boxes":
-			drawn, perr := pyjson.Parse(s.Boxes)
-			if perr != nil {
-				t.Fatal(perr)
-			}
-			_, err = keepBoxes(file, folder, "", 1, drawn.([]any), s.Said, s.Said != "")
-		case "said":
-			_, err = keepSaid(file, folder, "", 1, s.Doubt, s.Said)
 		}
 		switch {
 		case s.Refused != nil && (err == nil || plain(err.Error(), dir) != *s.Refused):
@@ -64,10 +53,6 @@ func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 			t.Fatalf("%s: %v", what, err)
 		case plain(said, dir) != s.Printed:
 			t.Errorf("%s: said %q, want %q", what, said, s.Printed)
-		}
-		if s.Step == "boxes" {
-			sameFiles(t, what, dir, s.Written, []string{"area_feedback.json"})
-			continue
 		}
 		sameFiles(t, what, dir, s.Written, []string{"p1/doubts.json", "p1/page.md", "p1/answers.json"})
 	}

@@ -11,22 +11,13 @@ const colors: Record<string, string> = {
   other: "text-kind-other",
 };
 
-/** The kinds only a box a person draws has: omit, what the document needs not hold, and ?, left open
- * (next/internal/marks). */
-const boxOnly: Record<string, string> = {
-  omit: "text-kind-omit",
-  "?": "text-kind-unsure",
-};
-
-/** The class that colors an area or a drawn box of kind: its frame and tag draw in the current color. */
+/** The class that colors an area of kind, omit for one left out of the document: its frame and tag draw in the current
+ * color. */
 export function areaKind(kind: string): string {
   if (Object.hasOwn(colors, kind)) return colors[kind] ?? "text-kind-other";
-  if (Object.hasOwn(boxOnly, kind)) return boxOnly[kind] ?? "text-kind-other";
+  if (kind === "omit") return "text-kind-omit";
   return "text-kind-other";
 }
 
 /** Every kind of area build knows, in the order the CLI offers them. */
 export const areaKinds: readonly string[] = Object.keys(colors);
-
-/** Every kind a drawn box can have, in the order the screen offers them. */
-export const boxKinds: readonly string[] = [...areaKinds, ...Object.keys(boxOnly)];

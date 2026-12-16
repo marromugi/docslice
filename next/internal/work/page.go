@@ -17,15 +17,12 @@ import (
 // The files of a page's folder.
 const (
 	AreasFile    = "areas.json"   // the areas an agent named
-	AnswersFile  = "answers.json" // the answers and notes given to the page's doubts
+	AnswersFile  = "answers.json" // the answers given to the page's doubts
 	ReportFile   = "doubts.json"  // what the build made of the page
 	PageFile     = "page.md"
 	AreasPicture = "areas.png"
 	PagePicture  = "page.png" // the page drawn with nothing over it, the size of areas.png
 )
-
-// Note is what a person wrote freely beside a doubt.
-type Note struct{ Doubt, Said string }
 
 // areasMark tells one areas.json from another: answers hold only for the areas they were given to.
 func areasMark(out string) (string, error) {
@@ -59,55 +56,36 @@ func members(data []byte) ([]string, []json.RawMessage, error) {
 	return keys, values, nil
 }
 
-// Saved returns the answers and notes given to a page's doubts. Those given to another areas.json are gone.
-func Saved(out string) (doubt.Answers, []Note, error) {
+// Saved returns the answers given to a page's doubts. Those given to another areas.json are gone.
+func Saved(out string) (doubt.Answers, error) {
 	data, err := os.ReadFile(filepath.Join(out, AnswersFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return doubt.Answers{}, nil, nil
+		return doubt.Answers{}, nil
 	}
 	if err != nil {
-		return doubt.Answers{}, nil, err
+		return doubt.Answers{}, err
 	}
 	var kept struct {
 		Areas   string          `json:"areas"`
 		Answers json.RawMessage `json:"answers"`
-		Notes   json.RawMessage `json:"notes"`
 	}
 	if err := json.Unmarshal(data, &kept); err != nil {
-		return doubt.Answers{}, nil, err
+		return doubt.Answers{}, err
 	}
 	mark, err := areasMark(out)
 	if err != nil || kept.Areas != mark {
-		return doubt.Answers{}, nil, err
+		return doubt.Answers{}, err
 	}
-	answers, err := doubt.ParseAnswers(kept.Answers)
-	if err != nil {
-		return doubt.Answers{}, nil, err
-	}
-	var notes []Note
-	if len(kept.Notes) > 0 {
-		keys, values, err := members(kept.Notes)
-		if err != nil {
-			return doubt.Answers{}, nil, err
-		}
-		for i, k := range keys {
-			var said string
-			if err := json.Unmarshal(values[i], &said); err != nil {
-				return doubt.Answers{}, nil, err
-			}
-			notes = append(notes, Note{k, said})
-		}
-	}
-	return answers, notes, nil
+	return doubt.ParseAnswers(kept.Answers)
 }
 
-// Save keeps the answers and notes given to a page's doubts, for the areas.json the page has now.
-func Save(out string, answers doubt.Answers, notes []Note) error {
+// Save keeps the answers given to a page's doubts, for the areas.json the page has now.
+func Save(out string, answers doubt.Answers) error {
 	mark, err := areasMark(out)
 	if err != nil {
 		return err
 	}
-	as, ns := pyjson.Object{}, pyjson.Object{}
+	as := pyjson.Object{}
 	for _, k := range answers.Keys {
 		v, _ := answers.Get(k)
 		one := pyjson.Object{{Key: "choice", Value: v.Choice}}
@@ -122,10 +100,7 @@ func Save(out string, answers doubt.Answers, notes []Note) error {
 		}
 		as = append(as, pyjson.Member{Key: k, Value: one})
 	}
-	for _, n := range notes {
-		ns = append(ns, pyjson.Member{Key: n.Doubt, Value: n.Said})
-	}
-	return WriteJSON(filepath.Join(out, AnswersFile), pyjson.Object{{Key: "areas", Value: mark}, {Key: "answers", Value: as}, {Key: "notes", Value: ns}})
+	return WriteJSON(filepath.Join(out, AnswersFile), pyjson.Object{{Key: "areas", Value: mark}, {Key: "answers", Value: as}})
 }
 
 // Form is what the areas of a kind are written as.
@@ -188,7 +163,10 @@ func WritePage(out, text string) error {
 	if err := os.WriteFile(filepath.Join(out, PageFile), []byte(text), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(out, PageMarkFile), []byte(PageMark(text)+"\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(out, PageMarkFile), []byte(PageMark(text)+"\n"), 0o644); err != nil {
+		return err
+	}
+	return startOver(out)
 }
 
 // HandEdited says the page's page.md is not the one build last wrote. A page with no page.md, or no mark, is not:

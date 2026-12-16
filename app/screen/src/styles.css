@@ -31,9 +31,8 @@
   --color-kind-image: #a16207;
   --color-kind-note: #5b6470;
   --color-kind-other: #8c6d5b;
-  /* The kinds only a drawn box has: left out of the document, and left open. */
+  /* An area left out of the document. */
   --color-kind-omit: #94a3b8;
-  --color-kind-unsure: var(--color-ink);
 }
 
 @layer base {
