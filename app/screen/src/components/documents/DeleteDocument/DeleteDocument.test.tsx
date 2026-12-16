@@ -91,6 +91,9 @@ it("says why it failed in the dialog, and forgets it when asked anew", async () 
   await answer(new Response("there is no such document\n", { status: 404 }));
   expect((await screen.findByRole("alert")).textContent).toBe("Couldn't delete the document: there is no such document.");
   expect(onChanged).not.toHaveBeenCalled();
+  fireEvent.click(button("Delete"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await answer(new Response("there is no such document\n", { status: 404 }));
   const escape = createEvent("cancel", screen.getByRole("dialog"), { cancelable: true });
   fireEvent(screen.getByRole("dialog"), escape);
   expect(escape.defaultPrevented).toBe(false);

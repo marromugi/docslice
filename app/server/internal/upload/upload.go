@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -62,6 +63,9 @@ type Uploads struct {
 	dir  string
 	docs Recorder
 	now  func() time.Time
+	// deleting is held from looking a document up to its record gone: a second delete of it would otherwise remove the
+	// folder by a path a new upload may have taken since.
+	deleting sync.Mutex
 }
 
 // New returns Uploads that keep their folders under dir, an absolute path, and record documents in docs.
@@ -87,7 +91,11 @@ func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (
 		return store.Document{}, false, fmt.Errorf("make the folder for documents: %w", err)
 	}
 	now := u.now()
-	folder, err := newFolder(u.dir, folderName(name, now))
+	taken, err := u.recordedFolders(ctx)
+	if err != nil {
+		return store.Document{}, false, err
+	}
+	folder, err := newFolder(u.dir, folderName(name, now), taken)
 	if err != nil {
 		return store.Document{}, false, fmt.Errorf("make a folder for %s: %w", name, err)
 	}
@@ -127,6 +135,8 @@ func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (
 // was registered with the copy or a WORK beside it. When it fails partway the document
 // stays recorded, to be deleted again.
 func (u *Uploads) Delete(ctx context.Context, id int64) error {
+	u.deleting.Lock()
+	defer u.deleting.Unlock()
 	doc, err := u.docs.Document(ctx, id)
 	if err != nil {
 		return err
@@ -229,12 +239,36 @@ func folderName(name string, at time.Time) string {
 // maxSameName is how many folders of one name newFolder tries: name, then name-2 up to name-maxSameName.
 const maxSameName = 1000
 
-// newFolder makes a new folder named name in dir, or name-2, name-3 and on when that is taken, and returns its path.
-func newFolder(dir, name string) (string, error) {
+// recordedFolders returns the sameFolder of every folder a kept document is recorded in, there on disk or not.
+func (u *Uploads) recordedFolders(ctx context.Context) (map[string]bool, error) {
+	docs, err := u.docs.Documents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	folders := map[string]bool{}
+	for _, d := range docs {
+		if d.Kept {
+			folders[sameFolder(filepath.Base(filepath.Dir(d.Work)))] = true
+		}
+	}
+	return folders, nil
+}
+
+// sameFolder returns one string for all the names a disk may take as one, whatever their case and Unicode form.
+func sameFolder(name string) string {
+	return strings.ToLower(norm.NFC.String(name))
+}
+
+// newFolder makes a new folder named name in dir, or name-2, name-3 and on when that is there or its sameFolder is in
+// taken, and returns its path.
+func newFolder(dir, name string, taken map[string]bool) (string, error) {
 	for n := 1; n <= maxSameName; n++ {
 		try := name
 		if n > 1 {
 			try = fmt.Sprintf("%s-%d", name, n)
+		}
+		if taken[sameFolder(try)] {
+			continue
 		}
 		path := filepath.Join(dir, try)
 		err := os.Mkdir(path, 0o700)

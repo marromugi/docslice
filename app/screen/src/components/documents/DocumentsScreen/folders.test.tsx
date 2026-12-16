@@ -270,3 +270,13 @@ it("says why a move failed and keeps the naming open", async () => {
   expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't move the document: the app refused/);
   expect(screen.getByRole("textbox", { name: "New folder name" })).toBeDefined();
 });
+
+it("adds a file at the top to no folder", async () => {
+  const fetch = serve([]);
+  open("/TOKEN/");
+  await screen.findByText("No documents yet.");
+  fireEvent.change(screen.getByLabelText("choose one"), { target: { files: [new File(["PK"], "new.xlsx")] } });
+  await screen.findByRole("link", { name: "new.xlsx" });
+  const sent = fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body;
+  expect(sent instanceof FormData ? sent.get("folder") : undefined).toBe("");
+});

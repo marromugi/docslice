@@ -1,0 +1,5 @@
+id: without-cancel-dropped
+language: Go
+rule:
+  pattern: context.WithoutCancel($C)
+fix: $C

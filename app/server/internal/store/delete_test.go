@@ -97,3 +97,26 @@ func TestAddTakesAgainAFileRecordedWithoutACopy(t *testing.T) {
 		t.Errorf("Add = %#v, %v, %v; want a new document", d, created, err)
 	}
 }
+
+func TestDeleteThatFailsChangesNothing(t *testing.T) {
+	s, ctx := open(t, filepath.Join(t.TempDir(), "app.db")), context.Background()
+	doc := addNamed(t, s, "a.xlsx")[0]
+	if _, err := s.db.Exec("CREATE TRIGGER no BEFORE UPDATE ON deleted_documents BEGIN SELECT raise(ABORT, 'no'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, doc.ID); err == nil {
+		t.Error("Delete whose id can't be kept: no error")
+	}
+	if err := s.Delete(ctx, doc.ID+1); !errors.Is(err, ErrNoDocument) {
+		t.Errorf("Delete of no such document: %v, want ErrNoDocument", err)
+	}
+	// Both let go of the write lock, or this would fail once it has waited.
+	addNamed(t, s, "b.xlsx")
+	if got, err := s.Document(ctx, doc.ID); err != nil || got != doc {
+		t.Errorf("after a failed Delete: %#v, %v; want %#v", got, err, doc)
+	}
+	s.Close()
+	if err := s.Delete(ctx, doc.ID); err == nil || errors.Is(err, ErrNoDocument) {
+		t.Errorf("Delete on a closed database: %v, want its failure", err)
+	}
+}

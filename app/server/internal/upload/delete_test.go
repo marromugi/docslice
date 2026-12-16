@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
 )
@@ -186,5 +188,96 @@ func TestDeleteRefusesAFolderAnotherDocumentUses(t *testing.T) {
 				t.Errorf("Delete once unused: %v, left %v", err, entries(t, dir))
 			}
 		})
+	}
+}
+
+func TestAFolderStillRecordedIsNotUsedAgain(t *testing.T) {
+	for _, names := range [][2]string{{"book.xlsx", "book.xlsx"}, {"book.xlsx", "Book.xlsx"}, {"a:b.xlsx", "a*b.xlsx"}} {
+		u, _, st := uploads(t)
+		add := func(in, name string) store.Document {
+			t.Helper()
+			doc, created, err := u.Add(context.Background(), in, name, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+			if err != nil || !created {
+				t.Fatalf("Add(%q): %v, %v", name, created, err)
+			}
+			return doc
+		}
+		gone := add("a", names[0])
+		if err := os.RemoveAll(filepath.Dir(gone.File)); err != nil {
+			t.Fatal(err)
+		}
+		stays := add("b", names[1])
+		if err := u.Delete(context.Background(), gone.ID); err != nil {
+			t.Errorf("Delete %q, its files gone: %v", names[0], err)
+		}
+		if _, err := os.Stat(stays.File); err != nil || recorded(t, st) != 1 {
+			t.Errorf("%q after deleting %q: %v, %d recorded; want it whole", names[1], names[0], err, recorded(t, st))
+		}
+	}
+}
+
+// lookedUp calls after each time a document is looked up.
+type lookedUp struct {
+	*store.Store
+	after func()
+}
+
+func (l lookedUp) Document(ctx context.Context, id int64) (store.Document, error) {
+	d, err := l.Store.Document(ctx, id)
+	l.after()
+	return d, err
+}
+
+func TestDeletesRunOneAtATime(t *testing.T) {
+	_, dir, st := uploads(t)
+	var lookups atomic.Int32
+	arrived, release := make(chan struct{}, 2), make(chan struct{})
+	u := New(dir, lookedUp{st, func() { lookups.Add(1); arrived <- struct{}{}; <-release }})
+	doc := addBook(t, u, "")
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- u.Delete(context.Background(), doc.ID) }()
+	}
+	<-arrived
+	time.Sleep(50 * time.Millisecond) // time for the second to look the document up too, were it let
+	if n := lookups.Load(); n != 1 {
+		t.Errorf("%d deletes looked the document up at once, want 1", n)
+	}
+	close(release)
+	a, b := <-errs, <-errs
+	if a != nil || !errors.Is(b, store.ErrNoDocument) {
+		t.Errorf("two deletes = %v, %v; want the first done and the second ErrNoDocument", a, b)
+	}
+}
+
+func TestDeleteKeepsTheRecordWhenTheFolderCannotBeLookedAt(t *testing.T) {
+	_, _, st := uploads(t)
+	outer := t.TempDir()
+	u := New(filepath.Join(outer, "documents"), st)
+	doc := addBook(t, u, "")
+	if err := os.Chmod(outer, 0); err != nil {
+		t.Fatal(err)
+	}
+	err := u.Delete(context.Background(), doc.ID)
+	if cerr := os.Chmod(outer, 0o700); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if err == nil || recorded(t, st) != 1 {
+		t.Errorf("Delete = %v, %d recorded; want an error and the document kept", err, recorded(t, st))
+	}
+}
+
+// unread fails to look any document up.
+type unread struct{ *store.Store }
+
+func (unread) Document(context.Context, int64) (store.Document, error) {
+	return store.Document{}, errors.New("database is locked")
+}
+
+func TestDeleteStopsWhenTheDocumentCannotBeLookedUp(t *testing.T) {
+	u, dir, st := uploads(t)
+	doc := addBook(t, u, "")
+	if err := New(dir, unread{st}).Delete(context.Background(), doc.ID); err == nil || recorded(t, st) != 1 {
+		t.Errorf("Delete = %v, %d recorded; want an error and the document kept", err, recorded(t, st))
 	}
 }
