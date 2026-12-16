@@ -1,5 +1,6 @@
 id: remove-all-to-remove
 language: Go
 rule:
-  pattern: os.RemoveAll($P)
-fix: os.Remove($P)
+  kind: selector_expression
+  regex: '^os\.RemoveAll$'
+fix: os.Remove

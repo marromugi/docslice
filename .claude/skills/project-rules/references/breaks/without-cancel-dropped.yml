@@ -1,5 +1,10 @@
 id: without-cancel-dropped
 language: Go
 rule:
-  pattern: context.WithoutCancel($C)
+  kind: call_expression
+  regex: '^context\.WithoutCancel\('
+  has:
+    field: arguments
+    has:
+      pattern: $C
 fix: $C
