@@ -1,6 +1,7 @@
 // Package work reads a document's WORK folder as the docslice CLI leaves it: its page folders, what build made of a
-// page, the page's picture and the pictures page.md links to; and writes into it the replies sent from the screen. Every file is opened through an
-// os.Root at the folder, so nothing outside it is read or written.
+// page, the page's picture and the pictures page.md links to; and writes into it the replies sent from the screen and
+// the page.md edited there. Every file is opened through an os.Root at the folder, so nothing outside it is read or
+// written.
 package work
 
 import (
@@ -22,6 +23,8 @@ const (
 	ReportFile  = "doubts.json"
 	PageFile    = "page.md"
 	PagePicture = "page.png"
+	// PageMarkFile holds the PageMark of the page.md build last wrote; empty while build writes page.md.
+	PageMarkFile = "page.md.sha256"
 )
 
 // ErrNoPage is returned for a page WORK has no folder for.
@@ -170,6 +173,8 @@ type PageRead struct {
 	Report *Report
 	// Markdown is page.md; nil when it is not there.
 	Markdown *string
+	// HandEdited says page.md is not the one build last wrote. A page built before build kept a mark never is.
+	HandEdited bool
 	// Picture says page.png is there.
 	Picture bool
 }
@@ -219,6 +224,11 @@ func (f *Folder) Page(n int) (PageRead, error) {
 	case err == nil:
 		s := string(md)
 		out.Markdown = &s
+		mark, err := f.pageMark(n)
+		if err != nil {
+			return PageRead{}, err
+		}
+		out.HandEdited = mark != "" && mark != PageMark(s)
 	case !errors.Is(err, fs.ErrNotExist):
 		return PageRead{}, fmt.Errorf("read page %d's %s in %s: %w", n, PageFile, f.root.Name(), err)
 	}

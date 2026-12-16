@@ -31,14 +31,23 @@ func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {
 		return "", fmt.Errorf("make WORK's %s folder: %w", SentDir, err)
 	}
 	name := SentFile(n)
-	part := path.Join(SentDir, ".replies-"+strconv.Itoa(n)+".json.part")
+	if err := f.replace(name, data, 0o600); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// replace puts data at name, '/'-separated and relative to WORK, whole or not at all: it is written beside and renamed
+// into place, taking the place of a file or link of the same name.
+func (f *Folder) replace(name string, data []byte, mode fs.FileMode) error {
+	part := path.Join(path.Dir(name), "."+path.Base(name)+".part")
 	// A part left behind, or a link put in its place, is removed rather than written through.
 	if err := f.root.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("write %s in WORK: %w", name, err)
+		return fmt.Errorf("write %s in WORK: %w", name, err)
 	}
-	out, err := f.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	out, err := f.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
-		return "", fmt.Errorf("write %s in WORK: %w", name, err)
+		return fmt.Errorf("write %s in WORK: %w", name, err)
 	}
 	_, err = out.Write(data)
 	if cerr := out.Close(); err == nil {
@@ -51,7 +60,7 @@ func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {
 		if rerr := f.root.Remove(part); rerr != nil {
 			err = errors.Join(err, rerr)
 		}
-		return "", fmt.Errorf("write %s in WORK: %w", name, err)
+		return fmt.Errorf("write %s in WORK: %w", name, err)
 	}
-	return name, nil
+	return nil
 }
