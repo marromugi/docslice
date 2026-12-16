@@ -41,27 +41,18 @@ func (p pick) name() string {
 	return pytext.Bare(p.text.Text)
 }
 
-// numbered lists what the lines question numbers, by place: the boxes and the texts no box holds. What the lanes
-// question asks about is left out, so the numbers are the same whatever it is answered.
+// numbered lists what the lines question numbers, by place: the boxes, the texts no box holds, and the lane headers
+// the shapes give, so that the numbers are the same whatever the lanes question is answered.
 func (b *building) numbered() []pick {
-	asked := map[string]bool{}
-	if len(b.heads) >= 2 {
-		for _, h := range b.heads {
-			for _, id := range h.ids {
-				asked[id] = true
-			}
-		}
-	}
 	var out []pick
 	for _, n := range b.nodes {
-		if !slices.ContainsFunc(sorted(n.ids), func(id string) bool { return asked[id] }) {
-			out = append(out, pick{n: n})
-		}
+		out = append(out, pick{n: n})
 	}
 	for _, f := range b.free {
-		if !asked[f.ID] {
-			out = append(out, pick{text: f})
-		}
+		out = append(out, pick{text: f})
+	}
+	for _, s := range b.headed {
+		out = append(out, pick{text: s})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return byPlace(out[i].box(), out[j].box()) })
 	return out

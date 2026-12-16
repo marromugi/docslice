@@ -114,8 +114,8 @@ func TestOneTextThatMayHeadALaneIsNotAskedAbout(t *testing.T) {
 	}
 }
 
-// The lines question numbers no text the lanes question asks about, so its numbers, and a lines answer, stay the same
-// whatever the lanes are answered.
+// The lines question numbers the lane headers too, so its numbers, and a lines answer, stay the same whatever the lanes
+// are answered.
 func TestTheLinesQuestionNumbersTheSameWhateverTheLanesAnswer(t *testing.T) {
 	page := nestedLanesPage()
 	page.Lines = page.Lines[:2] // 支払 is left alone, so the lines are asked about
@@ -126,7 +126,7 @@ func TestTheLinesQuestionNumbersTheSameWhateverTheLanesAnswer(t *testing.T) {
 		}
 		return out
 	}
-	want := []string{"申請", "承認", "受付", "支払"}
+	want := []string{"営業部", "担当者", "申請", "課長", "承認", "総務部", "総務担当", "受付", "経理部", "支払"}
 	for _, answers := range []map[string]string{nil, {flow.LanesKey: "lanes=1 2 3 4 5 6"}, {flow.LanesKey: "lanes=-"}} {
 		f := build(t, page, answers)
 		if q := linesQuestion(f); q == nil || !reflect.DeepEqual(texts(q), want) {
@@ -134,7 +134,7 @@ func TestTheLinesQuestionNumbersTheSameWhateverTheLanesAnswer(t *testing.T) {
 		}
 	}
 	for _, lanes := range []string{"", "lanes=1 2 3 4 5 6"} {
-		answers := map[string]string{flow.LinesKey: "lines=1>2 2>3 3>4"}
+		answers := map[string]string{flow.LinesKey: "lines=3>5 5>8 8>10"}
 		if lanes != "" {
 			answers[flow.LanesKey] = lanes
 		}
@@ -158,5 +158,26 @@ func TestALanesAnswerPickingATextThatHeadsNoLaneIsRefused(t *testing.T) {
 		if f.Refused[flow.LanesKey] == "" || lanesQuestion(f) == nil {
 			t.Errorf("%s: refused %q, applied %v", name, f.Refused[flow.LanesKey], f.Applied)
 		}
+	}
+}
+
+// A box that may head a lane is still a box the lines question can end a line at: 開始, joined by a line the file does
+// not tie, beside a note.
+func TestATextThatMayHeadALaneCanEndALine(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 200,
+		Shapes: []model.Shape{rect("s", "開始", 20, 100, 80, 40), rect("a", "申請", 200, 100, 80, 40), rect("b", "承認", 400, 100, 80, 40),
+			rect("n", "注記", 100, 0, 80, 15)},
+		Lines: []model.Line{stroke("l1", false, pt(100, 120), pt(200, 120)), stroke("l2", true, pt(280, 120), pt(400, 120))}}
+	page.Lines[1].Connects = [2]string{"a", "b"}
+	q := linesQuestion(build(t, page, nil))
+	if q == nil {
+		t.Fatal("lines not asked")
+	}
+	number := map[string]string{}
+	for _, m := range q.Texts {
+		number[m.Value.(string)] = m.Key
+	}
+	if number["開始"] == "" || !strings.Contains(q.Options[1].Value, number["開始"]+"-"+number["申請"]) {
+		t.Errorf("numbers %v, offered %q", number, q.Options[1].Value)
 	}
 }

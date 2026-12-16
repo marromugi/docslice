@@ -153,9 +153,10 @@ type building struct {
 	alone    []*node // the boxes no line reaches, named or not, that are this area's
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
 
-	heads     []*head // what the lanes question numbers: what may head a lane, by place
-	laneHeads []int   // the numbers of those that head the lanes read, 1-based
-	lanesSaid bool    // the lanes question is answered
+	heads     []*head        // what the lanes question numbers: what may head a lane, by place
+	laneHeads []int          // the numbers of those that head the lanes read, 1-based
+	headed    []*model.Shape // the shapes that head the lanes read
+	lanesSaid bool           // the lanes question is answered
 
 	picks     []pick // what the lines question numbers
 	linesSaid bool   // the lines question is answered
@@ -981,6 +982,8 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 	for _, s := range shapes {
 		if !heading[s.ID] {
 			left = append(left, s)
+		} else {
+			b.headed = append(b.headed, s)
 		}
 	}
 	var links []*model.Line
