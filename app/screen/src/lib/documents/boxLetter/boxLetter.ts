@@ -1,7 +1,7 @@
 /** The most boxes a page's words hold: the CLI letters them A to AZ, and the app refuses more. */
 export const maxBoxes = 52;
 
-/** The letter `docslice answer` names the box at index (from 0, below maxBoxes) of a page's words by: A to Z,
+/** The letter `docslice words` names the box at index (from 0, below maxBoxes) of a page's words by: A to Z,
  * then AA to AZ. */
 export function boxLetter(index: number): string {
   const letter = (i: number) => String.fromCharCode(65 + i);

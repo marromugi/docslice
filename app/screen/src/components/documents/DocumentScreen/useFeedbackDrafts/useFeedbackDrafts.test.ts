@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const kept = (id: number, said: string) => ({ id, target: "p1 words", reply: { page: 1, said, boxes: [] }, updatedAt: "2026-12-12T12:00:00Z" });
+const kept = (id: number, said: string) => ({ id, target: "p1 words", reply: { page: 1, said, lines: [], boxes: [] }, updatedAt: "2026-12-12T12:00:00Z" });
 
 /** The draft read with replies, over an app that answers what is written with write, and reads again with again. */
 async function draft(again: () => Response, write: () => Response) {
@@ -56,4 +56,25 @@ it("lets nothing be changed or sent when the draft can't be read again", async (
   await act(() => result.current.sayOfPage("after"));
   expect([result.current.ready, result.current.canSend]).toEqual([false, false]);
   expect(result.current.readProblem).not.toBeNull();
+});
+
+it("puts a comment on lines in place of the one on the same lines, beside the page's words, and takes it out when emptied", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit | undefined) => {
+    if ((init?.method ?? "GET") === "GET") return Promise.resolve(new Response(JSON.stringify({ replies: [kept(1, "before")], sends: [] })));
+    const reply: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    sent.push(reply);
+    return Promise.resolve(new Response(JSON.stringify({ reply: { ...kept(1, ""), reply } })));
+  });
+  const { result } = renderHook(() => useFeedbackDrafts(7, 1));
+  await waitFor(() => {
+    expect(result.current.ready).toBe(true);
+  });
+  const piece = { from: 3, to: 4, text: "a\nb" };
+  for (const [on, said] of [[piece, "x"], [{ ...piece, text: "c\nd" }, "y"], [piece, "z"], [piece, ""]] as const) await act(() => result.current.sayOfLines(on, said));
+  const y = { from: 3, to: 4, text: "c\nd", said: "y" };
+  expect(sent).toEqual(
+    [[{ ...piece, said: "x" }], [{ ...piece, said: "x" }, y], [{ ...piece, said: "z" }, y], [y]].map((lines) => ({ page: 1, said: "before", lines, boxes: [] })),
+  );
+  expect(result.current.lines).toEqual([y]);
 });

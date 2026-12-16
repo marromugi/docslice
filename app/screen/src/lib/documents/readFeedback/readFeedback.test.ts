@@ -9,7 +9,7 @@ function answer(body: unknown) {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify(body))));
 }
 
-const reply = { id: 1, target: "p1 doubt loose", reply: { page: 1, id: "loose", answer: "into", area: 1 }, updatedAt: "2026-12-12T13:37:26Z" };
+const reply = { id: 1, target: "p1 words", reply: { page: 1, said: "表にする", lines: [], boxes: [] }, updatedAt: "2026-12-12T13:37:26Z" };
 const send = { n: 1, at: "2026-12-12T13:37:26Z", file: "/w/sent/replies-1.json", line: "/docslice:slice …" };
 
 it("reads the replies and the sends", async () => {
@@ -18,8 +18,8 @@ it("reads the replies and the sends", async () => {
     ok: true,
     value: {
       replies: [
-        { ...reply, reply: { on: "answer", page: 1, id: "loose", answer: "into", area: 1 } },
-        { ...reply, id: 2, reply: { on: "answer", page: 1, id: "loose", answer: "into", area: 1 } },
+        reply,
+        { ...reply, id: 2 },
       ],
       sends: [send],
     },

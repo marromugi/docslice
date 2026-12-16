@@ -18,7 +18,7 @@ func SentFile(n int) string {
 	return path.Join(SentDir, "replies-"+strconv.Itoa(n)+".json")
 }
 
-// WriteSent writes replies as the list `docslice answer FILE WORK --from` reads, to SentFile(n), and returns that
+// WriteSent writes replies as the list `docslice words FILE WORK --from` reads, to SentFile(n), and returns that
 // name. The file appears whole or not at all: it is written beside and renamed into place, taking the place of a
 // file or link of the same name. No link in WORK is written through.
 func (f *Folder) WriteSent(n int, replies []json.RawMessage) (string, error) {

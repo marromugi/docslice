@@ -15,14 +15,14 @@ import { useFeedbackDrafts } from "./useFeedbackDrafts";
 import { useMarkdownWidth } from "./useMarkdownWidth";
 import { usePage } from "./usePage";
 
-/** One document: its pages on the left, the page's picture with its areas in the middle, the page's Markdown on the
- * right, and the document's progress, the page's doubts and the draft of feedback below. Narrower windows put the
+/** One document: its pages on the left, the page's picture in the middle, the page's Markdown on the
+ * right, and the document's progress and the draft of feedback below. Narrower windows put the
  * Markdown under the rest, and a phone puts every part under the one before. */
 export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const document = useDocument(id);
   const { page: shown, edit } = usePage(id, page);
   const progress = useProgress(id);
-  const screen = useDocumentScreen(id, page, document, shown);
+  const screen = useDocumentScreen(id, page, document);
   const drafts = useFeedbackDrafts(id, page);
   const markdownWidth = useMarkdownWidth();
   const files = useCallback((name: string) => pageFileUrl(id, page, name), [id, page]);
@@ -67,12 +67,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           key={page}
           page={shown}
           title={screen.title}
-          areas={screen.areaCount}
-          doubts={screen.doubtCount}
           picture={screen.picture}
-          doubted={screen.doubted}
-          selected={screen.selected}
-          onSelect={screen.select}
           drafts={drafts}
           onDraw={drafts.draw}
           onReshape={drafts.reshapeBox}
@@ -83,18 +78,10 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
       </div>
       <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
         <WidthHandle width={markdownWidth.width} {...markdownWidth.handle} />
-        <MarkdownPane n={page} page={shown} lines={screen.lines} files={files} onSave={edit} />
+        <MarkdownPane n={page} page={shown} files={files} drafts={drafts} onSave={edit} onSayOfLines={drafts.sayOfLines} />
       </div>
       <div className="min-h-0 min-w-0">
-        <DetailPanel
-          progress={progress}
-          doubts={screen.doubts}
-          page={page}
-          areas={screen.areaNumbers}
-          drafts={drafts}
-          onAnswer={drafts.answer}
-          onRemove={drafts.remove}
-        />
+        <DetailPanel progress={progress} drafts={drafts} onRemove={drafts.remove} />
       </div>
     </div>
   );

@@ -1,18 +1,10 @@
 import type { RefCallback } from "react";
 import type { PageBox } from "@/lib/documents/pageBoxes";
-import type { Area } from "@/lib/documents/readPage";
 import type { At } from "@/lib/documents/reply";
 
 export type PagePictureProps = {
-  /** The page's picture, without areas drawn on it. */
+  /** The page's picture. */
   src: string;
-  /** The page's width and height, in the units of each area's box. */
-  size: [width: number, height: number];
-  areas: Area[];
-  /** The areas some doubt is about. */
-  doubted: ReadonlySet<number>;
-  selected: number | null;
-  onSelect: (area: number) => void;
   /** The page's boxes in the draft. */
   boxes: PageBox[];
   /** The selected drawn box, by its place among the page's boxes; null when none is. */
@@ -31,7 +23,7 @@ export type PagePictureProps = {
   onTakeOut: () => void;
   /** How wide the picture is drawn, as a share of the pane's width. */
   scale: number;
-  /** The ref of the picture with its frames and boxes. */
+  /** The ref of the picture with its boxes. */
   stageRef: RefCallback<HTMLDivElement>;
   /** The element that scrolls the picture, which a drag at its edge scrolls; null before it is placed. */
   scroller: () => HTMLElement | null;

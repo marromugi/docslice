@@ -7,16 +7,8 @@ export type PageViewProps = {
   page: ReadState<Page>;
   /** What the page is called. */
   title: string;
-  /** How many areas and doubts the page has; null when unknown. */
-  areas: number | null;
-  doubts: number | null;
   /** The page's picture. */
   picture: string;
-  /** The areas some doubt is about. */
-  doubted: ReadonlySet<number>;
-  selected: number | null;
-  /** Selects an area by its number, or lets the selected one go with null. */
-  onSelect: (area: number | null) => void;
   /** The draft, as useFeedbackDrafts gives it. */
   drafts: {
     /** It is read. */

@@ -1,6 +1,7 @@
 package work
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -88,14 +89,26 @@ func TestTheCLILeavesAnEditedPage(t *testing.T) {
 	if p, err := f.Page(1); err != nil || p.Check != nil {
 		t.Errorf("a page that was not checked: %+v %v", p.Check, err)
 	}
-	if out, err := cli.Run("check", doc.File, doc.Work, "1"); err != nil {
+	if err := f.EditPage(1, PageMark("by hand\n"), *p.Markdown); err != nil {
+		t.Fatal(err)
+	}
+	// The CLI puts a draft that follows what a person wrote in the place of page.md, and says what the page lost by it.
+	sent, err := f.WriteSent(1, []json.RawMessage{json.RawMessage(`{"page":1,"said":"短くまとめる","lines":[],"boxes":[]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := doc.TakeWords(t, filepath.Join(doc.Work, filepath.FromSlash(sent))); err != nil || len(got.Words) != 1 {
+		t.Fatalf("docslice words: %v\n%s", err, got.Printed)
+	}
+	write(t, doc.Work, map[string][]byte{"p1/page.draft.md": []byte("短くまとめる\n")})
+	if out, err := cli.Run("check", doc.File, doc.Work, "1", "--followed", "1"); err != nil {
 		t.Fatalf("docslice check: %v\n%s", err, out)
 	}
 	edited, err := f.Page(1)
 	if err != nil || edited.Check == nil || !edited.Check.Current || len(edited.Check.Missing) == 0 || edited.Check.Missing[0].Text == "" || edited.Check.Missing[0].Built == 0 {
 		t.Fatalf("what check found of a page that lost its texts: %+v %v", edited.Check, err)
 	}
-	if err := f.EditPage(1, PageMark("by hand\n"), "again\n"); err != nil {
+	if err := f.EditPage(1, PageMark("短くまとめる\n"), "again\n"); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := f.Page(1); err != nil || p.Check == nil || p.Check.Current {

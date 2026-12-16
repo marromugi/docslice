@@ -1,8 +1,7 @@
 import { clsx } from "clsx";
-import { Pill } from "@/components/ui/Pill";
 import type { PageListItemProps } from "./type";
 
-/** One page in the list: a small picture of it, its number and name, and how many doubts it has. */
+/** One page in the list: a small picture of it, its number and name, and what is unusual about it. */
 export function PageListItem({ item }: PageListItemProps) {
   return (
     <li>
@@ -38,11 +37,6 @@ export function PageListItem({ item }: PageListItemProps) {
           </span>
           {item.note === null ? null : <span className="block truncate text-[11px] text-faint">{item.note}</span>}
         </span>
-        {item.doubts !== null && item.doubts > 0 ? (
-          <Pill tone="warning" title={item.doubts === 1 ? "1 doubt" : `${String(item.doubts)} doubts`}>
-            {item.doubts}
-          </Pill>
-        ) : null}
       </a>
     </li>
   );

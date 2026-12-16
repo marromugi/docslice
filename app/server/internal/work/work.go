@@ -5,7 +5,6 @@
 package work
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,9 +72,8 @@ var pageName = regexp.MustCompile(`^p([1-9][0-9]*)$`)
 type Page struct {
 	N          int
 	Built      bool // doubts.json is there
-	Unreadable bool // doubts.json is there but ErrMalformed; ChartOnly and Doubts are then unknown
-	ChartOnly  bool // doubts.json has no areas: build found a sheet that is a chart and nothing else
-	Doubts     int  // the doubts in doubts.json; 0 when not built
+	Unreadable bool // doubts.json is there but ErrMalformed; ChartOnly is then unknown
+	ChartOnly  bool // build found a sheet that is a chart and nothing else
 }
 
 // Pages lists the page folders, in page order.
@@ -107,7 +105,7 @@ func (f *Folder) Pages() ([]Page, error) {
 		case err != nil:
 			return nil, err
 		case r != nil:
-			p.Built, p.ChartOnly, p.Doubts = true, r.Areas == nil, len(r.Doubts)
+			p.Built, p.ChartOnly = true, r.ChartOnly
 		}
 		pages = append(pages, p)
 	}
@@ -115,55 +113,9 @@ func (f *Folder) Pages() ([]Page, error) {
 	return pages, nil
 }
 
-// An Area is one area build made of a page.
-type Area struct {
-	N     int
-	Kind  string
-	Label string
-	Box   *[4]float64 // x, y, width, height in page units; nil for an area with no place on the page
-	// Lines is the first and last line of page.md written from the area, counted from 1; nil when nothing is
-	// written from it, or when the page was built before build kept the lines.
-	Lines *[2]int
-	// Flow says build read the area as a flow with boxes and lines, so the CLI takes a reply on it as a flow.
-	Flow bool
-	// Omitted says nothing of the area is written in page.md: areas.json or an answer leaves it out.
-	Omitted bool
-}
-
-// An Option is one answer a question offers.
-type Option struct {
-	Says  string
-	Value string
-}
-
-// A Doubt is something build was unsure of on a page.
-type Doubt struct {
-	ID      string
-	What    string
-	Areas   []int
-	Within  *int     // a flow question's area
-	Options []Option // a flow question's answers; nil for other doubts
-	Write   *string  // how a flow question's own answer is written
-	Choices []string
-	// Note is doubts.json's note: for a pointer doubt, the start of the sheet's note it points from.
-	Note *string
-}
-
-// Lines is where one piece that belongs to no area lies in page.md: loose, note1, note2, ….
-type Lines struct {
-	Key         string
-	First, Last int
-}
-
-// A Report is what build made of a page.
+// A Report is what build made of a page, as far as the app tells it.
 type Report struct {
-	// Size is the page's pictures' size in page units; nil for a sheet that is a chart and nothing else.
-	Size *[2]float64
-	// Areas is nil for a sheet that is a chart and nothing else.
-	Areas  []Area
-	Doubts []Doubt
-	// InNoArea is in page.md's order; nil when the page was built before build kept the lines.
-	InNoArea []Lines
+	ChartOnly bool // build found a sheet that is a chart and nothing else
 }
 
 // A PageRead is what WORK holds of one page.
@@ -206,20 +158,6 @@ func (f *Folder) Page(n int) (PageRead, error) {
 		return PageRead{}, err
 	}
 	out := PageRead{Report: r}
-	if r != nil {
-		for i := range r.Areas {
-			a := &r.Areas[i]
-			if a.Kind != "flow" {
-				continue
-			}
-			switch _, err := f.root.Stat(fmt.Sprintf("%s/flow_%d.json", pageDir(n), a.N)); {
-			case err == nil:
-				a.Flow = true
-			case !errors.Is(err, fs.ErrNotExist):
-				return PageRead{}, fmt.Errorf("look up page %d's flow %d in %s: %w", n, a.N, f.root.Name(), err)
-			}
-		}
-	}
 	md, err := fs.ReadFile(f.root.FS(), pageDir(n)+"/"+PageFile)
 	switch {
 	case err == nil:
@@ -322,31 +260,11 @@ func (f *Folder) report(n int) (*Report, error) {
 	return r, nil
 }
 
+// parseReport reads a doubts.json: one without areas is of a sheet that is a chart and nothing else.
 func parseReport(data []byte) (*Report, error) {
 	var kept struct {
-		Size  []*float64 `json:"size"`
-		Areas *[]struct {
-			N       *int       `json:"n"`
-			Kind    *string    `json:"kind"`
-			Label   *string    `json:"label"`
-			Box     []*float64 `json:"box"`
-			Lines   []*int     `json:"page_md_lines"`
-			Omitted bool       `json:"omitted"`
-		} `json:"areas"`
-		Doubts *[]struct {
-			ID      *string `json:"id"`
-			What    *string `json:"what"`
-			Areas   []*int  `json:"areas"`
-			Within  *int    `json:"within"`
-			Options []*struct {
-				Says  *string `json:"says"`
-				Value *string `json:"value"`
-			} `json:"options"`
-			Write   *string   `json:"write"`
-			Choices []*string `json:"choices"`
-			Note    *string   `json:"note"`
-		} `json:"doubts"`
-		InNoArea json.RawMessage `json:"page_md_lines_in_no_area"`
+		Areas  *[]json.RawMessage `json:"areas"`
+		Doubts *[]json.RawMessage `json:"doubts"`
 	}
 	if err := json.Unmarshal(data, &kept); err != nil {
 		return nil, err
@@ -354,112 +272,5 @@ func parseReport(data []byte) (*Report, error) {
 	if kept.Doubts == nil {
 		return nil, errors.New("it has no doubts")
 	}
-	r := &Report{Doubts: []Doubt{}}
-	for _, d := range *kept.Doubts {
-		if d.ID == nil || d.What == nil {
-			return nil, errors.New("a doubt lacks its id or what")
-		}
-		one := Doubt{ID: *d.ID, What: *d.What, Within: d.Within, Write: d.Write, Note: d.Note}
-		var ok bool
-		if one.Areas, ok = present(d.Areas); !ok {
-			return nil, fmt.Errorf("doubt %s has a null among its areas", one.ID)
-		}
-		if one.Choices, ok = present(d.Choices); !ok {
-			return nil, fmt.Errorf("doubt %s has a null among its choices", one.ID)
-		}
-		if d.Options != nil {
-			one.Options = []Option{}
-			for _, o := range d.Options {
-				if o == nil || o.Says == nil || o.Value == nil {
-					return nil, fmt.Errorf("doubt %s has an option without its says or value", one.ID)
-				}
-				one.Options = append(one.Options, Option{Says: *o.Says, Value: *o.Value})
-			}
-		}
-		r.Doubts = append(r.Doubts, one)
-	}
-	if kept.Areas == nil {
-		return r, nil
-	}
-	size, ok := numbers(kept.Size, 2)
-	if !ok {
-		return nil, errors.New("it has areas but no size of two numbers")
-	}
-	r.Size = &[2]float64{size[0], size[1]}
-	r.Areas = []Area{}
-	for _, a := range *kept.Areas {
-		if a.N == nil || a.Kind == nil || a.Label == nil {
-			return nil, errors.New("an area lacks its n, kind or label")
-		}
-		one := Area{N: *a.N, Kind: *a.Kind, Label: *a.Label, Omitted: a.Omitted}
-		if a.Box != nil {
-			box, ok := numbers(a.Box, 4)
-			if !ok {
-				return nil, fmt.Errorf("area %d's box is not four numbers", one.N)
-			}
-			one.Box = &[4]float64{box[0], box[1], box[2], box[3]}
-		}
-		if a.Lines != nil {
-			lines, ok := numbers(a.Lines, 2)
-			if !ok {
-				return nil, fmt.Errorf("area %d's page_md_lines is not two numbers", one.N)
-			}
-			one.Lines = &[2]int{lines[0], lines[1]}
-		}
-		r.Areas = append(r.Areas, one)
-	}
-	if len(kept.InNoArea) == 0 || bytes.Equal(kept.InNoArea, []byte("null")) {
-		return r, nil
-	}
-	lines, err := inNoArea(kept.InNoArea)
-	if err != nil {
-		return nil, err
-	}
-	r.InNoArea = lines
-	return r, nil
-}
-
-// inNoArea reads page_md_lines_in_no_area, an object whose members are in page.md's order.
-func inNoArea(data []byte) ([]Lines, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return nil, errors.New("page_md_lines_in_no_area is not an object")
-	}
-	out := []Lines{}
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
-			return nil, fmt.Errorf("page_md_lines_in_no_area: %w", err)
-		}
-		var raw []*int
-		if err := dec.Decode(&raw); err != nil {
-			return nil, fmt.Errorf("page_md_lines_in_no_area: %s: %w", t, err)
-		}
-		lines, ok := numbers(raw, 2)
-		if !ok {
-			return nil, fmt.Errorf("page_md_lines_in_no_area: %s is not two numbers", t)
-		}
-		out = append(out, Lines{Key: t.(string), First: lines[0], Last: lines[1]})
-	}
-	return out, nil
-}
-
-// numbers gives the n numbers of a JSON array, or false when it holds another count or a null.
-func numbers[T int | float64](raw []*T, n int) ([]T, bool) {
-	if len(raw) != n {
-		return nil, false
-	}
-	return present(raw)
-}
-
-// present gives the values of a JSON array, empty for none, or false when it holds a null.
-func present[T any](raw []*T) ([]T, bool) {
-	out := make([]T, len(raw))
-	for i, v := range raw {
-		if v == nil {
-			return nil, false
-		}
-		out[i] = *v
-	}
-	return out, true
+	return &Report{ChartOnly: kept.Areas == nil}, nil
 }

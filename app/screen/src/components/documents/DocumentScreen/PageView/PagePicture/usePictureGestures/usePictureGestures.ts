@@ -65,7 +65,7 @@ function heldBy(event: PointerEvent<HTMLElement>): { index: number; grip: Grip }
   return { index, grip: handle };
 }
 
-/** Whether a key went to the picture itself or to the box at index, not to an area's tag or another box. */
+/** Whether a key went to the picture itself or to the box at index, not to another box. */
 function forBox(event: KeyboardEvent<HTMLElement>, index: number) {
   if (event.target === event.currentTarget) return true;
   return event.target instanceof Element && event.target.closest<HTMLElement>("[data-box]")?.dataset.box === String(index);
@@ -75,10 +75,10 @@ function forBox(event: KeyboardEvent<HTMLElement>, index: number) {
 const farEnough = (drag: Drag, event: PointerEvent<HTMLElement>) => drag.moved || Math.hypot(event.clientX - drag.pressed.x, event.clientY - drag.pressed.y) >= dragFrom;
 const smallest = (size: Rect) => ({ width: size.width <= 0 ? 0 : smallestPixels / size.width, height: size.height <= 0 ? 0 : smallestPixels / size.height });
 
-/** Every drag and key on the page's picture. A drag over the picture draws a box, and a click there still selects
- * the area under it; a drag on a drawn box moves it, on one of its handles resizes it. Arrow keys move the selected box (with Alt,
- * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go; keys from an area's tag
- * or another box leave the selected box alone. A drag that comes near the edge of the pane scrolls it, faster
+/** Every drag and key on the page's picture. A drag over the picture draws a box, and a click there lets
+ * the selected one go; a drag on a drawn box moves it, on one of its handles resizes it. Arrow keys move the selected box (with Alt,
+ * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go; keys from
+ * another box leave the selected box alone. A drag that comes near the edge of the pane scrolls it, faster
  * the nearer. A second finger ends the drag the first began, and two move and zoom the picture. A box moved stays where
  * it was put until the draft has it or refused it. A drag or key whose box was moved in the draft meanwhile, or
  * taken out, changes nothing. */
@@ -86,7 +86,7 @@ export function usePictureGestures(props: PictureGestures): UsePictureGestures {
   const { boxes, loaded, selected, canDraw, canEdit, onDraw, onReshape, onSelect, onTakeOut, scroller, onZoom, onPan } = props;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [settling, setSettling] = useState<{ index: number; was: At; at: At; saving: boolean } | null>(null);
-  // Set when a press ended a drag, or was taken by a box, so the click that follows selects no area beneath.
+  // Set when a press ended a drag, or was taken by a box, so the click that follows does nothing more.
   const taken = useRef(false);
   // Where the drag's pointer is on the screen, the stage it is on, and whether it has been away from the pane's edges
   // since the press: a drag scrolls the pane only once it comes to an edge, not for being pressed near one.

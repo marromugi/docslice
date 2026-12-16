@@ -10,12 +10,10 @@ export type PageSummary = {
   hidden: boolean;
   /** The sheet is a chart and nothing else. */
   chartOnly: boolean;
-  /** build has written the page's doubts.json. */
+  /** build has run on the page. */
   built: boolean;
-  /** The page's doubts.json is there but can't be read now, as while build writes it again. */
+  /** What build wrote of the page can't be read now, as while build writes it again. */
   unreadable: boolean;
-  /** How many doubts the page has; null when not built or unreadable. */
-  doubts: number | null;
 };
 
 /** A document and its pages, in page order. */

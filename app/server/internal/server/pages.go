@@ -19,7 +19,6 @@ type pageItem struct {
 	Built     bool    `json:"built"`
 	// Unreadable: doubts.json is there but could not be read as build writes it, as while build writes it again.
 	Unreadable bool `json:"unreadable"`
-	Doubts     *int `json:"doubts"`
 }
 
 type documentWithPages struct {
@@ -27,48 +26,12 @@ type documentWithPages struct {
 	Pages    []pageItem `json:"pages"`
 }
 
-type area struct {
-	N           int         `json:"n"`
-	Kind        string      `json:"kind"`
-	Label       string      `json:"label"`
-	Box         *[4]float64 `json:"box"`
-	PageMdLines *[2]int     `json:"pageMdLines"`
-	Flow        bool        `json:"flow"`
-	Omitted     bool        `json:"omitted"`
-}
-
-type option struct {
-	Says  string `json:"says"`
-	Value string `json:"value"`
-}
-
-type doubt struct {
-	ID      string   `json:"id"`
-	What    string   `json:"what"`
-	Areas   []int    `json:"areas"`
-	Within  *int     `json:"within"`
-	Options []option `json:"options"`
-	Write   *string  `json:"write"`
-	Choices []string `json:"choices"`
-	Note    *string  `json:"note"`
-}
-
-type linesInNoArea struct {
-	Key   string `json:"key"`
-	Lines [2]int `json:"lines"`
-}
-
 type page struct {
-	N                   int             `json:"n"`
-	Built               bool            `json:"built"`
-	ChartOnly           bool            `json:"chartOnly"`
-	Picture             bool            `json:"picture"`
-	LinesKept           bool            `json:"linesKept"`
-	Size                *[2]float64     `json:"size"`
-	Areas               []area          `json:"areas"`
-	Doubts              []doubt         `json:"doubts"`
-	PageMdLinesInNoArea []linesInNoArea `json:"pageMdLinesInNoArea"`
-	Markdown            *string         `json:"markdown"`
+	N         int     `json:"n"`
+	Built     bool    `json:"built"`
+	ChartOnly bool    `json:"chartOnly"`
+	Picture   bool    `json:"picture"`
+	Markdown  *string `json:"markdown"`
 	// MarkdownMark tells this page.md from another, for an edit of it to name; null when there is no page.md.
 	MarkdownMark *string `json:"markdownMark"`
 	HandEdited   bool    `json:"handEdited"`
@@ -169,9 +132,6 @@ func documentPages(w http.ResponseWriter, r *http.Request, from Documents) {
 		if g.Name != "" {
 			item.Name = &g.Name
 		}
-		if p.Built && !p.Unreadable {
-			item.Doubts = &p.Doubts
-		}
 		out.Pages[i] = item
 	}
 	writeJSON(w, http.StatusOK, out, "a document's pages")
@@ -220,31 +180,8 @@ func answerPage(w http.ResponseWriter, folder *work.Folder, doc store.Document, 
 		out.TextCheck = &textCheck{append([]work.Missing{}, c.Missing...), c.Current}
 	}
 	if rep := read.Report; rep != nil {
-		out.Built, out.Size = true, rep.Size
-		out.ChartOnly = out.ChartOnly || rep.Areas == nil
-		out.Doubts = make([]doubt, len(rep.Doubts))
-		for i, d := range rep.Doubts {
-			out.Doubts[i] = doubt{ID: d.ID, What: d.What, Areas: d.Areas, Within: d.Within, Write: d.Write, Choices: d.Choices, Note: d.Note}
-			if d.Options != nil {
-				out.Doubts[i].Options = make([]option, len(d.Options))
-				for j, o := range d.Options {
-					out.Doubts[i].Options[j] = option{Says: o.Says, Value: o.Value}
-				}
-			}
-		}
-		if rep.Areas != nil {
-			out.Areas = make([]area, len(rep.Areas))
-			for i, a := range rep.Areas {
-				out.Areas[i] = area{N: a.N, Kind: a.Kind, Label: a.Label, Box: a.Box, PageMdLines: a.Lines, Flow: a.Flow, Omitted: a.Omitted}
-			}
-		}
-		if rep.InNoArea != nil {
-			out.LinesKept = true
-			out.PageMdLinesInNoArea = make([]linesInNoArea, len(rep.InNoArea))
-			for i, l := range rep.InNoArea {
-				out.PageMdLinesInNoArea[i] = linesInNoArea{Key: l.Key, Lines: [2]int{l.First, l.Last}}
-			}
-		}
+		out.Built = true
+		out.ChartOnly = out.ChartOnly || rep.ChartOnly
 	}
 	writeJSON(w, http.StatusOK, out, "a page")
 }

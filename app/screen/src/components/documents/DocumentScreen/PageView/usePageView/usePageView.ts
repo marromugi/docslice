@@ -7,7 +7,7 @@ import { samePlace } from "@/lib/documents/samePlace";
 import type { PageViewBoxes, UsePageView } from "./type";
 
 const hints = {
-  draw: "Write about the whole page, or drag over it to draw a box and comment on that. Click an area to see its lines in page.md.",
+  draw: "Write about the whole page, or drag over it to draw a box and comment on that.",
   write: "Write what to improve: on the box selected, or on the whole page when none is.",
   selected: "Drag the box to move it, a handle to resize it. On the page, arrow keys move it, Delete takes it out, Escape lets go.",
   turnedAway: "That change wasn't made: another was still being saved. Do it again.",

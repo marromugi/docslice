@@ -6,7 +6,6 @@ import { App } from "@/App";
 
 const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, createdAt: "2026-12-12T10:00:00Z" };
 const summary = { hidden: false, chartOnly: false, built: true, unreadable: false };
-const doubt = { areas: [], within: null, options: null, write: null, choices: ["accept"], note: null };
 const answers: Record<string, [number, unknown]> = {
   "api/documents": [200, { documents: [] }],
   "api/documents/7": [
@@ -14,10 +13,10 @@ const answers: Record<string, [number, unknown]> = {
     {
       document,
       pages: [
-        { ...summary, n: 1, name: "Data", doubts: 1 },
-        { ...summary, n: 2, name: "Secret", hidden: true, built: false, doubts: null },
-        { ...summary, n: 3, name: null, chartOnly: true, doubts: 1 },
-        { ...summary, n: 4, name: "Busy", unreadable: true, doubts: null },
+        { ...summary, n: 1, name: "Data" },
+        { ...summary, n: 2, name: "Secret", hidden: true, built: false },
+        { ...summary, n: 3, name: null, chartOnly: true },
+        { ...summary, n: 4, name: "Busy", unreadable: true },
       ],
     },
   ],
@@ -29,26 +28,6 @@ const answers: Record<string, [number, unknown]> = {
       built: true,
       chartOnly: false,
       picture: true,
-      linesKept: true,
-      size: [100, 50],
-      areas: [
-        { n: 1, kind: "title", label: "見出し", box: [10, 5, 80, 10], pageMdLines: [1, 1], flow: false, omitted: false },
-        { n: 2, kind: "flow", label: "業務フロー", box: [10, 20, 40, 25], pageMdLines: [3, 4], flow: false, omitted: false },
-      ],
-      doubts: [
-        {
-          ...doubt,
-          id: "flow-2-n2",
-          what: "どれが箱の名前ですか",
-          within: 2,
-          choices: ["accept", "set", "all"],
-          options: [
-            { says: "いまのまま", value: "name=2" },
-            { says: "線 B", value: "B=2" },
-          ],
-        },
-      ],
-      pageMdLinesInNoArea: [],
       markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n\n![図](area_2.png)\n",
       markdownMark: "built-1",
       handEdited: false, textCheck: null,
@@ -56,7 +35,7 @@ const answers: Record<string, [number, unknown]> = {
   ],
   "api/documents/7/pages/2": [
     200,
-    { n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null, markdownMark: null, handEdited: false, textCheck: null },
+    { n: 2, built: false, chartOnly: false, picture: false, markdown: null, markdownMark: null, handEdited: false, textCheck: null },
   ],
   "api/documents/7/pages/3": [
     200,
@@ -65,11 +44,6 @@ const answers: Record<string, [number, unknown]> = {
       built: true,
       chartOnly: true,
       picture: false,
-      linesKept: false,
-      size: null,
-      areas: null,
-      doubts: [{ ...doubt, id: "charts", what: "グラフを絵にできなかった" }],
-      pageMdLinesInNoArea: null,
       markdown: "（グラフだけのシート）\n\n![グラフ](chart.png)\n",
       markdownMark: "built-3",
       handEdited: false, textCheck: null,
@@ -95,12 +69,6 @@ const feedback = {
   asked: [] as { method: string; url: string; body: unknown }[],
 };
 
-function targetOf(reply: Record<string, unknown>): string {
-  const page = `p${String(reply.page)}`;
-  if (reply.boxes !== undefined) return `${page} words`;
-  return `${page} doubt ${String(reply.id)}`;
-}
-
 function answerFeedback(url: string, method: string, body: unknown): [number, unknown] {
   feedback.asked.push({ method, url, body });
   const draft = feedback.kept;
@@ -115,14 +83,14 @@ function answerFeedback(url: string, method: string, body: unknown): [number, un
   if (url.endsWith("/send")) {
     if (feedback.refuseSend !== null) return [409, feedback.refuseSend];
     if (draft.length === 0) return [409, "the draft is empty: there is nothing to send"];
-    const send = { n: feedback.sends.length + 1, at: "2026-12-12T13:00:00Z", file: "/d/work/sent/replies-1.json", line: "/docslice:slice /d/book.xlsx /d/work 画面から送った指摘 /d/work/sent/replies-1.json を docslice answer --from で取り込む" };
+    const send = { n: feedback.sends.length + 1, at: "2026-12-12T13:00:00Z", file: "/d/work/sent/replies-1.json", line: "/docslice:slice /d/book.xlsx /d/work 画面から送った指摘 /d/work/sent/replies-1.json を docslice words --from で取り込む" };
     feedback.sends.push(send);
     feedback.kept = [];
     return [201, { send, replies: draft.map((k) => ({ ...k, sent: { n: send.n, at: send.at } })) }];
   }
   if (feedback.refuseSave !== null) return [400, feedback.refuseSave];
   const reply = body as Record<string, unknown>;
-  const target = targetOf(reply);
+  const target = `p${String(reply.page)} words`;
   const there = draft.find((k) => k.target === target);
   if (there !== undefined) {
     there.reply = reply;
@@ -189,61 +157,20 @@ function loadPicture(width: number, height: number) {
   fireEvent.load(picture);
 }
 
-it("shows the document's pages, and the page's picture with a frame on each area", async () => {
+it("shows the document's pages, and the page's picture", async () => {
   open("/TOKEN/documents/7?page=1");
   expect(await screen.findByRole("heading", { name: "book.xlsx" })).toBeDefined();
   const pages = within(screen.getByRole("navigation", { name: "Pages" }));
   expect(pages.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["1Data1", "/TOKEN/documents/7?page=1"],
+    ["1Data", "/TOKEN/documents/7?page=1"],
     ["2Secrethidden · not built", "/TOKEN/documents/7?page=2"],
-    ["3Page 3chart only1", "/TOKEN/documents/7?page=3"],
+    ["3Page 3chart only", "/TOKEN/documents/7?page=3"],
     ["4Busybeing written", "/TOKEN/documents/7?page=4"],
   ]);
   expect(pages.getByRole("link", { current: "page" }).textContent).toContain("Data");
 
   expect(await screen.findByRole("img", { name: "The page" })).toBeDefined();
   expect(screen.getByRole("img", { name: "The page" }).getAttribute("src")).toBe("api/documents/7/pages/1/picture");
-  expect(screen.queryByRole("button", { name: /^Area/ })).toBeNull();
-  loadPicture(200, 100);
-  const flow = screen.getByRole("button", { name: "Area 2, flow: 業務フロー, doubted" });
-  expect(flow.textContent).toBe("2 flow ?");
-  expect(screen.getByRole("button", { name: "Area 1, title: 見出し" }).textContent).toBe("1 title");
-  // The flow box [10, 20, 40, 25] on a page 100 x 50, at 2 pixels to a unit on a picture 200 x 100.
-  const frame = flow.parentElement;
-  expect([frame?.style.left, frame?.style.top, frame?.style.width, frame?.style.height]).toEqual(["10%", "40%", "40%", "50%"]);
-});
-
-it("draws an area left out of the document dashed in omit's color, and says so on its tag", async () => {
-  const [status, page] = page1;
-  const { areas } = page as { areas: { n: number }[] };
-  answers["api/documents/7/pages/1"] = [status, { ...Object(page), areas: areas.map((area) => (area.n === 1 ? { ...area, omitted: true, pageMdLines: null } : area)) }];
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  const omitted = screen.getByRole("button", { name: "Area 1, title: 見出し, omitted" });
-  expect(omitted.textContent).toBe("1 title omitted");
-  expect(omitted.parentElement?.className).toContain("text-kind-omit");
-  expect(omitted.parentElement?.querySelector("rect")?.getAttribute("stroke-dasharray")).toBe("6 4");
-  const kept = screen.getByRole("button", { name: "Area 2, flow: 業務フロー, doubted" });
-  expect(kept.parentElement?.className).toContain("text-kind-flow");
-  expect(kept.parentElement?.querySelector("rect")?.getAttribute("stroke-dasharray")).toBeNull();
-});
-
-it("marks the lines of page.md an area wrote when the area is selected, and shows them as they read", async () => {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  const markdown = within(screen.getByRole("region", { name: "Markdown" }));
-  expect(markdown.getByText("line 3").closest("li")?.getAttribute("aria-current")).toBeNull();
-
-  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
-  expect(screen.getByRole("button", { name: /^Area 2/ }).getAttribute("aria-pressed")).toBe("true");
-  expect(markdown.getByText("Area 2: lines 3–4")).toBeDefined();
-  expect(["line 3", "line 4", "line 5"].map((line) => markdown.getByText(line).closest("li")?.getAttribute("aria-current"))).toEqual(["true", "true", null]);
-  expect(scrolled).toHaveBeenCalled();
-
-  fireEvent.click(markdown.getByRole("button", { name: "Preview" }));
-  expect(markdown.getByRole("heading", { name: "業務フロー" })).toBeDefined();
 });
 
 /** Answers edits of page 1 with answer, given what was sent, and everything else as before. */
@@ -254,7 +181,7 @@ function answerEdits(answer: (sent: { markdown: string; was: string }) => Promis
   );
 }
 
-it("saves an edit of page.md, then shows the page as edited with no area's lines marked", async () => {
+it("saves an edit of page.md, then shows the page as edited", async () => {
   const sent: unknown[] = [];
   answerEdits((edit) => {
     sent.push(edit);
@@ -262,8 +189,6 @@ it("saves an edit of page.md, then shows the page as edited with no area's lines
   });
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
   const markdown = within(screen.getByRole("region", { name: "Markdown" }));
   expect(markdown.queryByText("Edited")).toBeNull();
   fireEvent.click(markdown.getByRole("button", { name: "Edit" }));
@@ -274,9 +199,7 @@ it("saves an edit of page.md, then shows the page as edited with no area's lines
   expect(await markdown.findByText("Edited")).toBeDefined();
   expect(sent).toEqual([{ markdown: "# by hand\n", was: "built-1" }]);
   expect(markdown.queryByRole("textbox")).toBeNull();
-  expect(markdown.getByText("# by hand").closest("li")?.getAttribute("aria-current")).toBeNull();
-  expect(markdown.queryByText("Area 2: lines 3–4")).toBeNull();
-  expect(markdown.getByText(/aren't marked/)).toBeDefined();
+  expect(markdown.getByText("# by hand")).toBeDefined();
 });
 
 it("keeps what was written when page.md couldn't be saved, and while another page is shown", async () => {
@@ -336,22 +259,11 @@ it("shows each page as its own save left it, when saves are answered after movin
   expect(markdown.getByText("Edited")).toBeDefined();
 });
 
-it("lists the page's doubts with the areas they are about, to read", async () => {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  fireEvent.click(screen.getByRole("tab", { name: /^Doubts\s?1$/ }));
-  expect(screen.getByText("どれが箱の名前ですか")).toBeDefined();
-  expect(screen.getByText("Area 2")).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Area 2" })).toBeNull();
-});
-
-it("names the page and counts its areas and doubts over it", async () => {
+it("names the page over it", async () => {
   open("/TOKEN/documents/7?page=1");
   const page = within(screen.getByRole("region", { name: "Page" }));
   expect(page.getByText("Loading the page…")).toBeDefined();
   expect(await page.findByRole("heading", { name: "Data" })).toBeDefined();
-  expect(await page.findByText("2 areas")).toBeDefined();
-  expect(page.getByText("1 doubt")).toBeDefined();
 });
 
 it("shows the pictures page.md links to from the shown page's own folder", async () => {
@@ -376,22 +288,6 @@ it("gives the Markdown's column the width its edge asks for", async () => {
   vi.restoreAllMocks();
 });
 
-it("clears the selection on moving to another page, and keeps it cleared on coming back", async () => {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
-  const markdown = () => within(screen.getByRole("region", { name: "Markdown" }));
-  expect(markdown().getByText("Area 2: lines 3–4")).toBeDefined();
-  fireEvent.click(screen.getByRole("link", { name: /Secret/ }));
-  await screen.findByText(/This page isn't built yet/);
-  fireEvent.click(screen.getByRole("link", { name: /Data/ }));
-  await screen.findByRole("img", { name: "The page" });
-  loadPicture(200, 100);
-  expect(markdown().queryByText(/Area 2: lines/)).toBeNull();
-  expect(screen.getByRole("button", { name: /^Area 2/ }).getAttribute("aria-pressed")).toBe("false");
-});
-
 it.each([
   [2, /This page isn't built yet/],
   [3, /This sheet is a chart and nothing else/],
@@ -403,11 +299,9 @@ it.each([
   expect(screen.queryByRole("img", { name: "The page" })).toBeNull();
 });
 
-it("shows a chart-only sheet's Markdown and doubt", async () => {
+it("shows a chart-only sheet's Markdown", async () => {
   open("/TOKEN/documents/7?page=3");
   expect(await screen.findByText("（グラフだけのシート）")).toBeDefined();
-  fireEvent.click(screen.getByRole("tab", { name: /^Doubts\s?1$/ }));
-  expect(screen.getByText("グラフを絵にできなかった")).toBeDefined();
 });
 
 it("moves to another page from the list, and back to the documents from the header", async () => {
@@ -446,43 +340,13 @@ function changes() {
   return feedback.asked.filter((a) => a.method !== "GET").map(({ method, url, body }) => (body === undefined ? `${method} ${url}` : [method, body]));
 }
 
-it("puts the answer picked, and then a note written beside the doubt, in the draft", async () => {
-  open("/TOKEN/documents/7?page=1");
-  await screen.findByRole("img", { name: "The page" });
-  fireEvent.click(screen.getByRole("tab", { name: /^Doubts/ }));
-  const card = within(screen.getByRole("article", { name: "Doubt flow-2-n2" }));
-  await waitFor(() => {
-    expect(card.getByRole("button", { name: "2. 線 B" }).hasAttribute("disabled")).toBe(false);
-  });
-  fireEvent.click(card.getByRole("button", { name: "2. 線 B" }));
-  await waitFor(() => {
-    expect(card.getByRole("button", { name: "2. 線 B" }).getAttribute("aria-pressed")).toBe("true");
-  });
-  expect(card.getByText("In the draft: Option 2")).toBeDefined();
-  expect(screen.getByRole("button", { name: "Send feedback (1)" })).toBeDefined();
-
-  fireEvent.change(card.getByRole("textbox"), { target: { value: "  どちらでもない  " } });
-  fireEvent.click(card.getByRole("button", { name: "Keep the note" }));
-  expect(await card.findByText("In the draft: Note: どちらでもない")).toBeDefined();
-  expect(card.getByRole("button", { name: "2. 線 B" }).getAttribute("aria-pressed")).toBe("false");
-  expect(screen.getByRole("button", { name: "Send feedback (1)" })).toBeDefined();
-
-  fireEvent.click(card.getByRole("button", { name: "Take out" }));
-  expect(await card.findByText("Nothing for this doubt is in the draft.")).toBeDefined();
-  expect(changes()).toEqual([
-    ["POST", { page: 1, id: "flow-2-n2", answer: "2" }],
-    ["POST", { page: 1, id: "flow-2-n2", said: "どちらでもない", what: "どれが箱の名前ですか" }],
-    "DELETE api/documents/7/feedback/1",
-  ]);
-});
-
 it("sends the draft and shows the line to paste, with a button that copies it", async () => {
-  feedback.kept.push({ id: 1, target: "p3 doubt charts", reply: { page: 3, id: "charts", answer: "accept" }, updatedAt: "2026-12-12T12:00:00Z" });
+  feedback.kept.push({ id: 1, target: "p3 words", reply: { page: 3, said: "表にする", lines: [], boxes: [] }, updatedAt: "2026-12-12T12:00:00Z" });
   feedback.next = 2;
   open("/TOKEN/documents/7?page=1");
   fireEvent.click(await screen.findByRole("button", { name: "Send feedback (1)" }));
   const sent = within(await screen.findByRole("region", { name: "Sent feedback" }));
-  expect(sent.getByText(/docslice answer --from で取り込む/).textContent).toBe(feedback.sends[0]?.line);
+  expect(sent.getByText(/docslice words --from で取り込む/).textContent).toBe(feedback.sends[0]?.line);
   expect(sent.getByText("/d/work/sent/replies-1.json")).toBeDefined();
   expect(sent.getByRole("button", { name: "Copy" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
@@ -491,7 +355,7 @@ it("sends the draft and shows the line to paste, with a button that copies it", 
 });
 
 it("says in words why a send or a save failed", async () => {
-  feedback.kept.push({ id: 1, target: "p3 doubt charts", reply: { page: 3, id: "charts", answer: "accept" }, updatedAt: "2026-12-12T12:00:00Z" });
+  feedback.kept.push({ id: 1, target: "p3 words", reply: { page: 3, said: "表にする", lines: [], boxes: [] }, updatedAt: "2026-12-12T12:00:00Z" });
   feedback.refuseSend = "the app has no copy of this document's file, which taking replies in needs: add the file again";
   feedback.refuseSave = "box A has no width or no height";
   open("/TOKEN/documents/7?page=1");
@@ -502,8 +366,9 @@ it("says in words why a send or a save failed", async () => {
   expect(screen.getByRole("alert").textContent).toMatch(/^Couldn't send the feedback/);
   expect(screen.getByRole("button", { name: "Send feedback (1)" })).toBeDefined();
 
-  fireEvent.click(screen.getByRole("tab", { name: /^Doubts/ }));
-  fireEvent.click(screen.getByRole("button", { name: "1. いまのまま" }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  fireEvent.change(field(), { target: { value: "表にする" } });
+  fireEvent.blur(field());
   expect(await screen.findByText("Couldn't save it: box A has no width or no height.")).toBeDefined();
 });
 
@@ -512,9 +377,9 @@ it("says so when the draft can't be read, and offers nothing to change", async (
     Promise.resolve(url.endsWith("/feedback") ? new Response("no", { status: 500 }) : new Response(JSON.stringify(answers[url]?.[1] ?? null), { status: answers[url]?.[0] ?? 404 })),
   );
   open("/TOKEN/documents/7?page=1");
-  fireEvent.click(await screen.findByRole("tab", { name: /^Doubts/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Notes/ }));
   expect(await screen.findByText(/The draft of feedback couldn't be read, .* Its terminal says why\./)).toBeDefined();
-  expect(screen.getByRole("button", { name: "1. いまのまま" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Line 1" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "Send feedback (0)" }).hasAttribute("disabled")).toBe(true);
 });
 
@@ -546,10 +411,10 @@ function grip(index: number, which: string) {
   return element;
 }
 
-/** Opens page 1 with the draft holding boxes, and said of the whole page, loads its picture, and waits until the draft can be changed. */
-async function openWith(boxes: object[] = [], said = "") {
-  if (boxes.length > 0 || said !== "") {
-    feedback.kept.push({ id: 1, target: "p1 words", reply: { page: 1, said, boxes }, updatedAt: "2026-12-12T12:00:00Z" });
+/** Opens page 1 with the draft holding boxes, said of the whole page and comments on lines, loads its picture, and waits until the draft can be changed. */
+async function openWith(boxes: object[] = [], said = "", lines: object[] = []) {
+  if (boxes.length > 0 || lines.length > 0 || said !== "") {
+    feedback.kept.push({ id: 1, target: "p1 words", reply: { page: 1, said, lines, boxes }, updatedAt: "2026-12-12T12:00:00Z" });
     feedback.next = 2;
   }
   open("/TOKEN/documents/7?page=1");
@@ -577,17 +442,13 @@ async function settled() {
 const area2Note = { at: [0.1, 0.4, 0.4, 0.5], said: "線が抜けている" };
 const drawnAt = (left: number, top: number, extra: object = {}) => ({ at: [left, top, 0.2, 0.2], said: "", ...extra });
 
-it("selects the area under a click that doesn't drag, and draws nothing", async () => {
-  await openWith();
-  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
-  fireEvent.pointerDown(area, { button: 0, pointerId: 1, clientX: 40, clientY: 45 });
-  fireEvent.pointerMove(area, { pointerId: 1, clientX: 42, clientY: 46 });
-  fireEvent.pointerUp(area, { pointerId: 1, clientX: 42, clientY: 46 });
-  fireEvent.click(area);
-  expect(area.getAttribute("aria-pressed")).toBe("true");
-
+it("lets the selected box go with a click that doesn't drag, and draws nothing", async () => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: "Box A" }));
+  expect(takeOutButton()).not.toBeNull();
+  drag([40, 45], [42, 46]);
+  expect(takeOutButton()).toBeNull();
   drag([10, 10], [17, 60]);
-  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
   expect(changes()).toEqual([]);
 });
 
@@ -670,7 +531,7 @@ it("keeps where a box began on the picture when the picture is zoomed while it i
   fireEvent.pointerUp(picture, { pointerId: 1, clientX: 200, clientY: 100 });
 
   await screen.findByRole("button", { name: "Box A" });
-  expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [{ at: [0.1, 0.1, 0.4, 0.4], said: "" }] }]]);
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [{ at: [0.1, 0.1, 0.4, 0.4], said: "" }] }]]);
 });
 
 it("scrolls the pane while a box is drawn at its edge, the box following, but not for a press near the edge", async () => {
@@ -710,7 +571,7 @@ it("scrolls the pane while a box is drawn at its edge, the box following, but no
   fireEvent.pointerUp(picture, { pointerId: 1, clientX: 99, clientY: 59 });
 
   await screen.findByRole("button", { name: "Box A" });
-  expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [{ at: [0.1, 0.2, 0.895, 0.39], said: "" }] }]]);
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [{ at: [0.1, 0.2, 0.895, 0.39], said: "" }] }]]);
 });
 
 it("zooms the page with two fingers spread on it, ending the box the first began", async () => {
@@ -757,9 +618,9 @@ it("moves a box dragged by its body and resizes it by a handle, keeping it where
   expect(placeOf("Box B")).toEqual(["81%", "60%", "4%", "30%"]);
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "", boxes: [area2Note, { ...drawnAt(0.6, 0.6) }] }],
-    ["POST", { page: 1, said: "", boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.6, 0.6, 0.25, 0.3] }] }],
-    ["POST", { page: 1, said: "", boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.81, 0.6, 0.04, 0.3] }] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [area2Note, { ...drawnAt(0.6, 0.6) }] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.6, 0.6, 0.25, 0.3] }] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [area2Note, { ...drawnAt(0.6, 0.6), at: [0.81, 0.6, 0.04, 0.3] }] }],
   ]);
 });
 
@@ -799,10 +660,10 @@ it("moves the selected box with the arrow keys, saving when the key is let go, t
 
   const moved = { ...drawnAt(0.51, 0.55), at: [0.51, 0.55, 0.195, 0.2] };
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.51, 0.5), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.51, 0.55), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, said: "", boxes: [moved, drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, said: "", boxes: [moved] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.51, 0.5), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.51, 0.55), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [moved, drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [moved] }],
   ]);
 });
 
@@ -827,7 +688,7 @@ it("stops a drag on Escape, takes no box too small to be meant, and draws only w
   picture.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: -40, width: 200, height: 100 });
   fireEvent.pointerUp(picture, { pointerId: 1, clientX: 120, clientY: 20 });
   await waitFor(() => {
-    expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [{ at: [0.1, 0.1, 0.5, 0.5], said: "" }] }]]);
+    expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [{ at: [0.1, 0.1, 0.5, 0.5], said: "" }] }]]);
   });
 });
 
@@ -853,27 +714,14 @@ it("draws no more boxes on a page that holds as many as the draft takes", async 
   expect(changes()).toEqual([]);
 });
 
-it("selects no area with the click that ends a draw stopped by Escape", async () => {
-  await openWith();
-  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
-  fireEvent.pointerDown(area, { button: 0, pointerId: 1, clientX: 30, clientY: 45 });
-  fireEvent.pointerMove(area, { pointerId: 1, clientX: 70, clientY: 80 });
-  fireEvent.keyDown(stage(), { key: "Escape" });
-  fireEvent.pointerUp(area, { pointerId: 1, clientX: 70, clientY: 80 });
-  fireEvent.click(area);
-  expect(area.getAttribute("aria-pressed")).toBe("false");
-  expect(changes()).toEqual([]);
-});
-
-it("takes out only the selected box with Delete, not with another box's or an area's tag focused", async () => {
+it("takes out only the selected box with Delete, not with another box's tag focused", async () => {
   await openWith([drawnAt(0.5, 0.5), drawnAt(0.1, 0.1)]);
   fireEvent.click(screen.getByRole("button", { name: "Box A" }));
   fireEvent.keyDown(screen.getByRole("button", { name: "Box B" }), { key: "Delete" });
-  fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Backspace" });
   expect(changes()).toEqual([]);
   fireEvent.keyDown(screen.getByRole("button", { name: "Box A" }), { key: "Delete" });
   await waitFor(() => {
-    expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [drawnAt(0.1, 0.1)] }]]);
+    expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.1, 0.1)] }]]);
   });
 });
 
@@ -890,7 +738,7 @@ it("changes nothing on the page while another change is on its way", async () =>
   fireEvent.pointerUp(other, { pointerId: 1, clientX: 60, clientY: 30 });
   await settled();
   expect(window.document.querySelectorAll("[data-grip='se']")).toHaveLength(1);
-  expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [drawnAt(0.6, 0.6, { said: "表" }), drawnAt(0.1, 0.1)] }]]);
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.6, 0.6, { said: "表" }), drawnAt(0.1, 0.1)] }]]);
 });
 
 it("saves a box moved by the keys when the focus leaves the picture before the key is let go, and ignores Cmd or Ctrl with an arrow", async () => {
@@ -903,17 +751,8 @@ it("saves a box moved by the keys when the focus leaves the picture before the k
   fireEvent.keyDown(picture, { key: "ArrowRight" });
   fireEvent.blur(picture);
   await waitFor(() => {
-    expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [drawnAt(0.505, 0.5)] }]]);
+    expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.505, 0.5)] }]]);
   });
-});
-
-it("selects no area with the click that ends a box drawn over it", async () => {
-  await openWith();
-  const area = screen.getByRole("button", { name: /^Area 2, flow/ });
-  drag([30, 45], [70, 80], area);
-  fireEvent.click(area);
-  expect(area.getAttribute("aria-pressed")).toBe("false");
-  expect(await screen.findByRole("button", { name: "Box A" })).toBeDefined();
 });
 
 it("moves a box up with ArrowUp and takes it out with Backspace, takes no key during a drag, and leaves Escape to the page when nothing is selected", async () => {
@@ -948,17 +787,10 @@ it("moves a box up with ArrowUp and takes it out with Backspace, takes no key du
   });
 
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.6, 0.6), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.6, 0.595), drawnAt(0.1, 0.1)] }],
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.6, 0.6), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.6, 0.595), drawnAt(0.1, 0.1)] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.1, 0.1)] }],
   ]);
-});
-
-it("keeps the box selected when Escape is pressed on an area's tag", async () => {
-  await openWith([drawnAt(0.5, 0.5)]);
-  fireEvent.click(screen.getByRole("button", { name: "Box A" }));
-  fireEvent.keyDown(screen.getByRole("button", { name: /^Area 1,/ }), { key: "Escape" });
-  expect(takeOutButton()?.textContent).toBe("Take out box A");
 });
 
 it("selects a box as it is drawn, so its comment can be written at once, and keeps it with Enter", async () => {
@@ -977,8 +809,8 @@ it("selects a box as it is drawn, so its comment can be written at once, and kee
   expect(screen.getByText(/^Drag the box to move it/)).toBeDefined();
   const at = [0.1, 0.1, 0.5, 0.5];
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "", boxes: [{ at, said: "" }] }],
-    ["POST", { page: 1, said: "", boxes: [{ at, said: "線の文字を\n分ける" }] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [{ at, said: "" }] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [{ at, said: "線の文字を\n分ける" }] }],
   ]);
 });
 
@@ -994,8 +826,8 @@ it("writes on the whole page while no box is selected, keeping the boxes, and ta
   await write("");
   expect(field().value).toBe("");
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "番号つきの手順にする", boxes: [drawnAt(0.5, 0.5, { said: "表" })] }],
-    ["POST", { page: 1, said: "", boxes: [drawnAt(0.5, 0.5, { said: "表" })] }],
+    ["POST", { page: 1, said: "番号つきの手順にする", lines: [], boxes: [drawnAt(0.5, 0.5, { said: "表" })] }],
+    ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.5, 0.5, { said: "表" })] }],
   ]);
 });
 
@@ -1043,7 +875,7 @@ it("keeps a box's comment on leaving its field, and lets go of the box with Esca
   fireEvent.keyDown(field(), { key: "Escape" });
   expect(takeOutButton()).toBeNull();
   expect(await screen.findByRole("button", { name: "Box A: 見出し" })).toBeDefined();
-  expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [drawnAt(0.5, 0.5, { said: "見出し" })] }]]);
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.5, 0.5, { said: "見出し" })] }]]);
 });
 
 it("leaves the field for the page to the person who went to it while a box was being saved", async () => {
@@ -1084,7 +916,7 @@ it("moves no other box when the one being dragged is taken out before it is drop
   await settled();
   fireEvent.pointerUp(stage(), { pointerId: 1, clientX: 60, clientY: 50 });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(changes()).toEqual([["POST", { page: 1, said: "", boxes: [drawnAt(0.5, 0.5)] }]]);
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.5, 0.5)] }]]);
 });
 
 it("lists a page's words and its boxes' comments in the draft as one reply, and takes it out whole", async () => {
@@ -1129,7 +961,7 @@ it.each([
   await waitFor(() => {
     expect(screen.getByRole("button", { name: after }).hasAttribute("disabled")).toBe(refuseSave === null);
   });
-  const save = ["POST", { page: 1, said: "", boxes: [drawnAt(0.5, 0.5, { said: "画像にして" })] }];
+  const save = ["POST", { page: 1, said: "", lines: [], boxes: [drawnAt(0.5, 0.5, { said: "画像にして" })] }];
   expect(changes()).toEqual(refuseSave === null ? [save, "POST api/documents/7/feedback/send"] : [save]);
 });
 
@@ -1140,7 +972,7 @@ it("sends the words on the whole page typed just before the send button is press
   fireEvent.click(screen.getByRole("button", { name: "Send feedback (1)" }));
   await screen.findByRole("button", { name: "Send feedback (0)" });
   expect(changes()).toEqual([
-    ["POST", { page: 1, said: "順に書く", boxes: [drawnAt(0.5, 0.5, { said: "表にする" })] }],
+    ["POST", { page: 1, said: "順に書く", lines: [], boxes: [drawnAt(0.5, 0.5, { said: "表にする" })] }],
     "POST api/documents/7/feedback/send",
   ]);
 });
@@ -1153,16 +985,8 @@ it("offers the words but no box on a page without a picture", async () => {
   fireEvent.change(field(), { target: { value: "表にする" } });
   fireEvent.keyDown(field(), { key: "Enter" });
   await waitFor(() => {
-    expect(changes()).toEqual([["POST", { page: 1, said: "表にする", boxes: [] }]]);
+    expect(changes()).toEqual([["POST", { page: 1, said: "表にする", lines: [], boxes: [] }]]);
   });
-});
-
-it("does nothing with a selected area but mark its lines", async () => {
-  await openWith();
-  fireEvent.click(screen.getByRole("button", { name: /^Area 2,/ }));
-  expect(field().getAttribute("aria-label")).toBe("What to improve on the page");
-  expect(takeOutButton()).toBeNull();
-  expect(screen.queryByRole("combobox")).toBeNull();
 });
 
 it.each([
@@ -1182,4 +1006,92 @@ it.each([
   const list = screen.queryByRole("list", { name: "Missing texts", hidden: true });
   expect(list?.closest("details")?.querySelector("summary")?.textContent ?? null).toBe(summary);
   expect(list === null ? null : [...list.children].map((item) => item.textContent)).toEqual(texts);
+});
+
+/** The Markdown pane, the number of its line n, and the lines marked as chosen. */
+const markdownPane = () => within(screen.getByRole("region", { name: "Markdown" }));
+const lineNumber = (n: number) => markdownPane().getByRole("button", { name: new RegExp(`^Line ${String(n)}(,|$)`) });
+const chosenLines = () => markdownPane().getAllByRole("listitem").filter((line) => line.getAttribute("aria-current") === "true").map((line) => line.textContent);
+const lineComment = () => markdownPane().getByRole<HTMLTextAreaElement>("textbox");
+const on34 = { from: 3, to: 4, text: "line 3\nline 4", said: "表にする" };
+
+it("comments on lines chosen by a click and a Shift-click, beside the page's words and boxes, and sends it all in one press", async () => {
+  await openWith([drawnAt(0.5, 0.5)], "短く");
+  fireEvent.click(lineNumber(4), { detail: 1 });
+  fireEvent.click(lineNumber(3), { detail: 1, shiftKey: true });
+  expect(chosenLines()).toEqual(["3line 3", "4line 4"]);
+  expect(window.document.activeElement).toBe(lineComment());
+  expect(lineComment().getAttribute("aria-label")).toBe("Comment on lines 3–4");
+  fireEvent.change(lineComment(), { target: { value: " 表にする " } });
+  fireEvent.blur(lineComment());
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback (1)" }));
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+  expect(changes()).toEqual([
+    ["POST", { page: 1, said: "短く", lines: [on34], boxes: [drawnAt(0.5, 0.5)] }],
+    "POST api/documents/7/feedback/send",
+  ]);
+  expect(markdownPane().queryByRole("button", { name: /commented on/ })).toBeNull();
+});
+
+it("chooses lines by a drag over their numbers, and by Shift with the arrow keys, which keep the focus on the numbers", async () => {
+  await openWith();
+  const row = (n: number) => lineNumber(n).closest("li") ?? lineNumber(n);
+  fireEvent.pointerDown(lineNumber(3), { button: 0 });
+  fireEvent.pointerEnter(row(4));
+  fireEvent.pointerEnter(row(5));
+  expect(chosenLines()).toEqual(["3line 3", "4line 4", "5line 5"]);
+  expect(markdownPane().queryByRole("textbox")).toBeNull();
+  fireEvent.pointerUp(window);
+  expect(lineComment().getAttribute("aria-label")).toBe("Comment on lines 3–5");
+  fireEvent.pointerEnter(row(1));
+  expect(chosenLines()).toHaveLength(3);
+
+  act(() => {
+    lineNumber(3).focus();
+  });
+  fireEvent.click(lineNumber(3));
+  fireEvent.keyDown(lineNumber(3), { key: "ArrowDown", shiftKey: true });
+  expect(chosenLines()).toEqual(["3line 3", "4line 4"]);
+  expect(window.document.activeElement).toBe(lineNumber(4));
+  expect(markdownPane().getAllByRole("button", { name: /^Line / }).filter((number) => number.tabIndex === 0)).toEqual([lineNumber(4)]);
+});
+
+it("marks the lines commented on, and changes or takes out the comment opened by any of them", async () => {
+  await openWith([], "", [on34]);
+  expect(markdownPane().getAllByRole("button", { name: /commented on/ }).map((number) => number.textContent)).toEqual(["3", "4"]);
+  fireEvent.click(lineNumber(4));
+  expect(lineComment().value).toBe("表にする");
+  fireEvent.change(lineComment(), { target: { value: "見出しにする" } });
+  fireEvent.keyDown(lineComment(), { key: "Enter" });
+  await settled();
+  fireEvent.click(markdownPane().getByRole("button", { name: "Take out the comment on lines 3–4" }));
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+  expect(markdownPane().queryByRole("textbox")).toBeNull();
+  expect(changes()).toEqual([["POST", { page: 1, said: "", lines: [{ ...on34, said: "見出しにする" }], boxes: [] }], "DELETE api/documents/7/feedback/1"]);
+});
+
+it("marks no lines for a comment whose lines page.md no longer holds, but keeps it in Notes and lets it be opened", async () => {
+  await openWith([], "", [{ ...on34, text: "line 3\nbefore" }]);
+  expect(markdownPane().queryByRole("button", { name: /commented on/ })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+  expect(screen.getByRole("list", { name: "The draft" }).textContent).toContain("lines 3–4 “line 3”: 表にする");
+  fireEvent.click(markdownPane().getByRole("button", { name: "Comment on lines 3–4" }));
+  expect(lineComment().value).toBe("表にする");
+  expect(chosenLines()).toEqual([]);
+  expect(markdownPane().getByText(/page.md has changed there since/).textContent).toContain("line 3\nbefore");
+});
+
+it("takes no comment on an empty line, and keeps one the app refused, saying why", async () => {
+  await openWith();
+  fireEvent.click(lineNumber(2));
+  expect(markdownPane().getByText(/^Nothing is written there/)).toBeDefined();
+  expect(markdownPane().queryByRole("textbox")).toBeNull();
+  feedback.refuseSave = "the app is down";
+  fireEvent.click(lineNumber(3));
+  fireEvent.change(lineComment(), { target: { value: "書きかけ" } });
+  fireEvent.keyDown(lineComment(), { key: "Escape" });
+  expect((await markdownPane().findByRole("alert")).textContent).toBe("Couldn't save it: the app is down.");
+  expect(markdownPane().queryByRole("textbox")).toBeNull();
+  fireEvent.click(lineNumber(3));
+  expect(lineComment().value).toBe("書きかけ");
 });

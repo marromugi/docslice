@@ -4,10 +4,13 @@ import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import { Pill } from "@/components/ui/Pill";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { linesName } from "@/lib/documents/linesName";
+import { LineCommentBar } from "./LineCommentBar";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { MarkdownSource } from "./MarkdownSource";
 import { MissingTexts } from "./MissingTexts";
 import type { MarkdownPaneProps } from "./type";
+import { useLineComments } from "./useLineComments";
 import { useMarkdownEdit } from "./useMarkdownEdit";
 
 const views = [
@@ -15,13 +18,16 @@ const views = [
   { value: "preview", label: "Preview" },
 ] as const;
 
-/** The page's Markdown, as its source with the selected area's lines marked, or as it reads, a box
+/** The page's Markdown, as its source with lines to choose and comment on, or as it reads, a box
  * to edit it in, and which of the file's texts it lacks. */
-export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProps) {
+export function MarkdownPane({ n, page, files, drafts, onSave, onSayOfLines }: MarkdownPaneProps) {
   const [view, setView] = useState<(typeof views)[number]["value"]>("source");
   const read = page.status === "loaded" ? page.value : undefined;
   const { edit, begin, write, cancel, save } = useMarkdownEdit(n, read, onSave);
   const markdown = read?.markdown;
+  const comments = useLineComments({ n, markdown: markdown ?? null, ready: drafts.ready, drafted: drafts.lines, onSay: onSayOfLines });
+  const commenting = edit === null && view === "source" && markdown !== null && markdown !== undefined;
+  const { chosen } = comments;
   return (
     <section
       aria-label="Markdown"
@@ -72,17 +78,28 @@ export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProp
           {edit.problem}
         </Note>
       )}
-      {edit === null && lines.state === "lines" ? (
-        <p className="shrink-0 bg-selected px-4 py-1.5 text-xs text-accent">
-          Area {lines.area}: lines {lines.lines[0]}–{lines.lines[1]}
-        </p>
-      ) : null}
-      {lines.state === "notWritten" ? <p className="shrink-0 bg-ground px-4 py-1.5 text-xs text-muted">Nothing in page.md was written from area {lines.area}.</p> : null}
-      {lines.state === "notKept" ? (
-        <p className="shrink-0 bg-ground px-4 py-1.5 text-xs text-muted">This page was built before build kept each area&apos;s lines. Build it again to see them.</p>
-      ) : null}
-      {edit === null && lines.state === "handEdited" ? (
-        <p className="shrink-0 bg-ground px-4 py-1.5 text-xs text-muted">page.md was changed after build wrote it, so the lines of each area aren&apos;t marked.</p>
+      {drafts.linesSaveProblem === null ? null : (
+        <Note role="alert" tone="error" className="shrink-0 px-4 py-1.5 text-xs">
+          {drafts.linesSaveProblem}
+        </Note>
+      )}
+      {commenting && comments.changed.length > 0 ? (
+        <div className="flex max-h-24 shrink-0 flex-wrap items-center gap-2 overflow-auto bg-ground px-4 py-1.5 text-xs text-muted">
+          page.md has changed since these comments were written:
+          {comments.changed.map((piece) => (
+            <Button
+              key={`${String(piece.from)}-${String(piece.to)} ${piece.text}`}
+              type="button"
+              tone="outline"
+              className="text-xs/4"
+              onClick={() => {
+                comments.open(piece);
+              }}
+            >
+              Comment on {linesName(piece)}
+            </Button>
+          ))}
+        </div>
       ) : null}
       {edit === null ? null : (
         <textarea
@@ -98,9 +115,21 @@ export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProp
       )}
       <div hidden={edit !== null} className="min-h-0 flex-1 overflow-auto">
         {markdown === null ? <Note className="p-4 text-[13px]">This page has no page.md yet.</Note> : null}
-        {markdown !== null && markdown !== undefined && view === "source" ? <MarkdownSource markdown={markdown} lines={lines.state === "lines" ? lines.lines : null} /> : null}
+        {markdown !== null && markdown !== undefined && view === "source" ? (
+          <MarkdownSource
+            lines={comments.lines}
+            disabled={!drafts.loaded}
+            choose={comments.choose}
+            extend={comments.extend}
+            press={comments.press}
+            moveOnto={comments.moveOnto}
+          />
+        ) : null}
         {markdown !== null && markdown !== undefined && view === "preview" ? <MarkdownPreview markdown={markdown} files={files} /> : null}
       </div>
+      {commenting && chosen !== null ? (
+        <LineCommentBar key={`${String(chosen.piece.from)}-${String(chosen.piece.to)}-${String(chosen.begun)}`} chosen={chosen} disabled={!drafts.ready} />
+      ) : null}
     </section>
   );
 }

@@ -6,7 +6,8 @@ import type { ReadFailure } from "@/lib/documents/getJson";
 import { pageBoxes } from "@/lib/documents/pageBoxes";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { type Feedback, type KeptReply, readFeedback, type Send } from "@/lib/documents/readFeedback";
-import { type Reply, targetOf, type WordsBox } from "@/lib/documents/reply";
+import { type Reply, type WordsBox } from "@/lib/documents/reply";
+import { samePiece } from "@/lib/documents/samePiece";
 import { saveDraft } from "@/lib/documents/saveDraft";
 import { sendFeedback } from "@/lib/documents/sendFeedback";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
@@ -14,7 +15,7 @@ import type { Written } from "@/lib/documents/writeJson";
 import type { UseFeedbackDrafts } from "./type";
 
 /** Where a change to the draft was made. */
-type From = "page" | "panel";
+type From = "page" | "lines" | "panel";
 
 /** The feedback after one reply was put: in place of the one with its id, else after the others. */
 function putting(kept: KeptReply) {
@@ -32,7 +33,7 @@ function removing(replyId: number) {
  * had to be. */
 type Change = { next: (feedback: Feedback) => Feedback; unread?: ReadFailure };
 
-/** Puts reply in the draft, was being the draft's reply on its target as far as this screen knows; resolves to what that
+/** Puts reply in the draft, was being the draft's reply on its page as far as this screen knows; resolves to what that
  * makes of the feedback. One put beside was, not in its place, means was left the draft without this screen being
  * told, as by a send whose answer was lost: the app is then asked for the whole again. */
 async function savingReply(id: number, reply: Reply, was: KeptReply | undefined): Promise<Written<Change>> {
@@ -61,7 +62,7 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
   // The last change made: a send waits for it, as leaving a box's field for the send button saves what was typed in it.
   const lastChange = useRef<Promise<boolean>>(Promise.resolve(true));
   const [sending, setSending] = useState(false);
-  // Said where the change was made: on the page, or in the panel below it.
+  // Said where the change was made: on the page, beside page.md's lines, or in the panel below.
   const [saveProblem, setSaveProblem] = useState<{ text: string; from: From } | null>(null);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<Send | null>(null);
@@ -117,59 +118,53 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
     return done;
   };
 
-  const save = (reply: Reply, from: From) => {
-    const was = replies.find((r) => targetOf(r.reply) === targetOf(reply));
-    return change(from, "save it", savingReply(id, reply, was));
-  };
-
   const deleteReply = (replyId: number, from: From) => change(from, "take it out of the draft", deletingReply(id, replyId));
 
-  const onPage = replies.find((r) => r.reply.on === "words" && r.reply.page === page);
-  const words = onPage?.reply.on === "words" ? onPage.reply : undefined;
-  /** Has the draft hold these words and boxes for the page, or nothing when there are neither; resolves to whether the
-   * app took it. */
-  const keepWords = (said: string, boxes: WordsBox[]): Promise<boolean> => {
-    if (said !== "" || boxes.length > 0) return save({ on: "words", page, said, boxes }, "page");
-    return onPage === undefined ? Promise.resolve(true) : deleteReply(onPage.id, "page");
+  const onPage = replies.find((r) => r.reply.page === page);
+  const words: Reply = onPage?.reply ?? { page, said: "", lines: [], boxes: [] };
+  /** Has the draft hold the page's words with part changed, or nothing when none are left; resolves to whether the app
+   * took it. */
+  const keepWords = (part: Partial<Omit<Reply, "page">>, from: From): Promise<boolean> => {
+    const reply = { ...words, ...part };
+    if (reply.said !== "" || reply.lines.length > 0 || reply.boxes.length > 0) return change(from, "save it", savingReply(id, reply, onPage));
+    return onPage === undefined ? Promise.resolve(true) : deleteReply(onPage.id, from);
   };
 
   const changeBox = (index: number, change: Partial<WordsBox>): Promise<boolean> => {
-    if (words?.boxes[index] === undefined) return Promise.resolve(false);
-    return keepWords(words.said, words.boxes.map((box, i) => (i === index ? { ...box, ...change } : box)));
+    if (words.boxes[index] === undefined) return Promise.resolve(false);
+    return keepWords({ boxes: words.boxes.map((box, i) => (i === index ? { ...box, ...change } : box)) }, "page");
   };
 
   const items = draftItems(replies);
-  const onDoubts = new Map<string, KeptReply>();
-  for (const kept of replies) {
-    const { reply } = kept;
-    if (reply.page === page && reply.on !== "words") onDoubts.set(reply.id, kept);
-  }
-
   return {
     loaded: feedback.status === "loaded",
     ready,
     readProblem: notRead === null ? null : readFailureMessage(notRead, "document"),
     items,
     canSend: notRead === null && !sending && items.length > 0,
-    onDoubts,
-    words: words?.said || undefined,
+    words: words.said || undefined,
+    lines: words.lines,
     boxes: pageBoxes(words),
     sends: feedback.status === "loaded" ? feedback.value.sends.length : 0,
     sending,
     saveProblem: saveProblem?.from === "panel" ? saveProblem.text : null,
     pageSaveProblem: saveProblem?.from === "page" ? saveProblem.text : null,
+    linesSaveProblem: saveProblem?.from === "lines" ? saveProblem.text : null,
     sent,
     sendProblem,
-    answer: (reply) => {
-      void save(reply, "panel");
-    },
-    draw: (at) => keepWords(words?.said ?? "", [...(words?.boxes ?? []), { at, said: "" }]),
+    draw: (at) => keepWords({ boxes: [...words.boxes, { at, said: "" }] }, "page"),
     reshapeBox: (index, at) => changeBox(index, { at }),
     sayOfBox: (index, said) => changeBox(index, { said }),
     takeOutBox: (index) => {
-      if (words !== undefined) void keepWords(words.said, words.boxes.filter((_, i) => i !== index));
+      void keepWords({ boxes: words.boxes.filter((_, i) => i !== index) }, "page");
     },
-    sayOfPage: (said) => keepWords(said, words?.boxes ?? []),
+    sayOfLines: (piece, said) => {
+      const { from, to, text } = piece;
+      const there = words.lines.some((l) => samePiece(l, piece));
+      const lines = there ? words.lines.map((l) => (samePiece(l, piece) ? { ...l, said } : l)) : [...words.lines, { from, to, text, said }];
+      return keepWords({ lines: lines.filter((l) => l.said !== "") }, "lines");
+    },
+    sayOfPage: (said) => keepWords({ said }, "page"),
     remove: (replyId) => {
       void deleteReply(replyId, "panel");
     },

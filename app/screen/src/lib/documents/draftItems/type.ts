@@ -2,8 +2,8 @@
 export type DraftItem = {
   /** The reply's id, to take it out by. */
   id: number;
-  /** Where it is: the page, and the doubt it is on or the boxes drawn. */
+  /** Where it is: the page, and the boxes drawn. */
   where: string;
-  /** For a page, its words, then each box's comment after the box's letter. */
+  /** The page's words, then each comment after the lines or the box it is on. */
   text: string;
 };

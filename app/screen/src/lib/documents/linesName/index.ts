@@ -1,0 +1,1 @@
+export { linesName } from "./linesName";

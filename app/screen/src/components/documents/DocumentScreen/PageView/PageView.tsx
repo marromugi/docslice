@@ -11,10 +11,10 @@ import { usePageView } from "./usePageView";
 import { usePageZoom } from "./usePageZoom";
 import { WordsField } from "./WordsField";
 
-/** The page's picture with its areas framed on it, or why it can't be shown, and over it the field for what to improve: of
+/** The page's picture, or why it can't be shown, and over it the field for what to improve: of
  * the whole page, or of the box selected. Boxes drawn on the picture go straight into the draft. */
 export function PageView(props: PageViewProps) {
-  const { page, title, areas, doubts, picture, doubted, selected, onSelect, drafts } = props;
+  const { page, title, picture, drafts } = props;
   const read = page.status === "loaded" ? page.value : undefined;
   const view = usePageView(props);
   const { built, comment } = view;
@@ -22,7 +22,7 @@ export function PageView(props: PageViewProps) {
   const { scale, percent, canZoomIn, canZoomOut, zoomIn, zoomOut, fit, zoomBy, panBy, scroller, scrollerRef, stageRef, onKeyDown } = usePageZoom(picture);
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
-      <PageToolbar title={title} areas={areas} doubts={doubts}>
+      <PageToolbar title={title}>
         {built?.picture === true ? (
           <PageZoom
             percent={percent}
@@ -94,25 +94,20 @@ export function PageView(props: PageViewProps) {
         className={clsx(
           // layout
           "min-h-0 flex-1 overflow-auto",
-          // spacing: room above for the tags over the frames at the top of the page, and right for a box's handles
+          // spacing: room above for the tags over the boxes at the top of the page, and right for a box's handles
           "pt-8 px-6 pb-6",
         )}
       >
         {page.status === "loading" ? <Note className="text-sm">Loading the page…</Note> : null}
         {page.status === "failed" ? <Note tone="error" className="text-sm">{readFailureMessage(page.failure, "page")}</Note> : null}
-        {read?.state === "unbuilt" ? <Note className="text-sm">This page isn&apos;t built yet. Its picture, areas and Markdown show here once build has run on it.</Note> : null}
-        {read?.state === "chartOnly" ? <Note className="text-sm">This sheet is a chart and nothing else. build draws no areas on it and keeps no picture of it.</Note> : null}
+        {read?.state === "unbuilt" ? <Note className="text-sm">This page isn&apos;t built yet. Its picture and Markdown show here once build has run on it.</Note> : null}
+        {read?.state === "chartOnly" ? <Note className="text-sm">This sheet is a chart and nothing else. build keeps no picture of it.</Note> : null}
         {built !== undefined && !built.picture ? (
-          <Note className="text-sm">This page has no picture: it was built before build kept one. Build it again to see it with its areas.</Note>
+          <Note className="text-sm">This page has no picture: it was built before build kept one. Build it again to see it.</Note>
         ) : null}
         {built?.picture === true ? (
           <PagePicture
             src={picture}
-            size={built.size}
-            areas={built.areas}
-            doubted={doubted}
-            selected={selected}
-            onSelect={onSelect}
             boxes={drafts.boxes}
             selectedBox={view.selected?.index ?? null}
             onSelectBox={view.select}

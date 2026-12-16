@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A Reply is one element of the list `docslice answer --from` reads, kept for a document: in its draft until sent,
+// A Reply is one element of the list `docslice words --from` reads, kept for a document: in its draft until sent,
 // then with the send it went in.
 type Reply struct {
 	ID int64

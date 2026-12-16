@@ -3,7 +3,6 @@
 package clitest
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,14 +95,13 @@ type Document struct {
 	File, Work string
 }
 
-// bookAreas are the areas BuildBook gives Book's pages. With them page 1 has the areas 1 to 4, a flow read in area 2, and
-// the open doubts charts, flow-2-e8b (options 1 and 2), kind-3 and loose; page 2 has area 1 and no doubt.
+// bookAreas are the areas BuildBook gives Book's pages.
 var bookAreas = map[string]string{
 	"p1": `{"areas":[{"range":"A1:A2","kind":"text"},{"range":"D1:L21","kind":"flow"},{"range":"B4:C4","kind":"figure"},{"range":"A9:A13","kind":"text"}]}`,
 	"p2": `{"areas":[{"range":"A1:B2","kind":"table"}]}`,
 }
 
-// BuildBook builds Book into a WORK folder of the test's own, its doubts open and nothing answered.
+// BuildBook builds Book into a WORK folder of the test's own.
 func (c CLI) BuildBook(t testing.TB) Document {
 	t.Helper()
 	d := Document{c, Book(t), filepath.Join(t.TempDir(), "WORK")}
@@ -127,7 +125,7 @@ func (d Document) Cut(t testing.TB, areas map[string]string) {
 	}
 }
 
-// Copy is the same document with a copy of WORK, which can be answered without changing d's.
+// Copy is the same document with a copy of WORK, which can take words without changing d's.
 func (d Document) Copy(t testing.TB) Document {
 	t.Helper()
 	to := filepath.Join(t.TempDir(), "WORK")
@@ -137,58 +135,60 @@ func (d Document) Copy(t testing.TB) Document {
 	return Document{d.cli, d.File, to}
 }
 
-// Taken is what `docslice answer --from` made of a file of replies: how many it held, and how many of them went each way.
+// Taken is what `docslice words --from` says it made of a file of replies: how many it refused, and the words it kept.
 type Taken struct {
-	Replies  int `json:"replies"`
-	Answers  int `json:"answers"`
-	LeftOpen int `json:"left_open"`
-	Refused  int `json:"refused"`
-	Words    []struct {
-		Page  int    `json:"page"`
-		N     int    `json:"n"`
-		Doubt string `json:"doubt"`
-	} `json:"words"`
-	Printed string `json:"-"` // all it printed, with why each reply was refused
+	Refused int
+	Words   []struct{ Page, N int }
+	Printed string // all it printed, with why each reply was refused
 }
 
-// Answer has the CLI take in the replies in file, a path. The error is the CLI refusing
+// TakeWords has the CLI take in the replies in file, a path. The error is the CLI refusing
 // the file as a whole: no count is told then.
-func (d Document) Answer(t testing.TB, file string) (Taken, error) {
+func (d Document) TakeWords(t testing.TB, file string) (Taken, error) {
 	t.Helper()
-	out, err := d.cli.Run("answer", d.File, d.Work, "--from", file)
+	out, err := d.cli.Run("words", d.File, d.Work, "--from", file)
 	if err != nil {
 		if exit, ran := errors.AsType[*exec.ExitError](err); !ran || exit.ExitCode() != 1 { // 2 is a panic, or a command it does not know
-			t.Fatalf("docslice answer: %v\n%s", err, out)
+			t.Fatalf("docslice words: %v\n%s", err, out)
 		}
 		return Taken{Printed: out}, err
 	}
-	log, err := os.ReadFile(filepath.Join(d.Work, "events.jsonl"))
-	if err != nil {
-		t.Fatal(err)
+	got := Taken{Printed: out}
+	first, rest, _ := strings.Cut(out, "\n")
+	var on int
+	if _, err := fmt.Sscanf(first, "words on pages %d | refused %d", &on, &got.Refused); err != nil {
+		t.Fatalf("docslice words printed no counts (%v):\n%s", err, out)
 	}
-	lines := bytes.Split(bytes.TrimSpace(log), []byte("\n"))
-	last := struct {
-		Cmd, Event string
-		Taken
-	}{Taken: Taken{Printed: out}}
-	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.Cmd != "answer" || last.Event != "done" {
-		t.Fatalf("the CLI's last event is not a done answer (%v): %s", err, lines[len(lines)-1])
+	for line := range strings.Lines(rest) {
+		var page, n int
+		if _, err := fmt.Sscanf(line, "p%d words %d", &page, &n); err == nil {
+			got.Words = append(got.Words, struct{ Page, N int }{page, n})
+		}
 	}
-	return last.Taken, nil
+	if len(got.Words) != on {
+		t.Fatalf("docslice words told of %d pages, not the %d it counted:\n%s", len(got.Words), on, out)
+	}
+	return got, nil
+}
+
+// Lines is what a person wrote of some lines of page.md, as words.json keeps it.
+type Lines struct {
+	From int    `json:"from"`
+	To   int    `json:"to"`
+	Text string `json:"text"`
+	Said string `json:"said"`
 }
 
 // Words is one of the words WORK/pN/words.json holds of a page.
 type Words struct {
-	N     int    `json:"n"`
-	Said  string `json:"said"`
+	N     int     `json:"n"`
+	Said  string  `json:"said"`
+	Lines []Lines `json:"lines"`
 	Boxes []struct {
 		Letter string     `json:"letter"`
 		Box    [4]float64 `json:"box"` // left, top, width, height, in the units of PageSize
 		Said   string     `json:"said"`
 	} `json:"boxes"`
-	Doubt *struct {
-		ID string `json:"id"`
-	} `json:"doubt"`
 	Followed bool `json:"followed"`
 }
 

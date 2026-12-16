@@ -6,16 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
 
 // testdata holds doubts.json files the CLI wrote, built with LibreOffice drawing:
 //   - sheet.json: page 1 of next/internal/steps/testdata/book.xlsx, one area (A1:A2), built after PR #71
-//   - before-lines.json: the same page built by the CLI at e160cc9, before PR #71
 //   - chart.json: page 3 of book.xlsx, a sheet that is a chart and nothing else
-//   - slide.json: page 2 of a sample deck, with a flow question
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
@@ -75,8 +72,8 @@ func TestPagesListsThePageFoldersInNumberOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Page{{N: 1}, {N: 2, Built: true, Doubts: 2}, {N: 3, Built: true, ChartOnly: true, Doubts: 1},
-		{N: 7, Built: true, Doubts: 2}, {N: 8, Built: true, Unreadable: true}, {N: 10}}
+	want := []Page{{N: 1}, {N: 2, Built: true}, {N: 3, Built: true, ChartOnly: true},
+		{N: 7, Built: true}, {N: 8, Built: true, Unreadable: true}, {N: 10}}
 	for _, p := range want {
 		if _, err := f.Page(p.N); err != nil && !(p.Unreadable && errors.Is(err, ErrMalformed)) {
 			t.Errorf("Page(%d) of a listed page: %v", p.N, err)
@@ -104,138 +101,20 @@ func TestPageReadsWhatBuildWrote(t *testing.T) {
 	if !got.Picture || got.Markdown == nil || *got.Markdown != "見出し\n" || got.Report == nil {
 		t.Fatalf("Page = %+v, want a picture, page.md and a report", got)
 	}
-	r := got.Report
-	if r.Size == nil || *r.Size != [2]float64{637.5, 411} {
-		t.Errorf("Size = %v, want [637.5 411]", r.Size)
-	}
-	wantAreas := []Area{{N: 1, Kind: "text", Label: "見出し", Box: &[4]float64{0, 0, 70, 60}, Lines: &[2]int{1, 3}}}
-	if !reflect.DeepEqual(r.Areas, wantAreas) {
-		t.Errorf("Areas = %+v, want %+v", r.Areas, wantAreas)
-	}
-	wantLines := []Lines{{"note1", 5, 5}, {"note2", 7, 8}, {"note3", 10, 10}, {"loose", 12, 16}}
-	if !reflect.DeepEqual(r.InNoArea, wantLines) {
-		t.Errorf("InNoArea = %+v, want %+v", r.InNoArea, wantLines)
-	}
-	wantDoubts := []Doubt{
-		{ID: "charts", What: "グラフを絵にできなかった", Areas: []int{}, Choices: []string{"accept"}},
-		{ID: "loose", What: "橙の枠のものは、緑の枠のどの領域にも入っていません。どうしますか", Areas: []int{}, Choices: []string{"accept", "into", "omit"}},
-	}
-	if !reflect.DeepEqual(r.Doubts, wantDoubts) {
-		t.Errorf("Doubts = %+v, want %+v", r.Doubts, wantDoubts)
+	if got.Report.ChartOnly {
+		t.Error("a sheet with areas reads as a chart and nothing else")
 	}
 }
 
-// Only an area build read as a flow takes a reply on a flow; a flow_N.json left from an area of another kind says nothing.
-func TestPageSaysWhichFlowsWereRead(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{
-		"p1/doubts.json": []byte(`{"size":[10,10],"areas":[{"n":1,"kind":"flow","label":"","box":null},{"n":2,"kind":"flow","label":"","box":null},{"n":3,"kind":"table","label":"","box":null}],"doubts":[]}`),
-		"p1/flow_1.json": []byte("{}"),
-		"p1/flow_3.json": []byte("{}"),
-	})
-	got, err := open(t, dir).Page(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	flows := []bool{}
-	for _, a := range got.Report.Areas {
-		flows = append(flows, a.Flow)
-	}
-	if want := []bool{true, false, false}; !reflect.DeepEqual(flows, want) {
-		t.Errorf("Flow of the areas = %v, want %v", flows, want)
-	}
-}
-
-func TestPageReadsAFlowQuestion(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p2/doubts.json": fixture(t, "slide.json")})
-	got, err := open(t, dir).Page(2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := got.Report.Doubts[0]
-	if d.ID != "flow-2-n2" || d.Within == nil || *d.Within != 2 || len(d.Options) != 3 || d.Options[1] != (Option{"線 B のラベル = 2「開始」、線 C のラベル = 1「請求」", "B=2 C=1"}) ||
-		d.Write == nil || *d.Write == "" || !reflect.DeepEqual(d.Choices, []string{"accept", "set", "all"}) {
-		t.Errorf("Doubts[0] = %+v, want the flow question with its within, options and write", d)
-	}
-	if len(got.Report.Areas) != 3 || got.Report.InNoArea == nil || len(got.Report.InNoArea) != 0 {
-		t.Errorf("Areas = %+v, InNoArea = %#v; want 3 areas and no lines in no area", got.Report.Areas, got.Report.InNoArea)
-	}
-}
-
-func TestPageReadsANote(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p1/doubts.json": []byte(`{"doubts": [{"id": "loose", "what": "w", "areas": [2], "choices": ["accept"], "note": "見た"}], "areas": [], "size": [1, 2], "page_md_lines_in_no_area": {}}`)})
-	got, err := open(t, dir).Page(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d := got.Report.Doubts[0]; d.Note == nil || *d.Note != "見た" || !reflect.DeepEqual(d.Areas, []int{2}) || d.Options != nil {
-		t.Errorf("Doubts[0] = %+v, want its note and areas, and no options", d)
-	}
-}
-
-// An area areas.json or an answer leaves out is read as omitted; one build wrote before it said so is not.
-func TestPageReadsWhichAreasAreOmitted(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p1/doubts.json": []byte(`{"doubts": [], "size": [1, 2], "areas": [
-		{"n": 1, "kind": "text", "label": "l", "box": [0, 0, 1, 1], "omitted": true},
-		{"n": 2, "kind": "text", "label": "l", "box": [0, 1, 1, 1], "omitted": false},
-		{"n": 3, "kind": "text", "label": "l", "box": [0, 1, 1, 1]}]}`)})
-	got, err := open(t, dir).Page(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var omitted []bool
-	for _, a := range got.Report.Areas {
-		omitted = append(omitted, a.Omitted)
-	}
-	if want := []bool{true, false, false}; !slices.Equal(omitted, want) {
-		t.Errorf("areas omitted %v, want %v", omitted, want)
-	}
-}
-
-func TestPageReadsMissingListsAsEmpty(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p1/doubts.json": []byte(`{"doubts": [{"id": "a", "what": "w", "options": []}], "areas": [{"n": 1, "kind": "text", "label": "l", "box": null, "page_md_lines": null}], "size": [1, 2], "page_md_lines_in_no_area": null}`)})
-	got, err := open(t, dir).Page(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := got.Report.Doubts[0]
-	if d.Areas == nil || len(d.Areas) != 0 || d.Choices == nil || len(d.Choices) != 0 || d.Options == nil || len(d.Options) != 0 {
-		t.Errorf("Doubts[0] = %#v, want empty areas, choices and options, not nil", d)
-	}
-	if a := got.Report.Areas[0]; a.Box != nil || a.Lines != nil || got.Report.InNoArea != nil {
-		t.Errorf("report = %+v, want no box, no lines and no lines in no area", got.Report)
-	}
-	write(t, dir, map[string][]byte{"p2/doubts.json": []byte(`{"doubts": []}`)})
-	if got, err := open(t, dir).Page(2); err != nil || got.Report.Doubts == nil {
-		t.Errorf("Page(2) = %+v, %v; want empty doubts, not nil", got, err)
-	}
-}
-
-func TestPageBuiltBeforeTheLinesWereKeptHasNone(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string][]byte{"p1/doubts.json": fixture(t, "before-lines.json")})
-	got, err := open(t, dir).Page(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Picture || got.Report.InNoArea != nil || len(got.Report.Areas) != 1 || got.Report.Areas[0].Lines != nil {
-		t.Errorf("Page = %+v, report %+v; want no picture, and no lines anywhere", got, got.Report)
-	}
-}
-
-func TestPageOfAChartHasNoAreasAndNoSize(t *testing.T) {
+func TestPageOfAChartSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string][]byte{"p3/doubts.json": fixture(t, "chart.json"), "p3/page.md": []byte("x\n")})
 	got, err := open(t, dir).Page(3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := got.Report; r == nil || r.Areas != nil || r.Size != nil || r.InNoArea != nil || len(r.Doubts) != 1 {
-		t.Errorf("report = %+v, want one doubt and no areas, size or lines", got.Report)
+	if got.Report == nil || !got.Report.ChartOnly {
+		t.Errorf("report = %+v, want a chart and nothing else", got.Report)
 	}
 }
 
@@ -315,38 +194,10 @@ func TestImageOpensOnlyAPictureInThePageFolder(t *testing.T) {
 
 func TestPageReportsAMalformedReport(t *testing.T) {
 	for name, data := range map[string]string{
-		"empty":                       "",
-		"not JSON":                    "{",
-		"no doubts":                   `{"areas": []}`,
-		"a doubt without id":          `{"doubts": [{"what": "w"}]}`,
-		"a doubt without what":        `{"doubts": [{"id": "a"}]}`,
-		"areas without size":          `{"doubts": [], "areas": []}`,
-		"a size of one":               `{"doubts": [], "areas": [], "size": [5]}`,
-		"an area without n":           `{"doubts": [], "areas": [{"kind": "k", "label": "l"}], "size": [1, 1]}`,
-		"an area without kind":        `{"doubts": [], "areas": [{"n": 1, "label": "l"}], "size": [1, 1]}`,
-		"an area without label":       `{"doubts": [], "areas": [{"n": 1, "kind": "k"}], "size": [1, 1]}`,
-		"a box of two":                `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2]}], "size": [1, 1]}`,
-		"lines of one":                `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [3]}], "size": [1, 1]}`,
-		"lines not an object":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": []}`,
-		"lines not a pair":            `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": "x"}}`,
-		"lines of one, no area":       `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4]}}`,
-		"null lines, no area":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": null}}`,
-		"a null in size":              `{"doubts": [], "areas": [], "size": [5, null]}`,
-		"a null in a box":             `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, null, 4]}], "size": [1, 1]}`,
-		"a null in lines":             `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [null, 3]}], "size": [1, 1]}`,
-		"a null, no area":             `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, null]}}`,
-		"a size of three":             `{"doubts": [], "areas": [], "size": [1, 2, 3]}`,
-		"a box of five":               `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "box": [1, 2, 3, 4, 5]}], "size": [1, 1]}`,
-		"lines of three":              `{"doubts": [], "areas": [{"n": 1, "kind": "k", "label": "l", "page_md_lines": [1, 2, 3]}], "size": [1, 1]}`,
-		"lines of three, no area":     `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, 5, 6]}}`,
-		"a fraction, no area":         `{"doubts": [], "areas": [], "size": [1, 1], "page_md_lines_in_no_area": {"loose": [4, 5.5]}}`,
-		"a null in a doubt's areas":   `{"doubts": [{"id": "a", "what": "w", "areas": [1, null]}]}`,
-		"a null in a doubt's choices": `{"doubts": [{"id": "a", "what": "w", "choices": ["accept", null]}]}`,
-		"a null option":               `{"doubts": [{"id": "a", "what": "w", "options": [null]}]}`,
-		"an option without says":      `{"doubts": [{"id": "a", "what": "w", "options": [{"value": "v"}]}]}`,
-		"a within not a number":       `{"doubts": [{"id": "a", "what": "w", "within": "x"}]}`,
-		"an n not a number":           `{"doubts": [], "areas": [{"n": "1", "kind": "k", "label": "l"}], "size": [1, 1]}`,
-		"an option without value":     `{"doubts": [{"id": "a", "what": "w", "options": [{"says": "s"}]}]}`,
+		"empty":            "",
+		"not JSON":         "{",
+		"no doubts":        `{"areas": []}`,
+		"areas not a list": `{"doubts": [], "areas": 1}`,
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string][]byte{"p1/doubts.json": []byte(data)})

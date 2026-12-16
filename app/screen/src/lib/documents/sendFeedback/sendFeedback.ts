@@ -11,7 +11,7 @@ function parseSent(answer: unknown): Sent | undefined {
   return send === undefined || replies === undefined ? undefined : { send, replies };
 }
 
-/** Writes the draft of the document with id into its WORK folder, for `docslice answer --from` to take in. */
+/** Writes the draft of the document with id into its WORK folder, for `docslice words --from` to take in. */
 export function sendFeedback(id: number): Promise<Written<Sent>> {
   return writeJson(`api/documents/${String(id)}/feedback/send`, "POST", undefined, parseSent);
 }

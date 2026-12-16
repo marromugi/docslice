@@ -115,10 +115,10 @@ func jsonOf(t *testing.T, s string) any {
 func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	a := newFeedbackApp(t)
 	const fb = "/api/documents/1/feedback"
-	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"into","area":2}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":1,"said":"まず"}`, http.StatusCreated)
 	answer(t, a.h, "POST", fb, `{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]}`, http.StatusCreated)
-	got := answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","said":"思ったこと"}`, http.StatusOK)
-	if want := jsonOf(t, `{"reply":{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null}}`); !reflect.DeepEqual(without(got), want) {
+	got := answer(t, a.h, "POST", fb, `{"page":1,"lines":[{"from":3,"to":4,"text":"a\nb","said":"思ったこと"}]}`, http.StatusOK)
+	if want := jsonOf(t, `{"reply":{"id":1,"target":"p1 words","reply":{"page":1,"said":"","lines":[{"from":3,"to":4,"text":"a\nb","said":"思ったこと"}],"boxes":[]},"sent":null}}`); !reflect.DeepEqual(without(got), want) {
 		t.Errorf("a reply that takes the place of another = %v, want %v", without(got), want)
 	}
 	if _, err := time.Parse(time.RFC3339Nano, got["reply"].(map[string]any)["updatedAt"].(string)); err != nil {
@@ -126,15 +126,15 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	}
 
 	got = answer(t, a.h, "GET", fb, "", http.StatusOK)
-	draft := `[{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null},
-		{"id":2,"target":"p2 words","reply":{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]},"sent":null}]`
+	draft := `[{"id":1,"target":"p1 words","reply":{"page":1,"said":"","lines":[{"from":3,"to":4,"text":"a\nb","said":"思ったこと"}],"boxes":[]},"sent":null},
+		{"id":2,"target":"p2 words","reply":{"page":2,"said":"線が違う","lines":[],"boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]},"sent":null}]`
 	if want := jsonOf(t, `{"replies":`+draft+`,"sends":[]}`); !reflect.DeepEqual(without(got), want) {
 		t.Errorf("GET feedback = %v, want %v", without(got), want)
 	}
 
 	got = answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
 	file := filepath.Join(a.doc.Work, "sent", "replies-1.json")
-	line := "/docslice:slice " + a.doc.File + " " + a.doc.Work + " 画面から送った指摘 " + file + " を docslice answer --from で取り込む"
+	line := "/docslice:slice " + a.doc.File + " " + a.doc.Work + " 画面から送った指摘 " + file + " を docslice words --from で取り込む"
 	sent := strings.ReplaceAll(draft, `"sent":null`, `"sent":{"n":1}`)
 	sendJSON, _ := json.Marshal(map[string]any{"n": 1, "file": file, "line": line})
 	if want := jsonOf(t, `{"send":`+string(sendJSON)+`,"replies":`+sent+`}`); !reflect.DeepEqual(without(got), want) {
@@ -144,7 +144,7 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := jsonOf(t, `[{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
+	if want := jsonOf(t, `[{"page":1,"said":"","lines":[{"from":3,"to":4,"text":"a\nb","said":"思ったこと"}],"boxes":[]},{"page":2,"said":"線が違う","lines":[],"boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
 		t.Errorf("the file sent holds %s", data)
 	}
 
@@ -155,7 +155,7 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 		}
 	}
 	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "nothing to send")
-	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"omit"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":1,"said":"次"}`, http.StatusCreated)
 	got = answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
 	if s := got["send"].(map[string]any); s["n"] != 2.0 || s["file"] != filepath.Join(a.doc.Work, "sent", "replies-2.json") {
 		t.Errorf("the second send = %v", s)
@@ -169,11 +169,11 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 func TestADraftIsDeletedReplyByReplyOrWhole(t *testing.T) {
 	a := newFeedbackApp(t)
 	const fb = "/api/documents/1/feedback"
-	answer(t, a.h, "POST", fb, `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":1,"said":"a"}`, http.StatusCreated)
 	answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
-	answer(t, a.h, "POST", fb, `{"page":1,"id":"b","answer":"1"}`, http.StatusCreated)
-	answer(t, a.h, "POST", fb, `{"page":1,"id":"c","answer":"1"}`, http.StatusCreated)
-	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"id":"d","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":2,"said":"b"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":3,"said":"c"}`, http.StatusCreated)
+	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"said":"d"}`, http.StatusCreated)
 
 	for _, id := range []string{"1", "4", "99", "x", "-1"} {
 		refused(t, a.h, "DELETE", fb+"/"+id, "", http.StatusNotFound, "the draft has no such reply")
@@ -223,10 +223,10 @@ func TestFeedbackOfNoSuchDocument(t *testing.T) {
 
 func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 	a := newFeedbackApp(t)
-	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", "/api/documents/2/feedback", `{"page":1,"said":"a"}`, http.StatusCreated)
 	refused(t, a.h, "POST", "/api/documents/2/feedback/send", "", http.StatusConflict, "add the file again")
 
-	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"said":"a"}`, http.StatusCreated)
 	if err := os.WriteFile(filepath.Join(a.doc.Work, "sent"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -254,11 +254,11 @@ func TestWhatIsSentIsWhatTheCLIKeeps(t *testing.T) {
 	built.Work = a.doc.Work
 	for i, reply := range []string{
 		`{"page":1,"said":"表を分ける","boxes":[{"at":[0,0,0.5,0.5],"said":"これは表"},{"at":[0.5,0.5,0.5,0.5],"said":""}]}`,
-		`{"page":1,"said":"","boxes":[{"at":[0,0,1,1],"said":"線の文字を別にする"}]}`,
+		`{"page":1,"said":"","lines":[{"from":1,"to":1,"text":"見出し","said":"題にする"}],"boxes":[{"at":[0,0,1,1],"said":"線の文字を別にする"}]}`,
 	} {
 		answer(t, a.h, "POST", "/api/documents/1/feedback", reply, http.StatusCreated)
 		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)["send"].(map[string]any)["file"].(string)
-		if got, err := built.Answer(t, sent); err != nil || got.Refused != 0 || len(got.Words) != 1 {
+		if got, err := built.TakeWords(t, sent); err != nil || got.Refused != 0 || len(got.Words) != 1 {
 			t.Fatalf("the CLI did not take %s: %v\n%s", reply, err, got.Printed)
 		}
 		if kept := built.PageWords(t, 1); len(kept) != i+1 {
@@ -267,7 +267,8 @@ func TestWhatIsSentIsWhatTheCLIKeeps(t *testing.T) {
 	}
 	kept := built.PageWords(t, 1)
 	if a, b := kept[0], kept[1]; a.Said != "表を分ける" || len(a.Boxes) != 2 || a.Boxes[0].Said != "これは表" || a.Boxes[1].Said != "" ||
-		b.Said != "" || len(b.Boxes) != 1 || b.Boxes[0].Said != "線の文字を別にする" {
+		b.Said != "" || len(b.Boxes) != 1 || b.Boxes[0].Said != "線の文字を別にする" ||
+		len(a.Lines) != 0 || len(b.Lines) != 1 || b.Lines[0] != (clitest.Lines{From: 1, To: 1, Text: "見出し", Said: "題にする"}) {
 		t.Errorf("words.json holds %+v", kept)
 	}
 }
@@ -298,17 +299,17 @@ func TestTheLineQuotesPathsAsTheListScreenDoes(t *testing.T) {
 		}
 	}
 	doc := store.Document{File: "/d/my book.xlsx", Work: "/d/my work"}
-	if got, want := pasteLine(doc, "/d/my work/sent/replies-1.json"), "/docslice:slice '/d/my book.xlsx' '/d/my work' 画面から送った指摘 '/d/my work/sent/replies-1.json' を docslice answer --from で取り込む"; got != want {
+	if got, want := pasteLine(doc, "/d/my work/sent/replies-1.json"), "/docslice:slice '/d/my book.xlsx' '/d/my work' 画面から送った指摘 '/d/my work/sent/replies-1.json' を docslice words --from で取り込む"; got != want {
 		t.Errorf("pasteLine = %q, want %q", got, want)
 	}
 }
 
 func TestFeedbackRoutesKeepTheTokenHostAndHeaders(t *testing.T) {
 	a := newFeedbackApp(t)
-	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"id":"a","answer":"1"}`, http.StatusCreated)
+	answer(t, a.h, "POST", "/api/documents/1/feedback", `{"page":1,"said":"a"}`, http.StatusCreated)
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/api/documents/1/feedback", ""},
-		{"POST", "/api/documents/1/feedback", `{"page":1,"id":"b","answer":"1"}`},
+		{"POST", "/api/documents/1/feedback", `{"page":2,"said":"b"}`},
 		{"DELETE", "/api/documents/1/feedback/1", ""},
 		{"POST", "/api/documents/1/feedback/send", ""},
 		{"DELETE", "/api/documents/1/feedback", ""},

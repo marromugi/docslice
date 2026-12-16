@@ -1,7 +1,7 @@
 import type { DraftItem } from "@/lib/documents/draftItems";
 import type { PageBox } from "@/lib/documents/pageBoxes";
-import type { KeptReply, Send } from "@/lib/documents/readFeedback";
-import type { At, Reply } from "@/lib/documents/reply";
+import type { Send } from "@/lib/documents/readFeedback";
+import type { At, Piece, WordsLines } from "@/lib/documents/reply";
 
 export type UseFeedbackDrafts = {
   /** The draft is read. */
@@ -12,10 +12,10 @@ export type UseFeedbackDrafts = {
   readProblem: string | null;
   /** Everything in the draft, one item per reply. */
   items: DraftItem[];
-  /** The draft's answers and notes on the shown page's doubts, by the doubt's id. */
-  onDoubts: ReadonlyMap<string, KeptReply>;
   /** What the draft says to improve of the whole of the shown page; undefined when it says nothing. */
   words: string | undefined;
+  /** The comments the draft holds on lines of the shown page's page.md. */
+  lines: WordsLines[];
   /** The boxes the draft holds for the shown page, each with its letter and the comment on it. */
   boxes: PageBox[];
   /** How many times the document's draft was sent. */
@@ -28,12 +28,12 @@ export type UseFeedbackDrafts = {
   saveProblem: string | null;
   /** Why the last change made on the page failed, to its boxes or its words; null when it didn't. */
   pageSaveProblem: string | null;
+  /** Why the last change to the comments on page.md's lines failed; null when it didn't. */
+  linesSaveProblem: string | null;
   /** The last send, while it is shown. */
   sent: Send | null;
   /** Why the last send failed, in words for people; null when it didn't. */
   sendProblem: string | null;
-  /** Puts an answer to a doubt, or a note beside one, in the draft, in place of what it held for that doubt. */
-  answer: (reply: Reply) => void;
   /** Puts a box drawn on the shown page in the draft, after the page's other boxes; resolves to whether the app took it. */
   draw: (at: At) => Promise<boolean>;
   /** Puts the shown page's box at index at another place; resolves to whether the app took it. */
@@ -43,10 +43,13 @@ export type UseFeedbackDrafts = {
   sayOfBox: (index: number, said: string) => Promise<boolean>;
   /** Takes the shown page's box at index out of the draft; the boxes after it move up a letter. */
   takeOutBox: (index: number) => void;
+  /** Puts what a person wrote on a piece of the shown page's page.md in the draft, in place of what it held for that piece;
+   * nothing written takes the comment out. Resolves to whether the app took it. */
+  sayOfLines: (piece: Piece, said: string) => Promise<boolean>;
   /** Puts what a person wrote to improve of the whole of the shown page in the draft, in place of what it held; nothing written takes
-   * the words out and leaves the boxes. Resolves to whether the app took it. */
+   * the words out and leaves the rest. Resolves to whether the app took it. */
   sayOfPage: (said: string) => Promise<boolean>;
-  /** Takes the reply with that id out of the draft: for a page's words, its boxes too. */
+  /** Takes the reply with that id out of the draft: all that was written of its page. */
   remove: (replyId: number) => void;
   /** Writes the draft into WORK. */
   send: () => void;

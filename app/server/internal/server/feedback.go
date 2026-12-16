@@ -67,7 +67,7 @@ func sendOf(doc store.Document, s store.Send) sendOut {
 // pasteLine is the line a person pastes into Claude Code to take in the replies sent to file: the slice skill's
 // command for the document, as the list screen's sliceCommand writes it, followed by what to do with the file.
 func pasteLine(doc store.Document, file string) string {
-	return "/docslice:slice " + quote(doc.File) + " " + quote(doc.Work) + " 画面から送った指摘 " + quote(file) + " を docslice answer --from で取り込む"
+	return "/docslice:slice " + quote(doc.File) + " " + quote(doc.Work) + " 画面から送った指摘 " + quote(file) + " を docslice words --from で取り込む"
 }
 
 var plainPath = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
@@ -199,7 +199,7 @@ func (w wordless) Error() string {
 	return fmt.Sprintf("page %d has boxes and no words: write what to improve there, or take the boxes out, and send again", w.page)
 }
 
-// sendDraft writes the document's draft into its WORK folder as a file `docslice answer --from` reads, and answers
+// sendDraft writes the document's draft into its WORK folder as a file `docslice words --from` reads, and answers
 // with the send, the line to paste into Claude Code, and the replies sent.
 func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedback) {
 	doc, ok := documentNamed(w, r, from)

@@ -12,12 +12,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Body = { page: number; said: string; boxes: WordsBox[] };
+type Body = { page: number; said: string; lines: unknown[]; boxes: WordsBox[] };
 type Kept = { id: number; target: string; reply: Body; updatedAt: string };
 
 const read: ReadState<Page> = {
   status: "loaded",
-  value: { state: "built", n: 1, doubts: [], size: [100, 50], areas: [], picture: true, markdown: "", markdownMark: null, handEdited: false, textCheck: null, linesKept: true },
+  value: { state: "built", n: 1, picture: true, markdown: "", markdownMark: null, handEdited: false, textCheck: null },
 };
 
 /** The app's feedback routes, with one page's draft, which refuse what they are told to. */
@@ -154,7 +154,7 @@ it("holds what the person wrote, drew and took out, and sends that, whatever is 
         if (await doing("take out", view.takeOut)) boxes = boxes.filter((_, b) => b !== index);
         selected = null;
       } else if (step === 9 && drafts.canSend) {
-        const owed = { page: 1, said, boxes: boxes.map(({ at, said }) => ({ at, said })) };
+        const owed = { page: 1, said, lines: [], boxes: boxes.map(({ at, said }) => ({ at, said })) };
         if (await doing("send", drafts.send)) {
           expect(server.sent, steps.join(", ")).toEqual(owed);
           said = "";

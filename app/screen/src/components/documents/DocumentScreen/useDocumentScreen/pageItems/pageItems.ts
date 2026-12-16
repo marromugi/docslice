@@ -13,14 +13,13 @@ function noteOf(page: PageSummary): string | null {
   return notes.length === 0 ? null : notes.join(" · ");
 }
 
-/** The page list's items: each page with its title, picture, doubts and what is unusual about it. Only a built page
- * with areas has a picture to show. */
+/** The page list's items: each page with its title, picture and what is unusual about it. A chart-only
+ * page has no picture to show, nor has one not built. */
 export function pageItems(pages: PageSummary[], current: number, pictureOf: (n: number) => string, linkOf: (n: number) => LinkProps): PageItem[] {
   return pages.map((page) => ({
     n: page.n,
     title: pageTitle(page.n, page.name),
     picture: page.built && !page.chartOnly && !page.unreadable ? pictureOf(page.n) : null,
-    doubts: page.doubts,
     note: noteOf(page),
     current: page.n === current,
     link: linkOf(page.n),

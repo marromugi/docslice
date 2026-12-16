@@ -1,18 +1,17 @@
 import { clsx } from "clsx";
 import { Note } from "@/components/ui/Note";
-import { AreaFrame } from "./AreaFrame";
 import { DrawingBox } from "./DrawingBox";
 import { DrawnBoxFrame } from "./DrawnBoxFrame";
 import type { PagePictureProps } from "./type";
 import { usePagePicture } from "./usePagePicture";
 import { usePictureGestures } from "./usePictureGestures";
 
-/** The page's picture, scale times the pane's width, with a frame over each area and each box
- * drawn in the draft once the picture has loaded. Every drag and key on it goes through one place: a drag
+/** The page's picture, scale times the pane's width, with a frame over each box in the
+ * draft once the picture has loaded. Every drag and key on it goes through one place: a drag
  * over the picture draws a box, drags on a drawn box move or resize it, and two fingers move and zoom it. */
 export function PagePicture({ stageRef, ...props }: PagePictureProps) {
-  const { src, size, areas, doubted, selected, onSelect, boxes, selectedBox, onSelectBox, canDraw, canEdit, scale } = props;
-  const picture = usePagePicture(size, areas, doubted, selected);
+  const { src, boxes, selectedBox, onSelectBox, canDraw, canEdit, scale } = props;
+  const picture = usePagePicture();
   const gestures = usePictureGestures({
     boxes,
     selected: selectedBox,
@@ -47,11 +46,6 @@ export function PagePicture({ stageRef, ...props }: PagePictureProps) {
         )}
       >
         <img src={src} alt="The page" draggable={false} onLoad={picture.onLoad} onError={picture.onError} className="block h-auto w-full bg-white shadow-sm" />
-        <div aria-label="Areas" role="group" className="absolute inset-0">
-          {picture.frames.map((frame) => (
-            <AreaFrame key={frame.n} frame={frame} onSelect={onSelect} />
-          ))}
-        </div>
         {picture.loaded ? (
           <div aria-label="Boxes drawn" role="group" className="pointer-events-none absolute inset-0">
             {gestures.placed.map((box) => (
