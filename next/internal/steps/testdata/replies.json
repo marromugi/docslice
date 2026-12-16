@@ -12,51 +12,6 @@
   "replies": [
    {
     "page": 1,
-    "flow": 3,
-    "said": "  矢印が逆  "
-   },
-   {
-    "page": "1",
-    "flow": "3",
-    "said": "上書き"
-   },
-   {
-    "page": 1,
-    "flow": 2,
-    "said": "x"
-   },
-   {
-    "page": 1,
-    "flow": 3,
-    "said": ""
-   },
-   {
-    "page": 3,
-    "flow": 1,
-    "said": "y"
-   }
-  ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 5 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 3\n  p1 flow 2: p1 has no flow in area 2\n  p1 flow 3: nothing was written\n  p3 flow 1: p3 has no flow in area 1\nwritten under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"矢印が逆\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"上書き\"\n",
-  "refused": null,
-  "written": {
-   "feedback.json": "[\n {\n  \"page\": 1,\n  \"flow\": 3,\n  \"said\": \"上書き\",\n  \"picture\": \"p1/area_3.png\",\n  \"read\": \"p1/flow_3.json\",\n  \"drawn\": \"p1/flow_3.svg\"\n }\n]",
-   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
-   "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
-  }
- },
- {
-  "file": "book.xlsx",
-  "files": {
-   "p1/areas.json": "{\n \"areas\": [\n  {\n   \"range\": \"A1:A2\",\n   \"kind\": \"bogus\"\n  }\n ]\n}",
-   "p1/doubts.json": "{\n \"areas\": [\n  {\n   \"n\": 1,\n   \"kind\": \"title\",\n   \"label\": \"見出し\",\n   \"box\": [\n    10,\n    10,\n    300,\n    40\n   ]\n  },\n  {\n   \"n\": 2,\n   \"kind\": \"table\",\n   \"label\": \"表 <1>\",\n   \"box\": [\n    10,\n    60,\n    300,\n    200\n   ]\n  },\n  {\n   \"n\": 3,\n   \"kind\": \"flow\",\n   \"label\": \"流れ\",\n   \"box\": [\n    320,\n    60,\n    200,\n    300\n   ]\n  },\n  {\n   \"n\": 4,\n   \"kind\": \"text\",\n   \"label\": \"\",\n   \"box\": null\n  }\n ],\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ]\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\"\n  }\n ],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"size\": [\n  800,\n  600\n ]\n}",
-   "p1/page.md": "本文\n",
-   "p1/flow_3.json": "{\n \"lanes\": [],\n \"lane_lines\": [],\n \"nodes\": [\n  {\n   \"id\": \"n1\",\n   \"name\": \"申請\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    0,\n    50,\n    20\n   ],\n   \"basis\": \"file\"\n  },\n  {\n   \"id\": \"n2\",\n   \"name\": \"\",\n   \"shape\": \"丸\",\n   \"box\": [\n    0,\n    40,\n    10,\n    10\n   ],\n   \"basis\": \"position\"\n  },\n  {\n   \"id\": \"n3\",\n   \"name\": \"承認\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    80,\n    50,\n    20\n   ],\n   \"basis\": \"unsettled\"\n  }\n ],\n \"lines\": [\n  {\n   \"from\": \"n1\",\n   \"to\": \"n3\",\n   \"from_basis\": \"file\",\n   \"to_basis\": \"position\",\n   \"label\": \"\",\n   \"label_basis\": \"\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     25,\n     20\n    ],\n    [\n     25,\n     80\n    ]\n   ]\n  },\n  {\n   \"from\": null,\n   \"to\": \"n1\",\n   \"from_basis\": \"unsettled\",\n   \"to_basis\": \"file\",\n   \"label\": \"はい\",\n   \"label_basis\": \"position\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     90,\n     10\n    ],\n    [\n     50,\n     10\n    ]\n   ]\n  }\n ]\n}",
-   "p3/page.md": "![グラフ](chart.png)\n",
-   "p3/doubts.json": "{\n \"areas\": [],\n \"doubts\": []\n}"
-  },
-  "replies": [
-   {
-    "page": 1,
     "id": "kind-2",
     "answer": "?"
    },
@@ -85,7 +40,7 @@
     "answer": "omit"
    }
   ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 6 | taken 0 | written freely 0 | on flows 0 | on areas 0 | left open 3 | refused 3\n  p1 nothing-1: p1 has no open doubt 'nothing-1'; open: kind-2, flow-3-q1, loose-4\n  p1 kind-2: p1 kind-2: 'drop' is not an answer it takes. It takes: accept, kind, omit\n  p1 kind-2: p1 areas.json: kind bogus is not one of title text table form figure flow image note other\n",
+  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 6 | taken 0 | written freely 0 | words on pages 0 | left open 3 | refused 3\n  p1 nothing-1: p1 has no open doubt 'nothing-1'; open: kind-2, flow-3-q1, loose-4\n  p1 kind-2: p1 kind-2: 'drop' is not an answer it takes. It takes: accept, kind, omit\n  p1 kind-2: p1 areas.json: kind bogus is not one of title text table form figure flow image note other\n",
   "refused": null,
   "written": {
    "p1/answers.json": "{\n \"areas\": \"c131e6b58f9d53f715d7b2908ec9e0ac4cb44a71c28e6f642b913ca5740af91c\",\n \"answers\": {\n  \"kind-2\": {\n   \"choice\": \"omit\"\n  }\n },\n \"notes\": {}\n}",
@@ -115,109 +70,10 @@
     "said": "z"
    }
   ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 2 | taken 0 | written freely 0 | on flows 0 | on areas 0 | left open 0 | refused 2\n  p1 loose-4: p1 areas.json: kind bogus is not one of title text table form figure flow image note other\n  p1 gone-1: p1 has no open doubt 'gone-1'; open: flow-3-q1, kind-2, loose-4\n",
+  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 2 | taken 0 | written freely 0 | words on pages 0 | left open 0 | refused 2\n  p1 loose-4: p1 areas.json: kind bogus is not one of title text table form figure flow image note other\n  p1 gone-1: p1 has no open doubt 'gone-1'; open: flow-3-q1, kind-2, loose-4\n",
   "refused": null,
   "written": {
    "p1/answers.json": "{\n \"areas\": \"c131e6b58f9d53f715d7b2908ec9e0ac4cb44a71c28e6f642b913ca5740af91c\",\n \"answers\": {},\n \"notes\": {\n  \"loose-4\": \"この文字は表の注記\"\n }\n}",
-   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
-   "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
-  }
- },
- {
-  "file": "book.xlsx",
-  "files": {
-   "p1/areas.json": "{\n \"areas\": [\n  {\n   \"range\": \"A1:A2\",\n   \"kind\": \"bogus\"\n  }\n ]\n}",
-   "p1/doubts.json": "{\n \"areas\": [\n  {\n   \"n\": 1,\n   \"kind\": \"title\",\n   \"label\": \"見出し\",\n   \"box\": [\n    10,\n    10,\n    300,\n    40\n   ]\n  },\n  {\n   \"n\": 2,\n   \"kind\": \"table\",\n   \"label\": \"表 <1>\",\n   \"box\": [\n    10,\n    60,\n    300,\n    200\n   ]\n  },\n  {\n   \"n\": 3,\n   \"kind\": \"flow\",\n   \"label\": \"流れ\",\n   \"box\": [\n    320,\n    60,\n    200,\n    300\n   ]\n  },\n  {\n   \"n\": 4,\n   \"kind\": \"text\",\n   \"label\": \"\",\n   \"box\": null\n  }\n ],\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ]\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\"\n  }\n ],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"size\": [\n  800,\n  600\n ]\n}",
-   "p1/page.md": "本文\n",
-   "p1/flow_3.json": "{\n \"lanes\": [],\n \"lane_lines\": [],\n \"nodes\": [\n  {\n   \"id\": \"n1\",\n   \"name\": \"申請\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    0,\n    50,\n    20\n   ],\n   \"basis\": \"file\"\n  },\n  {\n   \"id\": \"n2\",\n   \"name\": \"\",\n   \"shape\": \"丸\",\n   \"box\": [\n    0,\n    40,\n    10,\n    10\n   ],\n   \"basis\": \"position\"\n  },\n  {\n   \"id\": \"n3\",\n   \"name\": \"承認\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    80,\n    50,\n    20\n   ],\n   \"basis\": \"unsettled\"\n  }\n ],\n \"lines\": [\n  {\n   \"from\": \"n1\",\n   \"to\": \"n3\",\n   \"from_basis\": \"file\",\n   \"to_basis\": \"position\",\n   \"label\": \"\",\n   \"label_basis\": \"\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     25,\n     20\n    ],\n    [\n     25,\n     80\n    ]\n   ]\n  },\n  {\n   \"from\": null,\n   \"to\": \"n1\",\n   \"from_basis\": \"unsettled\",\n   \"to_basis\": \"file\",\n   \"label\": \"はい\",\n   \"label_basis\": \"position\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     90,\n     10\n    ],\n    [\n     50,\n     10\n    ]\n   ]\n  }\n ]\n}",
-   "p3/page.md": "![グラフ](chart.png)\n",
-   "p3/doubts.json": "{\n \"areas\": [],\n \"doubts\": []\n}"
-  },
-  "replies": [
-   {
-    "page": 1,
-    "boxes": [],
-    "said": ""
-   },
-   {
-    "page": 1,
-    "boxes": []
-   },
-   {
-    "page": 2,
-    "boxes": [
-     {
-      "at": [
-       0,
-       0,
-       1,
-       1
-      ]
-     }
-    ]
-   }
-  ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 3 | taken 0 | written freely 0 | on flows 0 | on areas 0 | left open 0 | refused 3\n  p1 boxes: nothing was drawn or written\n  p1 boxes: nothing was drawn or written\n  p2 boxes: [Errno 2] No such file or directory: 'WORK/p2/areas.json'\n",
-  "refused": null,
-  "written": {
-   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
-   "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
-  }
- },
- {
-  "file": "book.xlsx",
-  "files": {
-   "p1/areas.json": "{\n \"areas\": [\n  {\n   \"range\": \"A1:A2\",\n   \"kind\": \"bogus\"\n  }\n ]\n}",
-   "p1/doubts.json": "{\n \"areas\": [\n  {\n   \"n\": 1,\n   \"kind\": \"title\",\n   \"label\": \"見出し\",\n   \"box\": [\n    10,\n    10,\n    300,\n    40\n   ]\n  },\n  {\n   \"n\": 2,\n   \"kind\": \"table\",\n   \"label\": \"表 <1>\",\n   \"box\": [\n    10,\n    60,\n    300,\n    200\n   ]\n  },\n  {\n   \"n\": 3,\n   \"kind\": \"flow\",\n   \"label\": \"流れ\",\n   \"box\": [\n    320,\n    60,\n    200,\n    300\n   ]\n  },\n  {\n   \"n\": 4,\n   \"kind\": \"text\",\n   \"label\": \"\",\n   \"box\": null\n  }\n ],\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ]\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\"\n  }\n ],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"size\": [\n  800,\n  600\n ]\n}",
-   "p1/page.md": "本文\n",
-   "p1/flow_3.json": "{\n \"lanes\": [],\n \"lane_lines\": [],\n \"nodes\": [\n  {\n   \"id\": \"n1\",\n   \"name\": \"申請\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    0,\n    50,\n    20\n   ],\n   \"basis\": \"file\"\n  },\n  {\n   \"id\": \"n2\",\n   \"name\": \"\",\n   \"shape\": \"丸\",\n   \"box\": [\n    0,\n    40,\n    10,\n    10\n   ],\n   \"basis\": \"position\"\n  },\n  {\n   \"id\": \"n3\",\n   \"name\": \"承認\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    80,\n    50,\n    20\n   ],\n   \"basis\": \"unsettled\"\n  }\n ],\n \"lines\": [\n  {\n   \"from\": \"n1\",\n   \"to\": \"n3\",\n   \"from_basis\": \"file\",\n   \"to_basis\": \"position\",\n   \"label\": \"\",\n   \"label_basis\": \"\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     25,\n     20\n    ],\n    [\n     25,\n     80\n    ]\n   ]\n  },\n  {\n   \"from\": null,\n   \"to\": \"n1\",\n   \"from_basis\": \"unsettled\",\n   \"to_basis\": \"file\",\n   \"label\": \"はい\",\n   \"label_basis\": \"position\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     90,\n     10\n    ],\n    [\n     50,\n     10\n    ]\n   ]\n  }\n ]\n}",
-   "p3/page.md": "![グラフ](chart.png)\n",
-   "p3/doubts.json": "{\n \"areas\": [],\n \"doubts\": []\n}"
-  },
-  "replies": [
-   {
-    "page": "x",
-    "boxes": []
-   }
-  ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 1 | taken 0 | written freely 0 | on flows 0 | on areas 0 | left open 0 | refused 1\n  px boxes: invalid literal for int() with base 10: 'x'\n",
-  "refused": null,
-  "written": {
-   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
-   "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
-  }
- },
- {
-  "file": "book.xlsx",
-  "files": {
-   "p1/areas.json": "{\n \"areas\": [\n  {\n   \"range\": \"A1:A2\",\n   \"kind\": \"bogus\"\n  }\n ]\n}",
-   "p1/doubts.json": "{\n \"areas\": [\n  {\n   \"n\": 1,\n   \"kind\": \"title\",\n   \"label\": \"見出し\",\n   \"box\": [\n    10,\n    10,\n    300,\n    40\n   ]\n  },\n  {\n   \"n\": 2,\n   \"kind\": \"table\",\n   \"label\": \"表 <1>\",\n   \"box\": [\n    10,\n    60,\n    300,\n    200\n   ]\n  },\n  {\n   \"n\": 3,\n   \"kind\": \"flow\",\n   \"label\": \"流れ\",\n   \"box\": [\n    320,\n    60,\n    200,\n    300\n   ]\n  },\n  {\n   \"n\": 4,\n   \"kind\": \"text\",\n   \"label\": \"\",\n   \"box\": null\n  }\n ],\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ]\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\"\n  }\n ],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"size\": [\n  800,\n  600\n ]\n}",
-   "p1/page.md": "本文\n",
-   "p1/flow_3.json": "{\n \"lanes\": [],\n \"lane_lines\": [],\n \"nodes\": [\n  {\n   \"id\": \"n1\",\n   \"name\": \"申請\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    0,\n    50,\n    20\n   ],\n   \"basis\": \"file\"\n  },\n  {\n   \"id\": \"n2\",\n   \"name\": \"\",\n   \"shape\": \"丸\",\n   \"box\": [\n    0,\n    40,\n    10,\n    10\n   ],\n   \"basis\": \"position\"\n  },\n  {\n   \"id\": \"n3\",\n   \"name\": \"承認\",\n   \"shape\": \"図形\",\n   \"box\": [\n    0,\n    80,\n    50,\n    20\n   ],\n   \"basis\": \"unsettled\"\n  }\n ],\n \"lines\": [\n  {\n   \"from\": \"n1\",\n   \"to\": \"n3\",\n   \"from_basis\": \"file\",\n   \"to_basis\": \"position\",\n   \"label\": \"\",\n   \"label_basis\": \"\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     25,\n     20\n    ],\n    [\n     25,\n     80\n    ]\n   ]\n  },\n  {\n   \"from\": null,\n   \"to\": \"n1\",\n   \"from_basis\": \"unsettled\",\n   \"to_basis\": \"file\",\n   \"label\": \"はい\",\n   \"label_basis\": \"position\",\n   \"dashed\": false,\n   \"arrow\": true,\n   \"points\": [\n    [\n     90,\n     10\n    ],\n    [\n     50,\n     10\n    ]\n   ]\n  }\n ]\n}",
-   "p3/page.md": "![グラフ](chart.png)\n",
-   "p3/doubts.json": "{\n \"areas\": [],\n \"doubts\": []\n}"
-  },
-  "replies": [
-   {
-    "page": 1,
-    "flow": 3,
-    "said": "a"
-   },
-   {
-    "page": 1,
-    "flow": 3,
-    "said": "b"
-   },
-   {
-    "page": 1,
-    "id": "flow-3-q1",
-    "answer": "9"
-   }
-  ],
-  "printed": "pages 3 | not built 1 | doubts 3 on 1 pages | flows 1\ntext cells 3 | written 3\nanswers 3 | taken 0 | written freely 0 | on flows 2 | on areas 0 | left open 0 | refused 1\n  p1 flow-3-q1: flow-3-q1 lists options 1 to 3\nwritten under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"a\"\n  p1 flow 3 (WORK/p1/area_3.png, flow_3.json): \"b\"\n",
-  "refused": null,
-  "written": {
-   "feedback.json": "[\n {\n  \"page\": 1,\n  \"flow\": 3,\n  \"said\": \"b\",\n  \"picture\": \"p1/area_3.png\",\n  \"read\": \"p1/flow_3.json\",\n  \"drawn\": \"p1/flow_3.svg\"\n }\n]",
    "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
    "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 3,\n  \"written\": 3\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
   }

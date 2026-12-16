@@ -135,10 +135,33 @@ func TestPageAnswersWhatBuildWrote(t *testing.T) {
 			{"id": "loose", "what": "橙の枠のものは、緑の枠のどの領域にも入っていません。どうしますか", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept", "into", "omit"], "note": null}
 		],
 		"pageMdLinesInNoArea": [{"key": "note1", "lines": [5, 5]}, {"key": "note2", "lines": [7, 8]}, {"key": "note3", "lines": [10, 10]}, {"key": "loose", "lines": [12, 16]}],
-		"markdown": "見出し\n", "markdownMark": "071361977f25a2288bd8dc161a7a41fce27dca1e981e65cbb30a6f285d4cfdc0", "handEdited": false
+		"markdown": "見出し\n", "markdownMark": "071361977f25a2288bd8dc161a7a41fce27dca1e981e65cbb30a6f285d4cfdc0", "handEdited": false, "textCheck": null
 	}`)
 	if !reflect.DeepEqual(any(got), want) {
 		t.Errorf("page = %v\nwant %v", got, want)
+	}
+}
+
+// What the CLI's check found is told with the page, and whether page.md is still the one checked.
+func TestPageTellsWhichTextsAreMissing(t *testing.T) {
+	dir := t.TempDir()
+	h := handler(documents{docs: []store.Document{{ID: 7, Name: "book.xlsx", File: "/d/book.xlsx", Work: dir}}})
+	for _, c := range []struct{ check, want string }{
+		{`{"page_md": "071361977f25a2288bd8dc161a7a41fce27dca1e981e65cbb30a6f285d4cfdc0", "missing": [{"text": "受付", "now": 0, "built": 2}]}`,
+			`{"missing": [{"text": "受付", "now": 0, "built": 2}], "current": true}`},
+		{`{"page_md": "another", "missing": []}`, `{"missing": [], "current": false}`},
+	} {
+		for name, data := range map[string][]byte{"doubts.json": workFixture(t, "sheet.json"), "page.md": []byte("見出し\n"), "check.json": []byte(c.check)} {
+			if err := os.MkdirAll(filepath.Join(dir, "p1"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "p1", name), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := getJSON(t, h, "/api/documents/7/pages/1")["textCheck"]; !reflect.DeepEqual(got, asJSON(t, c.want)) {
+			t.Errorf("textCheck of %s = %v, want %s", c.check, got, c.want)
+		}
 	}
 }
 
@@ -146,11 +169,11 @@ func TestPageAnswersWhatBuildWrote(t *testing.T) {
 func TestPageTellsEachCaseApart(t *testing.T) {
 	h := withWork(t)
 	for n, want := range map[string]string{
-		"2": `{"n": 2, "built": false, "chartOnly": false, "picture": false, "linesKept": false, "size": null, "areas": null, "doubts": null, "pageMdLinesInNoArea": null, "markdown": null, "markdownMark": null, "handEdited": false}`,
+		"2": `{"n": 2, "built": false, "chartOnly": false, "picture": false, "linesKept": false, "size": null, "areas": null, "doubts": null, "pageMdLinesInNoArea": null, "markdown": null, "markdownMark": null, "handEdited": false, "textCheck": null}`,
 		"3": `{"n": 3, "built": true, "chartOnly": true, "picture": false, "linesKept": false, "size": null, "areas": null,
 			"doubts": [{"id": "charts", "what": "グラフを絵にできなかった", "areas": [], "within": null, "options": null, "write": null, "choices": ["accept"], "note": null}],
-			"pageMdLinesInNoArea": null, "markdown": "（グラフだけのシート。絵にできなかった）\n", "markdownMark": "6bc9e782522097c7e4065e84151fa6c65fe1edfeda6838b9eb575d1f4c021ea7", "handEdited": false}`,
-		"4": `{"n": 4, "built": false, "chartOnly": true, "picture": false, "linesKept": false, "size": null, "areas": null, "doubts": null, "pageMdLinesInNoArea": null, "markdown": null, "markdownMark": null, "handEdited": false}`,
+			"pageMdLinesInNoArea": null, "markdown": "（グラフだけのシート。絵にできなかった）\n", "markdownMark": "6bc9e782522097c7e4065e84151fa6c65fe1edfeda6838b9eb575d1f4c021ea7", "handEdited": false, "textCheck": null}`,
+		"4": `{"n": 4, "built": false, "chartOnly": true, "picture": false, "linesKept": false, "size": null, "areas": null, "doubts": null, "pageMdLinesInNoArea": null, "markdown": null, "markdownMark": null, "handEdited": false, "textCheck": null}`,
 	} {
 		if got := getJSON(t, h, "/api/documents/7/pages/"+n); !reflect.DeepEqual(any(got), asJSON(t, want)) {
 			t.Errorf("page %s = %v\nwant %s", n, got, want)

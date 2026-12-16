@@ -394,3 +394,11 @@ func TestNothingOutsideTheFolderIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestPageReportsAMalformedCheck(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string][]byte{"p1/doubts.json": fixture(t, "sheet.json"), "p1/page.md": []byte("x\n"), "p1/check.json": []byte("{")})
+	if _, err := open(t, dir).Page(1); !errors.Is(err, ErrMalformed) {
+		t.Errorf("Page = %v, want ErrMalformed", err)
+	}
+}

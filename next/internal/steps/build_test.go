@@ -230,7 +230,7 @@ func TestBuildKeepsThePictureOfANote(t *testing.T) {
 	if pic.ID == "" {
 		t.Fatal("no picture on the sheet")
 	}
-	at, _ := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1}, 0)
+	at := covered(page, model.Box{X: pic.Box.Centre().X, Y: pic.Box.Centre().Y, W: 1, H: 1})
 	dir := lay(t, map[string]string{"p1/note_99.png": "old",
 		"p1/areas.json": `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}], "notes": [{"range": "` + at + `", "on": "A1"}]}`}, nil)
 	if _, err := buildPage(r, placesDrawer{}, file, 1, work.Folder(dir)); err != nil {

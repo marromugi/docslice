@@ -5,13 +5,12 @@ import (
 	"testing"
 
 	"github.com/marromugi/docslice/internal/doubt"
-	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/steps"
+	"github.com/marromugi/docslice/internal/work"
 )
 
 // Each field of a result goes to its own field of the line, and what a person or the file wrote stays out.
 func TestFactsOfEachResult(t *testing.T) {
-	to := "B2:C3"
 	document := &steps.Document{Pages: 1, NotBuilt: []int{2}, LeftOut: []int{3}, Doubts: 4, DoubtPages: 5, Flows: 6,
 		Text: []steps.Count{{What: "cells", N: 7}}}
 	const documentSaid = `{"pages":1,"not_built":[2],"left_out":[3],"doubts":4,"doubt_pages":5,"flows":6,"text":[{"what":"cells","n":7}]}`
@@ -36,13 +35,11 @@ func TestFactsOfEachResult(t *testing.T) {
 		{"document", documentOf(document), documentSaid},
 		{"answer", answeredOf(&steps.Answered{Page: 7, Doubts: []string{"a"}, Settled: []string{"b"}}), `{"page":7,"doubts":["a"],"settled":["b"]}`},
 		{"answer --from", takenOf(&steps.Taken{Document: document, Replies: 8, Answers: 9, LeftOpen: 10, Refused: []string{"p1 x: 'secret' is not an answer"},
-			Noted:   []steps.Noted{{Page: 1, Doubt: "loose-4", Picture: "w/p1/doubt_loose-4.png", Said: "secret"}},
-			OnFlows: []steps.OnFlow{{Page: 1, Area: 3, Said: "secret", Picture: "w/p1/area_3.png"}},
-			OnAreas: []steps.Drawn{{Page: 2, Said: "secret", Ordered: true, Picture: "p2/drawn.png", Boxes: []steps.Box{
-				{Letter: "A", Kind: "table", Said: "secret", Box: model.Box{X: 1, Y: 2, W: 3, H: 4}, Range: "A1:B2", Parts: []int{1}, Over: []int{2}, As: "same", ToBox: "B", ToArea: 5, ToRange: &to}}}}}),
+			Noted: []steps.Noted{{Page: 1, Doubt: "loose-4", Picture: "w/p1/doubt_loose-4.png", Said: "secret"}},
+			Words: []steps.PageSaid{{Page: 1, Words: work.Words{N: 2, Said: "secret", Doubt: &work.Asked{ID: "kind-3", What: "secret"}}},
+				{Page: 2, Words: work.Words{N: 1, Said: "secret", Boxes: []work.Place{{Letter: "A"}}}}}}),
 			`{"document":` + documentSaid + `,"replies":8,"answers":9,"left_open":10,"refused":1,"noted":[{"page":1,"doubt":"loose-4","picture":"w/p1/doubt_loose-4.png"}],` +
-				`"on_flows":[{"page":1,"area":3,"picture":"w/p1/area_3.png"}],"on_areas":[{"page":2,"ordered":true,"picture":"p2/drawn.png","boxes":[` +
-				`{"letter":"A","box":[1,2,3,4],"kind":"table","range":"A1:B2","parts":[1],"over":[2],"as":"same","to_box":"B","to_area":5,"to_range":"B2:C3"}]}]}`},
+				`"words":[{"page":1,"n":2,"boxes":0,"doubt":"kind-3"},{"page":2,"n":1,"boxes":1,"doubt":""}]}`},
 		{"arrange list", listingOf(&steps.Listing{Pieces: 11, Pages: 12, Path: "w/blocks.md"}), `{"pieces":11,"pages":12,"path":"w/blocks.md"}`},
 		{"arrange apply", arrangedOf(&steps.Arranged{Pieces: 13, Placed: 14, Omitted: []string{"p1-1"}, NotInTheOutline: []string{"p1-2"}, HeadingsAdded: 15, HeadingsFromPieces: 16,
 			PiecesChanged: []string{"p1-3"}, Problems: []string{"entry 1: no piece p9-9"}, Moved: 17}),

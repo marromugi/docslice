@@ -35,7 +35,7 @@ var commands = map[string]command{
 	"rules":    {nil, nil, 0, rules},
 	"doctor":   {nil, nil, 0, doctor},
 	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages", "edited"}, kindNames()...), 0, build},
-	"check":    {[]string{"file", "work", "page"}, nil, 0, check},
+	"check":    {[]string{"file", "work", "page"}, []string{"followed"}, 0, check},
 	"crop":     {[]string{"file", "work", "page", "what"}, []string{"cols"}, 0, crop},
 	"look":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
 	"find":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
@@ -254,6 +254,13 @@ func said(d *steps.Document) {
 		counts[i] = strings.ReplaceAll(c.What, "_", " ") + " " + strconv.Itoa(c.N)
 	}
 	fmt.Println("text " + strings.Join(counts, " | "))
+	if len(d.WordsLeft) > 0 {
+		left := make([]string, len(d.WordsLeft))
+		for i, w := range d.WordsLeft {
+			left[i] = fmt.Sprintf("p%d up to %d", w.Page, w.Last)
+		}
+		fmt.Println("words not followed yet: " + strings.Join(left, ", "))
+	}
 }
 
 func document(a args) error {
@@ -378,48 +385,24 @@ func answer(a args) error {
 		return err
 	}
 	said(t.Document)
-	fmt.Printf("answers %d | taken %d | written freely %d | on flows %d | on areas %d | left open %d | refused %d\n",
-		t.Replies, t.Answers, len(t.Noted), len(t.OnFlows), len(t.OnAreas), t.LeftOpen, len(t.Refused))
+	fmt.Printf("answers %d | taken %d | written freely %d | words on pages %d | left open %d | refused %d\n",
+		t.Replies, t.Answers, len(t.Noted), len(t.Words), t.LeftOpen, len(t.Refused))
 	for _, line := range t.Refused {
 		fmt.Println("  " + line)
 	}
-	if len(t.OnFlows) > 0 {
-		fmt.Println("written under a flow, for the agent to follow (kept in WORK/feedback.json; nothing was changed):")
-		for _, f := range t.OnFlows {
-			fmt.Printf("  p%d flow %d (%s, flow_%d.json): %s\n", f.Page, f.Area, f.Picture, f.Area, pyjson.Dump(f.Said))
-		}
-	}
-	if len(t.OnAreas) > 0 {
-		fmt.Println("drawn over the areas, for the agent to follow (kept in WORK/area_feedback.json; nothing was changed):")
-		for _, k := range t.OnAreas {
-			line := fmt.Sprintf("  p%d (%s, areas built now in thin frames)", k.Page, k.Picture)
-			if k.Ordered {
-				line += ", to be read in the order of the boxes"
+	if len(t.Words) > 0 {
+		fmt.Println("words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):")
+		for _, w := range t.Words {
+			line := fmt.Sprintf("  p%d words %d", w.Page, w.N)
+			if w.Doubt != nil {
+				line += " on " + w.Doubt.ID
 			}
-			if k.Said != "" {
-				line += ": " + pyjson.Dump(k.Said)
+			if w.Said != "" {
+				line += ": " + pyjson.Dump(w.Said)
 			}
 			fmt.Println(line)
-			for _, b := range k.Boxes {
-				line := fmt.Sprintf("    %s %s %s", b.Letter, b.Kind, b.Range)
-				if len(b.Parts) > 0 {
-					line += " parts " + numbers(b.Parts)
-				}
-				if len(b.Over) > 0 {
-					line += " over areas " + numbers(b.Over)
-				} else {
-					line += " over no area"
-				}
-				if b.As != "" {
-					to, rng := "area "+strconv.Itoa(b.ToArea), "None"
-					if b.ToBox != "" {
-						to = "box " + b.ToBox
-					}
-					if b.ToRange != nil {
-						rng = *b.ToRange
-					}
-					line += " " + b.As + " " + to + " " + rng
-				}
+			for _, b := range w.Boxes {
+				line := "    " + b.Letter + " " + b.Range
 				if b.Said != "" {
 					line += ": " + pyjson.Dump(b.Said)
 				}
@@ -506,13 +489,18 @@ func doctor(args) error {
 	return nil
 }
 
-// check says which texts of the file a page.md written again has lost.
+// check says which texts of the file a page.md written again has lost, and keeps that for the screen. With --followed N
+// the page's words up to N are marked followed.
 func check(a args) error {
 	page, err := a.number("page", 0)
 	if err != nil {
 		return err
 	}
-	c, err := steps.CheckPage(a.said["file"], work.Folder(a.said["work"]), a.said["draw"], page)
+	followed, err := a.number("followed", 0)
+	if err != nil {
+		return err
+	}
+	c, err := steps.CheckPage(a.said["file"], work.Folder(a.said["work"]), a.said["draw"], page, followed)
 	if err != nil {
 		return err
 	}
@@ -529,6 +517,9 @@ func check(a args) error {
 	}
 	for _, t := range c.NotBuilt {
 		fmt.Printf("  not in build's page.md (shown in a picture, or left out): %s\n", pyjson.Dump(t))
+	}
+	if c.WordsLeft > 0 {
+		fmt.Printf("words not followed yet, up to %d\n", c.WordsLeft)
 	}
 	return nil
 }

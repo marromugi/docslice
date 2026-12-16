@@ -72,6 +72,15 @@ type page struct {
 	// MarkdownMark tells this page.md from another, for an edit of it to name; null when there is no page.md.
 	MarkdownMark *string `json:"markdownMark"`
 	HandEdited   bool    `json:"handEdited"`
+	// TextCheck is what the CLI's check last found of page.md; null when it was not run since build wrote the page.
+	TextCheck *textCheck `json:"textCheck"`
+}
+
+type textCheck struct {
+	// Missing are the file's texts page.md holds fewer times than the one build wrote.
+	Missing []work.Missing `json:"missing"`
+	// Current: page.md is still the one checked.
+	Current bool `json:"current"`
 }
 
 // documentNamed finds the document the request names. On false it has answered the request.
@@ -206,6 +215,9 @@ func answerPage(w http.ResponseWriter, folder *work.Folder, doc store.Document, 
 	if read.Markdown != nil {
 		mark := work.PageMark(*read.Markdown)
 		out.MarkdownMark = &mark
+	}
+	if c := read.Check; c != nil {
+		out.TextCheck = &textCheck{append([]work.Missing{}, c.Missing...), c.Current}
 	}
 	if rep := read.Report; rep != nil {
 		out.Built, out.Size = true, rep.Size

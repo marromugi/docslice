@@ -1,6 +1,6 @@
 ---
 name: ui
-description: docslice の画面（docslice-app）を起動して、開く URL を利用者に渡す。利用者が、docslice の画面や UI を開きたい、作った資料を一覧で見たい、怪しい所や領域を画面で見て直したいと言った時に使う。
+description: docslice の画面（docslice-app）を起動して、開く URL を利用者に渡す。利用者が、docslice の画面や UI を開きたい、作った資料を一覧で見たい、怪しい所や文書を画面で見て直したいと言った時に使う。
 argument-hint: "[FILE WORK]"
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add *)
 ---
@@ -28,7 +28,8 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 利用者に、次のことも伝える。
 
 - 画面は、この Claude Code を閉じると止まる。次に開く時は `/docslice:ui`。URL は起動ごとに変わる。
-- 画面で書いた指摘は、送ると、Claude Code に貼る 1 行が出る。それを貼ると取り込まれる。
+- 直してほしいことは、ページ全体にも、絵の上に引いた箱ごとにも、ふつうの言葉で書ける。
+- 画面で書いた指摘は、送ると、Claude Code に貼る 1 行が出る。それを貼ると、書いたとおりに文書が直る。書き直した page.md から消えた文字があれば、画面のそのページに出る。
 - 画面で page.md を書き直して保存した時は、すぐ作業フォルダに書かれる。貼るものはない。`document.md` には、`docslice document FILE WORK` で作り直すと出る。
 
 利用者が止めてと言ったら、起動したバックグラウンドのコマンドを止める。

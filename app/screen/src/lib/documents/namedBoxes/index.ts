@@ -1,1 +1,0 @@
-export { namedBoxes } from "./namedBoxes";

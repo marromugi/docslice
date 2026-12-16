@@ -188,7 +188,10 @@ func WritePage(out, text string) error {
 	if err := os.WriteFile(filepath.Join(out, PageFile), []byte(text), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(out, PageMarkFile), []byte(PageMark(text)+"\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(out, PageMarkFile), []byte(PageMark(text)+"\n"), 0o644); err != nil {
+		return err
+	}
+	return startOver(out)
 }
 
 // HandEdited says the page's page.md is not the one build last wrote. A page with no page.md, or no mark, is not:

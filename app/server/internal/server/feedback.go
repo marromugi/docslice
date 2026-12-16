@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -90,7 +91,7 @@ func feedbackFailed(w http.ResponseWriter, doc int64, msg string, err error) {
 	http.Error(w, msg, http.StatusInternalServerError)
 }
 
-// listFeedback answers with every reply of the document, the draft's and the sent, and its sends.
+// listFeedback answers with the replies of the document's draft, and its sends.
 func listFeedback(w http.ResponseWriter, r *http.Request, from Documents, fb Feedback) {
 	doc, ok := documentNamed(w, r, from)
 	if !ok {
@@ -104,9 +105,11 @@ func listFeedback(w http.ResponseWriter, r *http.Request, from Documents, fb Fee
 	out := struct {
 		Replies []replyOut `json:"replies"`
 		Sends   []sendOut  `json:"sends"`
-	}{make([]replyOut, len(replies)), make([]sendOut, len(sends))}
-	for i, rp := range replies {
-		out.Replies[i] = replyOf(rp)
+	}{[]replyOut{}, make([]sendOut, len(sends))}
+	for _, rp := range replies {
+		if rp.Sent == nil {
+			out.Replies = append(out.Replies, replyOf(rp))
+		}
 	}
 	for i, s := range sends {
 		out.Sends[i] = sendOf(doc, s)
@@ -189,6 +192,13 @@ func clearDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedb
 	}{n}, "the draft cleared")
 }
 
+// wordless is a draft whose boxes on a page have nothing written with them.
+type wordless struct{ page int }
+
+func (w wordless) Error() string {
+	return fmt.Sprintf("page %d has boxes and no words: write what to improve there, or take the boxes out, and send again", w.page)
+}
+
 // sendDraft writes the document's draft into its WORK folder as a file `docslice answer --from` reads, and answers
 // with the send, the line to paste into Claude Code, and the replies sent.
 func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedback) {
@@ -209,19 +219,24 @@ func sendDraft(w http.ResponseWriter, r *http.Request, from Documents, fb Feedba
 	defer folder.Close()
 	var writeErr error
 	sent, replies, err := fb.SendDraft(r.Context(), doc.ID, time.Now(), func(n int, replies []json.RawMessage) (string, error) {
-		forCLI, err := linkedToAreasNow(folder, replies)
-		if err != nil {
-			writeErr = err
-			return "", err
+		for _, r := range replies {
+			page, err := reply.Wordless(r)
+			if err == nil && page > 0 {
+				err = wordless{page}
+			}
+			if err != nil {
+				writeErr = err
+				return "", err
+			}
 		}
-		file, err := folder.WriteSent(n, forCLI)
+		file, err := folder.WriteSent(n, replies)
 		writeErr = err
 		return file, err
 	})
-	var cannot cannotSend
+	var boxesOnly wordless
 	switch {
-	case errors.As(err, &cannot):
-		http.Error(w, cannot.why, http.StatusConflict)
+	case errors.As(err, &boxesOnly):
+		http.Error(w, boxesOnly.Error(), http.StatusConflict)
 		return
 	case errors.Is(err, store.ErrNothingToSend):
 		http.Error(w, "the draft is empty: there is nothing to send", http.StatusConflict)

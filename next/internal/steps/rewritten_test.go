@@ -83,12 +83,12 @@ func TestCheckPageOfThePageBuildWrote(t *testing.T) {
 	if err := Build(BuildAsk{File: file, Work: folder, Pages: "1"}, func(Chosen) {}, func(BuiltPage) {}); err != nil {
 		t.Fatal(err)
 	}
-	c, err := CheckPage(file, folder, "", 1)
+	c, err := CheckPage(file, folder, "", 1, 0)
 	if err != nil || c.Texts == 0 || len(c.Missing)+len(c.Cut) > 0 {
 		t.Errorf("the page build wrote: %+v %v", c, err)
 	}
 	writeText(t, filepath.Join(folder.Page(1), work.PageFile), "見出し\n")
-	if c, err = CheckPage(file, folder, "", 1); err != nil || len(c.Missing) == 0 {
+	if c, err = CheckPage(file, folder, "", 1, 0); err != nil || len(c.Missing) == 0 {
 		t.Errorf("a page that holds one text: %+v %v", c, err)
 	}
 }

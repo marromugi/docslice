@@ -188,15 +188,6 @@ func (c *Canvas) Line(a, b model.Point, color Color, width float64, dashed bool)
 	}
 }
 
-// Arrow draws a line from a to b with a head at b.
-func (c *Canvas) Arrow(a, b model.Point, color Color, width float64, dashed bool) {
-	c.Line(a, b, color, width, dashed)
-	angle, size := math.Atan2(b.Y-a.Y, b.X-a.X), 6*width
-	for _, turn := range []float64{2.6, -2.6} {
-		c.Line(b, model.Point{X: b.X + float64(size*math.Cos(angle+turn)), Y: b.Y + float64(size*math.Sin(angle+turn))}, color, width, false)
-	}
-}
-
 // Text writes capital letters, digits and "?", top left at (x, y); each dot is dot CSS pixels. Any other
 // character leaves its place empty. back, when given, is painted behind the text.
 func (c *Canvas) Text(x, y float64, s string, color Color, dot float64, back *Color) {

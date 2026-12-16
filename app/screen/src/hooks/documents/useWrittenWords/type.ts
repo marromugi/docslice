@@ -1,7 +1,7 @@
 export type UseWrittenWords = {
   text: string;
   write: (text: string) => void;
-  /** Whether the words can go in the draft: something is written, and it isn't what is kept already. */
+  /** Whether the words can go in the draft: they aren't what is kept already. Nothing written takes the kept ones out. */
   canAdd: boolean;
   add: () => void;
   /** What adding says: adding words, or changing those kept. */

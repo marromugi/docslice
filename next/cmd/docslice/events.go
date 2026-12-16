@@ -139,30 +139,12 @@ type noted struct {
 	Picture string `json:"picture"`
 }
 
-type onFlow struct {
-	Page    int    `json:"page"`
-	Area    int    `json:"area"`
-	Picture string `json:"picture"`
-}
-
-type box struct {
-	Letter  string     `json:"letter"`
-	Box     [4]float64 `json:"box"` // x, y, width, height
-	Kind    string     `json:"kind"`
-	Range   string     `json:"range"`
-	Parts   []int      `json:"parts"`
-	Over    []int      `json:"over"`
-	As      string     `json:"as"`
-	ToBox   string     `json:"to_box"`
-	ToArea  int        `json:"to_area"`
-	ToRange *string    `json:"to_range"`
-}
-
-type onAreas struct {
-	Page    int    `json:"page"`
-	Ordered bool   `json:"ordered"`
-	Picture string `json:"picture"`
-	Boxes   []box  `json:"boxes"`
+// pageSaid is words kept on a page, without what they say.
+type pageSaid struct {
+	Page  int    `json:"page"`
+	N     int    `json:"n"`
+	Boxes int    `json:"boxes"`
+	Doubt string `json:"doubt"` // the doubt they answer; "" for words on the page
 }
 
 type taken struct {
@@ -172,25 +154,20 @@ type taken struct {
 	LeftOpen int           `json:"left_open"`
 	Refused  int           `json:"refused"` // how many; why each was refused can quote what was written
 	Noted    []noted       `json:"noted"`
-	OnFlows  []onFlow      `json:"on_flows"`
-	OnAreas  []onAreas     `json:"on_areas"`
+	Words    []pageSaid    `json:"words"`
 }
 
 func takenOf(t *steps.Taken) taken {
 	out := taken{Document: documentOf(t.Document), Replies: t.Replies, Answers: t.Answers, LeftOpen: t.LeftOpen, Refused: len(t.Refused),
-		Noted: make([]noted, len(t.Noted)), OnFlows: make([]onFlow, len(t.OnFlows)), OnAreas: make([]onAreas, len(t.OnAreas))}
+		Noted: make([]noted, len(t.Noted)), Words: make([]pageSaid, len(t.Words))}
 	for i, n := range t.Noted {
 		out.Noted[i] = noted{n.Page, n.Doubt, n.Picture}
 	}
-	for i, f := range t.OnFlows {
-		out.OnFlows[i] = onFlow{f.Page, f.Area, f.Picture}
-	}
-	for i, k := range t.OnAreas {
-		boxes := make([]box, len(k.Boxes))
-		for j, b := range k.Boxes {
-			boxes[j] = box{b.Letter, [4]float64{b.Box.X, b.Box.Y, b.Box.W, b.Box.H}, b.Kind, b.Range, list(b.Parts), list(b.Over), b.As, b.ToBox, b.ToArea, b.ToRange}
+	for i, w := range t.Words {
+		out.Words[i] = pageSaid{Page: w.Page, N: w.N, Boxes: len(w.Boxes)}
+		if w.Doubt != nil {
+			out.Words[i].Doubt = w.Doubt.ID
 		}
-		out.OnAreas[i] = onAreas{k.Page, k.Ordered, k.Picture, boxes}
 	}
 	return out
 }

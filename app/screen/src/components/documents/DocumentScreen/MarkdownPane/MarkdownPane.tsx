@@ -6,6 +6,7 @@ import { Pill } from "@/components/ui/Pill";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { MarkdownSource } from "./MarkdownSource";
+import { MissingTexts } from "./MissingTexts";
 import type { MarkdownPaneProps } from "./type";
 import { useMarkdownEdit } from "./useMarkdownEdit";
 
@@ -14,8 +15,8 @@ const views = [
   { value: "preview", label: "Preview" },
 ] as const;
 
-/** The page's Markdown, as its source with the selected area's lines marked, or as it reads, and a
- * box to edit it in. */
+/** The page's Markdown, as its source with the selected area's lines marked, or as it reads, a box
+ * to edit it in, and which of the file's texts it lacks. */
 export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProps) {
   const [view, setView] = useState<(typeof views)[number]["value"]>("source");
   const read = page.status === "loaded" ? page.value : undefined;
@@ -65,6 +66,7 @@ export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProp
           </div>
         )}
       </div>
+      {read === undefined || read.textCheck === null ? null : <MissingTexts check={read.textCheck} />}
       {edit === null || edit.problem === null ? null : (
         <Note role="alert" tone="error" className="shrink-0 px-4 py-1.5 text-xs">
           {edit.problem}

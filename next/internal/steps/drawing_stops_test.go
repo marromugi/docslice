@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/work"
 )
 
@@ -32,7 +33,7 @@ func builtFolder(t *testing.T, mark string) work.Folder {
 	files := map[string]string{
 		"p1/areas.json":  `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`,
 		"p1/doubts.json": `{"page": 1, "areas": [], "doubts": [{"id": "loose"}]}`,
-		"p1/flow_1.json": `{}`,
+		"p1/page.md":     "見出し\n",
 	}
 	if mark != "" {
 		files[work.DrawingFile] = mark
@@ -60,13 +61,14 @@ func everyStep(file string, folder work.Folder, name string) map[string]func() e
 			_, err := Answer(AnswerAsk{File: file, Work: folder, Page: 1, Doubt: "loose", Choice: "1", Draw: name})
 			return err
 		},
-		"answer --from": replies(`[{"page": 1, "flow": 1, "said": "a line is wrong"}]`),
+		"answer --from": replies(`[{"page": 1, "said": "a line is wrong"}]`),
 		"a note": func() error {
 			_, err := keepSaid(file, folder, name, 1, "loose", "a note")
 			return err
 		},
-		"boxes": func() error {
-			_, err := keepBoxes(file, folder, name, 1, nil, "split it", false)
+		"words with a box": func() error {
+			box := pyjson.Object{{Key: "at", Value: []any{0.0, 0.0, 1.0, 1.0}}}
+			_, err := saidOfPage(file, folder, name, 1, pyjson.Object{{Key: "page", Value: 1}, {Key: "said", Value: "split it"}, {Key: "boxes", Value: []any{box}}})
 			return err
 		},
 	}
@@ -120,7 +122,7 @@ func TestEachStepAsksForTheDrawerItIsTold(t *testing.T) {
 	book, folder := testFile(t, "book.xlsx"), builtFolder(t, "")
 	const unknown = "unknown drawer 'paint'"
 	for what, run := range everyStep(book, folder, "paint") {
-		if what == "answer --from" { // its flow reply draws nothing; those that draw are below
+		if what == "answer --from" { // words with no box draw nothing; those that draw are below
 			continue
 		}
 		if err := run(); err == nil || !strings.Contains(err.Error(), unknown) {
@@ -128,7 +130,7 @@ func TestEachStepAsksForTheDrawerItIsTold(t *testing.T) {
 		}
 	}
 	for _, reply := range []string{`{"page": 1, "id": "loose", "said": "a note"}`, `{"page": 1, "id": "loose", "answer": "1"}`,
-		`{"page": 1, "boxes": [], "said": "split it"}`} {
+		`{"page": 1, "boxes": [{"at": [0, 0, 1, 1]}], "said": "split it"}`} {
 		taken, err := TakeReplies(book, folder, "paint", []byte("["+reply+"]"))
 		said := ""
 		if err != nil {
@@ -209,9 +211,9 @@ func TestGridOfAChartAloneKeepsNoMark(t *testing.T) {
 func TestRepliesInAFolderWithNoMarkNeedNoDrawer(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	folder := builtFolder(t, "")
-	taken, err := TakeReplies(testFile(t, "slides.pptx"), folder, "libreoffice", []byte(`[{"page": 1, "flow": 1, "said": "a line is wrong"}]`))
-	if err != nil || len(taken.OnFlows) != 1 {
-		t.Errorf("a reply on a flow: %+v, %v", taken, err)
+	taken, err := TakeReplies(testFile(t, "slides.pptx"), folder, "libreoffice", []byte(`[{"page": 1, "said": "a line is wrong"}]`))
+	if err != nil || len(taken.Words) != 1 {
+		t.Errorf("words with no box: %+v, %v", taken, err)
 	}
 }
 
@@ -223,7 +225,7 @@ func TestAFileOfAnotherFormatIsRefusedByTheReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := everyStep(file, builtFolder(t, `{"drawer": "libreoffice", "sum": "any"}`), "libreoffice")
-	for _, what := range []string{"grid", "build", "answer", "a note", "boxes"} {
+	for _, what := range []string{"grid", "build", "answer", "a note", "words with a box"} {
 		if err := steps[what](); err == nil || !strings.Contains(err.Error(), "no reader for .txt; one of: .docx, .pptx, .xlsx, .xlsm") {
 			t.Errorf("%s of a text file: %v", what, err)
 		}

@@ -26,7 +26,11 @@ type Document struct {
 	DoubtPages int
 	Flows      int
 	Text       []Count // where the file's text went, over the whole file
+	WordsLeft  []WordsLeft
 }
+
+// WordsLeft is a page a person's words are not followed on yet, up to the one numbered Last.
+type WordsLeft struct{ Page, Last int }
 
 // pictures are the pictures a page's Markdown names, which the document reaches through the page's folder.
 var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()((?:(?:area|note)_[0-9]+\.png|chart\.png|flow_[0-9]+\.svg)\))`)
@@ -117,6 +121,13 @@ func MakeDocument(file string, folder work.Folder, hidden, drawer string) (*Docu
 			doc.NotBuilt = append(doc.NotBuilt, n)
 			md = append(md, "", "（このページはまだ作られていない）", "")
 			continue
+		}
+		last, err := work.WordsLeft(out)
+		if err != nil {
+			return nil, err
+		}
+		if last > 0 {
+			doc.WordsLeft = append(doc.WordsLeft, WordsLeft{n, last})
 		}
 		text, err := os.ReadFile(filepath.Join(out, work.PageFile))
 		if err != nil {

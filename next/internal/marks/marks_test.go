@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/canvas"
@@ -20,10 +21,6 @@ type op struct {
 	N        int
 	Kind     string
 	Doubtful bool
-	Letter   string
-	Start    [2]float64
-	End      [2]float64
-	Refer    bool
 }
 
 type kept struct {
@@ -70,6 +67,10 @@ func pixels(t *testing.T, packed string) []byte {
 
 func TestColorsAreTheFirstImplementations(t *testing.T) {
 	k := load(t)
+	for _, gone := range []string{"?", "omit"} { // a person's box had a kind
+		delete(k.Colors, gone)
+		delete(k.RGB, gone)
+	}
 	if len(k.Colors) != len(marks.Colors) {
 		t.Errorf("%d colors, want %d", len(marks.Colors), len(k.Colors))
 	}
@@ -85,29 +86,24 @@ func TestColorsAreTheFirstImplementations(t *testing.T) {
 	}
 }
 
-// An area and a person's box are marked to the pixel as the first implementation marks them. An arrow's head is
-// turned by cos and sin, whose last digits differ between Go and Python, so a picture with an arrow may differ in
-// the few pixels at the edge of a head.
-func TestMarksAreTheFirstImplementations(t *testing.T) {
+// An area is marked to the pixel as the first implementation marks it. The cases with a person's box, or
+// with the kind only such a box had, are not run.
+func TestAreasAreMarkedAsTheFirstImplementations(t *testing.T) {
+	ran := 0
 	for i, c := range load(t).Cases {
+		if slices.ContainsFunc(c.Ops, func(o op) bool { return o.Op != "area" || o.Kind == "omit" }) {
+			continue
+		}
+		ran++
 		pw, ph := int(float64(c.W)*c.Scale), int(float64(c.H)*c.Scale)
 		px := make([]byte, pw*ph*3)
 		for k := range px {
 			px[k] = 255
 		}
 		cv := &canvas.Canvas{W: pw, H: ph, Px: px, Scale: c.Scale}
-		arrows := 0
 		for _, o := range c.Ops {
 			box := model.Box{X: o.Box[0], Y: o.Box[1], W: o.Box[2], H: o.Box[3]}
-			switch o.Op {
-			case "area":
-				marks.Area(cv, box, o.N, o.Kind, o.Doubtful)
-			case "person":
-				marks.Person(cv, box, o.Letter, o.Kind)
-			case "link":
-				marks.Link(cv, model.Point{X: o.Start[0], Y: o.Start[1]}, model.Point{X: o.End[0], Y: o.End[1]}, o.Kind, o.Refer)
-				arrows++
-			}
+			marks.Area(cv, box, o.N, o.Kind, o.Doubtful)
 		}
 		want := pixels(t, c.Px)
 		if len(want) != len(cv.Px) {
@@ -119,8 +115,24 @@ func TestMarksAreTheFirstImplementations(t *testing.T) {
 				differ++
 			}
 		}
-		if allowed := 12 * arrows; differ > allowed {
-			t.Errorf("case %d (%v): %d pixels differ, %d allowed", i, c.Ops, differ, allowed)
+		if differ > 0 {
+			t.Errorf("case %d (%v): %d pixels differ", i, c.Ops, differ)
 		}
+	}
+	if ran == 0 {
+		t.Error("no case was run")
+	}
+}
+
+func TestAPersonsBoxIsAThickDarkFrame(t *testing.T) {
+	px := bytes.Repeat([]byte{255}, 60*60*3)
+	cv := &canvas.Canvas{W: 60, H: 60, Px: px, Scale: 1}
+	marks.Person(cv, model.Box{X: 10, Y: 10, W: 40, H: 40}, "A")
+	at := func(x, y int) [3]byte { return [3]byte(cv.Px[(y*60+x)*3:]) }
+	if dark := [3]byte{17, 24, 39}; at(30, 9) != dark || at(30, 50) != dark || at(9, 30) != dark {
+		t.Errorf("the frame is %v %v %v, want %v", at(30, 9), at(30, 50), at(9, 30), dark)
+	}
+	if at(40, 40) != [3]byte{255, 255, 255} {
+		t.Error("the inside of the box is painted")
 	}
 }

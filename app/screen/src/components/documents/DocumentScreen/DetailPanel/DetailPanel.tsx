@@ -2,16 +2,15 @@ import { useState } from "react";
 import { Note } from "@/components/ui/Note";
 import { Tabs } from "@/components/ui/Tabs";
 import { DoubtList } from "./DoubtList";
-import { NoteForm } from "./NoteForm";
 import { NoteList } from "./NoteList";
 import { ProgressTimeline } from "./ProgressTimeline";
 import type { DetailPanelProps } from "./type";
 
 type Tab = "progress" | "doubts" | "notes";
 
-/** The panel under the page: the document's progress, the page's doubts to answer, and the draft with a note to
- * write on the selected area and whether to read the page in the order of its boxes. */
-export function DetailPanel({ progress, doubts, page, areas, selected, boxes, drafts, onAnswer, onNote, onOrder, onRemove }: DetailPanelProps) {
+/** The panel under the page: the document's progress, the page's doubts to answer, and what the draft
+ * holds. */
+export function DetailPanel({ progress, doubts, page, areas, drafts, onAnswer, onRemove }: DetailPanelProps) {
   const [tab, setTab] = useState<Tab>("progress");
   return (
     <Tabs
@@ -49,37 +48,8 @@ export function DetailPanel({ progress, doubts, page, areas, selected, boxes, dr
         />
       ) : null}
       {tab === "notes" ? (
-        <div className="@container">
-          <div className="flex flex-col gap-4 px-4 py-3 @2xl:flex-row">
-            <div className="min-w-0 flex-1">
-              <NoteList items={drafts.items} sent={drafts.sentItems} disabled={!drafts.ready} onRemove={onRemove} />
-            </div>
-            <div className="flex shrink-0 flex-col gap-4 @2xl:w-[360px]">
-              {drafts.loaded ? (
-                <NoteForm
-                  key={`${String(page)} ${String(selected?.area.n)}`}
-                  page={page}
-                  selected={selected}
-                  notes={drafts.onAreas}
-                  disabled={!drafts.ready}
-                  onNote={onNote}
-                />
-              ) : null}
-              {drafts.ordered === null ? null : (
-                <label className="flex items-center gap-1.5 text-xs text-muted">
-                  <input
-                    type="checkbox"
-                    checked={drafts.ordered}
-                    disabled={!drafts.ready || boxes < 2}
-                    onChange={(event) => {
-                      onOrder(event.target.checked);
-                    }}
-                  />
-                  Read p{page} in the order of its boxes (A, B, C…){boxes < 2 ? ": needs two boxes or more" : ""}
-                </label>
-              )}
-            </div>
-          </div>
+        <div className="px-4 py-3">
+          <NoteList items={drafts.items} disabled={!drafts.ready} onRemove={onRemove} />
         </div>
       ) : null}
     </Tabs>

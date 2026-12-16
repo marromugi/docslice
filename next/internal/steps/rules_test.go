@@ -223,7 +223,7 @@ func TestWordsWrittenFreelyAreNotAnAnswer(t *testing.T) {
 	needDrawer(t, testFile(t, "book.xlsx"))
 	var cases []repliesCase
 	load(t, "replies.json", &cases)
-	c := cases[2]
+	c := cases[1]
 	dir := lay(t, c.Files, nil)
 	if _, err := TakeReplies(testFile(t, c.File), work.Folder(dir), "", c.Replies); err != nil {
 		t.Fatal(err)

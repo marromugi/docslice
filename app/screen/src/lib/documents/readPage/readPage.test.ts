@@ -23,7 +23,7 @@ const built = {
   areas: [area],
   doubts: [doubt, flow],
   pageMdLinesInNoArea: [{ key: "loose", lines: [12, 16] }],
-  markdown: "見出し\n", markdownMark: null, handEdited: false,
+  markdown: "見出し\n", markdownMark: null, handEdited: false, textCheck: null,
 };
 
 describe("parsePage", () => {
@@ -42,7 +42,7 @@ describe("parsePage", () => {
       size: [637.5, 411],
       areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false, omitted: false }],
       doubts: [doubt, flow],
-      markdown: "見出し\n", markdownMark: null, handEdited: false,
+      markdown: "見出し\n", markdownMark: null, handEdited: false, textCheck: null,
     });
   });
 
@@ -51,16 +51,21 @@ describe("parsePage", () => {
     expect(page).toMatchObject({ state: "built", picture: false, linesKept: false, areas: [{ box: null, pageMdLines: null, flow: false, omitted: false }] });
   });
 
+  it("reads what the last check of page.md found missing", () => {
+    const textCheck = { missing: [{ text: "承認する", now: 0, built: 1 }, { text: "はい", now: 1, built: 2 }], current: false };
+    expect(parsePage({ ...built, textCheck })).toMatchObject({ textCheck });
+  });
+
   it("reads a page not built", () => {
     expect(
-      parsePage({ n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null, markdownMark: null, handEdited: false }),
-    ).toEqual({ state: "unbuilt", n: 2, markdown: null, markdownMark: null, handEdited: false });
+      parsePage({ n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null, markdownMark: null, handEdited: false, textCheck: null }),
+    ).toEqual({ state: "unbuilt", n: 2, markdown: null, markdownMark: null, handEdited: false, textCheck: null });
   });
 
   it("reads a chart-only sheet", () => {
     expect(
-      parsePage({ n: 3, built: true, chartOnly: true, picture: false, linesKept: false, size: null, areas: null, doubts: [doubt], pageMdLinesInNoArea: null, markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false }),
-    ).toEqual({ state: "chartOnly", n: 3, doubts: [doubt], markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false });
+      parsePage({ n: 3, built: true, chartOnly: true, picture: false, linesKept: false, size: null, areas: null, doubts: [doubt], pageMdLinesInNoArea: null, markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false, textCheck: null }),
+    ).toEqual({ state: "chartOnly", n: 3, doubts: [doubt], markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false, textCheck: null });
   });
 
   it.each([
@@ -68,6 +73,9 @@ describe("parsePage", () => {
     ["a page number 0", { ...built, n: 0 }],
     ["built missing", { ...built, built: undefined }],
     ["markdown as a number", { ...built, markdown: 1 }],
+    ["no text check", { ...built, textCheck: undefined }],
+    ["a text check that doesn't say whether it is current", { ...built, textCheck: { missing: [] } }],
+    ["a missing text build wrote 0 times", { ...built, textCheck: { missing: [{ text: "x", now: 0, built: 0 }], current: true } }],
     ["no doubts on a built page", { ...built, doubts: null }],
     ["no size on a built page", { ...built, size: null }],
     ["a size of one number", { ...built, size: [637.5] }],

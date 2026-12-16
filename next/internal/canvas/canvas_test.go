@@ -230,19 +230,6 @@ func TestLineFarOffThePictureEnds(t *testing.T) {
 	}
 }
 
-func TestArrowHasAHead(t *testing.T) {
-	plain, arrow := blank(30, 30, 1), blank(30, 30, 1)
-	a, b := model.Point{X: 2, Y: 15}, model.Point{X: 28, Y: 15}
-	plain.Line(a, b, red, 1, false)
-	arrow.Arrow(a, b, red, 1, false)
-	if count(arrow) <= count(plain) {
-		t.Error("the arrow draws no head")
-	}
-	if at(arrow, 24, 12) != red && at(arrow, 24, 13) != red {
-		t.Error("no head behind the point")
-	}
-}
-
 func count(c *canvas.Canvas) int {
 	n := 0
 	for y := 0; y < c.H; y++ {

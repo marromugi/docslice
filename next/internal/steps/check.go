@@ -1,11 +1,11 @@
 package steps
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/work"
 	"github.com/marromugi/docslice/internal/write"
 )
@@ -23,16 +23,41 @@ type Checked struct {
 	Missing  []Lost   // in build's page.md and not, or fewer times, in this one
 	Cut      []string // in this one in pieces, as a text taken apart is
 	NotBuilt []string // in neither: the document shows them in a picture, or leaves them out
+
+	WordsLeft int // the number of the last of the page's words not followed yet; 0 when every one is
 }
 
 // CheckPage compares the page.md a page has now with the texts the file has on the page, and with the page.md build
-// writes of it. It writes nothing.
-func CheckPage(file string, folder work.Folder, drawerName string, number int) (*Checked, error) {
+// writes of it, and keeps what is missing for the screen to show. followed says that the agent has followed the page's
+// words up to that number; 0 says nothing. The doubts those words answered are then settled.
+func CheckPage(file string, folder work.Folder, drawerName string, number, followed int) (*Checked, error) {
 	out := folder.Page(number)
-	text, err := os.ReadFile(filepath.Join(out, work.PageFile))
+	text, err := readFile(filepath.Join(out, work.PageFile))
 	if err != nil {
 		return nil, err
 	}
+	done, err := compared(file, folder, drawerName, number, string(text))
+	if err != nil {
+		return nil, err
+	}
+	missing := make([]any, len(done.Missing))
+	for i, m := range done.Missing {
+		missing[i] = pyjson.Object{{Key: "text", Value: m.Text}, {Key: "now", Value: m.Now}, {Key: "built", Value: m.Built}}
+	}
+	if err := work.WriteJSON(filepath.Join(out, work.CheckFile), pyjson.Object{{Key: "page_md", Value: work.PageMark(string(text))}, {Key: "missing", Value: missing}}); err != nil {
+		return nil, err
+	}
+	if followed > 0 {
+		if err := followedUpTo(out, followed); err != nil {
+			return nil, err
+		}
+	}
+	done.WordsLeft, err = work.WordsLeft(out)
+	return done, err
+}
+
+func compared(file string, folder work.Folder, drawerName string, number int, text string) (*Checked, error) {
+	out := folder.Page(number)
 	r, d, err := openBuilt(drawerName, file, folder)
 	if err != nil {
 		return nil, err
@@ -45,7 +70,7 @@ func CheckPage(file string, folder work.Folder, drawerName string, number int) (
 	if err != nil {
 		return nil, err
 	}
-	return checked(textsOf(page), p.markdown, string(text)), nil
+	return checked(textsOf(page), p.markdown, text), nil
 }
 
 // textsOf returns every text the file has on a page: its paragraphs, and the cells of its tables and of its sheet.

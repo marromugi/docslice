@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { areaKind, areaKinds, boxKinds } from "./areaKind";
+import { areaKind, areaKinds } from "./areaKind";
 
 it.each(["title", "text", "table", "form", "figure", "flow", "image", "note", "other"])("colors %s in its own color", (kind) => {
   expect(areaKind(kind)).toBe(`text-kind-${kind}`);
@@ -9,13 +9,7 @@ it.each(["chart", "", "constructor", "__proto__"])("colors an unknown kind %j as
   expect(areaKind(kind)).toBe("text-kind-other");
 });
 
-it("colors the kinds only a drawn box has", () => {
+it("colors an area left out of the document in omit's color, which is no kind to choose", () => {
   expect(areaKind("omit")).toBe("text-kind-omit");
-  expect(areaKind("?")).toBe("text-kind-unsure");
-});
-
-it("offers omit and ? for a drawn box, after the kinds of area, and not for an area", () => {
   expect(areaKinds).not.toContain("omit");
-  expect(areaKinds).not.toContain("?");
-  expect(boxKinds).toEqual([...areaKinds, "omit", "?"]);
 });

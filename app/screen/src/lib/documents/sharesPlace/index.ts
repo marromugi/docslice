@@ -1,1 +1,0 @@
-export { sharesPlace } from "./sharesPlace";

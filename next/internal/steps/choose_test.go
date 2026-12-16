@@ -3,6 +3,7 @@ package steps
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestChooseIsTheFirstImplementations(t *testing.T) {
 				}
 				said = "hidden sheets left out: " + strings.Join(names, " ") + "\n"
 			}
-			if !reflect.DeepEqual(ints(got.Pages), ints(c.Pages)) || said != c.Printed {
+			if !slices.Equal(got.Pages, c.Pages) || said != c.Printed {
 				t.Errorf("%v, said %q; want %v, %q", got.Pages, said, c.Pages, c.Printed)
 			}
 		})

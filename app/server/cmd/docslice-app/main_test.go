@@ -298,7 +298,7 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 	}
 
 	// The replies sent from the screen go into that WORK.
-	put, err := http.Post(u.String()+"api/documents/1/feedback", "application/json", strings.NewReader(`{"page":1,"flow":2,"said":"x"}`))
+	put, err := http.Post(u.String()+"api/documents/1/feedback", "application/json", strings.NewReader(`{"page":1,"said":"x"}`))
 	if err != nil || put.StatusCode != http.StatusCreated {
 		t.Fatalf("POST a reply: %v, %v; want 201", put, err)
 	}

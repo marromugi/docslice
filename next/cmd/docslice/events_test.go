@@ -431,9 +431,9 @@ func TestNoWorkFolderIsMade(t *testing.T) {
 	}
 }
 
-// A box drawn past the page's size has no JSON form: answer --from prints and exits as before, and its done line is
-// lost whole.
-func TestABoxWithNoJSONFormLosesOnlyItsLine(t *testing.T) {
+// Words on a page are kept and printed with the range each box is named by, check says they are not followed until it is
+// told so, and the lines of events.jsonl hold none of what was written.
+func TestWordsOnAPageAreTakenAndFollowed(t *testing.T) {
 	book := testFile(t, "book.xlsx")
 	if _, err := draw.New("", book); err != nil {
 		t.Skip(err)
@@ -443,20 +443,29 @@ func TestABoxWithNoJSONFormLosesOnlyItsLine(t *testing.T) {
 	run(t, "grid", book, w)
 	write(t, filepath.Join(w, "p1", "areas.json"), `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`)
 	run(t, "build", book, w)
-	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"boxes":[{"at":[0,0,1e308,1e308],"kind":"table"}]}]`)
+	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"said":"A を分ける","boxes":[{"at":[0,0,1,1],"said":"線の文字"},{"at":[0,0,1,1]}]}]`)
 	got := run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
-	want := "pages 3 | not built 1 | doubts 3 on 2 pages\n" +
-		"text cells 18 | written 6 | hidden under a merged cell 0 | in no area 12 | omitted 0 | cells not found in the document 0 | shape texts 3 | shape texts only in a picture 0 | shape texts not found in the document 0 | shapes in no area 5\n" +
-		"answers 1 | taken 0 | written freely 0 | on flows 0 | on areas 1 | left open 0 | refused 0\n" +
-		"drawn over the areas, for the agent to follow (kept in WORK/area_feedback.json; nothing was changed):\n" +
-		"  p1 (p1/drawn.png, areas built now in thin frames)\n" +
-		"    A table A1:M21 over areas 1\n"
-	if got.code != 0 || plain(got.stdout, w) != want || got.stderr != "" {
-		t.Errorf("exit %d\n%s%s\nwant\n%s", got.code, got.stdout, got.stderr, want)
+	want := "words not followed yet: p1 up to 1\n" +
+		"answers 1 | taken 0 | written freely 0 | words on pages 1 | left open 0 | refused 0\n" +
+		"words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):\n" +
+		"  p1 words 1: \"A を分ける\"\n" +
+		"    A A1:M21: \"線の文字\"\n" +
+		"    B A1:M21\n"
+	if got.code != 0 || !strings.HasSuffix(got.stdout, want) || got.stderr != "" {
+		t.Errorf("exit %d\n%s%s\nwant at its end\n%s", got.code, got.stdout, got.stderr, want)
 	}
-	all := runs(t, lines(t, w))
-	if last := all[len(all)-1]; last[0].Cmd != "answer" || !reflect.DeepEqual(eventsOf(last), []string{"start"}) {
-		t.Errorf("last run: %s %v; want answer [start]", last[0].Cmd, eventsOf(last))
+	if got = run(t, "check", book, w, "1"); !strings.Contains(got.stdout, "missing 0") || !strings.Contains(got.stdout, "words not followed yet, up to 1") {
+		t.Errorf("check: %s%s", got.stdout, got.stderr)
+	}
+	if got = run(t, "check", book, w, "1", "--followed", "1"); got.code != 0 || strings.Contains(got.stdout, "not followed") {
+		t.Errorf("check --followed 1: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	if got = run(t, "check", book, w, "1", "--followed", "5"); got.code != 1 || !strings.Contains(got.stderr, "no words 5") {
+		t.Errorf("check --followed 5: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	log, err := os.ReadFile(filepath.Join(w, "events.jsonl"))
+	if err != nil || strings.Contains(string(log), "分ける") || strings.Contains(string(log), "線の文字") {
+		t.Errorf("events.jsonl holds what was written: %v", err)
 	}
 }
 

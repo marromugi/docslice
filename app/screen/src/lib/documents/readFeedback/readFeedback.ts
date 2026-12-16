@@ -15,12 +15,10 @@ export function parseSend(value: unknown): Send | undefined {
 /** Turns a reply as the app answers it into a KeptReply, or undefined when it isn't that shape. */
 export function parseKeptReply(value: unknown): KeptReply | undefined {
   if (!isRecord(value)) return undefined;
-  const { id, target, updatedAt, sent } = value;
+  const { id, target, updatedAt } = value;
   const reply = parseReply(value.reply);
   if (!isWholeNumber(id, 1) || typeof target !== "string" || typeof updatedAt !== "string" || reply === undefined) return undefined;
-  if (sent === null) return { id, target, reply, updatedAt, sent: null };
-  if (!isRecord(sent) || !isWholeNumber(sent.n, 1) || typeof sent.at !== "string") return undefined;
-  return { id, target, reply, updatedAt, sent: { n: sent.n, at: sent.at } };
+  return { id, target, reply, updatedAt };
 }
 
 function parseFeedback(body: unknown): Feedback | undefined {
@@ -30,7 +28,7 @@ function parseFeedback(body: unknown): Feedback | undefined {
   return replies === undefined || sends === undefined ? undefined : { replies, sends };
 }
 
-/** Reads the replies the app keeps for the document with id, the draft's and the sent ones, and its sends. */
+/** Reads the draft of the document with id from the app, and its sends. */
 export function readFeedback(id: number, signal: AbortSignal): Promise<Read<Feedback>> {
   return getJson(`api/documents/${String(id)}/feedback`, signal, parseFeedback);
 }

@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/model"
-	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
 )
@@ -136,35 +134,13 @@ func pageOf(t *testing.T, file string, n int) *model.Page {
 	return p
 }
 
-func builtAreas(raw []struct {
-	N   int
-	Box *[4]float64
-}) []builtArea {
-	var out []builtArea
-	for _, a := range raw {
-		one := builtArea{n: a.N}
-		if a.Box != nil {
-			one.box = &model.Box{X: a.Box[0], Y: a.Box[1], W: a.Box[2], H: a.Box[3]}
-		}
-		out = append(out, one)
-	}
-	return out
-}
-
-// What a box covers is what boxes.where says: the range, the numbered parts of a slide, the areas it overlaps.
+// The range a box covers is the one boxes.where says.
 func TestCoveredIsTheFirstImplementations(t *testing.T) {
 	var cases []struct {
 		File  string
 		Page  int
 		Box   [4]float64
-		Cols  int
-		Areas []struct {
-			N   int
-			Box *[4]float64
-		}
 		Range string
-		Parts []int
-		Over  []int
 	}
 	load(t, "where.json", &cases)
 	pages := map[string]*model.Page{}
@@ -173,79 +149,8 @@ func TestCoveredIsTheFirstImplementations(t *testing.T) {
 		if pages[key] == nil {
 			pages[key] = pageOf(t, c.File, c.Page)
 		}
-		box := model.Box{X: c.Box[0], Y: c.Box[1], W: c.Box[2], H: c.Box[3]}
-		rng, parts := covered(pages[key], box, c.Cols)
-		over := overlapped(box, builtAreas(c.Areas))
-		if rng != c.Range || len(parts)+len(c.Parts) > 0 && !reflect.DeepEqual(parts, c.Parts) || len(over)+len(c.Over) > 0 && !reflect.DeepEqual(over, c.Over) {
-			t.Errorf("%s p%d %v cols %d: %s %v %v; want %s %v %v", c.File, c.Page, c.Box, c.Cols, rng, parts, over, c.Range, c.Parts, c.Over)
-		}
-	}
-}
-
-// What a box says it is to another box or area is read as boxes.relation reads it, and refused in its words.
-func TestRelateIsTheFirstImplementations(t *testing.T) {
-	data, err := os.ReadFile("testdata/relation.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := pyjson.Parse(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	k := parsed.(pyjson.Object)
-	var areas []builtArea
-	for _, v := range k.List("areas") {
-		a := v.(pyjson.Object)
-		n, _ := a.Int("n")
-		one := builtArea{n: n}
-		if b := a.List("box"); b != nil {
-			f := make([]float64, 4)
-			for i := range f {
-				f[i], _ = number(b[i])
-			}
-			one.box = &model.Box{X: f[0], Y: f[1], W: f[2], H: f[3]}
-		}
-		areas = append(areas, one)
-	}
-	page := pageOf(t, "slides.pptx", 1)
-	for _, v := range k.List("cases") {
-		c := v.(pyjson.Object)
-		var boxes []Box
-		for _, b := range k.List("boxes") {
-			o := b.(pyjson.Object)
-			boxes = append(boxes, Box{Letter: o.Text("letter"), Range: o.Text("range")})
-		}
-		what := fmt.Sprintf("relate(%s, %s)", pyjson.Dump(c.Lookup("rel")), pyjson.Dump(c.Lookup("to")))
-		if refused, ok := c.Get("refused"); ok && writtenAsPython(refused.(string)) {
-			t.Run(what, func(t *testing.T) { t.Skip(differsWriting, refused) })
-			continue
-		}
-		err := relate(page, 12, areas, boxes, 1, c.Lookup("rel"), c.Lookup("to"))
-		if refused, ok := c.Get("refused"); ok {
-			if err == nil || err.Error() != refused {
-				t.Errorf("%s: %v; want it refused: %s", what, err, refused)
-			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("%s: %v", what, err)
-			continue
-		}
-		made := c.Lookup("made").(pyjson.Object)
-		b := boxes[1]
-		got := pyjson.Object{}
-		if b.As != "" {
-			var to, rng any = b.ToArea, nil
-			if b.ToBox != "" {
-				to = b.ToBox
-			}
-			if b.ToRange != nil {
-				rng = *b.ToRange
-			}
-			got = pyjson.Object{{Key: "as", Value: b.As}, {Key: "to", Value: to}, {Key: "to_range", Value: rng}}
-		}
-		if pyjson.Dump(got) != pyjson.Dump(made) {
-			t.Errorf("%s = %s, want %s", what, pyjson.Dump(got), pyjson.Dump(made))
+		if got := covered(pages[key], model.Box{X: c.Box[0], Y: c.Box[1], W: c.Box[2], H: c.Box[3]}); got != c.Range {
+			t.Errorf("%s p%d %v: %s; want %s", c.File, c.Page, c.Box, got, c.Range)
 		}
 	}
 }
@@ -266,7 +171,6 @@ var differs = map[string]string{
 	"flow-3-q1 \"１\"":      "differs from the first implementation: an option's number in full-width digits is read as the digit, so １ accepts; Python takes only the text \"1\" as accept, and refuses １ as setting the first option's empty value",
 	"flow-3-q1 \"٣\"":      "differs from the first implementation: an option's number in other scripts' digits (٣) is not read as a number; Python's isdigit and int take it",
 	"loose-4 \"into=0\"":   "differs from the first implementation: into=0 is refused, the area 0 being no area; Python keeps the answer with the area 0",
-	"replies 4":            "differs from the first implementation: a page that is not a number is refused as \"'x' is not a number\"; Python says \"invalid literal for int() with base 10: 'x'\"",
 }
 
 func skipIfDiffers(t *testing.T, name string) {
@@ -425,7 +329,7 @@ type repliesCase struct {
 	Written map[string]string
 }
 
-var repliesFiles = []string{"feedback.json", "area_feedback.json", "p1/answers.json", "document.md", "doubts.json"}
+var repliesFiles = []string{"p1/answers.json", "document.md", "doubts.json"}
 
 // TakeReplies takes, keeps and refuses replies as cmd_answer --from does, and joins the pages again. Building a page
 // again stops before anything is drawn, as in TestAnswerReadsAsTheFirstImplementation.
@@ -449,8 +353,8 @@ func repliesOne(t *testing.T, i int, c repliesCase) {
 			t.Fatalf("case %d: %v", i, err)
 		}
 		sameFiles(t, fmt.Sprint("case ", i), dir, c.Written, repliesFiles)
-		said := fmt.Sprintf("answers %d | taken %d | written freely %d | on flows %d | on areas %d | left open %d | refused %d\n",
-			taken.Replies, taken.Answers, len(taken.Noted), len(taken.OnFlows), len(taken.OnAreas), taken.LeftOpen, len(taken.Refused))
+		said := fmt.Sprintf("answers %d | taken %d | written freely %d | words on pages %d | left open %d | refused %d\n",
+			taken.Replies, taken.Answers, len(taken.Noted), len(taken.Words), taken.LeftOpen, len(taken.Refused))
 		for _, r := range taken.Refused {
 			said += "  " + r + "\n"
 		}

@@ -1,11 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -118,7 +116,7 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	a := newFeedbackApp(t)
 	const fb = "/api/documents/1/feedback"
 	answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","answer":"into","area":2}`, http.StatusCreated)
-	answer(t, a.h, "POST", fb, `{"page":2,"flow":3,"said":"線が違う"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]}`, http.StatusCreated)
 	got := answer(t, a.h, "POST", fb, `{"page":1,"id":"loose","said":"思ったこと"}`, http.StatusOK)
 	if want := jsonOf(t, `{"reply":{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null}}`); !reflect.DeepEqual(without(got), want) {
 		t.Errorf("a reply that takes the place of another = %v, want %v", without(got), want)
@@ -126,12 +124,10 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339Nano, got["reply"].(map[string]any)["updatedAt"].(string)); err != nil {
 		t.Errorf("updatedAt: %v", err)
 	}
-	answer(t, a.h, "POST", fb, `{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""}`, http.StatusCreated)
 
 	got = answer(t, a.h, "GET", fb, "", http.StatusOK)
 	draft := `[{"id":1,"target":"p1 doubt loose","reply":{"page":1,"id":"loose","said":"思ったこと"},"sent":null},
-		{"id":2,"target":"p2 flow 3","reply":{"page":2,"flow":3,"said":"線が違う"},"sent":null},
-		{"id":3,"target":"p2 areas","reply":{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""},"sent":null}]`
+		{"id":2,"target":"p2 words","reply":{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]},"sent":null}]`
 	if want := jsonOf(t, `{"replies":`+draft+`,"sends":[]}`); !reflect.DeepEqual(without(got), want) {
 		t.Errorf("GET feedback = %v, want %v", without(got), want)
 	}
@@ -148,8 +144,7 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := jsonOf(t, `[{"page":2,"boxes":[{"kind":"table","at":[0,0,0.5,0.5],"said":"表","as":"on","to":1}],"said":""},
-		{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"flow":3,"said":"線が違う"}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
+	if want := jsonOf(t, `[{"page":1,"id":"loose","said":"思ったこと"},{"page":2,"said":"線が違う","boxes":[{"at":[0,0,0.5,0.5],"said":"表"}]}]`); !reflect.DeepEqual(jsonOf(t, string(data)), want) {
 		t.Errorf("the file sent holds %s", data)
 	}
 
@@ -166,7 +161,7 @@ func TestADraftIsKeptThenSentIntoWORK(t *testing.T) {
 		t.Errorf("the second send = %v", s)
 	}
 	got = answer(t, a.h, "GET", fb, "", http.StatusOK)
-	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 4 || len(s) != 2 || s[0].(map[string]any)["line"] != line {
+	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 0 || len(s) != 2 || s[0].(map[string]any)["line"] != line {
 		t.Errorf("GET feedback after two sends = %v", got)
 	}
 }
@@ -190,8 +185,8 @@ func TestADraftIsDeletedReplyByReplyOrWhole(t *testing.T) {
 		t.Errorf("DELETE the draft = %v, want deleted 1", got)
 	}
 	got := answer(t, a.h, "GET", fb, "", http.StatusOK)
-	if r := got["replies"].([]any); len(r) != 1 || r[0].(map[string]any)["id"] != 1.0 {
-		t.Errorf("after deleting: %v, want the sent reply only", r)
+	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 0 || len(s) != 1 {
+		t.Errorf("after deleting: %v, want no reply and the send", got)
 	}
 	if got := answer(t, a.h, "GET", "/api/documents/2/feedback", "", http.StatusOK); len(got["replies"].([]any)) != 1 {
 		t.Errorf("another document's draft: %v, want it untouched", got)
@@ -201,11 +196,11 @@ func TestADraftIsDeletedReplyByReplyOrWhole(t *testing.T) {
 func TestAReplyTheCLIWouldNotTakeIsRefused(t *testing.T) {
 	a := newFeedbackApp(t)
 	const fb = "/api/documents/1/feedback"
-	refused(t, a.h, "POST", fb, `{"page":1,"flow":2}`, http.StatusBadRequest, "needs said")
+	refused(t, a.h, "POST", fb, `{"page":1}`, http.StatusBadRequest, "needs said")
 	refused(t, a.h, "POST", fb, `not json`, http.StatusBadRequest, "one JSON object")
 	sized := func(n int) string {
-		const around = `{"page":1,"flow":2,"said":""}`
-		return `{"page":1,"flow":2,"said":"` + strings.Repeat("x", n-len(around)) + `"}`
+		const around = `{"page":1,"said":""}`
+		return `{"page":1,"said":"` + strings.Repeat("x", n-len(around)) + `"}`
 	}
 	refused(t, a.h, "POST", fb, sized(maxReplyBytes+1), http.StatusRequestEntityTooLarge, "at most 1 MiB")
 	if got := answer(t, a.h, "GET", fb, "", http.StatusOK); len(got["replies"].([]any)) != 0 {
@@ -219,7 +214,7 @@ func TestFeedbackOfNoSuchDocument(t *testing.T) {
 	for _, id := range []string{"3", "x"} {
 		fb := "/api/documents/" + id + "/feedback"
 		refused(t, a.h, "GET", fb, "", http.StatusNotFound, "there is no such document")
-		refused(t, a.h, "POST", fb, `{"page":1,"flow":2,"said":"x"}`, http.StatusNotFound, "there is no such document")
+		refused(t, a.h, "POST", fb, `{"page":1,"said":"x"}`, http.StatusNotFound, "there is no such document")
 		refused(t, a.h, "DELETE", fb, "", http.StatusNotFound, "there is no such document")
 		refused(t, a.h, "DELETE", fb+"/1", "", http.StatusNotFound, "there is no such document")
 		refused(t, a.h, "POST", fb+"/send", "", http.StatusNotFound, "there is no such document")
@@ -249,96 +244,46 @@ func TestSendingNeedsTheFileAndAWORKToWriteIn(t *testing.T) {
 	}
 }
 
-// One page's boxes, sent again and again as the screen sends them: each time the CLI is left with the boxes of that send,
-// which hold those carried over from the sends before, and a box at the very place of area 2 is over area 2 alone. The
-// screen's DocumentScreen.test.tsx makes the same replies from what a person does. Skips where the CLI can't draw sheets.
-func TestWhatIsSentAgainIsWhatTheCLIKeeps(t *testing.T) {
+// What is written on a page reaches the CLI's words.json; a send keeps the words of the one before it.
+func TestWhatIsSentIsWhatTheCLIKeeps(t *testing.T) {
 	built := clitest.Build(t).BuildBook(t)
-	for _, steps := range []string{"sent-again.json", "page-words.json", "area-kind.json"} {
-		t.Run(steps, func(t *testing.T) { sentInTurn(t, built, steps) })
-	}
-}
-
-func sentInTurn(t *testing.T, built clitest.Document, file string) {
-	data, err := os.ReadFile(filepath.Join("testdata", file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var steps []struct {
-		Does  string
-		Reply json.RawMessage
-	}
-	if err := json.Unmarshal(data, &steps); err != nil {
-		t.Fatal(err)
-	}
 	a := newFeedbackApp(t)
 	if err := os.CopyFS(a.doc.Work, os.DirFS(built.Work)); err != nil {
 		t.Fatal(err)
 	}
 	built.Work = a.doc.Work
-	areas := pageAreas(t, built, 1)
-	place, err := json.Marshal(areas[0].Box)
-	if err != nil {
-		t.Fatal(err)
-	}
-	size, box := built.PageSize(t, 1), *areas[1].Box
-	onArea2, err := json.Marshal([4]float64{box[0] / size[0], box[1] / size[1], box[2] / size[0], box[3] / size[1]})
-	if err != nil {
-		t.Fatal(err)
-	}
-	atArea2 := 0
-	for _, step := range steps {
-		// The screen's test has areas 1 and 2 elsewhere than the book.
-		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[10, 5, 80, 10]"), place)
-		step.Reply = bytes.ReplaceAll(step.Reply, []byte("[0.1, 0.4, 0.4, 0.5]"), onArea2)
-		answer(t, a.h, "POST", "/api/documents/1/feedback", string(step.Reply), http.StatusCreated)
+	for i, reply := range []string{
+		`{"page":1,"said":"表を分ける","boxes":[{"at":[0,0,0.5,0.5],"said":"これは表"},{"at":[0.5,0.5,0.5,0.5],"said":""}]}`,
+		`{"page":1,"said":"","boxes":[{"at":[0,0,1,1],"said":"線の文字を別にする"}]}`,
+	} {
+		answer(t, a.h, "POST", "/api/documents/1/feedback", reply, http.StatusCreated)
 		sent := answer(t, a.h, "POST", "/api/documents/1/feedback/send", "", http.StatusCreated)["send"].(map[string]any)["file"].(string)
-		if written, err := os.ReadFile(sent); err != nil || bytes.Contains(written, []byte("takenBack")) || bytes.Contains(written, []byte("toArea")) {
-			t.Errorf("%s: the file for the CLI holds the app's own members (%v): %s", step.Does, err, written)
+		if got, err := built.Answer(t, sent); err != nil || got.Refused != 0 || len(got.Words) != 1 {
+			t.Fatalf("the CLI did not take %s: %v\n%s", reply, err, got.Printed)
 		}
-		got, err := built.Answer(t, sent)
-		if err != nil || got.Refused != 0 || len(got.OnAreas) != 1 {
-			t.Fatalf("%s: the CLI did not take it in: %v\n%s", step.Does, err, got.Printed)
-		}
-		var want clitest.OverAreas
-		if err := json.Unmarshal(step.Reply, &want); err != nil {
-			t.Fatal(err)
-		}
-		for i := range want.Boxes {
-			want.Boxes[i].Letter = string(rune('A' + i))
-		}
-		kept := built.AreaFeedback(t)
-		if len(kept) != 1 {
-			t.Fatalf("%s: area_feedback.json holds %d pages, want 1", step.Does, len(kept))
-		}
-		var sentAt struct {
-			Boxes []struct{ At json.RawMessage }
-		}
-		if err := json.Unmarshal(step.Reply, &sentAt); err != nil {
-			t.Fatal(err)
-		}
-		for i := range want.Boxes { // a note on area 2 lies on it as it is, in its kind: the CLI keeps it as asking for no kind
-			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) && want.Boxes[i].Kind == areas[1].Kind {
-				want.Boxes[i].Kind = "?"
-			}
-		}
-		for i := range kept[0].Boxes { // told apart by what was said and linked; where other boxes land is reply's test
-			b := &kept[0].Boxes[i]
-			if i < len(sentAt.Boxes) && bytes.Equal(sentAt.Boxes[i].At, onArea2) {
-				atArea2++
-				if !reflect.DeepEqual(b.Over, []int{2}) || !near(b.Box, box) {
-					t.Errorf("%s: box %s, sent at area 2 (%v), is at %v over %v", step.Does, b.Letter, box, b.Box, b.Over)
-				}
-			}
-			b.Box, b.Over = [4]float64{}, nil
-		}
-		if g, w := fmt.Sprintf("%+v", kept[0]), fmt.Sprintf("%+v", want); g != w {
-			t.Errorf("%s: area_feedback.json holds\n%s, want\n%s", step.Does, g, w)
+		if kept := built.PageWords(t, 1); len(kept) != i+1 {
+			t.Fatalf("after send %d words.json holds %+v", i+1, kept)
 		}
 	}
-	if bytes.Contains(data, []byte("[0.1, 0.4, 0.4, 0.5]")) && atArea2 == 0 {
-		t.Errorf("%s has boxes at the screen's area 2, and none was sent at the book's", file)
+	kept := built.PageWords(t, 1)
+	if a, b := kept[0], kept[1]; a.Said != "表を分ける" || len(a.Boxes) != 2 || a.Boxes[0].Said != "これは表" || a.Boxes[1].Said != "" ||
+		b.Said != "" || len(b.Boxes) != 1 || b.Boxes[0].Said != "線の文字を別にする" {
+		t.Errorf("words.json holds %+v", kept)
 	}
+}
+
+// A page with boxes and nothing written keeps the whole draft from being sent.
+func TestBoxesWithNothingWrittenAreNotSent(t *testing.T) {
+	a := newFeedbackApp(t)
+	const fb = "/api/documents/1/feedback"
+	answer(t, a.h, "POST", fb, `{"page":1,"said":"x"}`, http.StatusCreated)
+	answer(t, a.h, "POST", fb, `{"page":2,"said":"","boxes":[{"at":[0,0,1,1],"said":""}]}`, http.StatusCreated)
+	refused(t, a.h, "POST", fb+"/send", "", http.StatusConflict, "page 2 has boxes and no words")
+	if got := answer(t, a.h, "GET", fb, "", http.StatusOK); len(got["replies"].([]any)) != 2 || len(got["sends"].([]any)) != 0 {
+		t.Errorf("after the refused send: %v, want the draft as it was", got)
+	}
+	answer(t, a.h, "POST", fb, `{"page":2,"said":"","boxes":[{"at":[0,0,1,1],"said":"y"}]}`, http.StatusOK)
+	answer(t, a.h, "POST", fb+"/send", "", http.StatusCreated)
 }
 
 func TestTheLineQuotesPathsAsTheListScreenDoes(t *testing.T) {
@@ -393,8 +338,8 @@ func TestFeedbackRoutesKeepTheTokenHostAndHeaders(t *testing.T) {
 		}
 	}
 	got := answer(t, a.h, "GET", "/api/documents/1/feedback", "", http.StatusOK)
-	if r := got["replies"].([]any); len(r) != 1 || r[0].(map[string]any)["sent"] == nil {
-		t.Errorf("after the refused calls and the passed ones: %v, want the one reply sent", r)
+	if r, s := got["replies"].([]any), got["sends"].([]any); len(r) != 0 || len(s) != 1 {
+		t.Errorf("after the refused calls and the passed ones: %v, want one send and an empty draft", got)
 	}
 }
 
@@ -435,7 +380,7 @@ func TestFeedbackRoutesReportFailuresWithoutTheirCause(t *testing.T) {
 	docs := documents{docs: []store.Document{{ID: 1, Name: "book.xlsx", File: "/d/book.xlsx", Work: t.TempDir()}}}
 	routes := []struct{ method, path, body, said string }{
 		{"GET", "/api/documents/1/feedback", "", "could not be read from the database"},
-		{"POST", "/api/documents/1/feedback", `{"page":1,"flow":2,"said":"x"}`, "could not be saved"},
+		{"POST", "/api/documents/1/feedback", `{"page":1,"said":"x"}`, "could not be saved"},
 		{"DELETE", "/api/documents/1/feedback/1", "", "could not be saved"},
 		{"DELETE", "/api/documents/1/feedback", "", "could not be saved"},
 		{"POST", "/api/documents/1/feedback/send", "", "could not be recorded"},
@@ -469,14 +414,4 @@ func TestAReplyThatCanNotBeReadIsRefused(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "could not be read") {
 		t.Errorf("a body that fails: %d %q, want 400", w.Code, w.Body)
 	}
-}
-
-// near says whether two places on a page are the same but for rounding in turning one into fractions of the page and back.
-func near(a, b [4]float64) bool {
-	for i := range a {
-		if d := a[i] - b[i]; d > 1e-6 || d < -1e-6 {
-			return false
-		}
-	}
-	return true
 }

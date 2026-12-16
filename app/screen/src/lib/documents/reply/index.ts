@@ -1,2 +1,2 @@
 export { parseReply, replyBody, targetOf } from "./reply";
-export type { AreasReply, At, DrawnBox, Reply, ToArea } from "./type";
+export type { At, Reply, WordsBox, WordsReply } from "./type";

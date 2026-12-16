@@ -85,4 +85,20 @@ func TestTheCLILeavesAnEditedPage(t *testing.T) {
 	if p, err := f.Page(1); err != nil || *p.Markdown != "by hand\n" {
 		t.Errorf("after a refused build: %+v %v", p, err)
 	}
+	if p, err := f.Page(1); err != nil || p.Check != nil {
+		t.Errorf("a page that was not checked: %+v %v", p.Check, err)
+	}
+	if out, err := cli.Run("check", doc.File, doc.Work, "1"); err != nil {
+		t.Fatalf("docslice check: %v\n%s", err, out)
+	}
+	edited, err := f.Page(1)
+	if err != nil || edited.Check == nil || !edited.Check.Current || len(edited.Check.Missing) == 0 || edited.Check.Missing[0].Text == "" || edited.Check.Missing[0].Built == 0 {
+		t.Fatalf("what check found of a page that lost its texts: %+v %v", edited.Check, err)
+	}
+	if err := f.EditPage(1, PageMark("by hand\n"), "again\n"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := f.Page(1); err != nil || p.Check == nil || p.Check.Current {
+		t.Errorf("what check found, after another edit: %+v %v", p.Check, err)
+	}
 }
