@@ -24,3 +24,16 @@ func TestGridLine(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildTakesEditedOverwriteAndNothingElse(t *testing.T) {
+	a, err := parse([]string{"build", "f", "w", "--edited", "overwrite"})
+	if err != nil || a.said["edited"] != "overwrite" {
+		t.Errorf("--edited overwrite: %v %v", a.said, err)
+	}
+	if _, err := parse([]string{"build", "f", "w", "--edited", "keep"}); err == nil || err.Error() != "argument --edited: invalid choice: 'keep'" {
+		t.Errorf("--edited keep: %v", err)
+	}
+	if _, err := parse([]string{"grid", "f", "w", "--edited", "overwrite"}); err == nil {
+		t.Error("grid took --edited")
+	}
+}

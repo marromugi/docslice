@@ -168,6 +168,8 @@ Excel の非表示のシートを読むかどうかは `--hidden include|skip`�
 
 `grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。`DOCSLICE_OFFICE` を変えると、シートではグラフを描くプログラムが、スライドと Word の文書では（描き手を名前で選んでいなければ）描き手が変わるので、前の作業フォルダの `grid`、`build`、`answer` は止まる。Word の文書の `document` と `arrange` は、作業フォルダの印にある描き手で描くので、これだけでは止まらない。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
+page.md は手で仕上げてよい。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` には手直しが出る。`arranged.md` は領域から作り直すので、手直しは出ない。
+
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 
 ```bash
@@ -189,6 +191,7 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 | `shapes.md`、`pN/shape_K.md` | コメントのある領域の一覧と、エージェントが書いた領域ごとの整形 |
 | `doubts.json` | 残っている怪しい所と、文字の数の確かめ |
 | `pN/page.md`、`pN/area_K.png`、`pN/note_K.png` | ページごとの文書と、図の絵、脚注になった絵 |
+| `pN/page.md.sha256` | `build` が最後に書いた page.md の指紋。page.md が手で直されたかを見分ける |
 | `pN/flow_K.json`、`pN/flow_K.svg` | フロー図の構造（レーンとその入れ子・箱とそのレーン・線と、それぞれの出どころ）と、そこから描き直した図 |
 | `images/` | フロー図の箱に付いている絵 |
 
