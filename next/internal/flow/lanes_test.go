@@ -280,3 +280,19 @@ func TestALanesAnswerDecidesTheLayoutsLanesToo(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLanesAsTheyStandAreTheLanesMadeWithoutAnAnswer(t *testing.T) {
+	p := layoutLanesPage()
+	p.Shapes = append(p.Shapes[2:], rect("c", "メモ", 40, 480, 60, 30)) // reached by no line, further left than the boxes
+	f := build(t, p, nil)
+	q := lanesQuestion(f)
+	if q == nil {
+		t.Fatal("not asked")
+	}
+	if got := mermaidOf(f); strings.Contains(got, "subgraph") {
+		t.Fatalf("lanes made:\n%s", got)
+	}
+	if !strings.Contains(q.Options[0].Says, "レーンは無い") {
+		t.Errorf("the first option says %q, but no lane is made", q.Options[0].Says)
+	}
+}

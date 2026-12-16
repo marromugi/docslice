@@ -158,6 +158,7 @@ type building struct {
 	headed    []*model.Shape // the shapes that head the lanes read
 	lanesSaid bool           // the lanes question is answered
 	picked    bool           // the lanes question's answer picks the headers, those of the layout among them
+	laid      []*head        // the layout's texts that may head a lane, as the lanes question numbers them
 
 	picks     []pick // what the lines question numbers
 	linesSaid bool   // the lines question is answered
@@ -982,6 +983,7 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 		return false
 	}
 	laid := b.laidHeads()
+	b.laid = laid
 	b.heads = beside(append(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), laid...), past[1], past[0])
 	var mine []*head
 	for _, h := range b.heads {
@@ -989,12 +991,10 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 			mine = append(mine, h)
 		}
 	}
-	read := append(lanesOf(mine, past[1], past[0], parted), lanesOf(laid, past[1], past[0], nil)...)
-	lanes := b.lanesSaidOr(read, past[1], past[0])
-	if !b.picked { // the layout's lanes are made once the boxes are, from where they stand
-		lanes = slices.DeleteFunc(lanes, func(l *lane) bool { return slices.Contains(laid, l.by) })
+	own := b.lanesSaidOr(lanesOf(mine, past[1], past[0], parted), past[1], past[0]) // the layout's are made once the boxes are, from where they stand
+	if !b.picked {
+		own = slices.DeleteFunc(own, func(l *lane) bool { return slices.Contains(laid, l.by) })
 	}
-	own := lanes
 	if len(own) == 0 {
 		return shapes
 	}
@@ -1229,9 +1229,15 @@ func (b *building) walk() {
 		for _, n := range b.nodes {
 			left, top = math.Min(left, n.box.Centre().X), math.Min(top, n.box.Centre().Y)
 		}
-		laid = b.laidHeads()
+		laid = b.laid
+		if laid == nil {
+			laid = b.laidHeads()
+		}
 	}
-	b.bands = append(lanesOf(laid, left, top, nil), b.bands...)
+	made := lanesOf(laid, left, top, nil)
+	b.laneHeads = append(b.laneHeads, numbersOf(made, b.heads)...)
+	slices.Sort(b.laneHeads)
+	b.bands = append(made, b.bands...)
 	for _, l := range b.bands { // a lane that others are within is said through them
 		holdsOthers := false
 		for _, o := range b.bands {
