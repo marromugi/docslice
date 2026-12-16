@@ -67,7 +67,7 @@ func entries(t *testing.T, dir string) []string {
 }
 
 func TestAddKeepsTheFileBesideAnEmptyWorkFolder(t *testing.T) {
-	for name, part := range map[string]string{"book.xlsx": "xl/workbook.xml", "deck.pptx": "ppt/presentation.xml", "表 1.XLSX": "xl/workbook.xml"} {
+	for name, part := range map[string]string{"book.xlsx": "xl/workbook.xml", "deck.pptx": "ppt/presentation.xml", "letter.docx": "word/document.xml", "表 1.XLSX": "xl/workbook.xml"} {
 		t.Run(name, func(t *testing.T) {
 			u, dir, st := uploads(t)
 			content := zipped(t, "[Content_Types].xml", part)
@@ -209,7 +209,7 @@ func TestAddRefusesAnythingElse(t *testing.T) {
 		"another extension":          {"notes.txt", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},
 		"an old Excel file":          {"book.xls", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},
 		"a macro workbook":           {"book.xlsm", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},
-		"a Word file":                {"letter.docx", func(t *testing.T) []byte { return zipped(t, "word/document.xml") }},
+		"a Word file of old":         {"letter.doc", func(t *testing.T) []byte { return zipped(t, "word/document.xml") }},
 		"no extension":               {"book", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},
 		"no name":                    {"", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},
 		"a folder for a name":        {"docs/", func(t *testing.T) []byte { return zipped(t, "xl/workbook.xml") }},

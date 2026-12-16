@@ -1,10 +1,10 @@
-// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones,
-// reads how their runs of the docslice CLI went from each one's WORK/events.jsonl, and shows what the CLI left in each
-// one's WORK for its pages, and keeps people's replies to it as a draft until they send them into WORK for the CLI to
-// take in. It listens on 127.0.0.1 at a random port and prints the one URL that opens it; that URL carries a token made anew on every run. Uploaded files
-// and their WORK folders are kept in the folder documents beside the database.
+// Command docslice-app is docslice's screen: a local web app that lists the documents it knows, takes new ones, shows
+// what was written of each page beside the page, and keeps what the person says of it in the document's WORK folder,
+// for the agent to act on. It listens on 127.0.0.1 at a random port and prints the one URL that opens it; that URL
+// carries a token made anew on every run. Uploaded files and their WORK folders are kept in the folder documents beside
+// the database.
 //
-// With add it only records FILE and the WORK folder it is sliced in, both left where they are, whether or not the app
+// With add it only records FILE and the WORK folder its documents are written in, both left where they are, whether or not the app
 // is running.
 //
 //	docslice-app [-db PATH]
@@ -28,7 +28,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/marromugi/docslice/app/internal/events"
 	"github.com/marromugi/docslice/app/internal/server"
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/app/internal/upload"
@@ -100,7 +99,7 @@ func openStore(ctx context.Context, dbPath string) (*store.Store, string, error)
 	return st, folder, nil
 }
 
-// add records file and the WORK folder it is sliced in, making the folder when missing, and says on out what it did.
+// add records file and the WORK folder its documents are written in, making the folder when missing, and says on out what it did.
 func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
 	file, err := filepath.Abs(file)
 	if err != nil {
@@ -166,15 +165,6 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	}
 	defer st.Close()
 
-	watching, stopWatching := context.WithCancel(ctx)
-	watched := make(chan struct{})
-	go func() {
-		defer close(watched)
-		(&events.Watcher{Records: st, Every: time.Second}).Run(watching)
-	}()
-	// Runs before st.Close: the database stays open until the watcher is done with it.
-	defer func() { stopWatching(); <-watched }()
-
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen on 127.0.0.1: %w", err)
@@ -182,7 +172,7 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Feedback: st, Folders: st, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,

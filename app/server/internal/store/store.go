@@ -1,5 +1,5 @@
-// Package store keeps the app's own records in SQLite. The contents of a document stay in its WORK folder; the
-// database points at it, and holds the replies people write until they are sent into it.
+// Package store keeps the app's own records in SQLite. The contents of a document, and what is said of them, stay in its
+// WORK folder; the database points at it.
 package store
 
 import (
@@ -57,6 +57,9 @@ type NameTakenError struct {
 func (e *NameTakenError) Error() string {
 	return fmt.Sprintf("folder %q already holds a document named %s", e.Folder, e.Name)
 }
+
+// ErrNoDocument is returned for a document the database doesn't hold.
+var ErrNoDocument = errors.New("no such document")
 
 // Store is the app's database.
 type Store struct {
@@ -223,7 +226,7 @@ func (s *Store) SetFolder(ctx context.Context, id int64, folder string) (Documen
 	return d, nil
 }
 
-// Delete takes document id out of the database, with its runs and the replies to it; ErrNoDocument when there is none.
+// Delete takes document id out of the database; ErrNoDocument when there is none.
 // Nothing on disk changes.
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
