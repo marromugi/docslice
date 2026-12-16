@@ -7,7 +7,14 @@ export type WordsBox = { at: At; said: string };
 /** One reply as `docslice answer --from` reads it, told apart by `on`. */
 export type Reply =
   | { on: "answer"; page: number; id: string; answer: string; area?: number; kind?: string }
-  | { on: "said"; page: number; id: string; said: string }
+  | {
+      on: "said";
+      page: number;
+      id: string;
+      said: string;
+      /** The doubt as the person read it; undefined in a draft kept before replies held it. */
+      what?: string;
+    }
   | {
       on: "words";
       page: number;

@@ -34,7 +34,7 @@ export function useDoubtCard(doubt: Doubt, page: number, areas: readonly number[
     write: setText,
     canKeep: text.trim() !== "" && !(draft?.on === "said" && draft.said === text.trim()),
     keep: () => {
-      onAnswer({ on: "said", page, id: doubt.id, said: text.trim() });
+      onAnswer({ on: "said", page, id: doubt.id, said: text.trim(), what: doubt.what });
     },
     drafted: draft === undefined ? null : draft.on === "answer" ? answerLabel(draft) : draft.on === "said" ? `Note: ${draft.said}` : null,
   };

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -146,7 +148,7 @@ func TestAnAnswerOnAPageChangedByHandIsKeptAsWords(t *testing.T) {
 			t.Errorf("%s: %+v", c.reply, got)
 		}
 	}
-	got := taking(t, file, folder, `[{"page": 1, "id": "loose", "answer": "merge"}, {"page": 1, "id": "loose", "answer": "into", "area": 9}, {"page": 1, "id": "gone", "said": "x"}, {"page": 1, "id": "loose"}]`)
+	got := taking(t, file, folder, `[{"page": 1, "id": "loose", "answer": "merge"}, {"page": 1, "id": "loose", "answer": "into", "area": 9}, {"page": 1, "id": "gone", "answer": "accept"}, {"page": 1, "id": "loose"}]`)
 	if len(got.Refused) != 3 || got.LeftOpen != 1 || len(got.Words) != 0 {
 		t.Errorf("answers the doubt does not take: %+v", got)
 	}
@@ -210,8 +212,8 @@ func TestWordsMarkAPageBuiltWithNoMark(t *testing.T) {
 // open until they are followed.
 func TestWordsBesideADoubtAreNotAnAnswer(t *testing.T) {
 	folder := builtFolder(t, "")
-	got, err := TakeReplies(testFile(t, "book.xlsx"), folder, "", []byte(`[{"page": 1, "id": "loose", "said": "この文字は表の注記"}, {"page": 1, "id": "gone-1", "said": "z"}]`))
-	if err != nil || len(got.Words) != 1 || len(got.Refused) != 1 || !strings.Contains(got.Refused[0], "no open doubt 'gone-1'") {
+	got, err := TakeReplies(testFile(t, "book.xlsx"), folder, "", []byte(`[{"page": 1, "id": "loose", "said": "この文字は表の注記"}]`))
+	if err != nil || len(got.Words) != 1 || len(got.Refused) != 0 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if words := wordsOf(t, folder); len(words) != 1 || words[0].Said != "この文字は表の注記" || words[0].Doubt == nil || words[0].Doubt.ID != "loose" {
@@ -222,6 +224,50 @@ func TestWordsBesideADoubtAreNotAnAnswer(t *testing.T) {
 	}
 	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 1 {
 		t.Errorf("open doubts %v, %v", open, err)
+	}
+}
+
+// A note beside a doubt that is closed, or whose id another doubt has now, is kept with the doubt as the person read it,
+// and following it closes no other doubt.
+func TestWordsBesideAClosedDoubtAreKept(t *testing.T) {
+	folder := builtFolder(t, "")
+	file := testFile(t, "book.xlsx")
+	open, err := openDoubts(folder.Page(1))
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open doubts %v, %v", open, err)
+	}
+	what := open[0].Text("what")
+	taking(t, file, folder, `[{"page": 1, "id": "loose", "said": "開"}]`)
+	replies := `[{"page": 1, "id": "loose", "said": "別", "what": "前の質問"}, {"page": 1, "id": "gone-1", "said": "閉"}]`
+	for range 2 { // sent again, they take the place of those kept
+		if got := taking(t, file, folder, replies); len(got.Words) != 2 || len(got.Refused) != 0 {
+			t.Fatalf("%+v", got)
+		}
+	}
+	var on []work.Asked
+	for _, w := range wordsOf(t, folder) {
+		on = append(on, *w.Doubt)
+	}
+	if want := []work.Asked{{ID: "loose", What: what, Picture: "doubt_loose.png"}, {ID: "loose", What: "前の質問"}, {ID: "gone-1"}}; !slices.Equal(on, want) {
+		t.Errorf("kept on %+v, want %+v", on, want)
+	}
+	if err := work.KeepWords(folder.Page(1), wordsOf(t, folder)[1:]); err != nil {
+		t.Fatal(err)
+	}
+	if err := followedUpTo(folder.Page(1), 5); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 1 {
+		t.Errorf("open doubts %v, %v; want the other one still open", open, err)
+	}
+	if got := taking(t, file, folder, `[{"page": 1, "id": "loose", "said": "同じ", "what": `+strconv.Quote(what)+`}]`); got.Words[0].Doubt.Picture != "doubt_loose.png" {
+		t.Errorf("on the open doubt: %+v", got.Words[0].Doubt)
+	}
+	if err := followedUpTo(folder.Page(1), 6); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 0 {
+		t.Errorf("open doubts %v, %v; want none", open, err)
 	}
 }
 

@@ -471,7 +471,7 @@ it("puts the answer picked, and then a note written beside the doubt, in the dra
   expect(await card.findByText("Nothing for this doubt is in the draft.")).toBeDefined();
   expect(changes()).toEqual([
     ["POST", { page: 1, id: "flow-2-n2", answer: "2" }],
-    ["POST", { page: 1, id: "flow-2-n2", said: "どちらでもない" }],
+    ["POST", { page: 1, id: "flow-2-n2", said: "どちらでもない", what: "どれが箱の名前ですか" }],
     "DELETE api/documents/7/feedback/1",
   ]);
 });

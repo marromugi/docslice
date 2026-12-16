@@ -3,7 +3,6 @@ package steps
 import (
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 
@@ -106,8 +105,27 @@ func saidOfPage(file string, folder work.Folder, drawerName string, page int, r 
 	return keepWords(folder, page, one, pic)
 }
 
-// saidOfDoubt keeps an answer to a doubt of a page changed by hand, or a note beside it, as words on the page.
-func saidOfDoubt(folder work.Folder, ask AnswerAsk, note string) (*PageSaid, error) {
+// noteOnDoubt keeps what a person wrote beside a doubt as words on the page, whether or not the doubt is still open.
+// what is the doubt as the person read it, "" when the reply does not say.
+func noteOnDoubt(folder work.Folder, page int, id, what, note string) (*PageSaid, error) {
+	out := folder.Page(page)
+	open, err := openDoubts(out)
+	if err != nil {
+		return nil, err
+	}
+	on := &work.Asked{ID: id, What: what}
+	for _, o := range open {
+		if o.Text("id") == id && (what == "" || o.Text("what") == what) {
+			on.What, on.Picture = o.Text("what"), doubtPictureFile(id)
+		}
+	}
+	return keepWords(folder, page, work.Words{Said: note, Boxes: []work.Place{}, Doubt: on}, nil)
+}
+
+func doubtPictureFile(id string) string { return "doubt_" + id + ".png" }
+
+// answerAsWords keeps an answer to an open doubt of a page changed by hand as words on the page.
+func answerAsWords(folder work.Folder, ask AnswerAsk) (*PageSaid, error) {
 	out := folder.Page(ask.Page)
 	open, err := openDoubts(out)
 	if err != nil {
@@ -123,21 +141,20 @@ func saidOfDoubt(folder work.Folder, ask AnswerAsk, note string) (*PageSaid, err
 	if dd == nil {
 		return nil, refuse("p%d has no open doubt %s; open: %s", ask.Page, pytext.Repr(ask.Doubt), orNone(ids))
 	}
-	one := work.Words{Said: note, Boxes: []work.Place{}, Doubt: &work.Asked{ID: ask.Doubt, What: dd.Text("what"), Picture: "doubt_" + ask.Doubt + ".png"}}
-	if note == "" {
-		v, err := answerTo(dd, ask)
-		if err != nil {
-			return nil, err
-		}
-		rep, err := report(out)
-		if err != nil {
-			return nil, err
-		}
-		if one.Said, err = inWords(v, dd, rep); err != nil {
-			return nil, err
-		}
+	v, err := answerTo(dd, ask)
+	if err != nil {
+		return nil, err
 	}
-	return keepWords(folder, ask.Page, one, nil)
+	rep, err := report(out)
+	if err != nil {
+		return nil, err
+	}
+	said, err := inWords(v, dd, rep)
+	if err != nil {
+		return nil, err
+	}
+	on := &work.Asked{ID: ask.Doubt, What: dd.Text("what"), Picture: doubtPictureFile(ask.Doubt)}
+	return keepWords(folder, ask.Page, work.Words{Said: said, Boxes: []work.Place{}, Doubt: on}, nil)
 }
 
 // inWords says an answer to a doubt so that it can be followed in page.md, where areas have no numbers.
@@ -185,7 +202,7 @@ func keepWords(folder work.Folder, page int, one work.Words, pic *canvas.Canvas)
 	others := kept[:0:0]
 	for _, w := range kept {
 		last = max(last, w.N)
-		if w.Said != one.Said || !slices.EqualFunc(w.Boxes, one.Boxes, sameBox) || !reflect.DeepEqual(w.Doubt, one.Doubt) {
+		if w.Said != one.Said || !slices.EqualFunc(w.Boxes, one.Boxes, sameBox) || !sameDoubt(w.Doubt, one.Doubt) {
 			others = append(others, w)
 		}
 	}
@@ -218,6 +235,14 @@ func sameBox(a, b work.Place) bool {
 	return a == b
 }
 
+// sameDoubt says whether words are on the same doubt, or both on none.
+func sameDoubt(a, b *work.Asked) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.ID == b.ID && a.What == b.What
+}
+
 // followedUpTo marks a page's words followed, up to the one numbered last, and takes the doubts they answered off the
 // page's report.
 func followedUpTo(out string, last int) error {
@@ -225,7 +250,7 @@ func followedUpTo(out string, last int) error {
 	if err != nil {
 		return err
 	}
-	there, answered := false, map[string]bool{}
+	there, answered := false, map[[2]string]bool{} // by id and what: a page built again can give the id to another doubt
 	for i := range kept {
 		w := &kept[i]
 		there = there || w.N == last
@@ -234,7 +259,7 @@ func followedUpTo(out string, last int) error {
 		}
 		w.Followed = true
 		if w.Doubt != nil {
-			answered[w.Doubt.ID] = true
+			answered[[2]string{w.Doubt.ID, w.Doubt.What}] = true
 		}
 	}
 	if !there {
@@ -251,7 +276,7 @@ func followedUpTo(out string, last int) error {
 		}
 		open := []any{}
 		for _, v := range rep.List("doubts") {
-			if dd, _ := v.(pyjson.Object); !answered[dd.Text("id")] {
+			if dd, _ := v.(pyjson.Object); !answered[[2]string{dd.Text("id"), dd.Text("what")}] {
 				open = append(open, v)
 			}
 		}
