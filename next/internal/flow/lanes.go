@@ -1,12 +1,25 @@
 package flow
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 
+	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pytext"
 )
+
+// LanesKey is the key of the question that has the texts heading a flow's lanes picked out from its picture.
+const LanesKey = "lanes"
+
+// lanesSlot starts an answer that picks the texts heading the lanes, by number: `lanes=1 2 4`. `lanes=-` is a flow
+// with no lane.
+const lanesSlot = "lanes="
 
 // lane is a band of the page a flow's boxes stand in.
 type lane struct {
@@ -16,6 +29,7 @@ type lane struct {
 	head       model.Box // of its header
 	within     *lane     // the lane whose header spans this one's
 	ids        []string  // the page's own shapes the header is made of; none for a header of the layout
+	by         *head     // its header; nil for a header of the layout
 }
 
 // head is a text that may head a lane.
@@ -84,7 +98,7 @@ func lanesOf(heads []*head, left, top float64, headsALane func(h *head, axis int
 			if over != nil {
 				within = laneOf(over) // made first, so that it is listed first
 			}
-			l := &lane{name: pytext.Bare(h.text), start: lo(h), end: hi(h), axis: axis, head: h.box, within: within, ids: h.ids}
+			l := &lane{name: pytext.Bare(h.text), start: lo(h), end: hi(h), axis: axis, head: h.box, within: within, ids: h.ids, by: h}
 			made[h], order = l, append(order, l)
 			return l
 		}
@@ -105,7 +119,7 @@ func pageHeads(shapes []*model.Shape, reached map[string]bool) []*head {
 	var loose []*model.Shape
 	var heads []*head
 	for _, s := range shapes {
-		if s.Kind == model.KindShape && s.Group == "" && !reached[s.ID] {
+		if s.Kind == model.KindShape && !reached[s.ID] {
 			loose = append(loose, s)
 			if s.Text != "" && !s.FrameOnly {
 				heads = append(heads, &head{box: s.Box, text: s.Text, ids: []string{s.ID}, of: s})
@@ -209,4 +223,142 @@ func partsLanes(ln *model.Line, bands []*lane) bool {
 		}
 	}
 	return false
+}
+
+// beside keeps the heads that lie where lanesOf looks for them, left of `left` or above `top`, in order by place.
+func beside(heads []*head, left, top float64) []*head {
+	var out []*head
+	for _, h := range heads {
+		if h.box.X+h.box.W <= left || h.box.Y+h.box.H <= top {
+			out = append(out, h)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return byPlace(out[i].box, out[j].box) })
+	return out
+}
+
+// readHeads reads an answer that picks the texts heading the lanes, against how many are numbered.
+func readHeads(value string, count int) ([]int, string) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(value), lanesSlot)
+	if !ok {
+		return nil, "an answer to the lanes question starts with " + lanesSlot
+	}
+	if strings.TrimSpace(rest) == "-" {
+		return []int{}, ""
+	}
+	var out []int
+	for _, token := range strings.Fields(rest) {
+		k, err := strconv.Atoi(token)
+		if err != nil || k < 1 || k > count {
+			return nil, fmt.Sprintf("%s is not a number from 1 to %d", pytext.Repr(token), count)
+		}
+		if !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return nil, "an answer to the lanes question picks at least one text, or is lanes=-"
+	}
+	return out, ""
+}
+
+// lanesSaidOr returns the lanes the lanes question's answer picks the headers of, or `read` when it is not answered,
+// is answered as it stands, or cannot be used.
+func (b *building) lanesSaidOr(read []*lane, left, top float64) []*lane {
+	b.laneHeads = numbersOf(read, b.heads)
+	given, own := b.answers[LanesKey]
+	if !own || given == "" {
+		return read
+	}
+	if given == kinds.Accept {
+		b.applied, b.lanesSaid = append(b.applied, LanesKey), true
+		return read
+	}
+	picked, why := readHeads(given, len(b.heads))
+	if picked == nil {
+		b.refused[LanesKey] = why
+		return read
+	}
+	var chosen []*head
+	for _, k := range picked {
+		chosen = append(chosen, b.heads[k-1])
+	}
+	lanes := lanesOf(chosen, left, top, nil)
+	if len(chosen) > 0 && len(lanes) == 0 {
+		b.refused[LanesKey] = "the texts picked head no lanes: two or more lie apart in a column left of the flow, or in a row above it"
+		return read
+	}
+	heading := numbersOf(lanes, b.heads)
+	for _, k := range picked {
+		if !slices.Contains(heading, k) {
+			b.refused[LanesKey] = fmt.Sprintf("text %d heads no lane among those picked", k)
+			return read
+		}
+	}
+	for _, l := range lanes {
+		for _, o := range lanes {
+			if l != o && l.axis == o.axis && !holds(l, o) && !holds(o, l) && l.start < o.end-1 && o.start < l.end-1 {
+				b.refused[LanesKey] = fmt.Sprintf("the lanes of texts %d and %d overlap, and neither holds the other",
+					slices.Index(b.heads, l.by)+1, slices.Index(b.heads, o.by)+1)
+				return read
+			}
+		}
+	}
+	b.applied, b.lanesSaid, b.laneHeads = append(b.applied, LanesKey), true, numbersOf(lanes, b.heads)
+	return lanes
+}
+
+// holds reports whether lane `in` lies within `l`, at any depth.
+func holds(l, in *lane) bool {
+	for w := in.within; w != nil; w = w.within {
+		if w == l {
+			return true
+		}
+	}
+	return false
+}
+
+// numbersOf returns the numbers the lanes question gives the headers of lanes, in order.
+func numbersOf(lanes []*lane, heads []*head) []int {
+	var out []int
+	for _, l := range lanes {
+		if k := slices.Index(heads, l.by); k >= 0 && !slices.Contains(out, k+1) {
+			out = append(out, k+1)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// lanesQuestion asks which texts head the flow's lanes, from its picture, when two or more may: one heads none.
+func (b *building) lanesQuestion() *Question {
+	if len(b.heads) < 2 || b.lanesSaid || b.answers[Every] == kinds.Accept {
+		return nil
+	}
+	q := Question{Key: LanesKey, Question: asked("フロー図のレーンの見出しになっている文字の番号を、絵のとおりに全部書いてください。入れ子のレーンは、外側と内側の見出しを両方書きます"),
+		Write: "lanes= に続けて、見出しの番号を空白で区切って書く。例: lanes=1 2 4。レーンが無ければ lanes=-"}
+	var boxes []model.Box
+	for k, h := range b.heads {
+		name, box := strconv.Itoa(k+1), h.box
+		boxes = append(boxes, box)
+		q.Texts = append(q.Texts, pyjson.Member{Key: name, Value: asked(pytext.Bare(h.text))})
+		q.Marks = append(q.Marks, Mark{Name: name, Box: &box})
+	}
+	for _, n := range b.nodes {
+		boxes = append(boxes, n.box)
+	}
+	now := "レーンは無い"
+	if len(b.laneHeads) > 0 {
+		var ks []string
+		for _, k := range b.laneHeads {
+			ks = append(ks, strconv.Itoa(k))
+		}
+		now = "見出しは " + strings.Join(ks, " ")
+	}
+	q.Options = append(q.Options, Option{asked("いまのまま（" + now + "）"), kinds.Accept})
+	if len(b.laneHeads) > 0 {
+		q.Options = append(q.Options, Option{asked("レーンは無い"), lanesSlot + "-"})
+	}
+	q.Box = model.Union(boxes)
+	return &q
 }

@@ -41,7 +41,8 @@ func (p pick) name() string {
 	return pytext.Bare(p.text.Text)
 }
 
-// numbered lists what the lines question numbers, by place: the boxes and the texts no box holds.
+// numbered lists what the lines question numbers, by place: the boxes, the texts no box holds, and the lane headers
+// the shapes give, so that the numbers are the same whatever the lanes question is answered.
 func (b *building) numbered() []pick {
 	var out []pick
 	for _, n := range b.nodes {
@@ -49,6 +50,9 @@ func (b *building) numbered() []pick {
 	}
 	for _, f := range b.free {
 		out = append(out, pick{text: f})
+	}
+	for _, s := range b.headed {
+		out = append(out, pick{text: s})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return byPlace(out[i].box(), out[j].box()) })
 	return out
@@ -147,7 +151,14 @@ func (b *building) redraw(picks []pick) bool {
 		return false
 	}
 	lines, why := readLines(given, len(picks))
-	if lines == nil {
+	for _, w := range lines {
+		for _, k := range []int{w.from, w.to} {
+			if p := picks[k-1]; why == "" && p.text != nil && slices.Contains(b.headed, p.text) {
+				why = fmt.Sprintf("%d heads a lane, and a line does not end at a lane's header", k)
+			}
+		}
+	}
+	if why != "" {
 		b.refused[LinesKey] = why
 		return false
 	}
