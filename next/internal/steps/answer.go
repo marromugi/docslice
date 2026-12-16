@@ -297,8 +297,13 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 		}
 		area, _ := r.Int("area")
 		ask := AnswerAsk{File: file, Work: folder, Draw: drawerName, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}
-		if freely != "" || edited { // an answer on a page changed by hand would have build write over page.md
-			one, err := saidOfDoubt(folder, ask, freely)
+		if freely != "" || edited {
+			var one *PageSaid
+			if freely != "" {
+				one, err = noteOnDoubt(folder, page, ask.Doubt, textOf(r, "what"), freely)
+			} else { // Answer would have build write over page.md
+				one, err = answerAsWords(folder, ask)
+			}
 			if err != nil {
 				refused(id, err)
 				continue
