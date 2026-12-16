@@ -78,7 +78,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx と .pptx。.docx はまだ取り込めない）を一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
+`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx と .pptx。.docx はまだ取り込めない）を一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事と、画面で書き直した `page.md` を作業フォルダに書く。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -145,7 +145,7 @@ claude plugin update docslice@docslice
 - 残った怪しい所に答える
 - フロー図の絵と、読み取った構造から書いた Mermaid を見比べて、違う所を書く
 - 領域の分け方が違う所に箱を引く。文書に要らない所を除く、読む順番を変える、ほかの箱や領域への注釈や参照にする、も箱で伝える（シートの注釈は、相手のセルの脚注になる。スライドの注釈と、参照の文は、文書にはまだ書かれない）。スライドの資料では、箱の「Layout」の欄に、その箱の中の文字の並べ方や形を書ける。書いた言葉は、その箱に当たる領域のコメント（`reshape`）になり、文書ができたあとで、それに沿って文字を変えずに整えられる
-- ページの `page.md` を、その場で書き直して保存する（「Edit」）。`document.md` には、次に `docslice document` を打った時に出る
+- ページの `page.md` を、その場で書き直して保存する（「Edit」）。すぐ作業フォルダに書かれるので、送らなくてよい。`document.md` には、次に `docslice document` を打った時に出る
 
 ## 流れ
 
