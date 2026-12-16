@@ -618,6 +618,21 @@ func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
 		return err
 	}
 	defer r.Close()
+	hidden := ask.Hidden
+	if hidden == "" {
+		if hidden, err = ask.Work.HiddenSaid(); err != nil {
+			return err
+		}
+	}
+	pages, err := chooseAs(r, hidden, ask.Pages)
+	if err != nil {
+		return err
+	}
+	if ask.Edited != EditedOverwrite { // before anything is kept, so a refused build changes nothing
+		if err := handEdited(ask.Work, pages.Pages, "build would write over it; --edited "+EditedOverwrite+" builds it anyway"); err != nil {
+			return err
+		}
+	}
 	if ask.Hidden != "" {
 		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
 			return err
@@ -625,15 +640,6 @@ func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
 	}
 	if err := sayForms(ask.Work, ask.Forms); err != nil {
 		return err
-	}
-	pages, err := choose(r, ask.Work, ask.Pages)
-	if err != nil {
-		return err
-	}
-	if ask.Edited != EditedOverwrite {
-		if err := handEdited(ask.Work, pages.Pages, "build would write over it; --edited "+EditedOverwrite+" builds it anyway"); err != nil {
-			return err
-		}
 	}
 	chosen(pages)
 	for _, n := range pages.Pages {

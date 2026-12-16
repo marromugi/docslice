@@ -98,7 +98,10 @@ func TestBuildAndAnswerLeaveAPageMdChangedByHand(t *testing.T) {
 	writeText(t, md, handWritten)
 
 	var refusal Refusal
-	err := build("")
+	err := Build(BuildAsk{File: file, Work: folder, Pages: "1", Forms: []work.Form{{Kind: "table", Parts: []string{"picture"}}}}, func(Chosen) {}, func(BuiltPage) {})
+	if forms, ferr := folder.Forms(); ferr != nil || forms != nil {
+		t.Errorf("a refused build kept the forms: %v %v", forms, ferr)
+	}
 	if !errors.As(err, &refusal) || !strings.HasPrefix(err.Error(), "p1 page.md: changed by hand") || !strings.Contains(err.Error(), "--edited overwrite") {
 		t.Errorf("build over a page.md changed by hand: %v; want it refused, naming p1 and --edited overwrite", err)
 	}
