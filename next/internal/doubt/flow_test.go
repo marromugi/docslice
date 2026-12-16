@@ -112,7 +112,7 @@ func TestReadFlowAsksAndUsesAsTheFirstImplementationDoes(t *testing.T) {
 		f, all := doubt.ReadFlow(c.Page.model(), 3, bx(c.Box), []string{c.Form}, answers, map[string]bool{}, map[string]bool{}, applied, refused)
 		var doubts []doubt.Doubt
 		for _, d := range all {
-			if d.Kind() != "link" && !linesQuestion(d) { // the first implementation had neither: link_test.go, lines_test.go
+			if d.Kind() != "link" && !wholeFlowQuestion(d) { // the first implementation had none of these: link_test.go, internal/flow/lines_test.go, internal/flow/lanes_test.go
 				doubts = append(doubts, d)
 			}
 		}
@@ -198,6 +198,6 @@ func TestADoubtsKindIsWhatItsIDBeginsWith(t *testing.T) {
 	}
 }
 
-func linesQuestion(d doubt.Doubt) bool {
-	return d.Ask != nil && d.Ask.Key == flow.LinesKey
+func wholeFlowQuestion(d doubt.Doubt) bool {
+	return d.Ask != nil && (d.Ask.Key == flow.LinesKey || d.Ask.Key == flow.LanesKey)
 }

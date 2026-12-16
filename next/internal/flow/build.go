@@ -153,6 +153,11 @@ type building struct {
 	alone    []*node // the boxes no line reaches, named or not, that are this area's
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
 
+	heads     []*head        // what the lanes question numbers: what may head a lane, by place
+	laneHeads []int          // the numbers of those that head the lanes read, 1-based
+	headed    []*model.Shape // the shapes that head the lanes read
+	lanesSaid bool           // the lanes question is answered
+
 	picks     []pick // what the lines question numbers
 	linesSaid bool   // the lines question is answered
 	redrawn   bool   // its answer wrote the lines out, in place of those of the page
@@ -841,7 +846,7 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 	}
 	reached := reachedBy(shapes, b.links, tied)
 	shapes = b.ownLanes(shapes, reached, in)
-	b.makeNodes(shapes, tied, reached)
+	b.makeNodes(shapes, tied)
 	if len(b.links) == 0 && len(b.nodes) < 2 {
 		return nil
 	}
@@ -932,7 +937,8 @@ func (b *building) markOnLine() {
 }
 
 // ownLanes finds the lanes drawn on the page itself: their headers are not boxes of the flow, and the lines that
-// part them are not lines of it. It returns the shapes that are left.
+// part them are not lines of it. The lanes question's answer says which texts head them; with none, they are read from
+// the lines along their edges. It returns the shapes that are left.
 func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in func(model.Point) bool) []*model.Shape {
 	past := [2]float64{math.Inf(1), math.Inf(1)} // by axis: where the flow's own shapes begin
 	drawn := false
@@ -961,7 +967,8 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 		}
 		return false
 	}
-	own := lanesOf(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0], parted)
+	b.heads = beside(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0])
+	own := b.lanesSaidOr(lanesOf(b.heads, past[1], past[0], parted), past[1], past[0])
 	if len(own) == 0 {
 		return shapes
 	}
@@ -971,9 +978,23 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 			heading[id] = true
 		}
 	}
+	same := func(p, q model.Box) bool {
+		return math.Abs(p.X-q.X) <= samePx && math.Abs(p.Y-q.Y) <= samePx && math.Abs(p.W-q.W) <= samePx && math.Abs(p.H-q.H) <= samePx
+	}
+	under := map[string]bool{} // a shape with no text laid exactly under a header is part of it, as it is of a box
+	for _, s := range shapes {
+		for _, h := range shapes {
+			if s.Text == "" && heading[h.ID] && h.Text != "" && same(s.Box, h.Box) {
+				under[s.ID] = true
+			}
+		}
+	}
 	var left []*model.Shape
 	for _, s := range shapes {
-		if !heading[s.ID] {
+		switch {
+		case heading[s.ID]:
+			b.headed = append(b.headed, s)
+		case !under[s.ID]:
 			left = append(left, s)
 		}
 	}
@@ -1002,30 +1023,11 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 	return left
 }
 
-// makeNodes makes the flow's boxes. A group, or a shape on its own, is one node; a bare text no line is tied to is a
-// free text until a line end lands on it. A group that holds several shapes lines reach is a drawing of many nodes, not
-// one node.
-func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]bool) {
-	inGroup := map[string][]*model.Shape{}
-	for _, s := range shapes {
-		if s.Group != "" {
-			inGroup[s.Group] = append(inGroup[s.Group], s)
-		}
-	}
-	// shapes of one group that lie over each other are one drawing, however many of them lines reach
-	many := map[string]bool{}
-	for g, members := range inGroup {
-		for _, p := range members {
-			for _, q := range members {
-				if reached[p.ID] && reached[q.ID] && between(p.Box, q.Box) > 0 {
-					many[g] = true
-				}
-			}
-		}
-	}
-	alone := func(s *model.Shape) bool { return s.Group == "" || many[s.Group] }
+// makeNodes makes the flow's boxes: each shape on its own is one node; a bare text no line is tied to is a free text
+// until a line end lands on it. How the file groups shapes is not read.
+func (b *building) makeNodes(shapes []*model.Shape, tied map[string]bool) {
 	bareText := func(s *model.Shape) bool {
-		return alone(s) && s.Kind == model.KindShape && s.FrameOnly && s.Text != "" && !tied[s.ID]
+		return s.Kind == model.KindShape && s.FrameOnly && s.Text != "" && !tied[s.ID]
 	}
 	sameBox := func(p, q model.Box) bool {
 		return math.Abs(p.X-q.X) <= samePx && math.Abs(p.Y-q.Y) <= samePx && math.Abs(p.W-q.W) <= samePx && math.Abs(p.H-q.H) <= samePx
@@ -1034,8 +1036,7 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 		box     model.Box
 		members []*model.Shape
 	}
-	var keys []string
-	grouped := map[string][]*model.Shape{}
+	var drawn []*model.Shape
 	for _, s := range shapes {
 		if bareText(s) {
 			twice := false // the same text laid exactly over itself is one text
@@ -1047,14 +1048,7 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 			}
 			continue
 		}
-		key := s.Group
-		if alone(s) {
-			key = s.ID
-		}
-		if _, ok := grouped[key]; !ok {
-			keys = append(keys, key)
-		}
-		grouped[key] = append(grouped[key], s)
+		drawn = append(drawn, s)
 	}
 	var twice []*model.Shape
 	for _, s := range shapes {
@@ -1069,24 +1063,18 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 		}
 	}
 	var stacks []*stack // shapes laid exactly over each other are one node
-	for _, key := range keys {
-		members := grouped[key]
-		boxes := make([]model.Box, len(members))
-		for i, m := range members {
-			boxes[i] = m.Box
-		}
-		box := model.Union(boxes)
+	for _, s := range drawn {
 		var same *stack
 		for _, st := range stacks {
-			if sameBox(st.box, box) {
+			if sameBox(st.box, s.Box) {
 				same = st
 				break
 			}
 		}
 		if same != nil {
-			same.members = append(same.members, members...)
+			same.members = append(same.members, s)
 		} else {
-			stacks = append(stacks, &stack{box, append([]*model.Shape(nil), members...)})
+			stacks = append(stacks, &stack{s.Box, []*model.Shape{s}})
 		}
 	}
 	for _, st := range stacks {
