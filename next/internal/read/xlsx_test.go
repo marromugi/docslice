@@ -205,7 +205,7 @@ func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}, {1, 0, "x"}, {1, 1, "2023-06-02"}, {1, 2, "5.5"}, {1, 3, "45000.00"}, {2, 8, "the last"}}
+	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "6:00"}, {1, 0, "x"}, {1, 1, "2023-06-02"}, {1, 2, "5.5"}, {1, 3, "45000.00"}, {2, 8, "the last"}}
 	if got := texts(pg.Cells); !slices.Equal(got, want) {
 		t.Errorf("text:\n got %v\nwant %v", got, want)
 	}

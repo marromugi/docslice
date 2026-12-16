@@ -2,6 +2,7 @@ package read
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
@@ -81,17 +82,32 @@ func (x *xlsx) Page(number int) (pg *model.Page, err error) {
 		x.over(s.part, pg, func(*ooxml.Node) (model.Box, bool) { return model.Box{W: 960, H: 600}, true })
 		return pg, nil
 	}
-	c := x.cells(s)
+	c, placed := x.cells(s)
 	pg = &model.Page{Number: number, Name: s.name, Cells: c}
 	x.over(s.part, pg, func(an *ooxml.Node) (model.Box, bool) { return anchorBox(c, an) })
+	for i, p := range placed {
+		pg.Shapes = append(pg.Shapes, model.Shape{ID: "cell-image" + strconv.Itoa(i+1), Box: cellBox(c, p.at), Kind: model.KindPicture, Image: p.image})
+	}
+	x.comments(s.part, pg)
 	stretch(c, pg)
 	pg.Width, pg.Height = c.Xs[len(c.Xs)-1], c.Ys[len(c.Ys)-1]
 	return pg, nil
 }
 
+// cellBox is the box of a cell, or of the merged cell it begins, also beyond the cells in use.
+func cellBox(c *model.Cells, at model.Cell) model.Box {
+	to, merged := c.Merged.Get(at)
+	if !merged {
+		to = at
+	}
+	left, top := edge(c, at.Col, at.Row)
+	right, bottom := edge(c, to.Col+1, to.Row+1)
+	return model.Box{X: left, Y: top, W: right - left, H: bottom - top}
+}
+
 // stretch adds columns and rows to the cells until they reach past every shape and line over them, or the sheet ends.
 func stretch(c *model.Cells, pg *model.Page) {
-	right, bottom := c.Xs[len(c.Xs)-1], c.Ys[len(c.Ys)-1]
+	right, bottom := math.Max(c.Xs[len(c.Xs)-1], c.Reach), c.Ys[len(c.Ys)-1]
 	for _, sh := range pg.Shapes {
 		right, bottom = math.Max(right, sh.Box.Right()), math.Max(bottom, sh.Box.Bottom())
 	}

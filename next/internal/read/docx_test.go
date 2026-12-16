@@ -882,3 +882,14 @@ func TestDocxHeaderCellOverTwoLinesIsDrawnAgain(t *testing.T) {
 	same(t, "rows", got.Rows, [][]string{{"エラー番号", "エラーとした考え方"}, {"二行目の項目", "二行目の内容"}})
 	same(t, "top", got.Box.Y, 50.0)
 }
+
+func TestDocxAListsNumberIsTheOneThePageDrawsBeforeIt(t *testing.T) {
+	listed := `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>`
+	r := openDocx(t, par(listed, run("申請を受け付ける"))+par(listed, run("内容を確認する"))+par(run("以上とする")), drawnAs{{words: []model.BoxText{
+		w("①", 30, 50), w("申請を受け付ける", 50, 50), w("②", 30, 80), w("内容を確認する", 50, 80), w("※", 30, 110), w("以上とする", 50, 110)}}}, nil)
+	var got []string
+	for _, p := range pageOf(t, r, 1).Paragraphs {
+		got = append(got, p.Label)
+	}
+	same(t, "labels", got, []string{"①", "②", ""})
+}

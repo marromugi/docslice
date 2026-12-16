@@ -19,6 +19,7 @@ type docxPara struct {
 	runs    []pytext.Run
 	style   string
 	level   int
+	listed  bool   // the file asks for a number or a mark before it
 	align   string // "center", "right" or another w:jc; "" when the file gives none
 	float   bool   // drawn apart from the flow: in a textbox or a footnote
 	cell    *docxCell
@@ -209,9 +210,11 @@ func (b *docxBody) para(el *ooxml.Node, in within) {
 	if in.cell != nil {
 		p.row = in.cell.row
 	}
+	num := firstOf(props, "numPr")
+	p.listed = num != nil && wval(num.Child("numId")) != "0"
 	// The level of a numbered heading is the outline's, not a list's; outline level 9 is body text.
 	if outline := firstOf(props, "outlineLvl"); outline == nil || wval(outline) == "9" {
-		if num := firstOf(props, "numPr"); num != nil && wval(num.Child("numId")) != "0" {
+		if p.listed {
 			level, _ := strconv.Atoi(wval(num.Child("ilvl")))
 			p.level = min(max(level, 0), maxLevel)
 		}

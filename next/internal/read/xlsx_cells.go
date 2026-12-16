@@ -2,6 +2,7 @@ package read
 
 import (
 	"math"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,48 +17,7 @@ import (
 
 const pt = 96.0 / 72
 
-// eraFormats are the built-in formats of the Japanese locale that write the era.
-var eraFormats = map[int]bool{27: true, 28: true, 29: true, 36: true, 50: true, 51: true, 54: true, 57: true, 58: true}
-
-var eras = []struct {
-	since time.Time
-	name  string
-}{
-	{time.Date(2019, 5, 1, 0, 0, 0, 0, time.UTC), "令和"},
-	{time.Date(1989, 1, 8, 0, 0, 0, 0, time.UTC), "平成"},
-	{time.Date(1926, 12, 25, 0, 0, 0, 0, time.UTC), "昭和"},
-}
-
-var (
-	quotedInFormat = regexp.MustCompile(`"[^"]*"|\[[^\]]*\]|\\.`)
-	dateLetter     = regexp.MustCompile(`(?i)[ymdge]`)
-	longFraction   = regexp.MustCompile(`^-?\d+\.\d{12,}$`)
-)
-
-// date returns a date cell as the sheet shows it, and whether the format is a date's. The file keeps a number and a format.
-func date(serial string, format int, code string, coded bool, base time.Time) (string, bool) {
-	bare := quotedInFormat.ReplaceAllString(code, "")
-	builtIn := 14 <= format && format <= 17 || 27 <= format && format <= 31 || format == 36 || 50 <= format && format <= 58
-	if !builtIn && !(coded && dateLetter.MatchString(bare)) {
-		return "", false
-	}
-	f, err := strconv.ParseFloat(strings.TrimSpace(serial), 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) >= 1e9 {
-		return "", false
-	}
-	d := base.AddDate(0, 0, int(f))
-	if d.Year() < 1 || d.Year() > 9999 {
-		return "", false
-	}
-	if strings.Contains(strings.ToLower(bare), "g") || eraFormats[format] {
-		for _, era := range eras {
-			if !d.Before(era.since) {
-				return era.name + strconv.Itoa(d.Year()-era.since.Year()+1) + "年" + strconv.Itoa(int(d.Month())) + "月" + strconv.Itoa(d.Day()) + "日", true
-			}
-		}
-	}
-	return d.Format("2006-01-02"), true
-}
+var longFraction = regexp.MustCompile(`^-?\d+\.\d{12,}$`)
 
 // book is what the cells of every sheet are read with.
 type book struct {
@@ -67,6 +27,23 @@ type book struct {
 	digitWidth   float64
 	epoch        time.Time
 	shared       [][]run
+	looks        *cellLooks
+	sizes        []float64         // of each of the workbook's fonts, in px
+	running      []running         // text that may run on past its cell
+	images       map[string]string // the part of each image placed in a cell, by the cell's vm
+	placed       []inCell
+}
+
+// inCell is an image placed in a cell.
+type inCell struct {
+	at    model.Cell
+	image string
+}
+
+// running is a cell's text that is neither wrapped nor turned, and about how wide it is.
+type running struct {
+	at   model.Cell
+	wide float64
 }
 
 func (x *xlsx) book() *book {
@@ -80,14 +57,15 @@ func (x *xlsx) book() *book {
 	case "calibri", "arial", "aptos narrow":
 		b.digitWidth = 7
 	}
-	b.epoch = time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
-	if v, _ := x.z.Tree("xl/workbook.xml").Find(ooxml.X, "workbookPr").Attr("date1904"); v == "1" {
-		b.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
-	}
+	from1904, _ := x.z.Tree("xl/workbook.xml").Find(ooxml.X, "workbookPr").Attr("date1904")
+	b.epoch = numfmt.Epoch(from1904 == "1")
 	for _, f := range fonts {
 		b.fonts = append(b.fonts, fontMarks(f))
+		b.sizes = append(b.sizes, ooxml.Float(f.Child("sz").AttrOr("val", "11"))*pt)
 	}
 	b.shared = sharedStrings(x.z)
+	b.images = x.z.CellImages()
+	b.looks = x.cellLooks(st)
 	return b
 }
 
@@ -129,10 +107,12 @@ func runs(si *ooxml.Node) []run {
 // fontMarks returns the marks a font sets: a run's rPr, or a font of styles.xml.
 func fontMarks(font *ooxml.Node) pytext.Marks {
 	var m pytext.Marks
-	if strike := font.Child("strike"); strike != nil {
-		v := strike.AttrOr("val", "1")
-		m.Struck = v != "0" && v != "false"
+	on := func(name string) bool {
+		n := font.Child(name)
+		return n != nil && n.AttrOr("val", "1") != "0" && n.AttrOr("val", "1") != "false"
 	}
+	m.Struck, m.Bold = on("strike"), on("b")
+	m.Underlined = font.Child("u") != nil && font.Child("u").AttrOr("val", "single") != "none"
 	switch font.Child("vertAlign").AttrOr("val", "") {
 	case "superscript":
 		m.Raised = true
@@ -151,10 +131,11 @@ func written(rs []run, font pytext.Marks) string {
 			out[i].Marks = fontMarks(r.rPr)
 		}
 	}
+	pytext.Uneven([][]pytext.Run{out})
 	return pytext.Marked(out)
 }
 
-func (x *xlsx) cells(s sheet) *model.Cells {
+func (x *xlsx) cells(s sheet) (*model.Cells, []inCell) {
 	b := x.book()
 	ws := x.z.Tree(s.part)
 	c := &model.Cells{Name: s.name, Hidden: s.hidden, RowHeights: map[int]float64{}, RowHeight: 18, ColWidth: 8*b.digitWidth + 8}
@@ -186,8 +167,10 @@ func (x *xlsx) cells(s sheet) *model.Cells {
 		}
 		c.Merged.Set(cellAt(first), cellAt(last))
 	}
+	c.Reach = b.reach(c)
 	c.Conditional = conditional(ws)
-	return c
+	b.looks.links(c, x.z, s.part, ws)
+	return c, b.placed
 }
 
 // sizes sets the default row height and column width, and the widths of the columns, that the sheet gives.
@@ -222,13 +205,71 @@ func (b *book) cell(c *model.Cells, el *ooxml.Node, row int) (col int, used bool
 	val := b.value(el, xf)
 	sides := borderSides(style(b.borders, ooxml.Int(xf.AttrOr("borderId", "0")), "border"))
 	key := model.Cell{Row: row, Col: col}
+	if part := b.images[el.AttrOr("vm", "")]; part != "" {
+		b.placed, val = append(b.placed, inCell{key, path.Base(part)}), ""
+	}
 	if sides != (model.Sides{}) {
 		c.Border.Set(key, sides)
 	}
+	b.looks.read(c, key, el, xf, b)
 	if text := pytext.Strip(val); text != "" {
 		c.Text.Set(key, text)
+		b.runs(key, text, el, xf)
 	}
-	return col, val != "" || holdsNumber(el) || sides != (model.Sides{})
+	return col, val != "" || el.AttrOr("vm", "") != "" || holdsNumber(el) || sides != (model.Sides{})
+}
+
+// runs notes a text that may run on to the right of its cell.
+func (b *book) runs(at model.Cell, text string, el, xf *ooxml.Node) {
+	al := xf.Find(ooxml.X, "alignment")
+	if !pytext.Emphasis || holdsNumber(el) || al.AttrOr("wrapText", "0") == "1" || al.AttrOr("wrapText", "0") == "true" || al.AttrOr("textRotation", "0") != "0" {
+		return
+	}
+	switch al.AttrOr("horizontal", "general") {
+	case "general", "left":
+	default:
+		return
+	}
+	wide := 0.0
+	for _, line := range strings.Split(pytext.Unmarked(text), "\n") {
+		w := 0.0
+		for _, ch := range line {
+			if ch < 0x2000 {
+				w += 0.55
+			} else {
+				w++
+			}
+		}
+		wide = max(wide, w)
+	}
+	b.running = append(b.running, running{at, wide*b.sizes[ooxml.Int(xf.AttrOr("fontId", "0"))] + 6})
+}
+
+// reach is how far right the texts run that nothing stops: a cell with text to the right cuts one, and a merged cell its own.
+func (b *book) reach(c *model.Cells) float64 {
+	far := 0.0
+	end := len(c.Xs) - 1
+texts:
+	for _, t := range b.running {
+		to := c.Xs[min(t.at.Col, end)] + t.wide
+		if to <= max(far, c.Xs[end]) {
+			continue
+		}
+		if _, merged := c.Anchor(t.at); merged {
+			continue
+		}
+		for col := t.at.Col + 1; col < end; col++ {
+			next := model.Cell{Row: t.at.Row, Col: col}
+			if _, merged := c.Anchor(next); merged {
+				continue texts
+			}
+			if _, has := c.Text.Get(next); has {
+				continue texts
+			}
+		}
+		far = to
+	}
+	return far
 }
 
 // holdsNumber reports whether a cell holds a number, which its format may show nothing of.
@@ -275,7 +316,7 @@ func (b *book) number(val string, xf *ooxml.Node) string {
 		return shown
 	}
 	code, coded := b.formats[format]
-	if shown, ok := date(val, format, code, coded, b.epoch); ok && shown != "" {
+	if shown, ok := numfmt.Date(val, format, code, coded, b.epoch); ok && shown != "" {
 		return shown
 	}
 	if longFraction.MatchString(val) { // 2.2799999999999998 in the file is 2.28 in the sheet

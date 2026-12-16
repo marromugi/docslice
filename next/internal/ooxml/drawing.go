@@ -70,6 +70,7 @@ type Para struct {
 // run's own strike and baseline, over those of its level in the body's list style.
 func Paragraphs(tx *Node) []Para {
 	var out []Para
+	var all [][]pytext.Run
 	styles := tx.Child("lstStyle")
 	for _, p := range tx.FindAll(A, "p") {
 		var runs []pytext.Run
@@ -94,11 +95,20 @@ func Paragraphs(tx *Node) []Para {
 				runs = append(runs, pytext.Run{Text: "\n"})
 			}
 		}
-		if s := pytext.Strip(pytext.Marked(runs)); s != "" {
-			out = append(out, Para{Text: s, Level: level, PageNumber: number})
+		all = append(all, runs)
+		out = append(out, Para{Level: level, PageNumber: number})
+	}
+	pytext.Uneven(all)
+	kept := out[:0]
+	for i, p := range out {
+		if p.Text = pytext.Strip(pytext.Marked(all[i])); p.Text != "" {
+			kept = append(kept, p)
 		}
 	}
-	return out
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
 }
 
 // runMarks returns the marks a run's properties set, over those it inherits.
@@ -109,6 +119,12 @@ func runMarks(rpr *Node, base pytext.Marks) pytext.Marks {
 	out := base
 	if strike, ok := rpr.Attr("strike"); ok {
 		out.Struck = strike != "noStrike"
+	}
+	if b, ok := rpr.Attr("b"); ok {
+		out.Bold = b == "1" || b == "true"
+	}
+	if u, ok := rpr.Attr("u"); ok {
+		out.Underlined = u != "none"
 	}
 	if shift, ok := rpr.Attr("baseline"); ok {
 		n := Int(shift)
@@ -373,10 +389,15 @@ func StrokeOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, grou
 func LineOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, group string) model.Line {
 	ln := sp.Child("ln")
 	dash := ln.Child("prstDash")
-	tip := func(k string) bool {
+	end := func(k string) string {
 		e := ln.Child(k)
-		return e != nil && e.AttrOr("type", "none") != "none"
+		if e == nil {
+			return "none"
+		}
+		return e.AttrOr("type", "none")
 	}
+	headTip, headMark := LineEnd(end("headEnd"))
+	tailTip, tailMark := LineEnd(end("tailEnd"))
 	tied := func(k string) string {
 		v, _ := el.Within(A, k).Attr("id")
 		return v
@@ -398,7 +419,18 @@ func LineOf(el, sp, xfrm, geom *Node, id string, box model.Box, geometry, group 
 		dashed = v != "solid"
 	}
 	return model.Line{ID: id, Box: box, Ends: [2]model.Point{pts[0], pts[len(pts)-1]}, Path: pts, Group: group,
-		Connects: [2]string{tied("stCxn"), tied("endCxn")}, Dashed: dashed, Arrow: [2]bool{tip("headEnd"), tip("tailEnd")}}
+		Connects: [2]string{tied("stCxn"), tied("endCxn")}, Dashed: dashed, Arrow: [2]bool{headTip, tailTip}, Marks: [2]string{headMark, tailMark}}
+}
+
+// LineEnd returns whether a line end of the given type is an arrowhead, and the mark it is when it is an oval or a diamond.
+func LineEnd(kind string) (arrow bool, mark string) {
+	switch kind {
+	case "none":
+		return false, ""
+	case "oval", "diamond":
+		return false, kind
+	}
+	return true, ""
 }
 
 // Geometry returns the name of a shape's preset geometry, "custom" for one drawn by its own path, or "" for none,

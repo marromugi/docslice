@@ -354,8 +354,8 @@ func TestOwnDrawsASheet(t *testing.T) {
 	if n, err := o.Undrawn(path, 2); err != nil || n != 0 {
 		t.Errorf("Undrawn of a sheet with no chart = %d, %v", n, err)
 	}
-	if _, err := o.Picture(path, 3); err == nil {
-		t.Error("a chart sheet was drawn by its cells")
+	if _, err := o.Picture(path, 3); err != nil {
+		t.Errorf("a chart sheet was not drawn: %v", err)
 	}
 }
 

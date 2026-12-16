@@ -204,19 +204,22 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 		if p.cell != nil || p.holder != nil {
 			continue
 		}
-		add := func(box model.Box, text, drawn string, guessed bool) {
+		add := func(box model.Box, text, drawn, label string, guessed bool) {
 			if text != "" {
-				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Style: p.style, Drawn: drawn, Guessed: guessed})
+				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Style: p.style, Drawn: drawn, Label: label, Guessed: guessed})
 			}
 		}
-		for _, part := range p.found.Parts {
+		for i, part := range p.found.Parts {
 			if part.Page == n {
-				text := p.marked(part.Start, part.End)
-				add(part.Box, text, l.drawnAs(p, part), false)
+				text, label := p.marked(part.Start, part.End), ""
+				if i == 0 && p.listed {
+					label = l.label(part)
+				}
+				add(part.Box, text, l.drawnAs(p, part), label, false)
 			}
 		}
 		if len(p.found.Parts) == 0 && p.spot.page == n {
-			add(p.spot.box, p.all(), "", true)
+			add(p.spot.box, p.all(), "", "", true)
 		}
 	}
 	var outer []int // the tables found there that are in no other
@@ -243,6 +246,31 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 		}
 	}
 	return pg, l.addMargins(pg, n)
+}
+
+// label is what the page draws right before a part's first word that no paragraph has: the number of a list.
+func (l *docxLaid) label(part paging.Part) string {
+	if len(part.Words) == 0 {
+		return ""
+	}
+	words := l.pages[part.Page].words
+	at := words[part.Words[0]].Box
+	var out []string
+	for {
+		near, next := 4*at.H, -1
+		for i, w := range words {
+			gap := at.X - w.Box.Right()
+			if mid := w.Box.Y + w.Box.H/2; l.used[part.Page][i] || mid < at.Y || mid > at.Bottom() || gap < -1 || gap >= near {
+				continue
+			}
+			near, next = gap, i
+		}
+		if next < 0 || len(out) == 4 { // a longer run is a text of its own, not a number
+			break
+		}
+		out, at = append([]string{words[next].Text}, out...), words[next].Box
+	}
+	return strings.Join(out, " ")
 }
 
 // addDrawing adds what a placed drawing holds, with the paragraphs of its textboxes.

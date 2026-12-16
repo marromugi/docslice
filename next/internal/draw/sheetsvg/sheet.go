@@ -2,6 +2,7 @@ package sheetsvg
 
 import (
 	"math"
+	"path"
 	"strconv"
 	"strings"
 	"unicode"
@@ -21,7 +22,8 @@ type cell struct {
 	row, col, style int
 	value           string
 	number          bool
-	holds           bool // a value or a formula, whether or not it shows anything
+	holds           bool   // a value or a formula, whether or not it shows anything
+	image           string // the part of the image placed in it, or ""
 }
 
 // at returns item i of a list the styles hold, or fails saying what is missing.
@@ -61,6 +63,7 @@ type sheet struct {
 	end          float64 // the right edge of the sheet's last column
 	digit        float64 // the width of a digit of the workbook's first font, in px
 	digitSize    float64 // the size of that font, in px
+	plain        bool    // the sheet shows no gridlines
 	merged       map[model.Cell]model.Cell
 	covered      map[model.Cell]model.Cell // the merged cell each lies under
 	anchors      []*ooxml.Node
@@ -101,6 +104,7 @@ func render(z *ooxml.Zip, index int, x, y string, width, height float64, maxRows
 	c := &context{z: z, rels: z.RelsOf(rel.Target), th: th, defaultSize: 11, out: &out, metafile: metafile}
 	s := readSheet(z, rel.Target, c.rels.First("drawing"), maxRows, maxCols)
 	s.drawCells(c)
+	s.drawInCells(c)
 	if s.drawingPart != "" {
 		dc := c.at(s.drawingPart)
 		for _, an := range s.anchors {
@@ -126,6 +130,9 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	}
 	s.digit, s.digitSize = digit, sizeOf(first)
 	formats := numfmt.Codes(st)
+	from1904, _ := z.Tree("xl/workbook.xml").Find(ooxml.X, "workbookPr").Attr("date1904")
+	epoch := numfmt.Epoch(from1904 == "1")
+	images := z.CellImages()
 	var shared []string
 	if z.Has("xl/sharedStrings.xml") {
 		for _, si := range z.Tree("xl/sharedStrings.xml").Children {
@@ -159,6 +166,10 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		for i := ooxml.Int(col.Must("min")) - 1; i < min(ooxml.Int(col.Must("max")), model.SheetColumns); i++ {
 			s.colWidth[i] = w
 		}
+	}
+	for _, v := range ws.Find(ooxml.X, "sheetViews").Kids() {
+		on := v.AttrOr("showGridLines", "1")
+		s.plain = on == "0" || on == "false"
 	}
 	data := ws.Find(ooxml.X, "sheetData")
 	if data == nil {
@@ -198,7 +209,11 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 			case v != nil && v.Text != "":
 				val = v.Text
 				if number {
-					if shown, ok := numfmt.Shown(val, ooxml.Int(s.format(style).AttrOr("numFmtId", "0")), formats); ok {
+					format := ooxml.Int(s.format(style).AttrOr("numFmtId", "0"))
+					code, coded := formats[format]
+					if shown, ok := numfmt.Shown(val, format, formats); ok {
+						val = shown
+					} else if shown, ok := numfmt.Date(val, format, code, coded, epoch); ok {
 						val = shown
 					} else {
 						val = shownNumber(val)
@@ -206,8 +221,12 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 				}
 			}
 			holds := val != "" || number && v != nil && v.Text != "" || k.Find(ooxml.X, "f") != nil
-			s.cells = append(s.cells, cell{r, ci, style, val, number, holds})
-			if val != "" || has(k, "s") {
+			image := images[k.AttrOr("vm", "")]
+			if image != "" {
+				val = ""
+			}
+			s.cells = append(s.cells, cell{r, ci, style, val, number, holds, image})
+			if val != "" || image != "" || has(k, "s") {
 				s.lastRow, s.lastCol = max(s.lastRow, r), max(s.lastCol, ci)
 			}
 		}
@@ -231,15 +250,6 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 		s.ys = append(s.ys, s.ys[len(s.ys)-1]+s.height(i))
 	}
 	s.end = beyond(s.xs, model.SheetColumns, s.width)
-	corner := func(ref string) model.Cell {
-		digits := strings.Map(func(ch rune) rune {
-			if unicode.IsDigit(ch) {
-				return ch
-			}
-			return -1
-		}, ref)
-		return model.Cell{Row: ooxml.Int(digits) - 1, Col: model.ColIndex(ref)}
-	}
 	for _, m := range ws.Find(ooxml.X, "mergeCells").Kids() {
 		a, b, _ := strings.Cut(m.Must("ref"), ":")
 		if b == "" {
@@ -269,16 +279,16 @@ func (s *sheet) format(i int) *ooxml.Node {
 // drawCells draws the fills, the grid, the borders and the text, in that order.
 func (s *sheet) drawCells(c *context) {
 	W, H := s.xs[s.lastCol+1], s.ys[s.lastRow+1]
-	var path strings.Builder
-	path.WriteString(`<path d="`)
+	var lines strings.Builder
+	lines.WriteString(`<path d="`)
 	for _, x := range s.xs[:s.lastCol+2] {
-		path.WriteString("M" + f1(x) + ",0V" + f1(H))
+		lines.WriteString("M" + f1(x) + ",0V" + f1(H))
 	}
 	for _, y := range s.ys[:s.lastRow+2] {
-		path.WriteString("M0," + f1(y) + "H" + f1(W))
+		lines.WriteString("M0," + f1(y) + "H" + f1(W))
 	}
-	path.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
-	grid := path.String()
+	lines.WriteString(`" stroke="#E2E2E2" stroke-width="0.5" fill="none"/>`)
+	grid := lines.String()
 	filled := map[model.Cell]bool{}
 	for _, k := range s.cells {
 		if k.holds {
@@ -383,9 +393,50 @@ func (s *sheet) drawCells(c *context) {
 		texts = append(texts, s.cellText(c, k, xf, x0, y0, x1, y1, spill)...)
 	}
 	*c.out = append(*c.out, fills...)
-	*c.out = append(*c.out, grid)
+	if !s.plain {
+		*c.out = append(*c.out, grid)
+	}
 	*c.out = append(*c.out, borders...)
 	*c.out = append(*c.out, texts...)
+}
+
+// drawInCells draws the images placed in cells, whole within their cell, and the corner that marks a cell people commented on.
+func (s *sheet) drawInCells(c *context) {
+	box := func(at model.Cell) (x0, y0, x1, y1 float64) {
+		last, merged := s.merged[at]
+		if !merged {
+			last = at
+		}
+		return beyond(s.xs, at.Col, s.width), beyond(s.ys, at.Row, s.height), beyond(s.xs, last.Col+1, s.width), beyond(s.ys, last.Row+1, s.height)
+	}
+	for _, k := range s.cells {
+		if k.image == "" {
+			continue
+		}
+		x0, y0, x1, y1 := box(model.Cell{Row: k.row, Col: k.col})
+		if uri := c.partURI(k.image); uri != "" {
+			c.add(`<image x="` + f1(x0) + `" y="` + f1(y0) + `" width="` + f1(x1-x0) + `" height="` + f1(y1-y0) + `" href="` + uri + `"/>`)
+		} else {
+			c.hole(rect{x0, y0, x1 - x0, y1 - y0}, "[画像: "+path.Base(k.image)+"]")
+		}
+	}
+	if part := c.rels.First("comments"); part != "" && c.z.Has(part) {
+		for _, n := range c.z.Tree(part).Find(ooxml.X, "commentList").Kids() {
+			_, y0, x1, _ := box(corner(n.Must("ref")))
+			c.add(`<path d="M` + f1(x1-7) + "," + f1(y0) + "H" + f1(x1) + "V" + f1(y0+7) + `Z" fill="#FF0000"/>`)
+		}
+	}
+}
+
+// corner is the cell a reference names.
+func corner(ref string) model.Cell {
+	digits := strings.Map(func(ch rune) rune {
+		if unicode.IsDigit(ch) {
+			return ch
+		}
+		return -1
+	}, ref)
+	return model.Cell{Row: ooxml.Int(digits) - 1, Col: model.ColIndex(ref)}
 }
 
 // sizeOf returns the size of a font of the styles, in px.

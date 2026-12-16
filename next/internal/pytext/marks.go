@@ -5,8 +5,31 @@ import (
 	"strings"
 )
 
-// Marks are the run styles text carries as marks: ~~struck through~~, <sup>raised</sup>, <sub>lowered</sub>.
-type Marks struct{ Struck, Raised, Lowered bool }
+// Marks are the run styles text carries as marks: ~~struck through~~, <sup>raised</sup>, <sub>lowered</sub>, and, with
+// Emphasis set, <b>bold</b> and <u>underlined</u>.
+type Marks struct{ Struck, Raised, Lowered, Bold, Underlined bool }
+
+// Emphasis makes the readers keep bold and underline, where only a part of a shape or a cell has it.
+var Emphasis = false
+
+// Uneven returns the runs without the emphasis that all of them share, over every paragraph given.
+func Uneven(paras [][]Run) {
+	bold, under := true, true
+	each := func(do func(r *Run)) {
+		for _, p := range paras {
+			for i := range p {
+				if Strip(p[i].Text) != "" {
+					do(&p[i])
+				}
+			}
+		}
+	}
+	each(func(r *Run) { bold, under = bold && r.Marks.Bold, under && r.Marks.Underlined })
+	each(func(r *Run) {
+		r.Marks.Bold = Emphasis && r.Marks.Bold && !bold
+		r.Marks.Underlined = Emphasis && r.Marks.Underlined && !under
+	})
+}
 
 // Run is a piece of text and the marks its style sets.
 type Run struct {
@@ -14,7 +37,7 @@ type Run struct {
 	Marks Marks
 }
 
-var mark = regexp.MustCompile(`~~|</?su[pb]>`)
+var mark = regexp.MustCompile(`~~|</?su[pb]>|</?[bu]>`)
 
 // Marked writes the text of the runs, each mark around the runs it covers. A mark closes at a line break, and the
 // spaces at its ends stay outside it.
@@ -38,7 +61,7 @@ func Marked(runs []Run) string {
 				}
 				return ""
 			}) {
-				part := joined(shift.runs)
+				part := emphasized(shift.runs)
 				if shift.key != "" {
 					part = wrap(part, "<"+shift.key+">", "</"+shift.key+">")
 				}
@@ -134,6 +157,26 @@ func spans(runs []Run, key func(Marks) string) []span {
 		}
 	}
 	return out
+}
+
+func emphasized(runs []Run) string {
+	var b strings.Builder
+	for _, bold := range spans(runs, func(m Marks) string { return map[bool]string{true: "b"}[Emphasis && m.Bold] }) {
+		var inner strings.Builder
+		for _, under := range spans(bold.runs, func(m Marks) string { return map[bool]string{true: "u"}[Emphasis && m.Underlined] }) {
+			part := joined(under.runs)
+			if under.key != "" {
+				part = wrap(part, "<u>", "</u>")
+			}
+			inner.WriteString(part)
+		}
+		if bold.key != "" {
+			b.WriteString(wrap(inner.String(), "<b>", "</b>"))
+		} else {
+			b.WriteString(inner.String())
+		}
+	}
+	return b.String()
 }
 
 func joined(runs []Run) string {

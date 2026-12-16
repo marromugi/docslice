@@ -346,6 +346,18 @@ func (rs Rels) First(kind string) string {
 	return ""
 }
 
+// LinksOf returns where each relationship of a part points, those outside the file included, as the file writes it.
+func (z *Zip) LinksOf(part string) map[string]string {
+	folder, name := path.Split(part)
+	out := map[string]string{}
+	if file := path.Join(folder, "_rels", name+".rels"); z.Has(file) {
+		for _, r := range z.Tree(file).Children {
+			out[r.Must("Id")] = r.Must("Target")
+		}
+	}
+	return out
+}
+
 // RelsOf returns the relationships of a part; none when the part has no relationships file.
 func (z *Zip) RelsOf(part string) Rels {
 	folder, name := path.Split(part)
