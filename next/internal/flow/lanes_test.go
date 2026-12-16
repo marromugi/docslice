@@ -113,3 +113,40 @@ func TestOneTextThatMayHeadALaneIsNotAskedAbout(t *testing.T) {
 		t.Errorf("asked with texts %v", q.Texts)
 	}
 }
+
+// The lines question numbers what the lanes answer leaves boxes, so it waits for that answer.
+func TestTheLinesQuestionWaitsForTheLanesAnswer(t *testing.T) {
+	page := nestedLanesPage()
+	page.Lines = page.Lines[:2] // 支払 is left alone, so the lines are asked about
+	if f := build(t, page, nil); lanesQuestion(f) == nil || linesQuestion(f) != nil {
+		t.Fatalf("lanes asked %v, lines asked %v", lanesQuestion(f) != nil, linesQuestion(f) != nil)
+	}
+	q := linesQuestion(build(t, page, map[string]string{flow.LanesKey: "lanes=1 2 3 4 5 6"}))
+	if q == nil {
+		t.Fatal("lines not asked once the lanes are answered")
+	}
+	var texts []string
+	for _, m := range q.Texts {
+		texts = append(texts, m.Value.(string))
+	}
+	if want := []string{"申請", "承認", "受付", "支払"}; !reflect.DeepEqual(texts, want) {
+		t.Errorf("lines question numbers %v, want %v", texts, want)
+	}
+}
+
+// Every text picked heads a lane, or the answer is refused: a title picked too, or a header that would be lost.
+func TestALanesAnswerPickingATextThatHeadsNoLaneIsRefused(t *testing.T) {
+	titled := nestedLanesPage()
+	titled.Shapes = append(titled.Shapes, rect("t", "経費精算", 300, 0, 100, 15))
+	short := nestedLanesPage()
+	short.Shapes[0].Box.H = 238
+	for name, c := range map[string]struct {
+		page   *model.Page
+		answer string
+	}{"title": {titled, "lanes=1 2 3 4 5 6 7"}, "spans none": {short, "lanes=1 2 3 4 5 6"}} {
+		f := build(t, c.page, map[string]string{flow.LanesKey: c.answer})
+		if f.Refused[flow.LanesKey] == "" || lanesQuestion(f) == nil {
+			t.Errorf("%s: refused %q, applied %v", name, f.Refused[flow.LanesKey], f.Applied)
+		}
+	}
+}

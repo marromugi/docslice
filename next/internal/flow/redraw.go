@@ -225,9 +225,10 @@ func (b *building) unsure() bool {
 }
 
 // linesQuestion asks for every line of the flow written out from its picture, when the page leaves any line in
-// doubt: an end found by position or not found, a box no line reaches, or a text made a box.
+// doubt: an end found by position or not found, a box no line reaches, or a text made a box. It waits for the lanes
+// question's answer, which takes lane headers out of what it numbers.
 func (b *building) linesQuestion(f *Flow) *Question {
-	if b.linesSaid || b.answers[Every] == kinds.Accept || !b.unsure() && len(f.Alone)+len(f.Guessed) == 0 {
+	if b.linesSaid || b.lanesOpen() || b.answers[Every] == kinds.Accept || !b.unsure() && len(f.Alone)+len(f.Guessed) == 0 {
 		return nil
 	}
 	number := map[*node]int{}

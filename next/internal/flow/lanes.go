@@ -288,8 +288,34 @@ func (b *building) lanesSaidOr(read []*lane, left, top float64) []*lane {
 		b.refused[LanesKey] = "the texts picked head no lanes: two or more lie apart in a column left of the flow, or in a row above it"
 		return read
 	}
+	heading := numbersOf(lanes, b.heads)
+	for _, k := range picked {
+		if !slices.Contains(heading, k) {
+			b.refused[LanesKey] = fmt.Sprintf("text %d heads no lane among those picked", k)
+			return read
+		}
+	}
+	for _, l := range lanes {
+		for _, o := range lanes {
+			if l != o && l.axis == o.axis && !holds(l, o) && !holds(o, l) && l.start < o.end-1 && o.start < l.end-1 {
+				b.refused[LanesKey] = fmt.Sprintf("the lanes of texts %d and %d overlap, and neither holds the other",
+					slices.Index(b.heads, l.by)+1, slices.Index(b.heads, o.by)+1)
+				return read
+			}
+		}
+	}
 	b.applied, b.lanesSaid, b.laneHeads = append(b.applied, LanesKey), true, numbersOf(lanes, b.heads)
 	return lanes
+}
+
+// holds reports whether lane `in` lies within `l`, at any depth.
+func holds(l, in *lane) bool {
+	for w := in.within; w != nil; w = w.within {
+		if w == l {
+			return true
+		}
+	}
+	return false
 }
 
 // numbersOf returns the numbers the lanes question gives the headers of lanes, in order.
@@ -304,9 +330,15 @@ func numbersOf(lanes []*lane, heads []*head) []int {
 	return out
 }
 
-// lanesQuestion asks which texts head the flow's lanes, from its picture, when two or more may: one heads none.
+// lanesOpen reports whether the lanes question is asked: two or more texts may head a lane, one heads none, and its
+// answer is not in.
+func (b *building) lanesOpen() bool {
+	return len(b.heads) >= 2 && !b.lanesSaid && b.answers[Every] != kinds.Accept
+}
+
+// lanesQuestion asks which texts head the flow's lanes, from its picture.
 func (b *building) lanesQuestion() *Question {
-	if len(b.heads) < 2 || b.lanesSaid || b.answers[Every] == kinds.Accept {
+	if !b.lanesOpen() {
 		return nil
 	}
 	q := Question{Key: LanesKey, Question: asked("フロー図のレーンの見出しになっている文字の番号を、絵のとおりに全部書いてください。入れ子のレーンは、外側と内側の見出しを両方書きます"),
