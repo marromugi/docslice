@@ -1,10 +1,9 @@
 import { useRef, useState } from "react";
-import type { Document } from "@/lib/documents/parseDocument";
 import { uploadDocument } from "@/lib/documents/uploadDocument";
 import type { UploadState } from "./type";
 
-/** Sends the file a person gives, one at a time, and calls onAdded once the app has it. */
-export function useUpload(onAdded: (document: Document, created: boolean) => void): { state: UploadState; upload: (files: readonly File[]) => void } {
+/** Sends the file a person gives, one at a time, to be added to folder, and calls onAdded once the app has it. */
+export function useUpload(folder: string, onAdded: () => void): { state: UploadState; upload: (files: readonly File[]) => void } {
   const [state, setState] = useState<UploadState>({ status: "idle" });
   // A ref, not state: two drops in one task both run before a render would show the first one's state.
   const busy = useRef(false);
@@ -18,7 +17,7 @@ export function useUpload(onAdded: (document: Document, created: boolean) => voi
     }
     busy.current = true;
     setState({ status: "uploading", name: file.name });
-    uploadDocument(file)
+    uploadDocument(file, folder)
       .finally(() => {
         busy.current = false;
       })
@@ -29,7 +28,7 @@ export function useUpload(onAdded: (document: Document, created: boolean) => voi
             return;
           }
           setState({ status: "added", document: result.document, created: result.created });
-          onAdded(result.document, result.created);
+          onAdded();
         },
         (error: unknown) => {
           // Thrown from the updater so it surfaces at render, where the error boundary shows it.

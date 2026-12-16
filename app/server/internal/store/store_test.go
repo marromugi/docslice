@@ -268,7 +268,7 @@ func TestAddRecordsADocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	want := Document{ID: doc.ID, Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", CreatedAt: at}
+	want := Document{ID: doc.ID, Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", Kept: true, CreatedAt: at}
 	if !created || doc != want {
 		t.Errorf("Add = %#v, %v; want %#v, true", doc, created, want)
 	}
@@ -293,26 +293,33 @@ func TestAddStoresTheTimeInUTCToTheNanosecond(t *testing.T) {
 	}
 }
 
-func TestAddReturnsTheDocumentWithTheSameContent(t *testing.T) {
+func TestAddKeepsOneDocumentPerNameInAFolder(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "app.db"))
 	at := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
-	first, _, err := s.Add(context.Background(), NewDocument{Name: "book.xlsx", File: "/d/1/book.xlsx", Work: "/d/1/work", SHA256: "aa", CreatedAt: at})
-	if err != nil {
-		t.Fatalf("Add: %v", err)
+	add := func(n, folder, name, sum string) (Document, bool) {
+		t.Helper()
+		d, created, err := s.Add(context.Background(), NewDocument{Name: name, File: "/d/" + n + "/" + name, Work: "/d/" + n + "/work", Folder: folder, SHA256: sum, CreatedAt: at})
+		if err != nil {
+			t.Fatalf("Add %s to %q: %v", name, folder, err)
+		}
+		return d, created
 	}
-	again, created, err := s.Add(context.Background(), NewDocument{Name: "copy.xlsx", File: "/d/2/copy.xlsx", Work: "/d/2/work", SHA256: "aa", CreatedAt: at.Add(time.Hour)})
-	if err != nil {
-		t.Fatalf("Add the same content again: %v", err)
+	top, _ := add("1", "", "book.xlsx", "aa")
+	filed, created := add("2", "見積", "book.xlsx", "aa")
+	if !created || filed.Folder != "見積" || filed.ID == top.ID {
+		t.Errorf("Add the same file to another folder = %#v, %v; want a new document in 見積", filed, created)
 	}
-	if created || again != first {
-		t.Errorf("Add the same content again = %#v, %v; want %#v, false", again, created, first)
+	if again, created := add("3", "見積", "book.xlsx", "bb"); created || again != filed {
+		t.Errorf("Add a file of a name 見積 holds = %#v, %v; want %#v, false", again, created, filed)
 	}
-	other, created, err := s.Add(context.Background(), NewDocument{Name: "book.xlsx", File: "/d/3/book.xlsx", Work: "/d/3/work", SHA256: "bb", CreatedAt: at})
-	if err != nil || !created || other.ID == first.ID {
-		t.Errorf("Add other content under the same name = %#v, %v, %v; want a new document", other, created, err)
+	if again, created := add("3", "", "book.xlsx", "bb"); created || again != top {
+		t.Errorf("Add a file of a name held in no folder = %#v, %v; want %#v, false", again, created, top)
 	}
-	if docs, _ := s.Documents(context.Background()); len(docs) != 2 {
-		t.Errorf("Documents = %d rows, want 2", len(docs))
+	if other, created := add("3", "見積", "copy.xlsx", "aa"); !created {
+		t.Errorf("Add the same content under another name = %#v, %v; want a new document", other, created)
+	}
+	if docs, _ := s.Documents(context.Background()); len(docs) != 3 {
+		t.Errorf("Documents = %d rows, want 3", len(docs))
 	}
 }
 

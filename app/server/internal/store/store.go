@@ -21,6 +21,7 @@ type Document struct {
 	File      string // absolute path of the source file: the app's copy, or the person's own when registered; empty for a row added before uploads
 	Work      string // absolute path of the WORK folder
 	Folder    string // the folder the person filed it in on the screen; empty for none. Nothing on disk moves with it.
+	Kept      bool   // the app keeps its own copy of the file, in one folder with WORK; false when both are the person's own
 	CreatedAt time.Time
 }
 
@@ -29,8 +30,19 @@ type NewDocument struct {
 	Name      string
 	File      string
 	Work      string
-	SHA256    string // hex of the file's SHA-256; one document per content
+	Folder    string // the folder to file it in; empty for none
+	SHA256    string // hex of the file's SHA-256
 	CreatedAt time.Time
+}
+
+// A NameTakenError is returned for a document that can't be moved into a folder, as another of its name is there.
+type NameTakenError struct {
+	Name   string
+	Folder string // empty for the documents in no folder
+}
+
+func (e *NameTakenError) Error() string {
+	return fmt.Sprintf("folder %q already holds a document named %s", e.Folder, e.Name)
 }
 
 // Store is the app's database.
@@ -65,7 +77,10 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-const documentColumns = "id, name, coalesce(file, ''), work, folder, created_at"
+const documentColumns = "id, name, coalesce(file, ''), work, folder, sha256 IS NOT NULL, created_at"
+
+// newID is the id a new document takes: past every one there is, and every one there was.
+const newID = "(SELECT max(last_id, coalesce((SELECT max(id) FROM documents), 0)) + 1 FROM deleted_documents)"
 
 // Documents lists every document, the most recently added first.
 func (s *Store) Documents(ctx context.Context) ([]Document, error) {
@@ -97,30 +112,32 @@ func (s *Store) Document(ctx context.Context, id int64) (Document, error) {
 	return d, err
 }
 
-// Add records d and returns it with true. When a document with the same SHA256 is recorded already, it records
-// nothing and returns that document with false.
+// Add records d and returns it with true. When its folder holds a document of the same name already, it records
+// nothing and returns that document, the last added when there are several, with false.
 func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Document{}, false, fmt.Errorf("add document %s: %w", d.Name, err)
 	}
 	defer tx.Rollback()
-	var id int64
-	err = tx.QueryRowContext(ctx,
-		"INSERT INTO documents (name, file, work, sha256, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (sha256) DO NOTHING RETURNING id",
-		d.Name, d.File, d.Work, d.SHA256, d.CreatedAt.UTC().Format(time.RFC3339Nano)).Scan(&id)
-	created := !errors.Is(err, sql.ErrNoRows)
-	if err != nil && created {
-		return Document{}, false, fmt.Errorf("add document %s: %w", d.Name, err)
+	there, err := scanDocument(tx.QueryRowContext(ctx,
+		"SELECT "+documentColumns+" FROM documents WHERE folder = ? AND name = ? ORDER BY id DESC LIMIT 1", d.Folder, d.Name))
+	if err == nil {
+		return there, false, nil
 	}
-	doc, err := scanDocument(tx.QueryRowContext(ctx, "SELECT "+documentColumns+" FROM documents WHERE sha256 = ?", d.SHA256))
-	if err != nil {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return Document{}, false, err
+	}
+	doc, err := scanDocument(tx.QueryRowContext(ctx,
+		"INSERT INTO documents (id, name, file, work, folder, sha256, created_at) VALUES ("+newID+", ?, ?, ?, ?, ?, ?) RETURNING "+documentColumns,
+		d.Name, d.File, d.Work, d.Folder, d.SHA256, d.CreatedAt.UTC().Format(time.RFC3339Nano)))
+	if err != nil {
+		return Document{}, false, fmt.Errorf("add document %s: %w", d.Name, err)
 	}
 	if err := tx.Commit(); err != nil {
 		return Document{}, false, fmt.Errorf("add document %s: %w", d.Name, err)
 	}
-	return doc, created, nil
+	return doc, true, nil
 }
 
 // Register records the source file at file, an absolute path, and the WORK folder it is sliced in, both left where they
@@ -133,7 +150,7 @@ func (s *Store) Register(ctx context.Context, file, work string, at time.Time) (
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx,
-		"INSERT INTO documents (name, file, work, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (work) DO NOTHING",
+		"INSERT INTO documents (id, name, file, work, created_at) VALUES ("+newID+", ?, ?, ?, ?) ON CONFLICT (work) DO NOTHING",
 		filepath.Base(file), file, work, at.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return Document{}, false, fmt.Errorf("register %s: %w", file, err)
@@ -158,25 +175,98 @@ func (s *Store) Register(ctx context.Context, file, work string, at time.Time) (
 	return doc, added > 0, nil
 }
 
-// SetFolder files document id in folder, "" taking it out of any, and returns it; ErrNoDocument when there is none.
+// SetFolder files document id in folder, "" taking it out of any, and returns it; ErrNoDocument when there is none,
+// and a *NameTakenError when another document of its name is in that folder.
 func (s *Store) SetFolder(ctx context.Context, id int64, folder string) (Document, error) {
-	d, err := scanDocument(s.db.QueryRowContext(ctx,
-		"UPDATE documents SET folder = ? WHERE id = ? RETURNING "+documentColumns, folder, id))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Document{}, fmt.Errorf("file document %d: %w", id, err)
+	}
+	defer tx.Rollback()
+	d, err := scanDocument(tx.QueryRowContext(ctx, "SELECT "+documentColumns+" FROM documents WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Document{}, ErrNoDocument
 	}
-	return d, err
+	if err != nil {
+		return Document{}, err
+	}
+	if d.Folder == folder {
+		return d, nil
+	}
+	var taken bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM documents WHERE folder = ? AND name = ?)", folder, d.Name).Scan(&taken); err != nil {
+		return Document{}, fmt.Errorf("look for %s in folder %q: %w", d.Name, folder, err)
+	}
+	if taken {
+		return Document{}, &NameTakenError{Name: d.Name, Folder: folder}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE documents SET folder = ? WHERE id = ?", folder, id); err != nil {
+		return Document{}, fmt.Errorf("file document %d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Document{}, fmt.Errorf("file document %d: %w", id, err)
+	}
+	d.Folder = folder
+	return d, nil
+}
+
+// Delete takes document id out of the database, with its runs and the replies to it; ErrNoDocument when there is none.
+// Nothing on disk changes.
+func (s *Store) Delete(ctx context.Context, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("delete document %d: %w", id, err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, "DELETE FROM documents WHERE id = ?", id)
+	if err != nil {
+		return fmt.Errorf("delete document %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete document %d: %w", id, err)
+	}
+	if n == 0 {
+		return ErrNoDocument
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE deleted_documents SET last_id = max(last_id, ?)", id); err != nil {
+		return fmt.Errorf("delete document %d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("delete document %d: %w", id, err)
+	}
+	return nil
 }
 
 // RenameFolder files every document in folder from in folder to instead, and returns how many it moved. Renaming onto
-// a folder that holds documents already merges the two.
+// a folder that holds documents already merges the two, or, when both hold a document of one name, moves nothing and
+// gives a *NameTakenError.
 func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, "UPDATE documents SET folder = ? WHERE folder = ?", to, from)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("rename folder %q: %w", from, err)
+	}
+	defer tx.Rollback()
+	if from != to {
+		var name string
+		err := tx.QueryRowContext(ctx,
+			"SELECT name FROM documents WHERE folder = ? AND name IN (SELECT name FROM documents WHERE folder = ?) ORDER BY name LIMIT 1", from, to).Scan(&name)
+		if err == nil {
+			return 0, &NameTakenError{Name: name, Folder: to}
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return 0, fmt.Errorf("look for names in both folder %q and %q: %w", from, to, err)
+		}
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE documents SET folder = ? WHERE folder = ?", to, from)
 	if err != nil {
 		return 0, fmt.Errorf("rename folder %q: %w", from, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
+		return 0, fmt.Errorf("rename folder %q: %w", from, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("rename folder %q: %w", from, err)
 	}
 	return n, nil
@@ -185,7 +275,7 @@ func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error
 func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var d Document
 	var created string
-	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &created); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &d.Kept, &created); err != nil {
 		return Document{}, fmt.Errorf("read a document row: %w", err)
 	}
 	var err error

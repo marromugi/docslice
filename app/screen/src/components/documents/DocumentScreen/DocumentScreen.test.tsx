@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
 
-const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", createdAt: "2026-12-12T10:00:00Z" };
+const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, createdAt: "2026-12-12T10:00:00Z" };
 const summary = { hidden: false, chartOnly: false, built: true, unreadable: false };
 const doubt = { areas: [], within: null, options: null, write: null, choices: ["accept"], note: null };
 const answers: Record<string, [number, unknown]> = {

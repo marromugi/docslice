@@ -48,10 +48,24 @@ func readFolderBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+// nameTaken answers 409 when err is that a document of the same name is in the folder already, and reports whether it is.
+func nameTaken(w http.ResponseWriter, err error) bool {
+	var taken *store.NameTakenError
+	if !errors.As(err, &taken) {
+		return false
+	}
+	where := "the documents in no folder already include"
+	if taken.Folder != "" {
+		where = "the folder " + taken.Folder + " already holds"
+	}
+	http.Error(w, where+" a file named "+taken.Name, http.StatusConflict)
+	return true
+}
+
 const badFolderName = "a folder name is at most 100 characters, with no control characters"
 
 // setFolder files the document in the folder the body names, as {"folder": "name"}, "" taking it out of any, and
-// answers with the document.
+// answers with the document, or with 409 when that folder holds one of its name.
 func setFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -78,6 +92,9 @@ func setFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 		http.Error(w, "there is no such document", http.StatusNotFound)
 		return
 	}
+	if nameTaken(w, err) {
+		return
+	}
 	if err != nil {
 		log.Printf("document %d: file in folder %q: %v", id, folder, err)
 		http.Error(w, "the folder could not be saved in the database", http.StatusInternalServerError)
@@ -89,7 +106,7 @@ func setFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 }
 
 // renameFolder files every document in folder from in folder to instead, the body being {"from": "a", "to": "b"},
-// and answers with how many it moved.
+// and answers with how many it moved, or with 409, moving none, when both folders hold a document of one name.
 func renameFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 	var in struct {
 		From *string `json:"from"`
@@ -113,6 +130,9 @@ func renameFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 		return
 	}
 	moved, err := to.RenameFolder(r.Context(), from, dest)
+	if nameTaken(w, err) {
+		return
+	}
 	if err != nil {
 		log.Printf("rename folder %q to %q: %v", from, dest, err)
 		http.Error(w, "the folder could not be renamed in the database", http.StatusInternalServerError)

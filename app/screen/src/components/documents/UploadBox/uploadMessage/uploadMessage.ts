@@ -12,7 +12,7 @@ export function uploadMessage(state: UploadState): string | undefined {
     case "added":
       return state.created
         ? `Added ${state.document.name}. Copy its command below and paste it into Claude Code to slice it.`
-        : `This file is already in the list, as ${state.document.name}.`;
+        : `${state.document.name} wasn't added: a file of that name is already here.`;
     case "failed":
       return failureMessage(state.name, state.failure);
     default: {

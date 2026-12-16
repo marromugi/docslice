@@ -1,0 +1,1 @@
+export { DeleteDocument } from "./DeleteDocument";

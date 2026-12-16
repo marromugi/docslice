@@ -8,10 +8,11 @@ const failureOf: Partial<Record<number, UploadFailure>> = {
   415: "unsupported",
 };
 
-/** Sends file to the app to add as a document. A failure to reach the app or one it answers is returned, not thrown. */
-export async function uploadDocument(file: File): Promise<UploadResult> {
+/** Sends file to the app to add as a document in folder, empty for none. A failure to reach the app or one it answers is returned, not thrown. */
+export async function uploadDocument(file: File, folder: string): Promise<UploadResult> {
   const body = new FormData();
-  // The name goes in a text part ahead of the file: browsers percent-encode '"', CR and LF in a part's filename.
+  // The app reads these up to the file. The name goes in a text part: browsers percent-encode '"', CR and LF in a part's filename.
+  body.append("folder", folder);
   body.append("name", file.name);
   body.append("file", file);
   let response: Response;

@@ -307,10 +307,14 @@ func TestNoSuchDocumentOrPage(t *testing.T) {
 	}
 }
 
+// The document itself also answers DELETE, and nothing but GET and DELETE.
 func TestPageRoutesAnswerOnlyGET(t *testing.T) {
 	h := withWork(t)
 	for _, path := range []string{"/api/documents/7", "/api/documents/7/pages/1", "/api/documents/7/pages/1/picture", "/api/documents/7/pages/1/files/area_2.png"} {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+			if method == http.MethodDelete && path == "/api/documents/7" {
+				continue
+			}
 			r := httptest.NewRequest(method, "http://"+host+"/"+token+path, nil)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)

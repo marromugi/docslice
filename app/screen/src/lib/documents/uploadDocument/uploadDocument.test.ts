@@ -14,25 +14,26 @@ function answer(response: Response | Error) {
 }
 
 const book = new File(["PK"], "book.xlsx");
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
-const parsed = { ...sent, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
+const parsed = { ...sent, kept: true, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) };
 
-it("posts the file's name, then the file, as form data to the relative URL api/documents", async () => {
+it("posts the folder and the file's name, then the file, as form data to the relative URL api/documents", async () => {
   const fetch = answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
-  expect(await uploadDocument(book)).toEqual({ ok: true, document: parsed, created: true });
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: true });
   const [url, init] = fetch.mock.calls[0] ?? [];
   expect(url).toBe("api/documents");
   expect(init?.method).toBe("POST");
   const body = init?.body;
   if (!(body instanceof FormData)) throw new Error("the body is not form data");
-  expect([...body.keys()]).toEqual(["name", "file"]);
+  expect([...body.keys()]).toEqual(["folder", "name", "file"]);
+  expect(body.get("folder")).toBe("見積");
   expect(body.get("name")).toBe("book.xlsx");
   expect(body.get("file")).toBe(book);
 });
 
 it("returns the document already in the list, not created, on 200", async () => {
   answer(new Response(JSON.stringify({ document: sent }), { status: 200 }));
-  expect(await uploadDocument(book)).toEqual({ ok: true, document: parsed, created: false });
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: false });
 });
 
 it.each([
@@ -47,15 +48,15 @@ it.each([
   ["malformed", new Response("[]", { status: 201 })],
 ] as const)("returns %s", async (failure, response) => {
   answer(response);
-  expect(await uploadDocument(book)).toEqual({ ok: false, failure });
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: false, failure });
 });
 
 it("throws when the app calls the form malformed, as only a bug in this page sends one", async () => {
   answer(new Response("send the file as multipart/form-data", { status: 400 }));
-  await expect(uploadDocument(book)).rejects.toThrow("malformed");
+  await expect(uploadDocument(book, "見積")).rejects.toThrow("malformed");
 });
 
 it("throws on a failure it doesn't know", async () => {
   answer(new RangeError("odd"));
-  await expect(uploadDocument(book)).rejects.toThrow("odd");
+  await expect(uploadDocument(book, "見積")).rejects.toThrow("odd");
 });

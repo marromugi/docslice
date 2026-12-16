@@ -6,11 +6,12 @@ import { uploadMessage } from "./uploadMessage";
 import { useUpload } from "./useUpload";
 
 /** Takes an .xlsx or .pptx, chosen or dropped, and sends it to the app. */
-export function UploadBox({ onAdded }: UploadBoxProps) {
-  const { state, upload } = useUpload(onAdded);
+export function UploadBox({ folder, onAdded }: UploadBoxProps) {
+  const { state, upload } = useUpload(folder, onAdded);
   const [dragging, setDragging] = useState(false);
   const busy = state.status === "uploading";
   const message = uploadMessage(state);
+  const notAdded = state.status === "failed" || state.status === "several" || (state.status === "added" && !state.created);
 
   const onDragOver = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
@@ -46,7 +47,7 @@ export function UploadBox({ onAdded }: UploadBoxProps) {
         </label>
         .
       </p>
-      <Note role="status" tone={state.status === "failed" || state.status === "several" ? "error" : "muted"} className="mt-2 min-h-5">
+      <Note role="status" tone={notAdded ? "error" : "muted"} className="mt-2 min-h-5">
         {message ?? ""}
       </Note>
     </DropBox>

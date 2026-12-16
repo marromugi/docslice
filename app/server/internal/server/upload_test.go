@@ -133,23 +133,89 @@ func TestUploadMakesTheFolderAndTheRow(t *testing.T) {
 	}
 }
 
-func TestUploadOfTheSameContentAnswersTheDocumentAlreadyThere(t *testing.T) {
-	a := uploadApp(t)
-	content := workbook(t, "one")
-	ct, body := form(t, "file", "book.xlsx", content)
-	first := decodeAdded(t, post(t, a.h, host, "/"+token+"/api/documents", ct, body))
+// filed returns a multipart body with a folder part, then the file part.
+func filed(t *testing.T, folder, name string, content []byte) (string, io.Reader) {
+	t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	if err := m.WriteField("folder", folder); err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p, err := m.CreateFormFile("file", name)
+	if err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	p.Write(content)
+	m.Close()
+	return m.FormDataContentType(), &b
+}
 
-	ct, body = form(t, "file", "book (1).xlsx", content)
-	w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
-	if w.Code != http.StatusOK {
-		t.Fatalf("POST the same content again: status %d, want 200", w.Code)
+func TestUploadOfANameAlreadyInTheFolderAnswersTheDocumentThere(t *testing.T) {
+	a := uploadApp(t)
+	upload := func(folder, marker string) (int, map[string]any) {
+		t.Helper()
+		ct, body := filed(t, folder, "book.xlsx", workbook(t, marker))
+		w := post(t, a.h, host, "/"+token+"/api/documents", ct, body)
+		return w.Code, decodeAdded(t, w)
 	}
-	if again := decodeAdded(t, w); again["id"] != first["id"] || again["name"] != "book.xlsx" {
-		t.Errorf("POST the same content again = %v, want the first document %v", again, first)
+	code, top := upload("", "one")
+	if code != http.StatusCreated || top["folder"] != "" || top["kept"] != true {
+		t.Fatalf("POST to no folder: %d %v, want 201 and a kept document in none", code, top)
 	}
+	code, first := upload(" 見積 ", "one")
+	if code != http.StatusCreated || first["folder"] != "見積" || first["id"] == top["id"] {
+		t.Fatalf("POST the same file to a folder: %d %v, want 201 and a new document in 見積", code, first)
+	}
+	if code, again := upload("見積", "two"); code != http.StatusOK || again["id"] != first["id"] {
+		t.Errorf("POST the same name to the folder again: %d %v, want 200 and %v", code, again, first)
+	}
+	if n := folders(t, a.dir); n != 2 {
+		t.Errorf("documents folder holds %d folders, want 2", n)
+	}
+}
+
+func TestUploadRefusesABadFolderName(t *testing.T) {
+	a := uploadApp(t)
+	for _, folder := range []string{"a\tb", strings.Repeat("あ", maxFolderRunes+1), strings.Repeat(" ", maxFolderBody+1)} {
+		ct, body := filed(t, folder, "book.xlsx", workbook(t, "one"))
+		if w := post(t, a.h, host, "/"+token+"/api/documents", ct, body); w.Code != http.StatusBadRequest || w.Body.String() != badFolderName+"\n" {
+			t.Errorf("folder of %d bytes: status %d %q, want 400 saying what a folder name is", len(folder), w.Code, w.Body)
+		}
+	}
+	if n := folders(t, a.dir); n != 0 {
+		t.Errorf("left %d folders behind", n)
+	}
+}
+
+func TestDeleteTakesTheDocumentAndItsFolder(t *testing.T) {
+	a := uploadApp(t)
+	ct, sent := form(t, "file", "book.xlsx", workbook(t, "one"))
+	if w := post(t, a.h, host, "/"+token+"/api/documents", ct, sent); w.Code != http.StatusCreated {
+		t.Fatalf("POST: status %d", w.Code)
+	}
+	refused(t, a.h, "DELETE", "/api/documents/x", "", http.StatusNotFound, "no such document")
+	refused(t, a.h, "DELETE", "/api/documents/2", "", http.StatusNotFound, "no such document")
 	if n := folders(t, a.dir); n != 1 {
-		t.Errorf("documents folder holds %d folders, want 1", n)
+		t.Fatalf("after deleting no such document %d folders are left, want 1", n)
 	}
+	if w := call(t, a.h, "DELETE", host, "/"+token+"/api/documents/1", ""); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Errorf("DELETE: status %d %q, want 204 and nothing", w.Code, w.Body)
+	}
+	if docs, err := a.st.Documents(context.Background()); err != nil || len(docs) != 0 || folders(t, a.dir) != 0 {
+		t.Errorf("after DELETE: %v, %v, %d folders; want nothing", docs, err, folders(t, a.dir))
+	}
+	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusNotFound, "no such document")
+}
+
+func TestDeleteRefusesFilesOutsideTheFolderForDocuments(t *testing.T) {
+	a := uploadApp(t)
+	if _, _, err := a.st.Add(context.Background(), store.NewDocument{Name: "a.xlsx", File: filepath.Join(t.TempDir(), "a.xlsx"), Work: filepath.Join(t.TempDir(), "x", "work"), SHA256: "aa"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(a.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "nothing was deleted")
 }
 
 func TestUploadRefusesWhatItDoesNotTake(t *testing.T) {
@@ -332,14 +398,24 @@ func TestUploadKeepsTheTokenAndHostCheck(t *testing.T) {
 
 type brokenUploads struct{}
 
-func (brokenUploads) Add(context.Context, string, io.Reader) (store.Document, bool, error) {
+func (brokenUploads) Add(context.Context, string, string, io.Reader) (store.Document, bool, error) {
 	return store.Document{}, false, os.ErrPermission
 }
+
+func (brokenUploads) Delete(context.Context, int64) error { return os.ErrPermission }
 
 func TestUploadReportsAFailureWithoutItsCause(t *testing.T) {
 	h := New(Config{Host: host, Token: token, Documents: documents{}, Uploads: brokenUploads{}, Screen: screen})
 	ct, body := form(t, "file", "book.xlsx", workbook(t, "one"))
 	w := post(t, h, host, "/"+token+"/api/documents", ct, body)
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "permission") {
+		t.Errorf("status %d %q; want 500 without the cause", w.Code, w.Body.String())
+	}
+}
+
+func TestDeleteReportsAFailureWithoutItsCause(t *testing.T) {
+	h := New(Config{Host: host, Token: token, Documents: documents{}, Uploads: brokenUploads{}, Screen: screen})
+	w := call(t, h, "DELETE", host, "/"+token+"/api/documents/1", "")
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "permission") {
 		t.Errorf("status %d %q; want 500 without the cause", w.Code, w.Body.String())
 	}

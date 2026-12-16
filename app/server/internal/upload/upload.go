@@ -1,5 +1,6 @@
 // Package upload takes in a source file the person gives the app: it puts a copy of it in a folder of its own, named
-// for the day it was added and the file, beside an empty WORK folder, and records the document.
+// for the day it was added and the file, beside an empty WORK folder, and records the document; and it deletes a
+// document with that folder.
 package upload
 
 import (
@@ -29,6 +30,8 @@ var (
 	ErrUnsupported = errors.New("only .xlsx and .pptx files can be added")
 	// ErrTooLarge is returned for a file past MaxSize.
 	ErrTooLarge = fmt.Errorf("the file is larger than %d MiB", MaxSize>>20)
+	// ErrElsewhere is returned for a document whose files are recorded outside the Uploads' folder.
+	ErrElsewhere = errors.New("the document's files are not in the app's folder for documents")
 )
 
 // partOf names, for each extension taken, the part every such file holds.
@@ -40,6 +43,8 @@ var partOf = map[string]string{
 // Recorder is where documents are recorded.
 type Recorder interface {
 	Add(ctx context.Context, d store.NewDocument) (store.Document, bool, error)
+	Document(ctx context.Context, id int64) (store.Document, error)
+	Delete(ctx context.Context, id int64) error
 }
 
 // Uploads puts each source file in a folder of its own under one folder.
@@ -58,10 +63,10 @@ func New(dir string, docs Recorder) *Uploads {
 }
 
 // Add copies content, a file named name, into a new folder under the Uploads' folder, makes an empty WORK folder
-// beside it, and records the document, returning it with true. A file whose content is already recorded is not
-// kept again: Add returns the document recorded and false. A file that isn't an .xlsx or .pptx gives ErrUnsupported,
+// beside it, and records the document, filed in the screen's folder in, returning it with true. A file of a name that
+// folder already holds is not kept: Add returns the document there and false. A file that isn't an .xlsx or .pptx gives ErrUnsupported,
 // and one past MaxSize ErrTooLarge; neither leaves anything behind.
-func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (store.Document, bool, error) {
+func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (store.Document, bool, error) {
 	name = baseName(name)
 	part, ok := partOf[strings.ToLower(filepath.Ext(name))]
 	if !ok || strings.ContainsFunc(name, unicode.IsControl) {
@@ -97,12 +102,54 @@ func (u *Uploads) Add(ctx context.Context, name string, content io.Reader) (stor
 	if err := os.Mkdir(work, 0o700); err != nil {
 		return store.Document{}, false, fmt.Errorf("make the WORK folder for %s: %w", name, err)
 	}
-	doc, created, err := u.docs.Add(ctx, store.NewDocument{Name: name, File: file, Work: work, SHA256: sum, CreatedAt: now})
+	doc, created, err := u.docs.Add(ctx, store.NewDocument{Name: name, File: file, Work: work, Folder: in, SHA256: sum, CreatedAt: now})
 	if err != nil {
 		return store.Document{}, false, err
 	}
 	keep = created
 	return doc, created, nil
+}
+
+// Delete takes document id out of the records. The folder the app keeps its copy of the file and its WORK in goes with
+// it; a file and WORK of the person's own stay where they are. It gives store.ErrNoDocument when there is none, and
+// ErrElsewhere, deleting nothing, when the copy isn't under the Uploads' folder. When it fails partway the document
+// stays recorded, to be deleted again.
+func (u *Uploads) Delete(ctx context.Context, id int64) error {
+	doc, err := u.docs.Document(ctx, id)
+	if err != nil {
+		return err
+	}
+	if doc.Kept {
+		if err := u.removeFolder(filepath.Dir(doc.Work)); err != nil {
+			return err
+		}
+	}
+	// Files gone and the record left would show a document that can't be read, so a request that breaks off now
+	// doesn't stop this.
+	return u.docs.Delete(context.WithoutCancel(ctx), id)
+}
+
+// removeFolder removes folder and all it holds, provided it sits right under the Uploads' folder. One whose parent is
+// gone is gone too.
+func (u *Uploads) removeFolder(folder string) error {
+	parent, err := os.Stat(filepath.Dir(folder))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find the folder of %s: %w", folder, err)
+	}
+	dir, err := os.Stat(u.dir)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !os.SameFile(parent, dir) {
+		return fmt.Errorf("%w: %s", ErrElsewhere, folder)
+	}
+	if err != nil {
+		return fmt.Errorf("find the folder for documents: %w", err)
+	}
+	if err := os.RemoveAll(folder); err != nil {
+		return fmt.Errorf("remove %s: %w", folder, err)
+	}
+	return nil
 }
 
 // maxStemRunes is the most of the file's name, less its extension, a folder's name takes.

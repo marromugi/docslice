@@ -91,3 +91,41 @@ func TestRenameFolderMovesOnlyThatFoldersDocuments(t *testing.T) {
 		t.Errorf("RenameFolder of a folder holding nothing = %d, %v; want 0", n, err)
 	}
 }
+
+func TestAMoveOntoATakenNameIsRefused(t *testing.T) {
+	s, ctx := open(t, filepath.Join(t.TempDir(), "app.db")), context.Background()
+	var docs []Document
+	for i, d := range []NewDocument{{Name: "a.xlsx", Folder: "old"}, {Name: "b.xlsx", Folder: "old"}, {Name: "b.xlsx", Folder: "new"}, {Name: "b.xlsx"}} {
+		d.Work, d.SHA256, d.CreatedAt = "/w/"+string(rune('0'+i)), "aa", time.Now()
+		doc, created, err := s.Add(ctx, d)
+		if err != nil || !created {
+			t.Fatalf("Add: %v, %v", created, err)
+		}
+		docs = append(docs, doc)
+	}
+	same := func(what string) {
+		t.Helper()
+		for _, d := range docs {
+			if got, err := s.Document(ctx, d.ID); err != nil || got.Folder != d.Folder {
+				t.Errorf("after %s, document %d is in %q (%v), want %q", what, d.ID, got.Folder, err, d.Folder)
+			}
+		}
+	}
+	for _, to := range []string{"new", ""} {
+		var taken *NameTakenError
+		if _, err := s.SetFolder(ctx, docs[1].ID, to); !errors.As(err, &taken) || *taken != (NameTakenError{Name: "b.xlsx", Folder: to}) {
+			t.Errorf("SetFolder onto the same name in %q: %v, want a NameTakenError naming both", to, err)
+		}
+		if n, err := s.RenameFolder(ctx, "old", to); n != 0 || !errors.As(err, &taken) || *taken != (NameTakenError{Name: "b.xlsx", Folder: to}) {
+			t.Errorf("RenameFolder onto the same name in %q: %d, %v, want a NameTakenError naming both", to, n, err)
+		}
+		same("a refused move")
+	}
+	if got, err := s.SetFolder(ctx, docs[1].ID, "old"); err != nil || got != docs[1] {
+		t.Errorf("SetFolder to the folder it is in = %#v, %v; want it unchanged", got, err)
+	}
+	if n, err := s.RenameFolder(ctx, "old", "old"); err != nil || n != 2 {
+		t.Errorf("RenameFolder to its own name = %d, %v; want its 2 documents", n, err)
+	}
+	same("a move to where it is")
+}

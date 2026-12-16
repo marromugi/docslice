@@ -1,6 +1,6 @@
-import type { Document } from "@/lib/documents/parseDocument";
-
 export type UploadBoxProps = {
-  /** Called once the app has added a document, created true, or found it already there, created false. */
-  onAdded: (document: Document, created: boolean) => void;
+  /** The folder a file is added to; empty for none. */
+  folder: string;
+  /** Called once the app has answered with a document: the one added, or the one of that name already there. */
+  onAdded: () => void;
 };
