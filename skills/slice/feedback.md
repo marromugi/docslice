@@ -21,6 +21,8 @@
 
 areas.json に 12 でない `cols` があるページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
 
+`build` や `answer` が `page.md: changed by hand` で断ったページは、人が page.md を手で仕上げている。`--edited overwrite` は付けず、そのページは直さずに、断られたことを報告に書く。
+
 ## 進め方
 
 1. 指摘が指している箱や線を、絵と flow_K.json の両方で探す。

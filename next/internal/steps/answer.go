@@ -74,6 +74,11 @@ func isKind(kind string) bool {
 	return false
 }
 
+// rebuiltBy says what is done with a page.md changed by hand when what builds the page again.
+func rebuiltBy(what string) string {
+	return what + " builds the page again; build it with --edited " + EditedOverwrite + " first to let it write over page.md"
+}
+
 // Answer settles one doubt of a page and builds the page again. An answer that does not fit the doubt is refused and
 // not kept. Answering a doubt that was answered before takes that answer back first.
 func Answer(ask AnswerAsk) (*Answered, error) {
@@ -84,6 +89,9 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 	}
 	defer r.Close()
 	again := func() (*Report, error) { return buildPage(r, d, ask.File, ask.Page, ask.Work) }
+	if err := handEdited(ask.Work, []int{ask.Page}, rebuiltBy("an answer")); err != nil {
+		return nil, err
+	}
 	open, err := openDoubts(out)
 	if err != nil {
 		return nil, err
@@ -218,6 +226,9 @@ func keepSaid(file string, folder work.Folder, drawerName string, page int, id, 
 	out := folder.Page(page)
 	open, err := openDoubts(out)
 	if err != nil {
+		return nil, err
+	}
+	if err := handEdited(folder, []int{page}, rebuiltBy("a note on a doubt")); err != nil {
 		return nil, err
 	}
 	ids, there := make([]string, len(open)), false

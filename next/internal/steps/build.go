@@ -281,7 +281,7 @@ func buildPage(r read.Reader, d draw.Drawer, file string, number int, folder wor
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(out, work.PageFile), []byte(p.markdown), 0o644); err != nil {
+	if err := work.WritePage(out, p.markdown); err != nil {
 		return nil, err
 	}
 	for _, a := range p.areas {
@@ -542,6 +542,29 @@ type BuildAsk struct {
 	Hidden string // work.HiddenInclude, work.HiddenSkip, or "" for what was last said
 	Draw   string
 	Forms  []work.Form // what was said of a kind's areas now, as words joined by commas in Parts[0]; no word clears the kind
+	Edited string      // EditedOverwrite, or "" to refuse to write over a page.md changed by hand
+}
+
+// EditedOverwrite has build write over a page.md changed by hand.
+const EditedOverwrite = "overwrite"
+
+// handEdited refuses when a page asked for has a page.md changed by hand since build wrote it. what says what would
+// write over it.
+func handEdited(folder work.Folder, pages []int, what string) error {
+	var edited []string
+	for _, n := range pages {
+		e, err := work.HandEdited(folder.Page(n))
+		if err != nil {
+			return err
+		}
+		if e {
+			edited = append(edited, fmt.Sprintf("p%d", n))
+		}
+	}
+	if edited == nil {
+		return nil
+	}
+	return refuse("%s %s: changed by hand since build wrote it, and %s", strings.Join(edited, " "), work.PageFile, what)
 }
 
 // BuiltPage is what build made of one page.
@@ -595,16 +618,27 @@ func Build(ask BuildAsk, chosen func(Chosen), made func(BuiltPage)) error {
 		return err
 	}
 	defer r.Close()
+	hidden := ask.Hidden
+	if hidden == "" {
+		if hidden, err = ask.Work.HiddenSaid(); err != nil {
+			return err
+		}
+	}
+	pages, err := chooseAs(r, hidden, ask.Pages)
+	if err != nil {
+		return err
+	}
+	if ask.Edited != EditedOverwrite { // before anything is kept, so a refused build changes nothing
+		if err := handEdited(ask.Work, pages.Pages, "build would write over it; --edited "+EditedOverwrite+" builds it anyway"); err != nil {
+			return err
+		}
+	}
 	if ask.Hidden != "" {
 		if err := ask.Work.SayHidden(ask.Hidden); err != nil {
 			return err
 		}
 	}
 	if err := sayForms(ask.Work, ask.Forms); err != nil {
-		return err
-	}
-	pages, err := choose(r, ask.Work, ask.Pages)
-	if err != nil {
 		return err
 	}
 	chosen(pages)
@@ -654,7 +688,7 @@ func chartPage(d draw.Drawer, file string, number int, out string) (bool, error)
 		}
 		text, doubts = "![グラフ](chart.png)\n", []any{}
 	}
-	if err := os.WriteFile(filepath.Join(out, work.PageFile), []byte(text), 0o644); err != nil {
+	if err := work.WritePage(out, text); err != nil {
 		return false, err
 	}
 	return found != "", work.WriteJSON(filepath.Join(out, work.ReportFile), pyjson.Object{{Key: "doubts", Value: doubts}})

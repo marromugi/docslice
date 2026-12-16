@@ -34,7 +34,7 @@ var commands = map[string]command{
 	"answer":   {[]string{"file", "work", "page", "doubt", "choice"}, []string{"from", "area", "kind"}, 3, answer},
 	"rules":    {nil, nil, 0, rules},
 	"doctor":   {nil, nil, 0, doctor},
-	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages"}, kindNames()...), 0, build},
+	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages", "edited"}, kindNames()...), 0, build},
 	"crop":     {[]string{"file", "work", "page", "what"}, []string{"cols"}, 0, crop},
 	"look":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
 	"find":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
@@ -117,6 +117,9 @@ func parse(argv []string) (args, error) {
 	}
 	if h, ok := a.said["hidden"]; ok && h != work.HiddenInclude && h != work.HiddenSkip {
 		return a, usage{"argument --hidden: invalid choice: '" + h + "'"}
+	}
+	if e, ok := a.said["edited"]; ok && e != steps.EditedOverwrite {
+		return a, usage{"argument --edited: invalid choice: '" + e + "'"}
 	}
 	return a, nil
 }
@@ -204,7 +207,7 @@ func orZero(words []string) string {
 }
 
 func build(a args) error {
-	ask := steps.BuildAsk{File: a.said["file"], Work: work.Folder(a.said["work"]), Pages: a.said["pages"], Hidden: a.said["hidden"], Draw: a.said["draw"]}
+	ask := steps.BuildAsk{File: a.said["file"], Work: work.Folder(a.said["work"]), Pages: a.said["pages"], Hidden: a.said["hidden"], Draw: a.said["draw"], Edited: a.said["edited"]}
 	for _, kind := range kindNames() {
 		if words, ok := a.said[kind]; ok {
 			ask.Forms = append(ask.Forms, work.Form{Kind: kind, Parts: []string{words}})
