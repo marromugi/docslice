@@ -15,13 +15,20 @@ export type UsePage = {
 export function usePage(id: number, n: number): UsePage {
   const read = useCallback((signal: AbortSignal) => readPage(id, n, signal), [id, n]);
   const first = useRead(read);
-  const [edited, setEdited] = useState<{ read: typeof read; page: Page } | null>(null);
+  const key = `${String(id)}/${String(n)}`;
+  const [edited, setEdited] = useState<ReadonlyMap<string, Page>>(new Map());
+  // A page shown anew is read anew, which tells more than the answer to an edit made before.
+  const [shownKey, setShownKey] = useState(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setEdited(new Map([...edited].filter(([k]) => k !== key)));
+  }
   const edit = async (markdown: string, was: string) => {
     const written = await editPage(id, n, markdown, was);
     if (!written.ok) return writeFailureMessage(written, "save page.md");
-    setEdited({ read, page: written.value });
+    setEdited((before) => new Map(before).set(key, written.value));
     return undefined;
   };
-  // An edit answered after the screen moved to another page is of the page before: that page is read again when shown.
-  return { page: edited !== null && edited.read === read ? { status: "loaded", value: edited.page } : first, edit };
+  const answered = edited.get(key);
+  return { page: answered === undefined ? first : { status: "loaded", value: answered }, edit };
 }

@@ -324,6 +324,41 @@ it("keeps what was written when page.md couldn't be saved, and while another pag
   expect(await markdown.findByText("line 3")).toBeDefined();
 });
 
+it("shows each page as its own save left it, when saves are answered after moving between pages", async () => {
+  const answer = new Map<string, () => void>();
+  const before = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const n = /pages\/(\d)\/markdown$/.exec(url)?.[1];
+    if (n === undefined || typeof init?.body !== "string") return before(url, init);
+    const { markdown } = JSON.parse(init.body) as { markdown: string };
+    const page = answers[`api/documents/7/pages/${n}`]?.[1];
+    return new Promise((resolve) => {
+      answer.set(n, () => {
+        resolve(new Response(JSON.stringify({ ...Object(page), markdown, markdownMark: `edited-${n}`, handEdited: true })));
+      });
+    });
+  });
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  const markdown = within(screen.getByRole("region", { name: "Markdown" }));
+  const pages = within(screen.getByRole("navigation", { name: "Pages" }));
+  const save = async (text: string) => {
+    fireEvent.click(await markdown.findByRole("button", { name: "Edit" }));
+    fireEvent.change(markdown.getByRole("textbox"), { target: { value: text } });
+    fireEvent.click(markdown.getByRole("button", { name: "Save" }));
+  };
+  await save("one by hand");
+  fireEvent.click(pages.getByRole("link", { name: /Page 3/ }));
+  await save("three by hand");
+  answer.get("3")?.();
+  expect(await markdown.findByText("three by hand")).toBeDefined();
+  fireEvent.click(pages.getByRole("link", { name: /Data/ }));
+  await screen.findByRole("img", { name: "The page" });
+  answer.get("1")?.();
+  expect(await markdown.findByText("one by hand")).toBeDefined();
+  expect(markdown.getByText("Edited")).toBeDefined();
+});
+
 it("lists the page's doubts with the areas they are about, to read", async () => {
   open("/TOKEN/documents/7?page=1");
   await screen.findByRole("img", { name: "The page" });
