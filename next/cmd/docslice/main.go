@@ -35,6 +35,7 @@ var commands = map[string]command{
 	"rules":    {nil, nil, 0, rules},
 	"doctor":   {nil, nil, 0, doctor},
 	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages", "edited"}, kindNames()...), 0, build},
+	"check":    {[]string{"file", "work", "page"}, nil, 0, check},
 	"crop":     {[]string{"file", "work", "page", "what"}, []string{"cols"}, 0, crop},
 	"look":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
 	"find":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
@@ -501,6 +502,33 @@ func doctor(args) error {
 	fmt.Println(documents)
 	if lacking {
 		return missing{}
+	}
+	return nil
+}
+
+// check says which texts of the file a page.md written again has lost.
+func check(a args) error {
+	page, err := a.number("page", 0)
+	if err != nil {
+		return err
+	}
+	c, err := steps.CheckPage(a.said["file"], work.Folder(a.said["work"]), a.said["draw"], page)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("p%d texts %d | missing %d | cut %d | not in build's page.md %d\n", page, c.Texts, len(c.Missing), len(c.Cut), len(c.NotBuilt))
+	for _, m := range c.Missing {
+		if m.Now > 0 {
+			fmt.Printf("  missing: %s (written %d times, %d in build's)\n", pyjson.Dump(m.Text), m.Now, m.Built)
+			continue
+		}
+		fmt.Printf("  missing: %s\n", pyjson.Dump(m.Text))
+	}
+	for _, t := range c.Cut {
+		fmt.Printf("  cut: %s\n", pyjson.Dump(t))
+	}
+	for _, t := range c.NotBuilt {
+		fmt.Printf("  not in build's page.md (shown in a picture, or left out): %s\n", pyjson.Dump(t))
 	}
 	return nil
 }

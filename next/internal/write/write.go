@@ -75,7 +75,8 @@ func heading(its []*place.Item) []string {
 	return items(its)
 }
 
-func bare(s string) string {
+// Bare is a text as it is looked for in Markdown: without white space and the marks of a table.
+func Bare(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '|' || r == '／' {
 			return -1
@@ -87,7 +88,7 @@ func bare(s string) string {
 // NotFound returns what should be in the Markdown and is not: each paragraph and table cell of the areas written
 // as text, and of no area.
 func NotFound(p *place.Placement, text string) []place.Missing {
-	flat := bare(text)
+	flat := Bare(text)
 	var kept []*place.Item
 	for _, a := range p.Areas {
 		if !(a.LeftOut || a.Omitted || a.Box == nil || !a.AsText()) {
@@ -107,7 +108,7 @@ func NotFound(p *place.Placement, text string) []place.Missing {
 			}
 		}
 		for _, t := range texts {
-			if b := bare(t); b != "" && !strings.Contains(flat, b) {
+			if b := Bare(t); b != "" && !strings.Contains(flat, b) {
 				out = append(out, place.Missing{Text: t, Box: it.Box})
 			}
 		}

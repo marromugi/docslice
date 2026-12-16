@@ -25,6 +25,9 @@ type Piece struct {
 	Label string
 	Text  string
 	Shape *Shape // of an area whose areas.json keeps a comment on how it reads
+	// Edited: the piece is the whole of a page whose page.md was changed by hand (p3-page). Its areas' texts are
+	// build's, not the page's, so the page is one piece.
+	Edited bool
 }
 
 // pieces returns the document's pieces in its order, from the pages that have areas, and the pages' titles.
@@ -62,6 +65,19 @@ func piecesOf(r read.Reader, d draw.Drawer, file string, folder work.Folder) ([]
 			if titles != nil {
 				one.Label = titles[n-1]
 			}
+			out = append(out, one)
+			continue
+		}
+		edited, err := work.HandEdited(dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		if edited {
+			text, err := os.ReadFile(filepath.Join(dir, work.PageFile))
+			if err != nil {
+				return nil, nil, err
+			}
+			one := Piece{ID: editedID(fmt.Sprintf("p%d", n)), Page: n, Kind: "page", Label: "手で直したページの全体", Text: inFolder(strings.Trim(string(text), "\n"), n), Edited: true}
 			out = append(out, one)
 			continue
 		}
@@ -194,7 +210,8 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 	}
 	said, _ := parsed.(pyjson.Object)
 	out := &Arranged{Pieces: len(found), Omitted: []string{}, NotInTheOutline: []string{}, PiecesChanged: []string{}, Problems: []string{}, Shaped: []string{}}
-	for _, v := range said.List("omit") {
+	entries, omit := withEditedPages(found, said.List("outline"), said.List("omit"))
+	for _, v := range omit {
 		if id, ok := v.(string); ok {
 			if _, there := byID[id]; there {
 				out.Omitted = append(out.Omitted, id)
@@ -221,7 +238,7 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 		return text
 	}
 	problem := func(format string, a ...any) { out.Problems = append(out.Problems, fmt.Sprintf(format, a...)) }
-	for k, v := range said.List("outline") {
+	for k, v := range entries {
 		e, _ := v.(pyjson.Object)
 		_, isHeading := e.Get("heading")
 		madeHeading := e.Lookup("as") == "heading"
@@ -259,6 +276,16 @@ func arrangePieces(found []Piece, folder work.Folder) (*Arranged, error) {
 			continue
 		}
 		used = append(used, b.ID)
+		if b.Edited {
+			switch {
+			case madeHeading:
+				b.Text = headedAt(b.Text, deep)
+			case title.MatchString(b.Text):
+				level = 1
+			}
+			md = append(md, "<!-- "+b.ID+" -->", place(b, false), "")
+			continue
+		}
 		text := place(b, madeHeading)
 		if !madeHeading && title.MatchString(b.Text) { // a title placed as it is
 			level = 1

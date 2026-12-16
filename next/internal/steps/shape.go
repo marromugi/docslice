@@ -131,9 +131,14 @@ func shapesOfNoPiece(folder work.Folder, pieces map[string]Piece) ([]ShapeNotUse
 			if err != nil {
 				return nil, err
 			}
-			if pytext.Strip(string(data)) != "" {
-				out = append(out, ShapeNotUsed{id, "the document has no piece " + id})
+			if pytext.Strip(string(data)) == "" {
+				continue
 			}
+			why := "the document has no piece " + id
+			if _, edited := pieces[editedID(page.Name())]; edited {
+				why = page.Name() + "'s page.md was changed by hand, and is written as it is"
+			}
+			out = append(out, ShapeNotUsed{id, why})
 		}
 	}
 	return out, nil
