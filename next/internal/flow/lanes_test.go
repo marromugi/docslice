@@ -1,0 +1,115 @@
+package flow_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/marromugi/docslice/internal/flow"
+	"github.com/marromugi/docslice/internal/kinds"
+	"github.com/marromugi/docslice/internal/model"
+)
+
+// nestedLanesPage has lane headers in two columns left of the flow, in one group and parted by no line: 営業部 over
+// 担当者 and 課長, 総務部 over 総務担当, and 経理部 alone. Each lane holds one box, and lines tie the boxes in turn.
+func nestedLanesPage() *model.Page {
+	var shapes []model.Shape
+	for _, h := range []model.Shape{rect("h1", "営業部", 20, 20, 60, 240), rect("h2", "担当者", 85, 20, 70, 110),
+		rect("h3", "課長", 85, 140, 70, 120), rect("h4", "総務部", 20, 270, 60, 130), rect("h5", "総務担当", 85, 270, 70, 130),
+		rect("h6", "経理部", 20, 410, 60, 110)} {
+		h.Group = "g"
+		shapes = append(shapes, h)
+	}
+	shapes = append(shapes, rect("a", "申請", 200, 50, 100, 40), rect("b", "承認", 200, 180, 100, 40),
+		rect("c", "受付", 200, 310, 100, 40), rect("d", "支払", 200, 440, 100, 40))
+	tie := func(id, from, to string, y0, y1 float64) model.Line {
+		ln := stroke(id, true, pt(250, y0), pt(250, y1))
+		ln.Connects = [2]string{from, to}
+		return ln
+	}
+	return &model.Page{Number: 1, Width: 960, Height: 540, Shapes: shapes,
+		Lines: []model.Line{tie("l1", "a", "b", 90, 180), tie("l2", "b", "c", 220, 310), tie("l3", "c", "d", 350, 440)}}
+}
+
+func lanesQuestion(f *flow.Flow) *flow.Question {
+	for i := range f.Asks {
+		if f.Asks[i].Key == flow.LanesKey {
+			return &f.Asks[i]
+		}
+	}
+	return nil
+}
+
+func mermaidOf(f *flow.Flow) string { return strings.Join(f.Texts[0], "\n") }
+
+func TestTheLanesQuestionNumbersWhatMayHeadALaneByPlace(t *testing.T) {
+	q := lanesQuestion(build(t, nestedLanesPage(), nil))
+	if q == nil {
+		t.Fatal("not asked")
+	}
+	var texts []string
+	for _, m := range q.Texts {
+		texts = append(texts, m.Value.(string))
+	}
+	if want := []string{"営業部", "担当者", "課長", "総務部", "総務担当", "経理部"}; !reflect.DeepEqual(texts, want) {
+		t.Errorf("texts %v, want %v", texts, want)
+	}
+	if len(q.Marks) != 6 || len(q.Options) != 1 || q.Options[0].Value != kinds.Accept || !strings.Contains(q.Options[0].Says, "レーンは無い") {
+		t.Errorf("marks %d, options %+v", len(q.Marks), q.Options)
+	}
+	if !q.Box.Holds(model.Point{X: 250, Y: 460}) || !q.Box.Holds(model.Point{X: 30, Y: 30}) {
+		t.Errorf("the picture %v leaves out the headers or the boxes", q.Box)
+	}
+}
+
+func TestAnsweredLanesNestByTheirHeaders(t *testing.T) {
+	f := build(t, nestedLanesPage(), map[string]string{flow.LanesKey: "lanes=1 2 3 4 5 6"})
+	if lanesQuestion(f) != nil || !reflect.DeepEqual(f.Applied, []string{flow.LanesKey}) {
+		t.Fatalf("applied %v, refused %v", f.Applied, f.Refused)
+	}
+	got := mermaidOf(f)
+	for _, want := range []string{
+		"subgraph lane1[\"営業部\"]\n    subgraph lane2[\"担当者\"]\n      n1[\"申請\"]\n    end\n    subgraph lane3[\"課長\"]\n      n2[\"承認\"]\n    end\n  end",
+		"subgraph lane4[\"総務部\"]\n    subgraph lane5[\"総務担当\"]\n      n3[\"受付\"]\n    end\n  end",
+		"subgraph lane6[\"経理部\"]\n    n4[\"支払\"]\n  end",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no\n%s\nin\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "営業部") != 1 {
+		t.Errorf("a header is a box too:\n%s", got)
+	}
+}
+
+func TestLanesAnsweredNoneLeaveTheFlowWithoutLanes(t *testing.T) {
+	f := build(t, nestedLanesPage(), map[string]string{flow.LanesKey: "lanes=-"})
+	if got := mermaidOf(f); strings.Contains(got, "subgraph") || lanesQuestion(f) != nil {
+		t.Errorf("asked %v:\n%s", lanesQuestion(f) != nil, got)
+	}
+}
+
+func TestALanesAnswerThatCannotBeUsedIsRefusedAndAskedAgain(t *testing.T) {
+	for _, answer := range []string{"1 2", "lanes=", "lanes=0", "lanes=7", "lanes=a", "lanes=1"} {
+		f := build(t, nestedLanesPage(), map[string]string{flow.LanesKey: answer})
+		if f.Refused[flow.LanesKey] == "" || lanesQuestion(f) == nil || strings.Contains(mermaidOf(f), "subgraph") {
+			t.Errorf("%q: refused %q, asked %v", answer, f.Refused[flow.LanesKey], lanesQuestion(f) != nil)
+		}
+	}
+}
+
+func TestLanesAcceptedAreNotAskedAgain(t *testing.T) {
+	for _, answers := range []map[string]string{{flow.LanesKey: kinds.Accept}, {flow.Every: kinds.Accept}} {
+		if lanesQuestion(build(t, nestedLanesPage(), answers)) != nil {
+			t.Errorf("%v: asked again", answers)
+		}
+	}
+}
+
+func TestOneTextThatMayHeadALaneIsNotAskedAbout(t *testing.T) {
+	page := nestedLanesPage()
+	page.Shapes = append(page.Shapes[:1:1], page.Shapes[6:]...)
+	if q := lanesQuestion(build(t, page, nil)); q != nil {
+		t.Errorf("asked with texts %v", q.Texts)
+	}
+}

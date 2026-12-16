@@ -153,6 +153,10 @@ type building struct {
 	alone    []*node // the boxes no line reaches, named or not, that are this area's
 	guessed  []*node // the boxes made of bare texts a line's end was put at by position, that are this area's
 
+	heads     []*head // what the lanes question numbers: what may head a lane, by place
+	laneHeads []int   // the numbers of those that head the lanes read, 1-based
+	lanesSaid bool    // the lanes question is answered
+
 	picks     []pick // what the lines question numbers
 	linesSaid bool   // the lines question is answered
 	redrawn   bool   // its answer wrote the lines out, in place of those of the page
@@ -932,7 +936,8 @@ func (b *building) markOnLine() {
 }
 
 // ownLanes finds the lanes drawn on the page itself: their headers are not boxes of the flow, and the lines that
-// part them are not lines of it. It returns the shapes that are left.
+// part them are not lines of it. The lanes question's answer says which texts head them; with none, they are read from
+// the lines along their edges. It returns the shapes that are left.
 func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in func(model.Point) bool) []*model.Shape {
 	past := [2]float64{math.Inf(1), math.Inf(1)} // by axis: where the flow's own shapes begin
 	drawn := false
@@ -961,7 +966,8 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 		}
 		return false
 	}
-	own := lanesOf(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0], parted)
+	b.heads = beside(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0])
+	own := b.lanesSaidOr(lanesOf(b.heads, past[1], past[0], parted), past[1], past[0])
 	if len(own) == 0 {
 		return shapes
 	}

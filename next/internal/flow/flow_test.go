@@ -141,7 +141,7 @@ func pairs(o pyjson.Object) map[string]any {
 func dump(f *flow.Flow) map[string]any {
 	asks := []map[string]any{}
 	for _, q := range f.Asks {
-		if q.Key == flow.LinesKey { // the first implementation had no lines question: lines_test.go
+		if q.Key == flow.LinesKey || q.Key == flow.LanesKey { // the first implementation had neither: lines_test.go, lanes_test.go
 			continue
 		}
 		marks, options := [][2]any{}, []map[string]string{}
