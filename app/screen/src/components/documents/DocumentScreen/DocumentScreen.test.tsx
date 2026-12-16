@@ -53,11 +53,13 @@ const answers: Record<string, [number, unknown]> = {
       ],
       pageMdLinesInNoArea: [],
       markdown: "# 業務フロー\n\nline 3\nline 4\nline 5\n\n![図](area_2.png)\n",
+      markdownMark: "built-1",
+      handEdited: false,
     },
   ],
   "api/documents/7/pages/2": [
     200,
-    { n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null },
+    { n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null, markdownMark: null, handEdited: false },
   ],
   "api/documents/7/pages/3": [
     200,
@@ -72,6 +74,8 @@ const answers: Record<string, [number, unknown]> = {
       doubts: [{ ...doubt, id: "charts", what: "グラフを絵にできなかった" }],
       pageMdLinesInNoArea: null,
       markdown: "（グラフだけのシート）\n\n![グラフ](chart.png)\n",
+      markdownMark: "built-3",
+      handEdited: false,
     },
   ],
   "api/documents/7/pages/4": [500, "the page could not be read from the WORK folder; if build is running, ask again"],
@@ -263,6 +267,61 @@ it("marks the lines of page.md an area wrote when the area is selected, and show
 
   fireEvent.click(markdown.getByRole("button", { name: "Preview" }));
   expect(markdown.getByRole("heading", { name: "業務フロー" })).toBeDefined();
+});
+
+/** Answers edits of page 1 with answer, given what was sent, and everything else as before. */
+function answerEdits(answer: (sent: { markdown: string; was: string }) => Promise<Response>) {
+  const before = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "api/documents/7/pages/1/markdown" && init?.method === "PUT" && typeof init.body === "string" ? answer(JSON.parse(init.body) as { markdown: string; was: string }) : before(url, init),
+  );
+}
+
+it("saves an edit of page.md, then shows the page as edited with no area's lines marked", async () => {
+  const sent: unknown[] = [];
+  answerEdits((edit) => {
+    sent.push(edit);
+    return Promise.resolve(new Response(JSON.stringify({ ...Object(page1[1]), markdown: edit.markdown, markdownMark: "edited-1", handEdited: true })));
+  });
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  loadPicture(200, 100);
+  fireEvent.click(screen.getByRole("button", { name: /^Area 2/ }));
+  const markdown = within(screen.getByRole("region", { name: "Markdown" }));
+  expect(markdown.queryByText("Edited")).toBeNull();
+  fireEvent.click(markdown.getByRole("button", { name: "Edit" }));
+  const box = markdown.getByRole<HTMLTextAreaElement>("textbox", { name: "page.md" });
+  expect(box.value).toContain("line 3\nline 4");
+  fireEvent.change(box, { target: { value: "# by hand\n" } });
+  fireEvent.click(markdown.getByRole("button", { name: "Save" }));
+  expect(await markdown.findByText("Edited")).toBeDefined();
+  expect(sent).toEqual([{ markdown: "# by hand\n", was: "built-1" }]);
+  expect(markdown.queryByRole("textbox")).toBeNull();
+  expect(markdown.getByText("# by hand").closest("li")?.getAttribute("aria-current")).toBeNull();
+  expect(markdown.queryByText("Area 2: lines 3–4")).toBeNull();
+  expect(markdown.getByText(/aren't marked/)).toBeDefined();
+});
+
+it("keeps what was written when page.md couldn't be saved, and while another page is shown", async () => {
+  answerEdits(() => Promise.resolve(new Response("page.md changed after you began to edit it", { status: 409 })));
+  open("/TOKEN/documents/7?page=1");
+  await screen.findByRole("img", { name: "The page" });
+  const markdown = within(screen.getByRole("region", { name: "Markdown" }));
+  fireEvent.click(markdown.getByRole("button", { name: "Edit" }));
+  fireEvent.change(markdown.getByRole("textbox", { name: "page.md" }), { target: { value: "mine" } });
+  fireEvent.click(markdown.getByRole("button", { name: "Save" }));
+  expect((await markdown.findByRole("alert")).textContent).toContain("page.md changed after you began to edit it");
+  expect(markdown.getByRole<HTMLTextAreaElement>("textbox").value).toBe("mine");
+
+  const pages = within(screen.getByRole("navigation", { name: "Pages" }));
+  fireEvent.click(pages.getByRole("link", { name: /Secret/ }));
+  expect(await markdown.findByText("This page has no page.md yet.")).toBeDefined();
+  expect(markdown.queryByRole("textbox")).toBeNull();
+  expect(markdown.queryByRole("button", { name: "Edit" })).toBeNull();
+  fireEvent.click(pages.getByRole("link", { name: /Data/ }));
+  expect(markdown.getByRole<HTMLTextAreaElement>("textbox").value).toBe("mine");
+  fireEvent.click(markdown.getByRole("button", { name: "Cancel" }));
+  expect(await markdown.findByText("line 3")).toBeDefined();
 });
 
 it("lists the page's doubts with the areas they are about, to read", async () => {

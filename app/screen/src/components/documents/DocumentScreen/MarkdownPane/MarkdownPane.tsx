@@ -1,20 +1,26 @@
 import { clsx } from "clsx";
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
+import { Pill } from "@/components/ui/Pill";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { MarkdownSource } from "./MarkdownSource";
 import type { MarkdownPaneProps } from "./type";
+import { useMarkdownEdit } from "./useMarkdownEdit";
 
 const views = [
   { value: "source", label: "Source" },
   { value: "preview", label: "Preview" },
 ] as const;
 
-/** The page's Markdown, as its source with the selected area's lines marked, or as it reads. */
-export function MarkdownPane({ page, lines, files }: MarkdownPaneProps) {
+/** The page's Markdown, as its source with the selected area's lines marked, or as it reads, and a
+ * box to edit it in. */
+export function MarkdownPane({ n, page, lines, files, onSave }: MarkdownPaneProps) {
   const [view, setView] = useState<(typeof views)[number]["value"]>("source");
-  const markdown = page.status === "loaded" ? page.value.markdown : undefined;
+  const read = page.status === "loaded" ? page.value : undefined;
+  const { edit, begin, write, cancel, save } = useMarkdownEdit(n, read, onSave);
+  const markdown = read?.markdown;
   return (
     <section
       aria-label="Markdown"
@@ -35,10 +41,36 @@ export function MarkdownPane({ page, lines, files }: MarkdownPaneProps) {
           "border-b border-line",
         )}
       >
-        <h2 className="text-[13px] font-semibold">page.md</h2>
-        <SegmentedControl aria-label="Show page.md as" options={views} value={view} onChange={setView} />
+        <div className="flex items-center gap-2">
+          <h2 className="text-[13px] font-semibold">page.md</h2>
+          {read?.handEdited === true ? <Pill tone="accent">Edited</Pill> : null}
+        </div>
+        {edit === null ? (
+          <div className="flex items-center gap-2">
+            {begin === null ? null : (
+              <Button type="button" tone="outline" onClick={begin}>
+                Edit
+              </Button>
+            )}
+            <SegmentedControl aria-label="Show page.md as" options={views} value={view} onChange={setView} />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button type="button" tone="outline" disabled={edit.saving} onClick={cancel}>
+              Cancel
+            </Button>
+            <Button type="button" tone="accent" disabled={edit.saving} onClick={save}>
+              {edit.saving ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        )}
       </div>
-      {lines.state === "lines" ? (
+      {edit === null || edit.problem === null ? null : (
+        <Note role="alert" tone="error" className="shrink-0 px-4 py-1.5 text-xs">
+          {edit.problem}
+        </Note>
+      )}
+      {edit === null && lines.state === "lines" ? (
         <p className="shrink-0 bg-selected px-4 py-1.5 text-xs text-accent">
           Area {lines.area}: lines {lines.lines[0]}–{lines.lines[1]}
         </p>
@@ -47,7 +79,22 @@ export function MarkdownPane({ page, lines, files }: MarkdownPaneProps) {
       {lines.state === "notKept" ? (
         <p className="shrink-0 bg-ground px-4 py-1.5 text-xs text-muted">This page was built before build kept each area&apos;s lines. Build it again to see them.</p>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto">
+      {edit === null && lines.state === "handEdited" ? (
+        <p className="shrink-0 bg-ground px-4 py-1.5 text-xs text-muted">page.md was changed after build wrote it, so the lines of each area aren&apos;t marked.</p>
+      ) : null}
+      {edit === null ? null : (
+        <textarea
+          aria-label="page.md"
+          className="min-h-0 flex-1 resize-none px-4 py-2 font-mono text-xs/5 focus:outline-none disabled:bg-ground"
+          spellCheck={false}
+          value={edit.text}
+          disabled={edit.saving}
+          onChange={(event) => {
+            write(event.target.value);
+          }}
+        />
+      )}
+      <div hidden={edit !== null} className="min-h-0 flex-1 overflow-auto">
         {markdown === null ? <Note className="p-4 text-[13px]">This page has no page.md yet.</Note> : null}
         {markdown !== null && markdown !== undefined && view === "source" ? <MarkdownSource markdown={markdown} lines={lines.state === "lines" ? lines.lines : null} /> : null}
         {markdown !== null && markdown !== undefined && view === "preview" ? <MarkdownPreview markdown={markdown} files={files} /> : null}

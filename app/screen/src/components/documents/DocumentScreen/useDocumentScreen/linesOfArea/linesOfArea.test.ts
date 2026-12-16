@@ -13,7 +13,7 @@ const page: Page = {
     { n: 2, kind: "image", label: "", box: [0, 10, 10, 10], pageMdLines: null, flow: false, omitted: false },
   ],
   doubts: [],
-  markdown: "",
+  markdown: "", markdownMark: null, handEdited: false,
 };
 
 it("gives the lines page.md holds of the area", () => {
@@ -33,5 +33,5 @@ it("gives none with no area selected, an area the page doesn't have, or a page w
   expect(linesOfArea(page, null)).toEqual({ state: "none" });
   expect(linesOfArea(page, 9)).toEqual({ state: "none" });
   expect(linesOfArea(undefined, 1)).toEqual({ state: "none" });
-  expect(linesOfArea({ state: "unbuilt", n: 1, markdown: null }, 1)).toEqual({ state: "none" });
+  expect(linesOfArea({ state: "unbuilt", n: 1, markdown: null, markdownMark: null, handEdited: false }, 1)).toEqual({ state: "none" });
 });

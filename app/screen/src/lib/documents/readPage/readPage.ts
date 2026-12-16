@@ -2,7 +2,7 @@ import { getJson, type Read } from "@/lib/documents/getJson";
 import { isRecord } from "@/lib/documents/isRecord";
 import { isWholeNumber } from "@/lib/documents/isWholeNumber";
 import { parseList } from "@/lib/documents/parseList";
-import type { Area, Box, Doubt, DoubtOption, Lines, Page } from "./type";
+import type { Area, Box, Doubt, DoubtOption, Lines, Page, PageMarkdown } from "./type";
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -58,20 +58,23 @@ function parseDoubt(item: unknown): Doubt | undefined {
 /** Turns the body of GET api/documents/{id}/pages/{n} into a Page, or undefined when it isn't that shape. */
 export function parsePage(body: unknown): Page | undefined {
   if (!isRecord(body)) return undefined;
-  const { n, built, chartOnly, picture, linesKept, markdown } = body;
+  const { n, built, chartOnly, picture, linesKept, markdown, markdownMark, handEdited } = body;
   if (!isWholeNumber(n, 1) || typeof built !== "boolean" || typeof chartOnly !== "boolean" || typeof picture !== "boolean" || typeof linesKept !== "boolean") {
     return undefined;
   }
   if (markdown !== null && typeof markdown !== "string") return undefined;
-  if (!built) return { state: "unbuilt", n, markdown };
+  if (markdownMark !== null && typeof markdownMark !== "string") return undefined;
+  if (typeof handEdited !== "boolean") return undefined;
+  const pageMd: PageMarkdown = { markdown, markdownMark, handEdited };
+  if (!built) return { state: "unbuilt", n, ...pageMd };
   const doubts = parseList(body.doubts, parseDoubt);
   if (doubts === undefined) return undefined;
-  if (chartOnly) return { state: "chartOnly", n, doubts, markdown };
+  if (chartOnly) return { state: "chartOnly", n, doubts, ...pageMd };
   const size = parseList(body.size, (side) => (finite(side) && side > 0 ? side : undefined));
   const areas = parseList(body.areas, parseArea);
   const [width, height] = size ?? [];
   if (size?.length !== 2 || width === undefined || height === undefined || areas === undefined) return undefined;
-  return { state: "built", n, picture, linesKept, size: [width, height], areas, doubts, markdown };
+  return { state: "built", n, picture, linesKept, size: [width, height], areas, doubts, ...pageMd };
 }
 
 /** Reads page n of the document with id from the app. */
