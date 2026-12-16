@@ -841,7 +841,7 @@ func Build(page *model.Page, box model.Box, forms []string, answers map[string]s
 	}
 	reached := reachedBy(shapes, b.links, tied)
 	shapes = b.ownLanes(shapes, reached, in)
-	b.makeNodes(shapes, tied, reached)
+	b.makeNodes(shapes, tied)
 	if len(b.links) == 0 && len(b.nodes) < 2 {
 		return nil
 	}
@@ -1002,30 +1002,11 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 	return left
 }
 
-// makeNodes makes the flow's boxes. A group, or a shape on its own, is one node; a bare text no line is tied to is a
-// free text until a line end lands on it. A group that holds several shapes lines reach is a drawing of many nodes, not
-// one node.
-func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]bool) {
-	inGroup := map[string][]*model.Shape{}
-	for _, s := range shapes {
-		if s.Group != "" {
-			inGroup[s.Group] = append(inGroup[s.Group], s)
-		}
-	}
-	// shapes of one group that lie over each other are one drawing, however many of them lines reach
-	many := map[string]bool{}
-	for g, members := range inGroup {
-		for _, p := range members {
-			for _, q := range members {
-				if reached[p.ID] && reached[q.ID] && between(p.Box, q.Box) > 0 {
-					many[g] = true
-				}
-			}
-		}
-	}
-	alone := func(s *model.Shape) bool { return s.Group == "" || many[s.Group] }
+// makeNodes makes the flow's boxes: each shape on its own is one node; a bare text no line is tied to is a free text
+// until a line end lands on it. How the file groups shapes is not read.
+func (b *building) makeNodes(shapes []*model.Shape, tied map[string]bool) {
 	bareText := func(s *model.Shape) bool {
-		return alone(s) && s.Kind == model.KindShape && s.FrameOnly && s.Text != "" && !tied[s.ID]
+		return s.Kind == model.KindShape && s.FrameOnly && s.Text != "" && !tied[s.ID]
 	}
 	sameBox := func(p, q model.Box) bool {
 		return math.Abs(p.X-q.X) <= samePx && math.Abs(p.Y-q.Y) <= samePx && math.Abs(p.W-q.W) <= samePx && math.Abs(p.H-q.H) <= samePx
@@ -1034,8 +1015,7 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 		box     model.Box
 		members []*model.Shape
 	}
-	var keys []string
-	grouped := map[string][]*model.Shape{}
+	var drawn []*model.Shape
 	for _, s := range shapes {
 		if bareText(s) {
 			twice := false // the same text laid exactly over itself is one text
@@ -1047,14 +1027,7 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 			}
 			continue
 		}
-		key := s.Group
-		if alone(s) {
-			key = s.ID
-		}
-		if _, ok := grouped[key]; !ok {
-			keys = append(keys, key)
-		}
-		grouped[key] = append(grouped[key], s)
+		drawn = append(drawn, s)
 	}
 	var twice []*model.Shape
 	for _, s := range shapes {
@@ -1069,24 +1042,18 @@ func (b *building) makeNodes(shapes []*model.Shape, tied, reached map[string]boo
 		}
 	}
 	var stacks []*stack // shapes laid exactly over each other are one node
-	for _, key := range keys {
-		members := grouped[key]
-		boxes := make([]model.Box, len(members))
-		for i, m := range members {
-			boxes[i] = m.Box
-		}
-		box := model.Union(boxes)
+	for _, s := range drawn {
 		var same *stack
 		for _, st := range stacks {
-			if sameBox(st.box, box) {
+			if sameBox(st.box, s.Box) {
 				same = st
 				break
 			}
 		}
 		if same != nil {
-			same.members = append(same.members, members...)
+			same.members = append(same.members, s)
 		} else {
-			stacks = append(stacks, &stack{box, append([]*model.Shape(nil), members...)})
+			stacks = append(stacks, &stack{s.Box, []*model.Shape{s}})
 		}
 	}
 	for _, st := range stacks {

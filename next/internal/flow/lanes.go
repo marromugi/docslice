@@ -105,7 +105,7 @@ func pageHeads(shapes []*model.Shape, reached map[string]bool) []*head {
 	var loose []*model.Shape
 	var heads []*head
 	for _, s := range shapes {
-		if s.Kind == model.KindShape && s.Group == "" && !reached[s.ID] {
+		if s.Kind == model.KindShape && !reached[s.ID] {
 			loose = append(loose, s)
 			if s.Text != "" && !s.FrameOnly {
 				heads = append(heads, &head{box: s.Box, text: s.Text, ids: []string{s.ID}, of: s})

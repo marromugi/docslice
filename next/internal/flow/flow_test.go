@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/flow"
@@ -322,5 +323,23 @@ func TestALineTiedOutsideBesideBoxesNotDrawn(t *testing.T) {
 				t.Errorf("%s, %s: read a flow with no box: %+v", c.name, form, f)
 			}
 		}
+	}
+}
+
+// Shapes the file puts in one group are boxes of their own: the group says nothing of what a box is.
+func TestShapesOfOneGroupAreBoxesOfTheirOwn(t *testing.T) {
+	page := &model.Page{Number: 1, Width: 600, Height: 300,
+		Shapes: []model.Shape{{ID: "a", Box: model.Box{X: 100, Y: 100, W: 80, H: 40}, Kind: model.KindShape, Text: "申請", Geometry: "rect", Group: "g"},
+			{ID: "c", Box: model.Box{X: 100, Y: 220, W: 80, H: 40}, Kind: model.KindShape, Text: "備考", Geometry: "rect", Group: "g"},
+			{ID: "b", Box: model.Box{X: 300, Y: 100, W: 80, H: 40}, Kind: model.KindShape, Text: "確認", Geometry: "rect"}},
+		Lines: []model.Line{{ID: "l", Box: model.Box{X: 180, Y: 120, W: 120}, Ends: [2]model.Point{{X: 180, Y: 120}, {X: 300, Y: 120}},
+			Connects: [2]string{"a", "b"}, Arrow: [2]bool{false, true}}}}
+	f := flow.Build(page, model.Box{W: 600, H: 300}, []string{kinds.Mermaid}, nil, nil, nil)
+	if f == nil {
+		t.Fatal("read no flow")
+	}
+	text := strings.Join(f.Texts[0], "\n")
+	if !strings.Contains(text, `"申請"`) || strings.Contains(text, "申請備考") {
+		t.Errorf("the group made one box:\n%s", text)
 	}
 }
