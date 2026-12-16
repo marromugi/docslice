@@ -49,6 +49,8 @@
 
 RANGE は、シートなら Excel の番地（`B32:AO45`）、スライドと Word の資料なら grid.png のマス（`B2:H5`）。areas.json に 12 でない `cols` があるページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
 
+`build` や `answer` が `page.md: changed by hand` で断ったページは、人が page.md を手で仕上げている。`--edited overwrite` は付けず、そのページは直さずに、断られたことを報告に書く。
+
 ## 進め方
 
 以下の `kind`、`reshape`、`as`、`to`、`to_range` は箱の `asked` の中の、`ordered` はページの `asked` の中のもの。「種類を選ばなかった箱」は、`asked` に `kind` の無い箱。

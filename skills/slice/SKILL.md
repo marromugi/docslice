@@ -109,7 +109,7 @@ docslice document FILE WORK
 
 `build` が areas.json を断った時（知らない kind、読めない範囲）は、断られた理由を添えて、そのページを worker にやり直させる。
 
-`build`、`answer`（`--from` も）が `page.md: changed by hand` で断った時は、利用者がそのページの page.md を手で仕上げている。作り直すと、その手直しは消える。どのページかを利用者に伝え、手直しを捨ててよいか聞く。よいと言われた時だけ、`docslice build FILE WORK --pages N --edited overwrite` で作り直す。言われなければ、そのページはそのままにし、`build` は `--pages` でそのページを外して打つ。
+`build`、`answer`（`--from` も）が `page.md: changed by hand` で断った時は、利用者がそのページの page.md を手で仕上げている。作り直すと、その手直しは消える。どのページかを利用者に伝え、手直しを捨ててよいか聞く。よいと言われた時だけ、`docslice build FILE WORK --pages N --edited overwrite` で作り直す。言われなければ、そのページはそのままにし、`build` は `--pages` でそのページを外して打つ。worker が、このことで直せなかったと報告した時も同じ。
 
 `grid`、`build`、`answer`（`--from` も。Word の資料では `document` と `arrange` も）が「Start again from grid, in a new work folder」で止まった時は、ページを作った時と今とで描画が違う（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）。WORK のページと areas.json は前の描画にしか合わない。直そうとせず、利用者に止まった理由を伝え、新しい WORK で `grid` からやり直す。始める前に、0 と同じく `docslice-app add FILE WORK` で新しい WORK を画面の一覧に足す（Word の資料は足さない）。前の WORK から送られた指摘は新しい WORK に取り込めないので、利用者にそう伝える。
 

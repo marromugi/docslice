@@ -22,6 +22,8 @@
 
 RANGE は、シートなら Excel の番地（`B32:AO45`）、スライドと Word の資料なら grid.png のマス（`B2:H5`）。areas.json に 12 でない `cols` があるページでは、`crop`、`look`、`find` に同じ数の `--cols` を付ける（24 なら `--cols 24`）。付けないと、違う場所が出る。
 
+`build` や `answer` が `page.md: changed by hand` で断ったページは、人が page.md を手で仕上げている。`--edited overwrite` は付けず、そのページは直さずに、断られたことを報告に書く。
+
 ## 答え
 
 答えは、その怪しい所の `choices` にあるものだけを使う。
