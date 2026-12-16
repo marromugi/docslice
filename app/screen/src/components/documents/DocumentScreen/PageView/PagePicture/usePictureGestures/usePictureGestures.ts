@@ -1,5 +1,5 @@
 import type { KeyboardEvent, PointerEvent } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { linkLines } from "@/lib/documents/linkLines";
 import { namedBoxes } from "@/lib/documents/namedBoxes";
 import type { PageBox } from "@/lib/documents/pageBoxes";
@@ -7,6 +7,8 @@ import type { At, DrawnBox } from "@/lib/documents/reply";
 import { type Grip, handles, reshape } from "@/lib/documents/reshape";
 import { samePlace } from "@/lib/documents/samePlace";
 import { targetAt } from "@/lib/documents/targetAt";
+import { edgeSpeed } from "./edgeSpeed";
+import { pinchStep } from "./pinchStep";
 import { bigEnough, type Point, type Rect, toAt } from "./toAt";
 import type { PictureGestures, UsePictureGestures } from "./type";
 
@@ -30,6 +32,20 @@ type Drag = { pointer: number; pressed: Point; from: Point; to: Point; size: Rec
 function onStage(event: PointerEvent<HTMLElement>) {
   const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
   return { point: { x: event.clientX - left, y: event.clientY - top }, size: { left: 0, top: 0, width, height } };
+}
+
+/** drag with its end moved to `to` on a stage now `size`: its start, on the stage, kept on the same point of the
+ * picture when the picture was zoomed since. */
+function follow(drag: Drag, to: Point, size: Rect): Drag {
+  const x = drag.size.width <= 0 ? 1 : size.width / drag.size.width;
+  const y = drag.size.height <= 0 ? 1 : size.height / drag.size.height;
+  return { ...drag, from: { x: drag.from.x * x, y: drag.from.y * y }, to, size };
+}
+
+/** The two fingers on the stage, by pointer; null while fewer or more are. */
+function twoOf(touches: ReadonlyMap<number, Point>): [Point, Point] | null {
+  const [a, b, ...more] = touches.values();
+  return a === undefined || b === undefined || more.length > 0 ? null : [a, b];
 }
 
 /** What the press at event took hold of, by the data marks on the stage's elements: a link's line, a box's link knob,
@@ -63,14 +79,41 @@ const holds = ([left, top, width, height]: At, [x, y]: [number, number]) => x >=
  * the area under it; a drag on a drawn box moves it, on one of its handles resizes it, and on its link knob links it
  * to the box or area it is dropped on (on the box itself, to nothing). Arrow keys move the selected box (with Alt,
  * its bottom right corner), Delete takes it out, and Escape stops a drag or lets the box go; keys from an area's tag,
- * a link or another box leave the selected box alone. A box moved stays where
+ * a link or another box leave the selected box alone. A drag near the edge of the pane scrolls it, faster the
+ * nearer. A second finger ends the drag the first began, and two move and zoom the picture. A box moved stays where
  * it was put until the draft has it or refused it. A drag or key whose box was moved in the draft meanwhile, or
  * taken out, changes nothing. */
-export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, canEdit, onDraw, onReshape, onLink, onSelect, onTakeOut }: PictureGestures): UsePictureGestures {
+export function usePictureGestures(props: PictureGestures): UsePictureGestures {
+  const { boxes, areas, loaded, selected, canDraw, canEdit, onDraw, onReshape, onLink, onSelect, onTakeOut, scroller, onZoom, onPan } = props;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [settling, setSettling] = useState<{ index: number; was: DrawnBox; at: At; saving: boolean } | null>(null);
   // Set when a press ended a drag, or was taken by a box, so the click that follows selects no area beneath.
   const taken = useRef(false);
+  // Where the drag's pointer is on the screen, and the stage it is on, for scrolling at the pane's edge.
+  const pointer = useRef<{ at: Point; stage: HTMLElement } | null>(null);
+  const touches = useRef(new Map<number, Point>());
+
+  const dragging = drag?.moved === true;
+  useEffect(() => {
+    if (!dragging) return;
+    let frame = requestAnimationFrame(function scroll() {
+      frame = requestAnimationFrame(scroll);
+      const pane = scroller();
+      const held = pointer.current;
+      if (pane === null || held === null) return;
+      const box = pane.getBoundingClientRect();
+      const left = pane.scrollLeft;
+      const top = pane.scrollTop;
+      pane.scrollLeft += edgeSpeed(held.at.x, box.left, box.left + pane.clientWidth);
+      pane.scrollTop += edgeSpeed(held.at.y, box.top, box.top + pane.clientHeight);
+      if (pane.scrollLeft === left && pane.scrollTop === top) return;
+      const { left: x, top: y, width, height } = held.stage.getBoundingClientRect();
+      setDrag((d) => (d === null ? null : follow(d, { x: held.at.x - x, y: held.at.y - y }, { left: 0, top: 0, width, height })));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [dragging, scroller]);
 
   const reshaped = (d: Drag): { index: number; at: At } | null => {
     if (!("grip" in d.what) || !d.moved || d.size.width <= 0 || d.size.height <= 0) return null;
@@ -141,7 +184,18 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
     stage: {
       onPointerDown: (event) => {
         taken.current = false;
+        if (event.pointerType === "touch") {
+          touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          if (touches.current.size > 1) {
+            if (drag !== null) {
+              stop(event, drag);
+              taken.current = true;
+            }
+            return;
+          }
+        }
         if (event.button !== 0 || drag !== null || !loaded) return;
+        pointer.current = { at: { x: event.clientX, y: event.clientY }, stage: event.currentTarget };
         const held = heldBy(event);
         if (held === "line") return;
         const { point, size } = onStage(event);
@@ -162,7 +216,17 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
         setDrag({ pointer: event.pointerId, pressed, from: point, to: point, size, moved: false, what });
       },
       onPointerMove: (event) => {
+        const before = twoOf(touches.current);
+        if (touches.current.has(event.pointerId)) touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        const after = twoOf(touches.current);
+        if (before !== null && after !== null) {
+          const { move, factor, at } = pinchStep(before, after);
+          onPan(move);
+          onZoom(factor, at);
+          return;
+        }
         if (drag?.pointer !== event.pointerId) return;
+        pointer.current = { at: { x: event.clientX, y: event.clientY }, stage: event.currentTarget };
         const { point, size } = onStage(event);
         const moved = farEnough(drag, event);
         if (moved && !drag.moved) {
@@ -170,13 +234,14 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
           // Focused for the keys; not scrolled, which would move the picture from under the pointer.
           event.currentTarget.focus({ preventScroll: true });
         }
-        setDrag({ ...drag, to: point, size, moved });
+        setDrag({ ...follow(drag, point, size), moved });
       },
       onPointerUp: (event) => {
+        touches.current.delete(event.pointerId);
         if (drag?.pointer !== event.pointerId) return;
         stop(event, drag);
         const { point, size } = onStage(event);
-        const done = { ...drag, to: point, size, moved: farEnough(drag, event) };
+        const done = { ...follow(drag, point, size), moved: farEnough(drag, event) };
         if (!done.moved) {
           if ("draw" in done.what) onSelect(null);
           return;
@@ -198,6 +263,7 @@ export function usePictureGestures({ boxes, areas, loaded, selected, canDraw, ca
         if (result !== null) save(result.index, what.was, result.at);
       },
       onPointerCancel: (event) => {
+        touches.current.delete(event.pointerId);
         if (drag?.pointer === event.pointerId) setDrag(null);
       },
       onClickCapture: (event) => {

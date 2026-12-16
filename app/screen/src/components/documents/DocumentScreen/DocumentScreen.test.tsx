@@ -677,6 +677,91 @@ it("selects the area under a click that doesn't drag, and draws nothing", async 
   expect(changes()).toEqual([]);
 });
 
+/** How wide the picture of the page is drawn, in percent of its pane, as the picture and the bar say. */
+function zoomed() {
+  const said = within(screen.getByRole("group", { name: "Zoom" })).getByText(/%$/).textContent;
+  expect(`${String(Math.round(parseFloat(stage().style.width)))}%`).toBe(said);
+  return said;
+}
+
+/** Turns the wheel over the page's pane by deltaY, with ctrl held when ctrl is true. */
+function wheel(deltaY: number, ctrl: boolean) {
+  const pane = screen.getByRole("group", { name: "The page, to draw boxes on" }).parentElement;
+  if (pane === null) throw new Error("the picture has no pane");
+  fireEvent.wheel(pane, { deltaY, ctrlKey: ctrl, clientX: 50, clientY: 50 });
+}
+
+it("zooms the page from its pane's width to eight times it, by the bar, the keys and ctrl with the wheel, and starts the page again at its pane's width", async () => {
+  await openWith();
+  const bar = within(screen.getByRole("group", { name: "Zoom" }));
+  expect(zoomed()).toBe("100%");
+  expect(bar.getByRole("button", { name: "Zoom out" }).hasAttribute("disabled")).toBe(true);
+  expect(bar.getByRole("button", { name: "Fit" }).hasAttribute("disabled")).toBe(true);
+
+  fireEvent.click(bar.getByRole("button", { name: "Zoom in" }));
+  expect(zoomed()).toBe("125%");
+  fireEvent.keyDown(stage(), { key: "+" });
+  expect(zoomed()).toBe("156%");
+  fireEvent.keyDown(stage(), { key: "-" });
+  expect(zoomed()).toBe("125%");
+  fireEvent.keyDown(stage(), { key: "+", metaKey: true });
+  expect(zoomed()).toBe("125%");
+  fireEvent.click(bar.getByRole("button", { name: "Zoom out" }));
+  expect(zoomed()).toBe("100%");
+
+  wheel(-200 * Math.log(2), true);
+  expect(zoomed()).toBe("200%");
+  wheel(-200, false);
+  expect(zoomed()).toBe("200%");
+  fireEvent.keyDown(stage(), { key: "0" });
+  expect(zoomed()).toBe("100%");
+
+  for (let i = 0; i < 12; i += 1) fireEvent.click(bar.getByRole("button", { name: "Zoom in" }));
+  expect(zoomed()).toBe("800%");
+  expect(bar.getByRole("button", { name: "Zoom in" }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(bar.getByRole("button", { name: "Fit" }));
+  expect(zoomed()).toBe("100%");
+
+  fireEvent.click(bar.getByRole("button", { name: "Zoom in" }));
+  fireEvent.click(screen.getByRole("link", { name: /Page 3/ }));
+  await screen.findByText(/This sheet is a chart and nothing else/);
+  fireEvent.click(screen.getByRole("link", { name: /Data/ }));
+  await screen.findByRole("img", { name: "The page" });
+  expect(zoomed()).toBe("100%");
+});
+
+it("keeps where a box began on the picture when the picture is zoomed while it is drawn", async () => {
+  await openWith();
+  const picture = stage();
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 1, clientX: 20, clientY: 10 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 40, clientY: 30 });
+  wheel(-200 * Math.log(2), true);
+  // Twice as wide, as the zoom draws it.
+  picture.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 200 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 200, clientY: 100 });
+  fireEvent.pointerUp(picture, { pointerId: 1, clientX: 200, clientY: 100 });
+
+  await screen.findByRole("button", { name: "Box A, ?" });
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "?", at: [0.1, 0.1, 0.4, 0.4], said: "" }] }]]);
+});
+
+it("zooms the page with two fingers spread on it, ending the box the first began", async () => {
+  await openWith();
+  const touch = { button: 0, pointerType: "touch" };
+  fireEvent.pointerDown(stage(), { ...touch, pointerId: 1, clientX: 50, clientY: 50 });
+  fireEvent.pointerMove(stage(), { ...touch, pointerId: 1, clientX: 60, clientY: 50 });
+  fireEvent.pointerDown(stage(), { ...touch, pointerId: 2, clientX: 105, clientY: 50 });
+  fireEvent.pointerMove(stage(), { ...touch, pointerId: 2, clientX: 150, clientY: 50 });
+  expect(zoomed()).toBe("200%");
+  fireEvent.pointerUp(stage(), { ...touch, pointerId: 2, clientX: 150, clientY: 50 });
+  fireEvent.pointerMove(stage(), { ...touch, pointerId: 1, clientX: 190, clientY: 90 });
+  fireEvent.pointerUp(stage(), { ...touch, pointerId: 1, clientX: 190, clientY: 90 });
+
+  expect(zoomed()).toBe("200%");
+  expect(screen.queryByRole("button", { name: /^Box / })).toBeNull();
+  expect(changes()).toEqual([]);
+});
+
 it("moves a box dragged by its body and resizes it by a handle, keeping it where it was put while the draft takes it", async () => {
   await openWith([area2Note, drawnAt(0.5, 0.5)]);
   const tag = screen.getByRole("button", { name: "Box B, note" });
