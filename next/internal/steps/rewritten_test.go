@@ -87,6 +87,19 @@ func TestCheckedTellsACellFromTheOthersThatHoldItsText(t *testing.T) {
 	}
 }
 
+// Outside a table a bar is a text's own, and a picture's file name is no text.
+func TestCheckedReadsBarsAndPicturesOutsideATable(t *testing.T) {
+	texts := []string{"件数 | 一覧", "if a || b", "x|y", "2", "7"}
+	built := "# 件数 | 一覧\n\nif a || b\n\n![図](area_2.png)\n\n| x\\|y | 2 | 7 |\n"
+	if got := checked(texts, built, built); len(got.Missing)+len(got.Cut)+len(got.NotBuilt) > 0 {
+		t.Errorf("the page build wrote: %+v", got)
+	}
+	got := checked(texts, built, "![図](area_2.png)\n![7 の図](words_1_A.png)\n")
+	if want := []Lost{{"件数 | 一覧", 0, 1}, {"if a || b", 0, 1}, {"x|y", 0, 1}, {"2", 0, 1}}; !reflect.DeepEqual(got.Missing, want) {
+		t.Errorf("%+v\nwant missing %+v", got, want)
+	}
+}
+
 func TestCheckPageOfThePageBuildWrote(t *testing.T) {
 	file := testFile(t, "book.xlsx")
 	needDrawer(t, file)

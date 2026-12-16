@@ -2,6 +2,7 @@ package steps
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -127,13 +128,18 @@ func latin(r rune) int {
 // apart stands in Markdown where no text goes on: between two cells, and where a text already found was.
 const apart = "\x00"
 
-// unmarkedPage is page.md as the texts are looked for in it. No text runs from one cell into the next.
+// pictureFile is where a picture of Markdown names its file, which is no text of the page.
+var pictureFile = regexp.MustCompile(`(!\[[^\]]*\])\([^()\s]*\)`)
+
+// unmarkedPage is page.md as the texts are looked for in it. No text runs from one cell of a table into the next.
 func unmarkedPage(markdown string) string {
-	cells := strings.Split(strings.ReplaceAll(markdown, `\|`, ""), "|")
-	for i, c := range cells {
-		cells[i] = unmarked(c)
+	lines := strings.Split(pictureFile.ReplaceAllString(markdown, "$1"), "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "|") {
+			lines[i] = strings.ReplaceAll(strings.ReplaceAll(line, `\|`, ""), "|", apart)
+		}
 	}
-	return strings.Join(cells, apart)
+	return unmarked(strings.Join(lines, "\n"))
 }
 
 // checked looks for the texts from the longest to the shortest and takes each out where it is found, so that "10" is
