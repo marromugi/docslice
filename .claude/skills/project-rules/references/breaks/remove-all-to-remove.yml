@@ -1,0 +1,6 @@
+id: remove-all-to-remove
+language: Go
+rule:
+  kind: selector_expression
+  regex: '^os\.RemoveAll$'
+fix: os.Remove

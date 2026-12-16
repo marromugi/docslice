@@ -71,7 +71,7 @@ func TestAddKeepsTheFileBesideAnEmptyWorkFolder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			u, dir, st := uploads(t)
 			content := zipped(t, "[Content_Types].xml", part)
-			doc, created, err := u.Add(context.Background(), name, bytes.NewReader(content))
+			doc, created, err := u.Add(context.Background(), "", name, bytes.NewReader(content))
 			if err != nil || !created {
 				t.Fatalf("Add(%s) = %v, %v; want a new document", name, created, err)
 			}
@@ -102,7 +102,7 @@ func TestAddRecordsTheFilesSHA256(t *testing.T) {
 	var got store.NewDocument
 	u := New(t.TempDir(), recorder(func(d store.NewDocument) { got = d }))
 	content := zipped(t, "xl/workbook.xml")
-	if _, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(content)); err != nil {
+	if _, _, err := u.Add(context.Background(), "", "book.xlsx", bytes.NewReader(content)); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	sum := sha256.Sum256(content)
@@ -111,7 +111,16 @@ func TestAddRecordsTheFilesSHA256(t *testing.T) {
 	}
 }
 
+// recorder records nothing but what Add is given.
 type recorder func(store.NewDocument)
+
+func (recorder) Documents(context.Context) ([]store.Document, error) { return nil, nil }
+
+func (recorder) Document(context.Context, int64) (store.Document, error) {
+	return store.Document{}, store.ErrNoDocument
+}
+
+func (recorder) Delete(context.Context, int64) error { return store.ErrNoDocument }
 
 func (r recorder) Add(_ context.Context, d store.NewDocument) (store.Document, bool, error) {
 	r(d)
@@ -121,7 +130,7 @@ func (r recorder) Add(_ context.Context, d store.NewDocument) (store.Document, b
 func TestAddTakesTheNameAfterAnyFolder(t *testing.T) {
 	for _, sent := range []string{"a/b/book.xlsx", "../../book.xlsx", "/etc/book.xlsx"} {
 		u, dir, _ := uploads(t)
-		doc, _, err := u.Add(context.Background(), sent, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+		doc, _, err := u.Add(context.Background(), "", sent, bytes.NewReader(zipped(t, "xl/workbook.xml")))
 		if err != nil {
 			t.Fatalf("Add(%q): %v", sent, err)
 		}
@@ -133,7 +142,7 @@ func TestAddTakesTheNameAfterAnyFolder(t *testing.T) {
 
 func TestAddKeepsABackslashInTheName(t *testing.T) {
 	u, _, _ := uploads(t)
-	doc, _, err := u.Add(context.Background(), `back\slash.xlsx`, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	doc, _, err := u.Add(context.Background(), "", `back\slash.xlsx`, bytes.NewReader(zipped(t, "xl/workbook.xml")))
 	if err != nil || doc.Name != `back\slash.xlsx` || filepath.Base(doc.File) != `back\slash.xlsx` {
 		t.Errorf("Add(back\\slash.xlsx) = %q at %s, %v; want the name kept whole", doc.Name, doc.File, err)
 	}
@@ -141,7 +150,7 @@ func TestAddKeepsABackslashInTheName(t *testing.T) {
 
 func TestAddKeepsTheCopyPrivateInAFolderNamedForIt(t *testing.T) {
 	u, dir, _ := uploads(t)
-	doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	doc, _, err := u.Add(context.Background(), "", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
@@ -164,7 +173,7 @@ func TestAddRecordsTheTimeOfTheUpload(t *testing.T) {
 	defer st.Close()
 	u := New(filepath.Join(t.TempDir(), "documents"), st)
 	before := time.Now()
-	doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	doc, _, err := u.Add(context.Background(), "", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
 	after := time.Now()
 	if err != nil {
 		t.Fatalf("Add: %v", err)
@@ -174,16 +183,15 @@ func TestAddRecordsTheTimeOfTheUpload(t *testing.T) {
 	}
 }
 
-func TestAddReturnsTheDocumentAlreadyRecordedForTheSameContent(t *testing.T) {
+func TestAddKeepsNothingOfAFileWhoseNameTheFolderHolds(t *testing.T) {
 	u, dir, st := uploads(t)
-	content := zipped(t, "xl/workbook.xml")
-	first, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(content))
-	if err != nil {
-		t.Fatalf("Add: %v", err)
+	first, _, err := u.Add(context.Background(), "見積", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	if err != nil || first.Folder != "見積" {
+		t.Fatalf("Add = %#v, %v; want it in 見積", first, err)
 	}
-	again, created, err := u.Add(context.Background(), "renamed.xlsx", bytes.NewReader(content))
+	again, created, err := u.Add(context.Background(), "見積", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml", "other")))
 	if err != nil || created || again != first {
-		t.Errorf("Add the same content again = %#v, %v, %v; want %#v, false", again, created, err, first)
+		t.Errorf("Add the same name again = %#v, %v, %v; want %#v, false", again, created, err, first)
 	}
 	if got := entries(t, dir); len(got) != 1 {
 		t.Errorf("documents folder holds %v, want only the first upload's folder", got)
@@ -214,7 +222,7 @@ func TestAddRefusesAnythingElse(t *testing.T) {
 	} {
 		t.Run(what, func(t *testing.T) {
 			u, dir, st := uploads(t)
-			_, _, err := u.Add(context.Background(), c.name, bytes.NewReader(c.content(t)))
+			_, _, err := u.Add(context.Background(), "", c.name, bytes.NewReader(c.content(t)))
 			if !errors.Is(err, ErrUnsupported) {
 				t.Errorf("Add(%q): err %v, want ErrUnsupported", c.name, err)
 			}
@@ -233,12 +241,12 @@ func TestAddTakesAFileOfMaxSizeAndRefusesOneByteMore(t *testing.T) {
 	content := zipped(t, "xl/workbook.xml")
 	pad := strings.Repeat("\x00", MaxSize-len(content))
 	u, _, _ := uploads(t)
-	if _, created, err := u.Add(context.Background(), "book.xlsx", io.MultiReader(strings.NewReader(pad), bytes.NewReader(content))); err != nil || !created {
+	if _, created, err := u.Add(context.Background(), "", "book.xlsx", io.MultiReader(strings.NewReader(pad), bytes.NewReader(content))); err != nil || !created {
 		t.Fatalf("Add of exactly MaxSize bytes: %v, %v; want it taken", created, err)
 	}
 
 	u, dir, st := uploads(t)
-	_, _, err := u.Add(context.Background(), "book.xlsx", io.MultiReader(strings.NewReader(pad+"\x00"), bytes.NewReader(content)))
+	_, _, err := u.Add(context.Background(), "", "book.xlsx", io.MultiReader(strings.NewReader(pad+"\x00"), bytes.NewReader(content)))
 	if !errors.Is(err, ErrTooLarge) {
 		t.Errorf("Add of MaxSize+1 bytes: err %v, want ErrTooLarge", err)
 	}
@@ -265,7 +273,7 @@ func (failingReader) Read([]byte) (int, error) { return 0, errors.New("connectio
 
 func TestAddLeavesNothingWhenTheUploadBreaksOff(t *testing.T) {
 	u, dir, _ := uploads(t)
-	_, _, err := u.Add(context.Background(), "book.xlsx", failingReader{})
+	_, _, err := u.Add(context.Background(), "", "book.xlsx", failingReader{})
 	if err == nil || !strings.Contains(err.Error(), "connection reset") {
 		t.Errorf("Add from a broken reader: err %v, want the read error", err)
 	}
@@ -277,7 +285,7 @@ func TestAddLeavesNothingWhenTheUploadBreaksOff(t *testing.T) {
 func TestAddLeavesNothingWhenRecordingFails(t *testing.T) {
 	dir := t.TempDir()
 	u := New(dir, failing{})
-	if _, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
+	if _, _, err := u.Add(context.Background(), "", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
 		t.Error("Add with a failing recorder: no error")
 	}
 	if got := entries(t, dir); len(got) != 0 {
@@ -285,7 +293,13 @@ func TestAddLeavesNothingWhenRecordingFails(t *testing.T) {
 	}
 }
 
-type failing struct{}
+type failing struct{ doc store.Document }
+
+func (f failing) Documents(context.Context) ([]store.Document, error) { return nil, nil }
+
+func (f failing) Document(context.Context, int64) (store.Document, error) { return f.doc, nil }
+
+func (failing) Delete(context.Context, int64) error { return errors.New("database is locked") }
 
 func (failing) Add(context.Context, store.NewDocument) (store.Document, bool, error) {
 	return store.Document{}, false, errors.New("database is locked")
@@ -304,8 +318,8 @@ func TestAddNumbersAFolderWhoseNameIsTaken(t *testing.T) {
 	u, dir, _ := uploads(t)
 	day := at.Format("2006-01-02")
 	var got []string
-	for _, part := range []string{"a", "b", "c"} {
-		doc, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml", part)))
+	for _, in := range []string{"a", "b", "c"} {
+		doc, _, err := u.Add(context.Background(), in, "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml")))
 		if err != nil {
 			t.Fatalf("Add: %v", err)
 		}
@@ -332,7 +346,7 @@ func TestAddGivesUpAfterMaxSameNameFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := u.Add(context.Background(), "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
+	if _, _, err := u.Add(context.Background(), "", "book.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
 		t.Error("Add with every numbered folder taken succeeded")
 	}
 	if es := entries(t, dir); len(es) != maxSameName {
@@ -356,5 +370,17 @@ func TestFolderName(t *testing.T) {
 		if got := folderName(c.name, jst); got != c.want {
 			t.Errorf("folderName(%q) = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestAddTakesTheTwoWaysToWriteANameAsOne(t *testing.T) {
+	u, _, _ := uploads(t)
+	composed, apart := "\u30ac.xlsx", "\u30ab\u3099.xlsx"
+	first, _, err := u.Add(context.Background(), "", apart, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	if err != nil || first.Name != composed || filepath.Base(first.File) != composed {
+		t.Fatalf("Add(%+q) = %+q at %+q, %v; want it named %+q", apart, first.Name, first.File, err, composed)
+	}
+	if again, created, err := u.Add(context.Background(), "", composed, bytes.NewReader(zipped(t, "xl/workbook.xml"))); err != nil || created || again != first {
+		t.Errorf("Add(%+q) = %#v, %v, %v; want the first, false", composed, again, created, err)
 	}
 }

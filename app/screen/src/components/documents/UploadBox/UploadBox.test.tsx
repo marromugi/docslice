@@ -8,14 +8,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", createdAt: "2026-12-11T08:00:00Z" };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
 
 /** Stubs fetch with one that answers when the returned function is called. */
 function holdAnswer() {
   let answer: (r: Response) => void = () => {
     throw new Error("fetch was not called");
   };
-  const fetch = vi.fn(
+  const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
     () =>
       new Promise<Response>((resolve) => {
         answer = resolve;
@@ -39,14 +39,14 @@ function input(): HTMLInputElement {
 const book = new File(["PK"], "book.xlsx");
 
 it("accepts only .xlsx and .pptx in the chooser", () => {
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   expect(input().accept).toBe(".xlsx,.pptx");
 });
 
 it("says it is adding the chosen file, then that it is added, and tells the list", async () => {
   const { fetch, answer } = holdAnswer();
   const onAdded = vi.fn();
-  render(<UploadBox onAdded={onAdded} />);
+  render(<UploadBox folder="" onAdded={onAdded} />);
   fireEvent.change(input(), { target: { files: [book] } });
   expect(screen.getByRole("status").textContent).toBe("Adding book.xlsx…");
   expect(input().disabled).toBe(true);
@@ -56,24 +56,25 @@ it("says it is adding the chosen file, then that it is added, and tells the list
   expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
   expect(screen.getByRole("status").classList.contains("text-error")).toBe(false);
   expect(onAdded).toHaveBeenCalledTimes(1);
-  expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ name: "book.xlsx" }), true);
   expect(input().disabled).toBe(false);
 });
 
-it("says the file is already in the list when the app has it", async () => {
-  const { answer } = holdAnswer();
+it("says the file wasn't added when its folder holds one of that name", async () => {
+  const { fetch, answer } = holdAnswer();
   const onAdded = vi.fn();
-  render(<UploadBox onAdded={onAdded} />);
-  fireEvent.change(input(), { target: { files: [new File(["PK"], "book (1).xlsx")] } });
+  render(<UploadBox folder="見積" onAdded={onAdded} />);
+  fireEvent.change(input(), { target: { files: [book] } });
+  const [, init] = fetch.mock.calls[0] ?? [];
+  expect(init?.body instanceof FormData ? init.body.get("folder") : undefined).toBe("見積");
   answer(new Response(JSON.stringify({ document: sent }), { status: 200 }));
-  expect(await screen.findByText("This file is already in the list, as book.xlsx.")).toBeDefined();
+  expect(await screen.findByText("book.xlsx wasn't added: a file of that name is already here.")).toBeDefined();
+  expect(screen.getByRole("status").classList.contains("text-error")).toBe(true);
   expect(onAdded).toHaveBeenCalledTimes(1);
-  expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ name: "book.xlsx" }), false);
 });
 
 it("takes a dropped file", async () => {
   const { fetch, answer } = holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   fireEvent.dragOver(box, { dataTransfer: { files: [book] } });
   expect(box.classList.contains("border-accent")).toBe(true);
@@ -86,7 +87,7 @@ it("takes a dropped file", async () => {
 
 it("keeps the drop from opening the file in the browser, and clears the highlight when the drag leaves", () => {
   holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   expect(fireEvent.dragOver(box, { dataTransfer: { files: [book] } })).toBe(false);
   expect(box.classList.contains("border-accent")).toBe(true);
@@ -97,7 +98,7 @@ it("keeps the drop from opening the file in the browser, and clears the highligh
 
 it("lets the same file be chosen again", () => {
   holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   const chooser = input();
   const value = vi.spyOn(chooser, "value", "set");
   fireEvent.change(chooser, { target: { files: [book] } });
@@ -106,7 +107,7 @@ it("lets the same file be chosen again", () => {
 
 it("sends one file when two are dropped before the page shows the first", () => {
   const { fetch } = holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   act(() => {
     fireEvent.drop(box, { dataTransfer: { files: [book] } });
@@ -118,7 +119,7 @@ it("sends one file when two are dropped before the page shows the first", () => 
 
 it("sends nothing when more than one file is dropped, and says why", () => {
   const { fetch } = holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   fireEvent.drop(screen.getByRole("region", { name: "Add a document" }), { dataTransfer: { files: [book, new File(["PK"], "deck.pptx")] } });
   expect(fetch).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toBe("Drop one file at a time.");
@@ -127,7 +128,7 @@ it("sends nothing when more than one file is dropped, and says why", () => {
 
 it("sends nothing while a file is still being added", () => {
   const { fetch } = holdAnswer();
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   const box = screen.getByRole("region", { name: "Add a document" });
   fireEvent.drop(box, { dataTransfer: { files: [book] } });
   fireEvent.drop(box, { dataTransfer: { files: [new File(["PK"], "deck.pptx")] } });
@@ -143,7 +144,7 @@ it.each([
 ])("tells the person what to do when the app answers %i, and doesn't tell the list", async (status, message) => {
   const { answer } = holdAnswer();
   const onAdded = vi.fn();
-  render(<UploadBox onAdded={onAdded} />);
+  render(<UploadBox folder="" onAdded={onAdded} />);
   fireEvent.change(input(), { target: { files: [new File(["x"], "notes.txt")] } });
   answer(new Response("refused", { status }));
   expect(await screen.findByText(message)).toBeDefined();
@@ -154,7 +155,7 @@ it.each([
 
 it("tells the person to check the app when it can't be reached", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-  render(<UploadBox onAdded={vi.fn()} />);
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
   fireEvent.change(input(), { target: { files: [book] } });
   expect(await screen.findByText("The app can't be reached. Check that docslice-app is still running, then try again.")).toBeDefined();
 });

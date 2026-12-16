@@ -137,3 +137,14 @@ func TestFolderRoutesReportFailuresWithoutTheirCause(t *testing.T) {
 		}
 	}
 }
+
+func TestMovesOntoATakenNameAreRefused(t *testing.T) {
+	h, st := newFolderApp(t)
+	if _, _, err := st.Add(context.Background(), store.NewDocument{Name: "a.xlsx", Work: "/w/4", Folder: "見積", SHA256: "a.xlsx", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, h, "POST", "/api/documents/1/folder", `{"folder": "見積"}`, http.StatusConflict, "the folder 見積 already holds a file named a.xlsx")
+	refused(t, h, "POST", "/api/documents/4/folder", `{"folder": ""}`, http.StatusConflict, "the documents in no folder already include a file named a.xlsx")
+	answer(t, h, "POST", "/api/documents/1/folder", `{"folder": "old"}`, http.StatusOK)
+	refused(t, h, "POST", "/api/folders/rename", `{"from": "old", "to": "見積"}`, http.StatusConflict, "the folder 見積 already holds a file named a.xlsx")
+}

@@ -21,6 +21,14 @@ export const button = tv({
         // typography
         "text-[13px] font-medium",
       ],
+      danger: [
+        // shape
+        "rounded-md px-3 py-1",
+        // color
+        "border-error bg-error text-white hover:bg-error/90 disabled:border-line disabled:bg-ground disabled:text-faint",
+        // typography
+        "text-[13px] font-medium",
+      ],
       outline: [
         // shape
         "rounded-md border-control-line px-2.5 py-1",

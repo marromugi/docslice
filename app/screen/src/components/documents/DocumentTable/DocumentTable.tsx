@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import { CommandLine } from "@/components/documents/CommandLine";
+import { DeleteDocument } from "@/components/documents/DeleteDocument";
 import { DocumentProgress } from "@/components/documents/DocumentProgress";
 import { FileKindIcon } from "@/components/documents/FileKindIcon";
 import { FolderPicker } from "@/components/documents/FolderPicker";
@@ -8,8 +9,8 @@ import { fileKind } from "@/lib/documents/fileKind";
 import { sliceCommand } from "@/lib/documents/sliceCommand";
 import type { DocumentTableProps } from "./type";
 
-/** One row per document: its name, where it stands, the line that slices it, and the folder it is filed in. */
-export function DocumentTable({ documents, folders, onMoved }: DocumentTableProps) {
+/** One row per document: its name, where it stands, the line that slices it, the folder it is filed in, and its deletion. */
+export function DocumentTable({ documents, folders, onChanged }: DocumentTableProps) {
   const { link } = useRoute();
   return (
     <table
@@ -24,10 +25,13 @@ export function DocumentTable({ documents, folders, onMoved }: DocumentTableProp
     >
       <thead>
         <tr>
-          <th className="w-1/2">Name</th>
+          <th className="w-2/5">Name</th>
           <th>Progress</th>
           <th className="w-44 whitespace-nowrap">Slice in Claude Code</th>
           <th className="w-48">Folder</th>
+          <th className="w-24">
+            <span className="sr-only">Delete</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -47,7 +51,10 @@ export function DocumentTable({ documents, folders, onMoved }: DocumentTableProp
             </td>
             <td>{d.file === "" ? <span className="text-muted">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} hideCommand />}</td>
             <td>
-              <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onMoved} />
+              <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onChanged} />
+            </td>
+            <td>
+              <DeleteDocument document={d} onChanged={onChanged} />
             </td>
           </tr>
         ))}

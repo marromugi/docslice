@@ -1,7 +1,22 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { App } from "@/App";
+
+// jsdom has no modal dialogs: these open and close one as a browser does, by its open attribute.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
+
+afterAll(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+});
 
 afterEach(() => {
   cleanup();
@@ -21,7 +36,7 @@ const notStarted = JSON.stringify({ state: "none", running: 0, done: 0, failed: 
 type Doc = { id: number; name: string; folder: string };
 
 const listed = (docs: Doc[]) =>
-  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, createdAt: "2026-12-15T08:00:00Z" })) });
+  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, kept: true, createdAt: "2026-12-15T08:00:00Z" })) });
 
 /** Serves the list from docs, and the folder routes by changing docs as the app would; answers what writes says
  * instead when it gives a response for the url. */
@@ -46,8 +61,14 @@ function serve(docs: Doc[], writes: (url: string, init?: RequestInit) => Respons
       }
       return Promise.resolve(new Response(JSON.stringify({ moved })));
     }
+    const deleted = /^api\/documents\/(\d+)$/.exec(url);
+    if (deleted !== null && init?.method === "DELETE") {
+      docs.splice(docs.findIndex((d) => d.id === Number(deleted[1])), 1);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (url === "api/documents" && init?.method === "POST") {
-      const added = { id: Math.max(0, ...docs.map((d) => d.id)) + 1, name: "new.xlsx", folder: "" };
+      const folder = init.body instanceof FormData ? init.body.get("folder") : undefined;
+      const added = { id: Math.max(0, ...docs.map((d) => d.id)) + 1, name: "new.xlsx", folder: typeof folder === "string" ? folder : "" };
       docs.unshift(added);
       return Promise.resolve(new Response(listed([added]).replace('"documents":[', '"document":').replace(/]}$/, "}"), { status: 201 }));
     }
@@ -162,20 +183,41 @@ it("files a document added on a folder's page in that folder", async () => {
   await screen.findByText("a.xlsx");
   fireEvent.change(screen.getByLabelText("choose one"), { target: { files: [new File(["PK"], "new.xlsx")] } });
   expect(await screen.findByRole("link", { name: "new.xlsx" })).toBeDefined();
-  expect(fetch).toHaveBeenCalledWith("api/documents/2/folder", expect.objectContaining({ body: '{"folder":"見積"}' }));
+  expect(fetch.mock.calls.map(([url]) => url)).not.toContain("api/documents/2/folder");
 });
 
-it("leaves a document the app had already where it was when it is added again on a folder's page", async () => {
-  const fetch = serve([{ id: 1, name: "a.xlsx", folder: "" }], (url, init) =>
+it("says a file wasn't added when the folder holds one of its name", async () => {
+  serve([{ id: 1, name: "a.xlsx", folder: "x" }], (url, init) =>
     url === "api/documents" && init?.method === "POST"
-      ? new Response(listed([{ id: 1, name: "a.xlsx", folder: "" }]).replace('"documents":[', '"document":').replace(/]}$/, "}"))
+      ? new Response(listed([{ id: 1, name: "a.xlsx", folder: "x" }]).replace('"documents":[', '"document":').replace(/]}$/, "}"))
       : undefined,
   );
   open("/TOKEN/folder?name=x");
-  expect(await screen.findByText("No documents in this folder.")).toBeDefined();
+  await screen.findByText("a.xlsx");
   fireEvent.change(screen.getByLabelText("choose one"), { target: { files: [new File(["PK"], "a.xlsx")] } });
-  expect(await screen.findByText("This file is already in the list, as a.xlsx.")).toBeDefined();
-  expect(fetch.mock.calls.map(([url]) => url)).not.toContain("api/documents/1/folder");
+  expect(await screen.findByText("a.xlsx wasn't added: a file of that name is already here.")).toBeDefined();
+});
+
+it("takes a deleted document off the list, at the top and in a folder", async () => {
+  serve([
+    { id: 3, name: "c.xlsx", folder: "x" },
+    { id: 2, name: "b.xlsx", folder: "" },
+    { id: 1, name: "a.xlsx", folder: "" },
+  ]);
+  open("/TOKEN/");
+  await screen.findByText("a.xlsx");
+  fireEvent.click(screen.getByRole("button", { name: "Delete a.xlsx" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete a.xlsx?" })).getByRole("button", { name: "Delete" }));
+  await vi.waitFor(() => {
+    expect(screen.queryByText("a.xlsx")).toBeNull();
+  });
+  expect(screen.getByText("b.xlsx")).toBeDefined();
+
+  cleanup();
+  open("/TOKEN/folder?name=x");
+  fireEvent.click(await screen.findByRole("button", { name: "Delete c.xlsx" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete c.xlsx?" })).getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("No documents in this folder.")).toBeDefined();
 });
 
 it("renames a folder from its page and moves to the new name, saying why when the app refuses", async () => {
@@ -227,4 +269,14 @@ it("says why a move failed and keeps the naming open", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't move the document: the app refused/);
   expect(screen.getByRole("textbox", { name: "New folder name" })).toBeDefined();
+});
+
+it("adds a file at the top to no folder", async () => {
+  const fetch = serve([]);
+  open("/TOKEN/");
+  await screen.findByText("No documents yet.");
+  fireEvent.change(screen.getByLabelText("choose one"), { target: { files: [new File(["PK"], "new.xlsx")] } });
+  await screen.findByRole("link", { name: "new.xlsx" });
+  const sent = fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body;
+  expect(sent instanceof FormData ? sent.get("folder") : undefined).toBe("");
 });

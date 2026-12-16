@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDocumentPages, readDocument } from "./readDocument";
 
-const document = { id: 1, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", createdAt: "2026-12-12T10:01:31.874883Z" };
+const document = { id: 1, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, createdAt: "2026-12-12T10:01:31.874883Z" };
 const page = { n: 1, name: "Data", hidden: false, chartOnly: false, built: true, unreadable: false, doubts: 2 };
 
 describe("parseDocumentPages", () => {
@@ -12,7 +12,7 @@ describe("parseDocumentPages", () => {
         pages: [page, { n: 2, name: "Secret", hidden: true, chartOnly: false, built: false, unreadable: false, doubts: null }, { ...page, n: 3, name: null, chartOnly: true, doubts: 1 }],
       }),
     ).toEqual({
-      document: { ...document, createdAt: new Date("2026-12-12T10:01:31.874883Z") },
+      document: { ...document, kept: true, createdAt: new Date("2026-12-12T10:01:31.874883Z") },
       pages: [
         { n: 1, name: "Data", hidden: false, chartOnly: false, built: true, unreadable: false, doubts: 2 },
         { n: 2, name: "Secret", hidden: true, chartOnly: false, built: false, unreadable: false, doubts: null },

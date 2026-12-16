@@ -14,7 +14,7 @@ func withDocuments(t *testing.T, n int) *Store {
 	t.Helper()
 	s := open(t, filepath.Join(t.TempDir(), "app.db"))
 	for i := range n {
-		if _, _, err := s.Add(context.Background(), NewDocument{Name: "a.xlsx", File: "/f", Work: "/w/" + string(rune('a'+i)), SHA256: string(rune('a' + i)),
+		if _, _, err := s.Add(context.Background(), NewDocument{Name: string(rune('a'+i)) + ".xlsx", File: "/f", Work: "/w/" + string(rune('a'+i)), SHA256: string(rune('a' + i)),
 			CreatedAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}

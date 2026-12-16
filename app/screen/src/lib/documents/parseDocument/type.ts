@@ -8,5 +8,7 @@ export type Document = {
   work: string;
   /** The folder it is filed in on this screen; empty for none. */
   folder: string;
+  /** The app keeps its own copy of the file and the WORK folder; false when both are the person's own. */
+  kept: boolean;
   createdAt: Date;
 };

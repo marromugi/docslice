@@ -29,9 +29,10 @@ type Documents interface {
 	GridPages(ctx context.Context, doc int64) ([]store.GridPage, error)
 }
 
-// Uploads is what the server hands an uploaded source file to.
+// Uploads is what the server hands an uploaded source file to, and what deletes a document.
 type Uploads interface {
-	Add(ctx context.Context, name string, content io.Reader) (store.Document, bool, error)
+	Add(ctx context.Context, folder, name string, content io.Reader) (store.Document, bool, error)
+	Delete(ctx context.Context, id int64) error
 }
 
 // Config is what a Handler needs.
@@ -64,6 +65,7 @@ func New(c Config) http.Handler {
 		documentProgress(w, r, c.Documents)
 	})
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentPages(w, r, c.Documents) })
+	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { deleteDocument(w, r, c.Uploads) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
 	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/markdown", func(w http.ResponseWriter, r *http.Request) {
 		editMarkdown(w, r, c.Documents)
@@ -192,11 +194,12 @@ type document struct {
 	File      string    `json:"file"`
 	Work      string    `json:"work"`
 	Folder    string    `json:"folder"`
+	Kept      bool      `json:"kept"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func documentOf(d store.Document) document {
-	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, CreatedAt: d.CreatedAt}
+	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, Kept: d.Kept, CreatedAt: d.CreatedAt}
 }
 
 func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {
@@ -223,8 +226,8 @@ const maxNameBytes = 4096
 
 // addDocument takes one source file, sent as multipart/form-data in a part named "file". Its name is the text of a
 // part named "name" before it, or else the part's filename: browsers percent-encode '"', CR and LF in a filename,
-// and a text part carries the name as it is. It answers 201 with the document made, or 200 with the one already
-// recorded for the same content.
+// and a text part carries the name as it is. A part named "folder" before the file names the folder to file it in, none
+// when it is missing. It answers 201 with the document made, or 200 with the one of that name already in the folder.
 func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxSize+multipartSlack)
 	mr, err := r.MultipartReader()
@@ -233,7 +236,7 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 		return
 	}
 	var part io.Reader
-	name, named := "", false
+	name, named, folder := "", false, ""
 	for part == nil {
 		p, err := mr.NextPart()
 		var tooLarge *http.MaxBytesError
@@ -251,6 +254,17 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 				return
 			}
 			name, named = string(b), true
+		case p.FormName() == "folder":
+			b, err := io.ReadAll(io.LimitReader(p, maxFolderBody+1))
+			if err != nil || len(b) > maxFolderBody {
+				http.Error(w, badFolderName, http.StatusBadRequest)
+				return
+			}
+			var ok bool
+			if folder, ok = folderName(string(b)); !ok {
+				http.Error(w, badFolderName, http.StatusBadRequest)
+				return
+			}
 		case p.FormName() == "file":
 			part = p
 			if !named {
@@ -258,7 +272,7 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 			}
 		}
 	}
-	doc, created, err := to.Add(r.Context(), name, part)
+	doc, created, err := to.Add(r.Context(), folder, name, part)
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.Is(err, upload.ErrTooLarge) || errors.As(err, &tooLarge):
@@ -279,6 +293,32 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 	writeJSON(w, status, struct {
 		Document document `json:"document"`
 	}{documentOf(doc)}, "the added document")
+}
+
+// deleteDocument deletes the document, and the app's copy of its file and its WORK when the app keeps them, and answers
+// 204.
+func deleteDocument(w http.ResponseWriter, r *http.Request, from Uploads) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "there is no such document", http.StatusNotFound)
+		return
+	}
+	err = from.Delete(r.Context(), id)
+	var used *upload.InUseError
+	switch {
+	case errors.As(err, &used):
+		http.Error(w, "the file or WORK folder of "+used.By.Name+", the document in the list with its WORK at "+used.By.Work+", is kept with it; delete that one first", http.StatusConflict)
+	case errors.Is(err, store.ErrNoDocument):
+		http.Error(w, "there is no such document", http.StatusNotFound)
+	case errors.Is(err, upload.ErrElsewhere):
+		log.Printf("delete document %d: %v", id, err)
+		http.Error(w, "its files are not in the app's folder for documents, so nothing was deleted", http.StatusConflict)
+	case err != nil:
+		log.Printf("delete document %d: %v", id, err)
+		http.Error(w, "the document could not be deleted whole; delete it again once the cause the app's terminal shows is gone", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 type run struct {

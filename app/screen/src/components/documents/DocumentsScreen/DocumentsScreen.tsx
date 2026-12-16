@@ -34,7 +34,7 @@ export function DocumentsScreen() {
       >
         Documents
       </h1>
-      <UploadBox onAdded={reload} />
+      <UploadBox folder="" onAdded={reload} />
       {documents.status === "loading" ? <p className="text-muted">Loading…</p> : null}
       {documents.status === "failed" ? <p className="text-error">{failureMessage(documents.failure)}</p> : null}
       {documents.status === "loaded" && groups.length === 0 ? <p className="text-muted">No documents yet.</p> : null}
@@ -45,7 +45,7 @@ export function DocumentsScreen() {
           {unfiled.length === 0 ? null : <h2 className={sectionHeading}>Not in a folder</h2>}
         </>
       )}
-      {unfiled.length === 0 ? null : <DocumentTable documents={unfiled} folders={folders} onMoved={reload} />}
+      {unfiled.length === 0 ? null : <DocumentTable documents={unfiled} folders={folders} onChanged={reload} />}
     </Main>
   );
 }
