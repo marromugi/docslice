@@ -574,3 +574,11 @@ func TestLineOfAFreeformRunsThroughItsPathOnThePage(t *testing.T) {
 		t.Errorf("path %v, want %v", ln.Path, want)
 	}
 }
+
+func TestACircleAtALinesEndIsNoArrowhead(t *testing.T) {
+	el := tree(t, `<p:cxnSp `+ns+`><p:spPr><a:ln><a:headEnd type="oval"/><a:tailEnd type="arrow"/></a:ln></p:spPr></p:cxnSp>`)
+	line := ooxml.LineOf(el, el.Child("spPr"), nil, nil, "3", model.Box{W: 1, H: 1}, "line", "")
+	if line.Arrow != [2]bool{false, true} || line.Marks != [2]string{"oval", ""} {
+		t.Errorf("arrow %v, marks %v", line.Arrow, line.Marks)
+	}
+}

@@ -80,8 +80,11 @@ type Cells struct {
 	Merged ByCell[Cell]   // top left -> bottom right
 	Xs     []float64      // left edge of each column, then the right edge of the last
 	Ys     []float64      // top edge of each row, then the bottom edge of the last
+	Looks  ByCell[Look]   // the cells the file says more of than their text and borders; empty when not read
 	Hidden bool
 	Used   Cell // how many rows and columns run up to the last that holds a cell with text or a border
+
+	Reach float64 // how far right text runs on past its cell, about; 0 when not read
 
 	Conditional []Conditional // the conditional formats that change how cells look; the sheet's picture has none of them
 

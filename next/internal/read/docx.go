@@ -159,7 +159,10 @@ func (d *docx) read(l *docxLaid) {
 	if root.Space == strictW {
 		ooxml.Fail("the file is a Strict Open XML document, which is not read: save it in Word as an ordinary Word document (.docx)")
 	}
-	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels)}
+	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels), charts: func(el *ooxml.Node) (string, *model.Plot) {
+		part, _ := rels.Chart(el)
+		return part, plotOf(z, part)
+	}}
 	if part := rels.First("styles"); part != "" {
 		b.styles = readStyles(z.Tree(part))
 	}
@@ -204,19 +207,22 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 		if p.cell != nil || p.holder != nil {
 			continue
 		}
-		add := func(box model.Box, text, drawn string, guessed bool) {
+		add := func(box model.Box, text, drawn, label string, guessed bool) {
 			if text != "" {
-				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Style: p.style, Drawn: drawn, Guessed: guessed})
+				pg.Paragraphs = append(pg.Paragraphs, model.Paragraph{Frame: box, Text: text, Level: p.level, Style: p.style, Drawn: drawn, Label: label, Guessed: guessed})
 			}
 		}
-		for _, part := range p.found.Parts {
+		for i, part := range p.found.Parts {
 			if part.Page == n {
-				text := p.marked(part.Start, part.End)
-				add(part.Box, text, l.drawnAs(p, part), false)
+				text, label := p.marked(part.Start, part.End), ""
+				if i == 0 && p.listed {
+					label = l.label(part)
+				}
+				add(part.Box, text, l.drawnAs(p, part), label, false)
 			}
 		}
 		if len(p.found.Parts) == 0 && p.spot.page == n {
-			add(p.spot.box, p.all(), "", true)
+			add(p.spot.box, p.all(), "", "", true)
 		}
 	}
 	var outer []int // the tables found there that are in no other
@@ -243,6 +249,31 @@ func (l *docxLaid) page(n int) (*model.Page, error) {
 		}
 	}
 	return pg, l.addMargins(pg, n)
+}
+
+// label is what the page draws right before a part's first word that no paragraph has: the number of a list.
+func (l *docxLaid) label(part paging.Part) string {
+	if len(part.Words) == 0 {
+		return ""
+	}
+	words := l.pages[part.Page].words
+	at := words[part.Words[0]].Box
+	var out []string
+	for {
+		near, next := 4*at.H, -1
+		for i, w := range words {
+			gap := at.X - w.Box.Right()
+			if mid := w.Box.Y + w.Box.H/2; l.used[part.Page][i] || mid < at.Y || mid > at.Bottom() || gap < -1 || gap >= near {
+				continue
+			}
+			near, next = gap, i
+		}
+		if next < 0 || len(out) == 4 { // a longer run is a text of its own, not a number
+			break
+		}
+		out, at = append([]string{words[next].Text}, out...), words[next].Box
+	}
+	return strings.Join(out, " ")
 }
 
 // addDrawing adds what a placed drawing holds, with the paragraphs of its textboxes.
@@ -300,20 +331,29 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 	if repeats {
 		boxes = append(boxes, again)
 	}
+	above := map[int]*model.Look{} // the cell that those merged into it below are in, by its first column
+	labelled, plains := false, [][]string{}
 	for i, r := range t.rows {
 		repeated := repeats && i < t.headerRows()
 		if !repeated && !slices.Contains(pages[i], n) {
 			continue
 		}
 		out.Guessed = out.Guessed || unsure[i]
-		row := []string{}
+		row, plain, looks := []string{}, []string{}, []*model.Look{}
 		for _, c := range r.cells {
 			for len(row) < c.col {
-				row = append(row, "")
+				row, plain, looks = append(row, ""), append(plain, ""), append(looks, &model.Look{Cols: 1, Rows: 1})
 			}
-			text := ""
+			look := &model.Look{Cols: c.span, Rows: 1}
+			if top := above[c.col]; c.goesOn && top != nil && top.Cols == c.span {
+				top.Rows++
+				look.Covered = true
+			} else {
+				above[c.col] = look
+			}
+			text, bare := "", ""
 			for _, p := range c.paras {
-				piece := ""
+				piece, label := "", ""
 				if repeated {
 					piece = p.all()
 				} else if len(p.found.Parts) == 0 && pages[i][0] == n {
@@ -321,23 +361,36 @@ func (l *docxLaid) tableOn(t *docxTable, n int) (model.Table, bool) {
 					out.Guessed = out.Guessed || piece != "" && len(pages[i]) > 1 // it may be on any of the row's pages
 				}
 				out.Guessed = out.Guessed || !repeated && len(p.found.Parts) > 0 && p.found.Hits < p.found.Length
-				for _, part := range p.found.Parts {
+				for k, part := range p.found.Parts {
 					if !repeated && part.Page == n {
 						piece = p.marked(part.Start, part.End)
+						if k == 0 && p.listed {
+							label = l.label(part)
+						}
 						boxes = append(boxes, part.Box)
 					}
 				}
-				if piece != "" && text != "" {
-					text += " "
+				if piece == "" {
+					continue
+				}
+				if text != "" {
+					text, bare = text+"\n", bare+"\n"
+				}
+				bare += piece
+				if label != "" {
+					labelled, piece = true, label+" "+piece
 				}
 				text += piece
 			}
-			row = append(row, text)
+			row, plain, looks = append(row, text), append(plain, bare), append(looks, look)
 			for range c.span - 1 {
-				row = append(row, "")
+				row, plain, looks = append(row, ""), append(plain, ""), append(looks, &model.Look{Covered: true})
 			}
 		}
-		out.Rows = append(out.Rows, row)
+		out.Rows, out.Looks, plains = append(out.Rows, row), append(out.Looks, looks), append(plains, plain)
+	}
+	if labelled {
+		out.Plain = plains
 	}
 	if len(out.Rows) == 0 {
 		return out, false

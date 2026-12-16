@@ -128,22 +128,23 @@ func TestDoctorSaysWhatASheetIsNotDrawnWithout(t *testing.T) {
 	}
 }
 
-// An office program that is none is refused by doctor and by a command that draws; microsoft is a drawer --draw takes.
+// An office program that is none is refused by doctor and by a command that draws; microsoft is a drawer DOCSLICE_DRAW takes.
 func TestTheOfficeProgramIsChosen(t *testing.T) {
 	t.Setenv("DOCSLICE_OFFICE", "excel")
-	for _, argv := range [][]string{{"doctor"}, {"grid", testFile(t, "slides.pptx"), t.TempDir()}, {"grid", testFile(t, "book.xlsx"), t.TempDir()}} {
-		if r := run(t, argv...); r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "DOCSLICE_OFFICE is 'excel'; one of: libreoffice, microsoft") {
+	for _, argv := range [][]string{{"doctor"}, {"pages", testFile(t, "slides.pptx"), "-o", t.TempDir()}, {"pages", testFile(t, "book.xlsx"), "-o", t.TempDir()}} {
+		if r := run(t, argv...); r.code != 1 || !strings.Contains(r.stderr, "DOCSLICE_OFFICE is 'excel'; one of: libreoffice, microsoft") {
 			t.Errorf("%v: exit %d, %q, %q", argv, r.code, r.stdout, r.stderr)
 		}
 	}
 	t.Setenv("DOCSLICE_OFFICE", "")
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("DOCSLICE_DRAW", "microsoft")
 	want := "the microsoft drawer needs `osascript` on PATH (macOS)"
 	if runtime.GOOS != "darwin" {
 		want = "works on a Mac only; choose another drawer here"
 	}
-	if r := run(t, "--draw", "microsoft", "grid", testFile(t, "slides.pptx"), t.TempDir()); r.code != 1 || !strings.Contains(r.stderr, want) {
-		t.Errorf("--draw microsoft: exit %d, %q", r.code, r.stderr)
+	if r := run(t, "pages", testFile(t, "slides.pptx"), "-o", t.TempDir()); r.code != 1 || !strings.Contains(r.stderr, want) {
+		t.Errorf("DOCSLICE_DRAW=microsoft: exit %d, %q", r.code, r.stderr)
 	}
 }
 

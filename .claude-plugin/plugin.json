@@ -1,6 +1,6 @@
 {
   "name": "docslice",
-  "description": "Excel・PowerPoint・Word の資料を、エージェントが読める Markdown と構造のデータに変える",
+  "description": "Excel・PowerPoint・Word の資料を読み取り、LLM にも人にも読める 1 つの Markdown にまとめる",
   "version": "0.0.17",
   "author": {
     "name": "marromugi"

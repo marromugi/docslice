@@ -11,7 +11,7 @@ import (
 // openShapes are the preset shapes that are lines: they are not filled.
 var openShapes = map[string]bool{"line": true, "straightConnector1": true, "bentConnector2": true, "bentConnector3": true, "bentConnector4": true,
 	"bentConnector5": true, "curvedConnector2": true, "curvedConnector3": true, "curvedConnector4": true, "leftBracket": true, "rightBracket": true,
-	"leftBrace": true, "rightBrace": true, "bracketPair": true, "arc": true}
+	"leftBrace": true, "rightBrace": true, "bracketPair": true, "bracePair": true, "arc": true}
 
 // cat joins the parts of a path: a string as it is, a number as pynum.Repr writes it.
 func cat(parts ...any) string {
@@ -107,6 +107,9 @@ func presetPath(prst string, w, h float64, adj map[string]int) (d string, mirror
 			o = math.Min(m*a("adj", 25000), w/2)
 		}
 		return cat("M", o, ",0H", w-o, "L", w, ",", h/2, "L", w-o, ",", h, "H", o, "L0,", h/2, "Z"), noFlip, true
+	case "foldedCorner":
+		f := m * a("adj", 16667)
+		return cat("M0,0H", w, "V", h-f, "L", w-f, ",", h, "H0Z", "M", w-f, ",", h, "L", w-f*0.8, ",", h-f*0.8, "L", w, ",", h-f), noFlip, true
 	case "homePlate":
 		o := math.Min(m*a("adj", 50000), w)
 		return cat("M0,0H", w-o, "L", w, ",", h/2, "L", w-o, ",", h, "H0Z"), noFlip, true
@@ -157,6 +160,38 @@ func presetPath(prst string, w, h float64, adj map[string]int) (d string, mirror
 			return d, flipDown, true
 		}
 		return d, noFlip, true
+	case "snip1Rect", "snip2SameRect", "snip2DiagRect":
+		c := math.Min(m*a(map[string]string{"snip1Rect": "adj", "snip2SameRect": "adj1", "snip2DiagRect": "adj2"}[prst], 16667), m/2)
+		switch prst {
+		case "snip1Rect":
+			return cat("M0,0H", w-c, "L", w, ",", c, "V", h, "H0Z"), noFlip, true
+		case "snip2SameRect":
+			return cat("M", c, ",0H", w-c, "L", w, ",", c, "V", h, "H0V", c, "Z"), noFlip, true
+		}
+		return cat("M0,0H", w-c, "L", w, ",", c, "V", h, "H", c, "L0,", h-c, "Z"), noFlip, true
+	case "plaque":
+		r := math.Min(m*a("adj", 16667), m/2)
+		return cat("M0,", r, "A", r, ",", r, " 0 0 0 ", r, ",0H", w-r, "A", r, ",", r, " 0 0 0 ", w, ",", r, "V", h-r,
+			"A", r, ",", r, " 0 0 0 ", w-r, ",", h, "H", r, "A", r, ",", r, " 0 0 0 0,", h-r, "Z"), noFlip, true
+	case "bracePair":
+		r := math.Min(m*a("adj", 8333), h/4)
+		return cat("M", 2*r, ",0Q", r, ",0 ", r, ",", r, "V", h/2-r, "Q", r, ",", h/2, " 0,", h/2, "Q", r, ",", h/2, " ", r, ",", h/2+r, "V", h-r, "Q", r, ",", h, " ", 2*r, ",", h,
+			"M", w-2*r, ",0Q", w-r, ",0 ", w-r, ",", r, "V", h/2-r, "Q", w-r, ",", h/2, " ", w, ",", h/2, "Q", w-r, ",", h/2, " ", w-r, ",", h/2+r, "V", h-r, "Q", w-r, ",", h, " ", w-2*r, ",", h), noFlip, true
+	case "notchedRightArrow":
+		t, hd := a("adj1", 50000), a("adj2", 50000)
+		hl, y1, y2 := math.Min(m*hd, w), h*(1-t)/2, h*(1+t)/2
+		return cat("M0,", y1, "H", w-hl, "V0L", w, ",", h/2, "L", w-hl, ",", h, "V", y2, "H0L", t*hl, ",", h/2, "Z"), noFlip, true
+	case "leftRightArrow":
+		t, hd := a("adj1", 50000), a("adj2", 50000)
+		hl, y1, y2 := math.Min(m*hd, w/2), h*(1-t)/2, h*(1+t)/2
+		return cat("M0,", h/2, "L", hl, ",0V", y1, "H", w-hl, "V0L", w, ",", h/2, "L", w-hl, ",", h, "V", y2, "H", hl, "V", h, "Z"), noFlip, true
+	case "cloud", "cloudCallout":
+		at := func(x, y float64) string { return f1(w*x) + "," + f1(h*y) }
+		d := "M" + at(.1, .36)
+		for _, b := range [][4]float64{{.17, .16, .34, .12}, {.15, .13, .53, .07}, {.14, .13, .75, .07}, {.14, .15, .9, .22}, {.13, .16, .95, .48}, {.16, .2, .85, .77}, {.15, .16, .62, .88}, {.17, .16, .36, .9}, {.16, .16, .13, .78}, {.12, .14, .06, .58}, {.11, .14, .1, .36}} {
+			d += "A" + f1(w*b[0]) + "," + f1(h*b[1]) + " 0 0 1 " + at(b[2], b[3])
+		}
+		return d + "Z", noFlip, true
 	case "wedgeRectCallout", "wedgeRoundRectCallout", "wedgeEllipseCallout":
 		px, py := w/2+float64(w*a("adj1", -20833)), h/2+float64(h*a("adj2", 62500))
 		body := rectangle

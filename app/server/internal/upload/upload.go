@@ -30,8 +30,8 @@ import (
 const MaxSize = 100 << 20
 
 var (
-	// ErrUnsupported is returned for a file that is not an .xlsx or .pptx document.
-	ErrUnsupported = errors.New("only .xlsx and .pptx files can be added")
+	// ErrUnsupported is returned for a file that is not an .xlsx, .pptx or .docx document.
+	ErrUnsupported = errors.New("only .xlsx, .pptx and .docx files can be added")
 	// ErrTooLarge is returned for a file past MaxSize.
 	ErrTooLarge = fmt.Errorf("the file is larger than %d MiB", MaxSize>>20)
 	// ErrElsewhere is returned for a document whose files are recorded outside the Uploads' folder.
@@ -49,6 +49,7 @@ func (e *InUseError) Error() string {
 var partOf = map[string]string{
 	".xlsx": "xl/workbook.xml",
 	".pptx": "ppt/presentation.xml",
+	".docx": "word/document.xml",
 }
 
 // Recorder is where documents are recorded.
@@ -80,7 +81,7 @@ func New(dir string, docs Recorder) *Uploads {
 // Add copies content, a file named name, into a new folder under the Uploads' folder, makes an empty WORK folder
 // beside it, and records the document, filed in the screen's folder in, returning it with true. A file of a name that
 // folder already holds is not kept: Add returns the document there and false. A name is kept in NFC, so the two ways a
-// system may write ガ are one name. A file that isn't an .xlsx or .pptx gives ErrUnsupported,
+// system may write ガ are one name. A file that isn't an .xlsx, .pptx or .docx gives ErrUnsupported,
 // and one past MaxSize ErrTooLarge; neither leaves anything behind.
 func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (store.Document, bool, error) {
 	name = norm.NFC.String(baseName(name))

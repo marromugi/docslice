@@ -5,35 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { DocumentProgress } from "./DocumentProgress";
 
-const notStarted = { state: "none", running: 0, done: 0, failed: 0, skippedLines: 0, runs: [] };
-
-function answerWith(state: string, run: Record<string, unknown>) {
-  return {
-    state,
-    running: 0,
-    done: 0,
-    failed: 0,
-    skippedLines: 0,
-    runs: [
-      {
-        run: "352f63ba94d1c30e",
-        cmd: "build",
-        state,
-        startedAt: "2026-12-11T10:18:48.94Z",
-        lastAt: "2026-12-11T10:18:49Z",
-        endedAt: state === "running" ? null : "2026-12-11T10:19:00Z",
-        error: null,
-        pages: [1, 2, 3],
-        pagesDone: [1],
-        ...run,
-      },
-    ],
-  };
-}
-
-const running = answerWith("running", {});
-const done = answerWith("done", { cmd: "document", pages: null, pagesDone: [] });
-const failed = answerWith("failed", { cmd: "arrange apply", error: "arrange: there is no outline.json in the WORK folder" });
+const notStarted = { state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0 };
+const writing = { ...notStarted, state: "writing", pages: 3, written: 1 };
 
 /** What the app answers next, and the URLs asked so far. */
 let next: { body: unknown; status: number };
@@ -94,50 +67,10 @@ it("asks for the progress of its own document", async () => {
   expect(asked.at(-1)).toBe("api/documents/7/progress");
 });
 
-it("says a document with no runs is not started", async () => {
+it("says a document not opened yet is not started", async () => {
   show();
   await wait(0);
   expect(screen.getByText("Not started")).toBeDefined();
-});
-
-it("shows a running command with its pages done of its pages, and when it last wrote", async () => {
-  answer(running);
-  show();
-  await wait(0);
-  expect(screen.getByText("Running build · 1/3")).toBeDefined();
-  expect(screen.getByText(/^Last update /)).toBeDefined();
-});
-
-it("shows a running command that names no pages without a count", async () => {
-  answer(answerWith("running", { cmd: "document", pages: null, pagesDone: [] }));
-  show();
-  await wait(0);
-  expect(screen.getByText("Running document")).toBeDefined();
-});
-
-it("shows a running command whose start named no pages without a count", async () => {
-  answer(answerWith("running", { cmd: "grid", pages: [], pagesDone: [] }));
-  show();
-  await wait(0);
-  expect(screen.getByText("Running grid")).toBeDefined();
-});
-
-it("shows a failed command in its pill, with its error below in red", async () => {
-  answer(failed);
-  show();
-  await wait(0);
-  expect(screen.getByText("Failed in arrange apply")).toBeDefined();
-  const error = screen.getByText("arrange: there is no outline.json in the WORK folder");
-  expect(error.classList.contains("text-error")).toBe(true);
-  expect(screen.getByText(/^Stopped /)).toBeDefined();
-});
-
-it("shows the command that finished last", async () => {
-  answer(done);
-  show();
-  await wait(0);
-  expect(screen.getByText("Done: document")).toBeDefined();
-  expect(screen.getByText(/^Finished /)).toBeDefined();
 });
 
 it("reads the progress again two seconds after each answer, and shows what changed", async () => {
@@ -146,22 +79,21 @@ it("reads the progress again two seconds after each answer, and shows what chang
   expect(screen.getByText("Not started")).toBeDefined();
   const first = asked.length;
 
-  answer(running);
+  answer(writing);
   await wait(1999);
   expect(asked).toHaveLength(first);
   expect(screen.getByText("Not started")).toBeDefined();
   await wait(1);
   expect(asked).toHaveLength(first + 1);
-  expect(screen.getByText("Running build · 1/3")).toBeDefined();
+  expect(screen.getByText("Written 1/3")).toBeDefined();
 
-  answer(answerWith("running", { pagesDone: [1, 2] }));
+  answer({ ...writing, written: 2 });
   await wait(2000);
-  expect(screen.getByText("Running build · 2/3")).toBeDefined();
+  expect(screen.getByText("Written 2/3")).toBeDefined();
 
-  answer(done);
+  answer({ ...writing, state: "written", written: 3 });
   await wait(2000);
-  expect(screen.getByText("Done: document")).toBeDefined();
-  expect(screen.queryByText(/^Running/)).toBeNull();
+  expect(screen.getByText("Written")).toBeDefined();
 });
 
 it("asks again only once the answer before has come", async () => {
@@ -185,12 +117,12 @@ it("says why the progress can't be had, and shows it again once it can", async (
   answer("the document's progress could not be read from the database", 500);
   show();
   await wait(0);
-  const message = screen.getByText("Progress unknown: the app couldn't read its database. Its terminal says why.");
+  const message = screen.getByText("Progress unknown: the app couldn't read its database or the document's WORK folder. Its terminal says why.");
   expect(message.classList.contains("text-error")).toBe(true);
 
-  answer(running);
+  answer(writing);
   await wait(2000);
-  expect(screen.getByText("Running build · 1/3")).toBeDefined();
+  expect(screen.getByText("Written 1/3")).toBeDefined();
   expect(screen.queryByText(/^Progress unknown/)).toBeNull();
 });
 
@@ -222,10 +154,10 @@ it("says the app can't be reached when the request fails", async () => {
 });
 
 it("gives up on an answer that doesn't come in ten seconds, says the app can't be reached, and reads again", async () => {
-  answer(running);
+  answer(writing);
   show();
   await wait(0);
-  expect(screen.getByText("Running build · 1/3")).toBeDefined();
+  expect(screen.getByText("Written 1/3")).toBeDefined();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
     asked.push(url);
     return new Promise<Response>((_, reject) => {
@@ -237,7 +169,7 @@ it("gives up on an answer that doesn't come in ten seconds, says the app can't b
   await wait(2000);
   const stuck = asked.length;
   await wait(9999);
-  expect(screen.getByText("Running build · 1/3")).toBeDefined();
+  expect(screen.getByText("Written 1/3")).toBeDefined();
   await wait(1);
   expect(screen.getByText("Progress unknown: the app can't be reached. Check that docslice-app is still running.")).toBeDefined();
   expect(asked).toHaveLength(stuck);

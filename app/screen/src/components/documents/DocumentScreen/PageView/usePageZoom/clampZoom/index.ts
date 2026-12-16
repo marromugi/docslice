@@ -1,1 +1,0 @@
-export { clampZoom } from "./clampZoom";

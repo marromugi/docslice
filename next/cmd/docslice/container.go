@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 
 // With DOCSLICE_IMAGE set, a command runs inside a container of that image, with no network. The folders the command
 // reads and writes are mounted at the paths they have outside, so every path means the same thing on both sides:
-// the file's folder (read only), the work folder, the cache and the current folder.
+// those it reads (read only), those it writes, the cache and the current folder.
 
 const (
 	imageSaid   = "DOCSLICE_IMAGE"
@@ -74,7 +75,7 @@ func folderOf(file string) string {
 }
 
 // inContainer runs the command line inside the image and returns what it exited with.
-func inContainer(argv []string, a args) int {
+func inContainer(command string, argv []string, a said) int {
 	here, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -87,19 +88,19 @@ func inContainer(argv []string, a args) int {
 			mounts[folder] = mode
 		}
 	}
-	if file := a.said["file"]; file != "" {
-		mount(folderOf(file), readOnly)
+	for _, path := range a.reads() {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			mount(path, readOnly)
+		} else {
+			mount(folderOf(path), readOnly)
+		}
 	}
-	if work := a.said["work"]; work != "" {
-		if err := os.MkdirAll(work, 0o755); err != nil {
+	for _, folder := range a.writes(command) {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		mount(work, readWrite)
-	}
-	replies := a.said["from"]
-	if replies != "" && replies != "-" {
-		mount(folderOf(replies), readOnly)
+		mount(folder, readWrite)
 	}
 	cache, err := draw.CacheDir()
 	if err != nil {
@@ -116,17 +117,14 @@ func inContainer(argv []string, a args) int {
 	if program == "" {
 		program = "docker"
 	}
-	command := []string{"run", "--rm", "--network", "none", "-w", here, "-e", "DOCSLICE_CACHE=" + cache, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
-	if replies == "-" {
-		command = append(command, "-i")
-	}
+	line := []string{"run", "--rm", "--network", "none", "-w", here, "-e", "DOCSLICE_CACHE=" + cache, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
 	for _, said := range []string{"DOCSLICE_DRAW", "DOCSLICE_OFFICE"} {
 		if value := os.Getenv(said); value != "" {
-			command = append(command, "-e", said+"="+value)
+			line = append(line, "-e", said+"="+value)
 		}
 	}
-	command = append(command, volumes(mounts)...)
-	run := exec.Command(program, append(append(command, os.Getenv(imageSaid)), argv...)...)
+	line = append(line, volumes(mounts)...)
+	run := exec.Command(program, append(append(line, os.Getenv(imageSaid)), argv...)...)
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = run.Run()
 	var exited *exec.ExitError
@@ -141,4 +139,31 @@ func inContainer(argv []string, a args) int {
 	}
 	fmt.Fprintln(os.Stderr, err)
 	return 1
+}
+
+// reads are the files and folders a command line names to read.
+func (s said) reads() []string {
+	var out []string
+	for _, p := range append(slices.Clone(s.places), s.filled...) {
+		if _, err := os.Stat(p); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// writes are the folders a command writes in.
+func (s said) writes(command string) []string {
+	to := s.values["-o"]
+	switch {
+	case to != "" && (command == "pages" || command == "picture" || command == "render"):
+		return []string{to}
+	case to != "":
+		return []string{folderOf(to)}
+	case command == "join" && len(s.places) > 0:
+		return []string{s.places[0]}
+	case (command == "answer" || command == "ask") && len(s.places) > 0:
+		return []string{folderOf(s.places[0])}
+	}
+	return nil
 }

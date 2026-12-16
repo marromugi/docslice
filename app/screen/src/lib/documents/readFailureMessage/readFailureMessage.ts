@@ -12,7 +12,7 @@ export function readFailureMessage(failure: ReadFailure, what: "document" | "pag
     case "server":
       return what === "document"
         ? "The app couldn't read this document. Its terminal says why."
-        : "The app couldn't read this page from the WORK folder. If build is running, wait for it, then reload.";
+        : "The app couldn't read this page from the WORK folder. Its terminal says why.";
     case "malformed":
       return "The app answered in a form this page doesn't understand. Reload; if it persists, rebuild docslice-app.";
     default: {

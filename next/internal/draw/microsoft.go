@@ -56,7 +56,7 @@ func onAMac(instead string) error {
 
 // NewMicrosoft returns the drawer of Microsoft Office's PDF, or an error saying what it lacks.
 func NewMicrosoft() (*Printed, error) {
-	if err := onAMac("choose another drawer here (--draw or DOCSLICE_DRAW)"); err != nil {
+	if err := onAMac("choose another drawer here (DOCSLICE_DRAW)"); err != nil {
 		return nil, err
 	}
 	for _, tool := range [][2]string{{"osascript", "macOS"}, {"pdftoppm", "poppler"}, {"pdftotext", "poppler"}, {"pdfinfo", "poppler"}} {

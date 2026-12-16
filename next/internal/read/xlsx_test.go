@@ -75,9 +75,9 @@ func TestXlsxCells(t *testing.T) {
 		t.Errorf("Name, Hidden = %q, %v", c.Name, c.Hidden)
 	}
 	want := []cellText{
-		{0, 0, "見出し"}, {0, 1, "inline"}, {0, 2, "2.28"}, {0, 3, "2023-03-15"}, {0, 4, "令和5年3月15日"}, {0, 5, "昭和62年8月11日"},
+		{0, 0, "見出し"}, {0, 1, "inline"}, {0, 2, "2.28"}, {0, 3, "2023/3/15"}, {0, 4, "R5.3.15"}, {0, 5, "昭和62年8月11日"},
 		{0, 6, "5.00 days"}, {0, 7, "formula text"}, {0, 8, "1"}, {0, 9, "#DIV/0!"},
-		{1, 1, "Rich text"}, {1, 2, "padded & spaced"}, {1, 4, "昭和62年8月11日"}, {1, 5, "1927-05-18"}, {1, 6, "平成29年9月22日"},
+		{1, 1, "Rich text"}, {1, 2, "padded & spaced"}, {1, 4, "S62.8.11"}, {1, 5, "1927/5/18"}, {1, 6, "平成29年9月22日"},
 		{2, 0, "7"}, {3, 1, "-0.1"}, {3, 2, "0.125"},
 	}
 	if got := texts(c); !slices.Equal(got, want) {
@@ -171,8 +171,8 @@ func TestXlsxDate1904(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for cell, want := range map[model.Cell]string{{Row: 0, Col: 3}: "2027-03-16", {Row: 0, Col: 4}: "令和9年3月16日", {Row: 0, Col: 5}: "平成3年8月12日",
-		{Row: 1, Col: 5}: "1931-05-19", {Row: 1, Col: 6}: "令和3年9月23日"} {
+	for cell, want := range map[model.Cell]string{{Row: 0, Col: 3}: "2027/3/16", {Row: 0, Col: 4}: "R9.3.16", {Row: 0, Col: 5}: "平成3年8月12日",
+		{Row: 1, Col: 5}: "1931/5/19", {Row: 1, Col: 6}: "令和3年9月23日"} {
 		if got, _ := pg.Cells.Text.Get(cell); got != want {
 			t.Errorf("%v = %q, want %q", cell, got, want)
 		}
@@ -205,7 +205,7 @@ func TestXlsxShowsNumbersUnderTheirFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "0.25"}, {1, 0, "x"}, {1, 1, "2023-06-02"}, {1, 2, "5.5"}, {1, 3, "45000.00"}, {2, 8, "the last"}}
+	want := []cellText{{0, 0, "205,349"}, {0, 1, "△1,234"}, {0, 2, "90.0"}, {0, 3, "1,980"}, {0, 4, "1234"}, {0, 5, "205349"}, {0, 6, "6:00"}, {1, 0, "x"}, {1, 1, "2023/6/2"}, {1, 2, "5.5"}, {1, 3, "45000.00"}, {2, 8, "the last"}}
 	if got := texts(pg.Cells); !slices.Equal(got, want) {
 		t.Errorf("text:\n got %v\nwant %v", got, want)
 	}

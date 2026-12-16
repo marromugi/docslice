@@ -1,581 +1,330 @@
-// Command docslice turns an office file into Markdown and structure data for an agent. It reads the arguments,
-// has a step do the work, and prints what the step returns.
+// Command docslice gives an agent the materials of an office file, for the document it writes of it, and checks that
+// document against the file.
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marromugi/docslice/internal/draw"
-	"github.com/marromugi/docslice/internal/events"
-	"github.com/marromugi/docslice/internal/kinds"
-	"github.com/marromugi/docslice/internal/pyjson"
-	"github.com/marromugi/docslice/internal/steps"
-	"github.com/marromugi/docslice/internal/work"
+	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/pytext"
+	"github.com/marromugi/docslice/internal/review"
 )
 
-// command is a command's arguments: the names of the ones given by place, and the options it takes with a value.
-type command struct {
+const usage = `docslice pages FILE [-o WORK]       the pages, and what each holds; with -o, kept in WORK with their pictures
+docslice inspect FILE PAGE [RANGE]  what the file records there
+docslice screenshot FILE PAGE [RANGE] -o OUT.png [--ids] [--grid]   how it looks
+docslice picture FILE PAGE [RANGE] -o DIR       the images pasted there, each as the file holds it
+docslice html FILE PAGE [RANGE] [--table | --short | --md] [--boxed] [--bare] [--without s3,L1,B2:C4] [-o OUT]   the cells there as a table; without a form, as they look
+docslice extract FILE PAGE [RANGE] [--filled SHEET] [-o OUT]        the lines there, with what the file leaves open; with it filled in, all that is known
+docslice find FILE TEXT                         where a text is, in the whole file
+docslice check FILE DOC.md [--pages 1-3] [--filled SHEET]           where the document and the file differ
+docslice render DOC.md -o DIR                   the document, or a part of one, and each of its Mermaid charts as a PNG
+docslice join WORK                              the documents of the pages as one, WORK/document.md, notes numbered anew, with their pictures
+docslice ask DOC.md LINES QUESTION [--option X]...   ask the person of lines 4 or 4-6 of the document, or of all of it (0)
+docslice comments WORK [--wait]                 what the person said that has no answer yet; with --wait, once there is any
+docslice answer DOC.md N done|kept|asked [TEXT]      what was done about comment N, for that person
+docslice guide deciding|writing                 how to decide the form of a page, and how to write it
+docslice rules                                  the user's standing rules: the nearest DOCSLICE.md
+docslice doctor                                 which outside programs are here, and what can be drawn with them
+RANGE is cells of a sheet (B2:H9), or squares of any other page, 12 across (B2:H5); see them with --grid.`
+
+type said struct {
 	places  []string
+	flags   map[string]bool
+	values  map[string]string
 	options []string
-	maybe   int // how many of the last places may be left out
-	run     func(a args) error
+	filled  []string
 }
 
-var commands = map[string]command{
-	"pages":    {[]string{"file"}, nil, 0, pages},
-	"grid":     {[]string{"file", "work"}, []string{"hidden", "pages", "cols"}, 0, grid},
-	"document": {[]string{"file", "work"}, []string{"hidden"}, 0, document},
-	"arrange":  {[]string{"what", "file", "work"}, nil, 0, arrange},
-	"shape":    {[]string{"what", "file", "work", "piece"}, nil, 1, shape},
-	"answer":   {[]string{"file", "work", "page", "doubt", "choice"}, []string{"from", "area", "kind"}, 3, answer},
-	"rules":    {nil, nil, 0, rules},
-	"doctor":   {nil, nil, 0, doctor},
-	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages", "edited"}, kindNames()...), 0, build},
-	"check":    {[]string{"file", "work", "page"}, []string{"followed"}, 0, check},
-	"crop":     {[]string{"file", "work", "page", "what"}, []string{"cols"}, 0, crop},
-	"look":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
-	"find":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
-}
-
-// args is what a command line said: the command, and each argument by its name.
-type args struct {
-	command string
-	said    map[string]string
-	log     *events.Log // nil for a command whose runs are not recorded
-}
-
-// usage is a command line that cannot be read.
-type usage struct{ why string }
-
-func (u usage) Error() string { return u.why }
-
-func (a args) number(name string, def int) (int, error) {
-	v, ok := a.said[name]
-	if !ok {
-		return def, nil
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(v))
-	if err != nil {
-		return 0, usage{fmt.Sprintf("argument %s: invalid int value: '%s'", name, v)}
-	}
-	return n, nil
-}
-
-func parse(argv []string) (args, error) {
-	a := args{said: map[string]string{}}
-	var cmd command
-	places := 0
-	option := func(name string, allowed []string) bool {
-		for _, o := range allowed {
-			if o == name {
-				return true
-			}
-		}
-		return false
-	}
+func parse(argv []string) said {
+	s := said{flags: map[string]bool{}, values: map[string]string{}}
 	for i := 0; i < len(argv); i++ {
-		arg := argv[i]
-		if strings.HasPrefix(arg, "--") && len(arg) > 2 {
-			name, value, given := strings.Cut(arg[2:], "=")
-			if !(name == "draw" && a.command == "") && !option(name, cmd.options) {
-				return a, usage{"unrecognized arguments: " + arg}
+		switch a := argv[i]; a {
+		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait":
+			s.flags[a] = true
+		case "-o", "--pages", "--filled", "--option", "--without":
+			if i++; i >= len(argv) {
+				fail(fmt.Errorf("%s needs a value", a))
 			}
-			if !given {
-				if i++; i >= len(argv) {
-					return a, usage{"argument --" + name + ": expected one argument"}
-				}
-				value = argv[i]
+			if a == "--option" {
+				s.options = append(s.options, argv[i])
 			}
-			a.said[name] = value
-			continue
-		}
-		if a.command == "" {
-			var ok bool
-			if cmd, ok = commands[arg]; !ok {
-				return a, usage{"argument command: invalid choice: '" + arg + "'"}
+			if a == "--filled" {
+				s.filled = append(s.filled, argv[i])
 			}
-			a.command = arg
-			continue
-		}
-		if places >= len(cmd.places) {
-			return a, usage{"unrecognized arguments: " + arg}
-		}
-		a.said[cmd.places[places]] = arg
-		places++
-	}
-	if a.command == "" {
-		return a, usage{"the following arguments are required: command"}
-	}
-	if places < len(cmd.places)-cmd.maybe {
-		return a, usage{"the following arguments are required: " + strings.Join(cmd.places[places:], ", ")}
-	}
-	if d, ok := a.said["draw"]; ok && !option(d, draw.Names) {
-		return a, usage{"argument --draw: invalid choice: '" + d + "'"}
-	}
-	if h, ok := a.said["hidden"]; ok && h != work.HiddenInclude && h != work.HiddenSkip {
-		return a, usage{"argument --hidden: invalid choice: '" + h + "'"}
-	}
-	if e, ok := a.said["edited"]; ok && e != steps.EditedOverwrite {
-		return a, usage{"argument --edited: invalid choice: '" + e + "'"}
-	}
-	return a, nil
-}
-
-func pages(a args) error {
-	count, hidden, err := steps.Pages(a.said["file"], a.said["draw"])
-	if err != nil {
-		return err
-	}
-	fmt.Println(count)
-	for _, h := range hidden {
-		fmt.Printf("hidden p%d %s\n", h.Number, h.Name)
-	}
-	return nil
-}
-
-func grid(a args) error {
-	cols, err := a.number("cols", 12)
-	if err != nil {
-		return err
-	}
-	ask := steps.GridAsk{File: a.said["file"], Work: work.Folder(a.said["work"]), Pages: a.said["pages"], Cols: cols, Hidden: a.said["hidden"], Draw: a.said["draw"]}
-	chosen := func(c steps.Chosen) {
-		leftOut(c)
-		a.log.Write(events.Start, startedOn(c))
-	}
-	err = steps.Grid(ask, chosen, func(p steps.GridPage) {
-		fmt.Println(gridLine(p))
-		a.log.Write(events.Page, gridPageOf(p))
-	})
-	if err != nil {
-		return err
-	}
-	a.log.Write(events.Done, nil)
-	return nil
-}
-
-// gridLine is the line grid prints for a page it made.
-func gridLine(p steps.GridPage) string {
-	switch {
-	case p.ChartOnly:
-		return fmt.Sprintf("p%d a chart and nothing else", p.Number)
-	case p.Sheet:
-		hidden := ""
-		if p.Hidden {
-			hidden = "(hidden)"
-		}
-		if p.NotDrawn != "" {
-			name := p.Name
-			if p.Hidden {
-				name += " " + hidden
-			}
-			return fmt.Sprintf("p%d not drawn | %s | %s", p.Number, name, p.NotDrawn)
-		}
-		return fmt.Sprintf("p%d %s | %s %s", p.Number, strings.Join(p.Files, " "), p.Name, hidden)
-	}
-	return fmt.Sprintf("p%d %s", p.Number, strings.Join(p.Files, " "))
-}
-
-func kindNames() []string {
-	names := make([]string, len(kinds.All))
-	for i, k := range kinds.All {
-		names[i] = k.Key
-	}
-	return names
-}
-
-// leftOut says which hidden sheets a command leaves out.
-func leftOut(c steps.Chosen) {
-	if len(c.LeftOut) > 0 {
-		names := make([]string, len(c.LeftOut))
-		for i, n := range c.LeftOut {
-			names[i] = "p" + strconv.Itoa(n)
-		}
-		fmt.Println("hidden sheets left out:", strings.Join(names, " "))
-	}
-}
-
-// orZero writes words joined by spaces, and 0 for none.
-func orZero(words []string) string {
-	if len(words) == 0 {
-		return "0"
-	}
-	return strings.Join(words, " ")
-}
-
-func build(a args) error {
-	ask := steps.BuildAsk{File: a.said["file"], Work: work.Folder(a.said["work"]), Pages: a.said["pages"], Hidden: a.said["hidden"], Draw: a.said["draw"], Edited: a.said["edited"]}
-	for _, kind := range kindNames() {
-		if words, ok := a.said[kind]; ok {
-			ask.Forms = append(ask.Forms, work.Form{Kind: kind, Parts: []string{words}})
-		}
-	}
-	chosen := func(c steps.Chosen) {
-		leftOut(c)
-		a.log.Write(events.Start, startedOn(c))
-	}
-	err := steps.Build(ask, chosen, func(p steps.BuiltPage) {
-		switch {
-		case p.ChartOnly && p.ChartDrawn:
-			fmt.Printf("p%d a chart and nothing else \n", p.Number)
-		case p.ChartOnly:
-			fmt.Printf("p%d a chart and nothing else (not drawn)\n", p.Number)
-		case p.NoAreas:
-			fmt.Printf("p%d no areas.json\n", p.Number)
+			s.values[a] = argv[i]
 		default:
-			fmt.Printf("p%d areas %d doubts %s\n", p.Number, p.Report.Areas, orZero(p.Report.DoubtIDs()))
-		}
-		a.log.Write(events.Page, builtPageOf(p))
-	})
-	if err != nil {
-		return err
-	}
-	a.log.Write(events.Done, nil)
-	return nil
-}
-
-// said prints what joining the built pages made.
-func said(d *steps.Document) {
-	line := fmt.Sprintf("pages %d | not built %d", d.Pages, len(d.NotBuilt))
-	if len(d.LeftOut) > 0 {
-		line += fmt.Sprintf(" | hidden sheets left out %d", len(d.LeftOut))
-	}
-	line += fmt.Sprintf(" | doubts %d on %d pages", d.Doubts, d.DoubtPages)
-	if d.Flows > 0 {
-		line += fmt.Sprintf(" | flows %d", d.Flows)
-	}
-	fmt.Println(line)
-	counts := make([]string, len(d.Text))
-	for i, c := range d.Text {
-		counts[i] = strings.ReplaceAll(c.What, "_", " ") + " " + strconv.Itoa(c.N)
-	}
-	fmt.Println("text " + strings.Join(counts, " | "))
-	if len(d.WordsLeft) > 0 {
-		left := make([]string, len(d.WordsLeft))
-		for i, w := range d.WordsLeft {
-			left[i] = fmt.Sprintf("p%d up to %d", w.Page, w.Last)
-		}
-		fmt.Println("words not followed yet: " + strings.Join(left, ", "))
-	}
-}
-
-func document(a args) error {
-	a.log.Write(events.Start, nil)
-	d, err := steps.MakeDocument(a.said["file"], work.Folder(a.said["work"]), a.said["hidden"], a.said["draw"])
-	if err != nil {
-		return err
-	}
-	said(d)
-	a.log.Write(events.Done, documentOf(d))
-	return nil
-}
-
-func arrange(a args) error {
-	folder := work.Folder(a.said["work"])
-	switch a.said["what"] {
-	case "list":
-		a.log.Write(events.Start, nil)
-		l, err := steps.ListPieces(a.said["file"], folder)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("pieces %d on %d pages -> %s\n", l.Pieces, l.Pages, l.Path)
-		a.log.Write(events.Done, listingOf(l))
-	case "apply":
-		a.log.Write(events.Start, nil)
-		r, err := steps.Arrange(a.said["file"], folder)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("pieces %d | placed %d | omitted %d | not in the outline %d | headings added %d | headings from pieces %d | pieces changed %d | problems %d | moved %d\n",
-			r.Pieces, r.Placed, len(r.Omitted), len(r.NotInTheOutline), r.HeadingsAdded, r.HeadingsFromPieces, len(r.PiecesChanged), len(r.Problems), r.Moved)
-		for i, p := range r.Problems {
-			if i < 20 {
-				fmt.Println("  " + p)
+			if a == "--help" {
+				fmt.Println(usage)
+				os.Exit(0)
 			}
-		}
-		if len(r.Shaped)+len(r.ShapesNotUsed) > 0 {
-			fmt.Printf("shaped %d | shapes not used %d\n", len(r.Shaped), len(r.ShapesNotUsed))
-			for _, n := range r.ShapesNotUsed {
-				fmt.Printf("  the shape of %s is not used: %s\n", n.Piece, n.Why)
+			if strings.HasPrefix(a, "--") {
+				fail(fmt.Errorf("unknown option %s\n%s", a, usage))
 			}
+			s.places = append(s.places, a)
 		}
-		a.log.Write(events.Done, arrangedOf(r))
-	default:
-		return usage{"argument what: invalid choice: '" + a.said["what"] + "' (choose from 'list', 'apply')"}
 	}
-	return nil
+	return s
 }
 
-// shape lists the pieces whose areas keep a comment on how they read, or checks the shape written for one.
-func shape(a args) error {
-	folder, piece := work.Folder(a.said["work"]), a.said["piece"]
-	switch a.said["what"] {
-	case "list":
-		if piece != "" {
-			return usage{"unrecognized arguments: " + piece}
-		}
-		l, err := steps.ListShapes(a.said["file"], folder)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("pieces to shape %d | with a comment and not shaped %d -> %s\n", l.Pieces, l.NotShaped, l.Path)
-	case "check":
-		if piece == "" {
-			return usage{"the following arguments are required: piece"}
-		}
-		why, err := steps.CheckShape(a.said["file"], folder, piece)
-		if err != nil {
-			return err
-		}
-		if why != "" {
-			fmt.Printf("%s: the shape is not used: %s\n", piece, why)
-			return nil
-		}
-		fmt.Printf("%s: the shape holds every text of the piece once, as it is\n", piece)
-	default:
-		return usage{"argument what: invalid choice: '" + a.said["what"] + "' (choose from 'list', 'check')"}
-	}
-	return nil
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "docslice:", err)
+	os.Exit(1)
 }
 
-func numbers(ns []int) string {
-	words := make([]string, len(ns))
-	for i, n := range ns {
-		words[i] = strconv.Itoa(n)
-	}
-	return strings.Join(words, ",")
-}
-
-func answer(a args) error {
-	file, folder := a.said["file"], work.Folder(a.said["work"])
-	from, many := a.said["from"]
-	if !many || from == "" {
-		if a.said["page"] == "" || a.said["doubt"] == "" || a.said["choice"] == "" {
-			return steps.Refusal{Why: "answer needs PAGE DOUBT CHOICE, or --from FILE"}
-		}
-		page, err := a.number("page", 0)
-		if err != nil {
-			return err
-		}
-		area, err := a.number("area", 0)
-		if err != nil {
-			return err
-		}
-		a.log.Write(events.Start, onPages{[]int{page}})
-		done, err := steps.Answer(steps.AnswerAsk{File: file, Work: folder, Draw: a.said["draw"], Page: page, Doubt: a.said["doubt"], Choice: a.said["choice"], Area: area, Kind: a.said["kind"]})
-		if err != nil {
-			return err
-		}
-		fmt.Printf("p%d doubts %s | settled %s\n", done.Page, orZero(done.Doubts), orZero(done.Settled))
-		a.log.Write(events.Done, answeredOf(done))
-		return nil
-	}
-	a.log.Write(events.Start, nil)
-	data, err := steps.ReadReplies(from)
+func must[T any](v T, err error) T {
 	if err != nil {
-		return err
+		fail(err)
 	}
-	t, err := steps.TakeReplies(file, folder, a.said["draw"], data)
-	if err != nil {
-		return err
-	}
-	said(t.Document)
-	fmt.Printf("answers %d | taken %d | words on pages %d | left open %d | refused %d\n",
-		t.Replies, t.Answers, len(t.Words), t.LeftOpen, len(t.Refused))
-	for _, line := range t.Refused {
-		fmt.Println("  " + line)
-	}
-	if len(t.Words) > 0 {
-		fmt.Println("words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):")
-		for _, w := range t.Words {
-			line := fmt.Sprintf("  p%d words %d", w.Page, w.N)
-			if w.Doubt != nil {
-				line += " on " + w.Doubt.ID
-			}
-			if w.Said != "" {
-				line += ": " + pyjson.Dump(w.Said)
-			}
-			fmt.Println(line)
-			for _, b := range w.Boxes {
-				line := "    " + b.Letter + " " + b.Range
-				if b.Said != "" {
-					line += ": " + pyjson.Dump(b.Said)
-				}
-				fmt.Println(line)
-			}
-		}
-	}
-	a.log.Write(events.Done, takenOf(t))
-	return nil
-}
-
-func rules(args) error {
-	path, text, err := steps.Rules(".")
-	if err != nil {
-		return err
-	}
-	if path == "" {
-		fmt.Println("no rules")
-		return nil
-	}
-	fmt.Printf("rules %s\n%s\n", path, text)
-	return nil
-}
-
-// missing is a command that said why itself and ends with 1.
-type missing struct{}
-
-func (missing) Error() string { return "" }
-
-func doctor(args) error {
-	office, err := draw.Office()
-	if err != nil {
-		return err
-	}
-	h := steps.Doctor()
-	lacking := false
-	for _, p := range h.Programs {
-		state, found := "ok     ", p.Found
-		if found == "" {
-			state, found, lacking = "missing", "not found ("+p.Want+")", true
-		}
-		fmt.Printf("%s  %s: %s  - for %s\n", state, p.Name, found, p.Use)
-	}
-	ready := map[bool]string{true: "ready", false: "not ready"}
-	fmt.Println("slides (.pptx): " + ready[h.Slides])
-	sheets := "sheets (.xlsx): " + ready[h.Sheets]
-	switch {
-	case office != "microsoft" && !h.Office:
-		sheets += " (charts and EMF images are not drawn without soffice)"
-	case office != "microsoft":
-	case !h.Charts && !h.Office:
-		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo; EMF images are not drawn without soffice)"
-	case !h.Charts:
-		sheets += " (a sheet with charts is not drawn without osascript, Microsoft Excel and pdfinfo)"
-	case !h.Office:
-		sheets += " (EMF images are not drawn without soffice)"
-	}
-	fmt.Println(sheets)
-	documents := "documents (.docx): not ready"
-	switch {
-	case h.Documents:
-		documents = "documents (.docx): ready"
-	case errors.Is(h.Docx, draw.ErrNoWriter):
-		documents += " (LibreOffice Writer is likely missing: soffice made no PDF of a .docx)"
-	case errors.Is(h.Docx, steps.ErrNoPdftohtml):
-		documents += " (pdftohtml (poppler) is not on PATH)"
-	case errors.Is(h.Docx, draw.ErrNotTried):
-		documents += " (no .docx could be written to try; check that the temporary folder, $TMPDIR, can be written to)"
-	case h.Docx != nil && office == "microsoft":
-		documents += " (" + h.Docx.Error() + ")"
-	case h.Docx != nil:
-		documents += " (LibreOffice could not draw a .docx; run `soffice --headless --convert-to pdf` on one to see why)"
-	}
-	fmt.Println(documents)
-	if lacking {
-		return missing{}
-	}
-	return nil
-}
-
-// check says which texts of the file a page.md written again has lost, and keeps that for the screen. With --followed N
-// the page's words up to N are marked followed.
-func check(a args) error {
-	page, err := a.number("page", 0)
-	if err != nil {
-		return err
-	}
-	followed, err := a.number("followed", 0)
-	if err != nil {
-		return err
-	}
-	c, err := steps.CheckPage(a.said["file"], work.Folder(a.said["work"]), a.said["draw"], page, followed)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("p%d texts %d | missing %d | cut %d | not in build's page.md %d\n", page, c.Texts, len(c.Missing), len(c.Cut), len(c.NotBuilt))
-	for _, m := range c.Missing {
-		if m.Now > 0 {
-			fmt.Printf("  missing: %s (written %d times, %d in build's)\n", pyjson.Dump(m.Text), m.Now, m.Built)
-			continue
-		}
-		fmt.Printf("  missing: %s\n", pyjson.Dump(m.Text))
-	}
-	for _, t := range c.Cut {
-		fmt.Printf("  cut: %s\n", pyjson.Dump(t))
-	}
-	for _, t := range c.NotBuilt {
-		fmt.Printf("  not in build's page.md (shown in a picture, or left out): %s\n", pyjson.Dump(t))
-	}
-	if c.WordsLeft > 0 {
-		fmt.Printf("words not followed yet, up to %d\n", c.WordsLeft)
-	}
-	return nil
-}
-
-func look(a args) error {
-	cols, err := a.number("cols", 12)
-	if err != nil {
-		return err
-	}
-	page, err := a.number("page", 0)
-	if err != nil {
-		return err
-	}
-	text := ""
-	if a.command == "find" {
-		text, err = steps.Find(a.said["file"], page, a.said["what"], cols, a.said["draw"])
-	} else {
-		text, err = steps.Look(a.said["file"], page, a.said["what"], cols, a.said["draw"])
-	}
-	fmt.Print(text)
-	return err
-}
-
-func crop(a args) error {
-	cols, err := a.number("cols", 12)
-	if err != nil {
-		return err
-	}
-	page, err := a.number("page", 0)
-	if err != nil {
-		return err
-	}
-	path, err := steps.Crop(a.said["file"], work.Folder(a.said["work"]), page, a.said["what"], cols, a.said["draw"])
-	if err != nil {
-		return err
-	}
-	fmt.Println(path)
-	return nil
+	return v
 }
 
 func main() {
-	a, err := parse(os.Args[1:])
-	if err == nil && os.Getenv(imageSaid) != "" && a.command != "rules" { // set outside the container only: the image does not carry it
-		os.Exit(inContainer(os.Args[1:], a))
+	if len(os.Args) < 2 {
+		fmt.Println(usage)
+		return
 	}
-	if err == nil {
-		a.log = logged(a)
-		err = commands[a.command].run(a)
+	pytext.Emphasis = true
+	s := parse(os.Args[2:])
+	if os.Getenv(imageSaid) != "" && os.Args[1] != "rules" && os.Args[1] != "guide" {
+		os.Exit(inContainer(os.Args[1], os.Args[1:], s))
 	}
-	var u usage
-	switch {
-	case err == nil:
-	case errors.As(err, new(missing)):
-		os.Exit(1)
-	case errors.As(err, &u):
-		said := "docslice: error: " + u.why
-		a.log.Write(events.Failed, failure{said})
-		fmt.Fprintln(os.Stderr, said)
-		os.Exit(2)
+	need := func(n int) {
+		if len(s.places) < n {
+			fail(fmt.Errorf("too few arguments\n%s", usage))
+		}
+	}
+	switch os.Args[1] {
+	case "pages":
+		need(1)
+		r := must(openFile(s.places[0]))
+		hidden := map[int]bool{}
+		for _, n := range must(r.Hidden()) {
+			hidden[n] = true
+		}
+		var pages []*model.Page
+		for n := 1; n <= must(r.Count()); n++ {
+			pages = append(pages, must(r.Page(n)))
+			fmt.Println(outline(pages[n-1], hidden[n]))
+		}
+		if work := s.values["-o"]; work != "" {
+			if err := openWork(review.Work(work), s.places[0], pages, hidden); err != nil {
+				fail(err)
+			}
+		}
+	case "inspect":
+		need(2)
+		v := open(s.places[0], s.places[1], s.places[2:])
+		fmt.Print(v.inspect())
+	case "screenshot":
+		need(2)
+		v := open(s.places[0], s.places[1], nil)
+		if len(s.places) > 2 && !v.holding(s.places[2]) {
+			if err := v.narrow(s.places[2]); err != nil {
+				fail(err)
+			}
+		}
+		if s.values["-o"] == "" {
+			fail(fmt.Errorf("screenshot needs -o OUT.png"))
+		}
+		d := must(draw.New("", s.places[0]))
+		pic := must(d.Picture(s.places[0], v.page.Number))
+		if err := v.screenshot(pic, s.flags["--ids"], s.flags["--grid"]).Save(s.values["-o"]); err != nil {
+			fail(err)
+		}
+		if err := fit(s.values["-o"]); err != nil {
+			fail(err)
+		}
+		fmt.Println(s.values["-o"])
+	case "picture":
+		need(2)
+		v := open(s.places[0], s.places[1], s.places[2:])
+		if s.values["-o"] == "" {
+			fail(fmt.Errorf("picture needs -o DIR"))
+		}
+		lines, err := v.pictures(s.places[0], s.values["-o"], cutOut(v, s.places[0]))
+		if err != nil {
+			fail(err)
+		}
+		if len(lines) == 0 {
+			fail(fmt.Errorf("この範囲に、貼られた画像が無い"))
+		}
+		fmt.Println(strings.Join(lines, "\n"))
+	case "html":
+		need(2)
+		v := open(s.places[0], s.places[1], s.places[2:])
+		if (s.flags["--table"] || s.flags["--short"] || s.flags["--boxed"] || s.flags["--md"]) && v.page.Cells == nil && len(v.grids()) == 0 {
+			fail(fmt.Errorf("この範囲に表が無い"))
+		}
+		v.boxed = s.flags["--boxed"]
+		if err := v.leave(s.values["--without"]); err != nil {
+			fail(err)
+		}
+		said := ""
+		switch {
+		case s.flags["--md"]:
+			said = v.markdown()
+		case s.flags["--table"], s.flags["--short"], s.flags["--boxed"]:
+			said = v.inDocument(shape{whole: !s.flags["--short"], bare: s.flags["--bare"]})
+		default:
+			said = v.formPage()
+			if l := v.undrawn(); l != "" {
+				fmt.Fprintln(os.Stderr, l)
+			}
+			if out := s.values["-o"]; out != "" && v.holdsImages() {
+				if _, err := v.pictures(s.places[0], filepath.Join(filepath.Dir(out), "images"), cutOut(v, s.places[0])); err != nil {
+					fail(err)
+				}
+			}
+		}
+		if out := s.values["-o"]; out != "" {
+			if err := os.WriteFile(out, []byte(said), 0o644); err != nil {
+				fail(err)
+			}
+			fmt.Println(out)
+		} else {
+			fmt.Print(said)
+		}
+	case "extract":
+		need(2)
+		relate(open(s.places[0], s.places[1], s.places[2:]), s.values["--filled"], s.values["-o"])
+	case "find":
+		need(2)
+		r := must(openFile(s.places[0]))
+		for n := 1; n <= must(r.Count()); n++ {
+			find(must(r.Page(n)), s.places[1])
+		}
+	case "check":
+		need(2)
+		check(s.places[0], s.places[1], s.values["--pages"], s.filled)
+	case "render":
+		need(1)
+		render(s.places[0], s.values["-o"])
+	case "join":
+		need(1)
+		out, err := joinPages(review.Work(s.places[0]))
+		if err != nil {
+			fail(err)
+		}
+		fmt.Println(out)
+	case "ask":
+		need(3)
+		n, err := review.Ask(s.places[0], s.places[1], strings.Join(s.places[2:], " "), s.options)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("質問 %d\n", n)
+	case "comments":
+		need(1)
+		said, n, err := review.Work(s.places[0]).Unanswered()
+		for s.flags["--wait"] && err == nil && n == 0 {
+			time.Sleep(time.Second)
+			said, n, err = review.Work(s.places[0]).Unanswered()
+		}
+		fmt.Print(must(said, err))
+	case "answer":
+		need(3)
+		if err := review.Answer(s.places[0], s.places[1], s.places[2], strings.Join(s.places[3:], " ")); err != nil {
+			fail(err)
+		}
+	case "rules":
+		path, text, err := rulesAt(".")
+		switch {
+		case err != nil:
+			fail(err)
+		case path == "":
+			fmt.Println("no rules")
+		default:
+			fmt.Printf("rules %s\n%s\n", path, text)
+		}
+	case "guide":
+		need(1)
+		fmt.Print(must(guide(s.places[0])))
+	case "doctor":
+		if err := sayDoctor(); err == (missing{}) {
+			os.Exit(1)
+		} else if err != nil {
+			fail(err)
+		}
+	case "--help", "-h", "help":
+		fmt.Println(usage)
 	default:
-		a.log.Write(events.Failed, failure{err.Error()})
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fail(fmt.Errorf("unknown command %s\n%s", os.Args[1], usage))
 	}
+}
+
+// cutOut cuts a box out of the drawn page.
+func cutOut(v *view, file string) func(box model.Box, to string) error {
+	return func(box model.Box, to string) error {
+		d := must(draw.New("", file))
+		w := *v
+		w.box = &box
+		return w.screenshot(must(d.Picture(file, v.page.Number)), false, false).Save(to)
+	}
+}
+
+func open(file, number string, where []string) *view {
+	n, err := strconv.Atoi(strings.TrimPrefix(number, "p"))
+	if err != nil {
+		fail(fmt.Errorf("page %s is not a number", number))
+	}
+	r := must(openFile(file))
+	defer r.Close()
+	v := newView(must(r.Page(n)))
+	if len(where) > 0 {
+		if err := v.narrow(where[0]); err != nil {
+			fail(err)
+		}
+	}
+	return v
+}
+
+// openWork keeps the file's pages in a work folder, then draws each.
+func openWork(w review.Work, file string, pages []*model.Page, hidden map[int]bool) error {
+	var kept []review.Page
+	for _, p := range pages {
+		one := review.Page{N: p.Number, Name: p.Name, Hidden: hidden[p.Number], Width: p.Width, Height: p.Height}
+		for _, s := range newView(p).shapes {
+			box := s.Box
+			if s.Turned != nil {
+				box = *s.Turned
+			}
+			one.Shapes = append(one.Shapes, box)
+		}
+		if c := p.Cells; c != nil {
+			one.Xs, one.Ys = c.Xs, c.Ys
+			for _, cell := range c.InMerges() {
+				if whole := c.Extent(cell); whole.First() == cell {
+					one.Merged = append(one.Merged, whole)
+				}
+			}
+		}
+		kept = append(kept, one)
+		if err := os.MkdirAll(w.Dir(p.Number), 0o755); err != nil {
+			return err
+		}
+	}
+	if err := w.Keep(kept); err != nil {
+		return err
+	}
+	d, err := draw.New("", file)
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		pic, err := d.Picture(file, p.Number)
+		if err != nil {
+			return fmt.Errorf("page %d: %w", p.Number, err)
+		}
+		if err := pic.Save(w.Picture(p.Number)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

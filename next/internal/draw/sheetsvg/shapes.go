@@ -70,8 +70,11 @@ func (c *context) lineStyle(spPr, style *ooxml.Node, fallback string) string {
 		for _, end := range [][2]string{{"headEnd", "marker-start"}, {"tailEnd", "marker-end"}} {
 			if e := ln.Child(end[0]); e != nil && e.AttrOr("type", "none") != "none" {
 				marker := "tri"
-				if e.AttrOr("type", "none") == "arrow" {
+				switch e.AttrOr("type", "none") {
+				case "arrow":
 					marker = "open"
+				case "oval", "diamond":
+					marker = e.AttrOr("type", "none")
 				}
 				ends += " " + end[1] + `="url(#` + marker + `)"`
 			}
@@ -99,7 +102,14 @@ func (c *context) fillStyle(spPr, style *ooxml.Node, open bool) string {
 		case "pattFill":
 			return drawingColorOr(f.Child("bgClr"), c.th, "none")
 		case "blipFill":
-			return "#DDDDDD"
+			rid, _ := f.Within(ooxml.A, "blip").AttrNS(ooxml.R, "embed")
+			uri, _ := c.imageURI(rid)
+			if uri == "" {
+				return "#DDDDDD"
+			}
+			id := "fill" + strconv.Itoa(len(*c.out))
+			c.add(`<pattern id="` + id + `" width="1" height="1" patternContentUnits="objectBoundingBox"><image width="1" height="1" preserveAspectRatio="none" href="` + uri + `"/></pattern>`)
+			return "url(#" + id + ")"
 		}
 	}
 	if ref := style.Child("fillRef"); ref != nil {
@@ -139,22 +149,27 @@ func (c *context) imageURI(rid string) (uri, name string) {
 	if !ok {
 		return "", "?"
 	}
-	name = path.Base(rel.Target)
-	if !c.z.Has(rel.Target) {
-		return "", name
+	return c.partURI(rel.Target), path.Base(rel.Target)
+}
+
+// partURI returns an image of the file as a data: URI, or "" when a browser cannot draw it.
+func (c *context) partURI(part string) string {
+	name := path.Base(part)
+	if !c.z.Has(part) {
+		return ""
 	}
-	data := c.z.Read(rel.Target)
+	data := c.z.Read(part)
 	kind := ImageKind(data, name)
 	if kind == "emf" {
 		data, kind = nil, "png"
 		if c.metafile != nil {
-			data = c.metafile(rel.Target)
+			data = c.metafile(part)
 		}
 	}
 	if len(data) == 0 || mime[kind] == "" {
-		return "", name
+		return ""
 	}
-	return "data:" + mime[kind] + ";base64," + base64.StdEncoding.EncodeToString(data), name
+	return "data:" + mime[kind] + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 // hole marks a place whose content is not drawn, with a label saying what it is.
@@ -422,7 +437,11 @@ const defs = `<defs>` +
 	`markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L10,5L0,10Z" fill="context-stroke"/></marker>` +
 	`<marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" ` +
 	`markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" ` +
-	`stroke="context-stroke" stroke-width="1.5"/></marker></defs>`
+	`stroke="context-stroke" stroke-width="1.5"/></marker>` +
+	`<marker id="oval" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" ` +
+	`markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="context-stroke"/></marker>` +
+	`<marker id="diamond" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" ` +
+	`markerUnits="userSpaceOnUse" orient="auto"><path d="M0,5L5,0L10,5L5,10Z" fill="context-stroke"/></marker></defs>`
 
 const fontFamily = `'MS PGothic','Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans CJK JP',sans-serif`
 

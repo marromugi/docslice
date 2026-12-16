@@ -38,9 +38,9 @@ function input(): HTMLInputElement {
 
 const book = new File(["PK"], "book.xlsx");
 
-it("accepts only .xlsx and .pptx in the chooser", () => {
+it("accepts only .xlsx, .pptx and .docx in the chooser", () => {
   render(<UploadBox folder="" onAdded={vi.fn()} />);
-  expect(input().accept).toBe(".xlsx,.pptx");
+  expect(input().accept).toBe(".xlsx,.pptx,.docx");
 });
 
 it("says it is adding the chosen file, then that it is added, and tells the list", async () => {
@@ -137,7 +137,7 @@ it("sends nothing while a file is still being added", () => {
 });
 
 it.each([
-  [415, "notes.txt can't be added: only .xlsx and .pptx files can."],
+  [415, "notes.txt can't be added: only .xlsx, .pptx and .docx files can."],
   [413, "notes.txt can't be added: it is larger than 100 MiB, the most the app takes."],
   [403, "The app refused this page. Open the URL docslice-app printed when it started."],
   [500, "The app couldn't save notes.txt. Its terminal says why."],

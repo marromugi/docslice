@@ -26,15 +26,10 @@ const (
 
 type documents struct {
 	docs []store.Document
-	grid []store.GridPage
 	err  error
 }
 
 func (d documents) Documents(context.Context) ([]store.Document, error) { return d.docs, d.err }
-
-func (d documents) Progress(context.Context, int64) (store.Progress, error) {
-	return store.Progress{}, errors.New("documents has no progress")
-}
 
 func (d documents) Document(_ context.Context, id int64) (store.Document, error) {
 	if d.err != nil {
@@ -46,10 +41,6 @@ func (d documents) Document(_ context.Context, id int64) (store.Document, error)
 		}
 	}
 	return store.Document{}, store.ErrNoDocument
-}
-
-func (d documents) GridPages(context.Context, int64) ([]store.GridPage, error) {
-	return d.grid, nil
 }
 
 var screen = fstest.MapFS{
@@ -372,5 +363,39 @@ func check(t *testing.T, h http.Handler, p string) {
 		if !under(path.Clean(sentPath(r.URL))) {
 			t.Errorf("GET %s: status %d outside /TOKEN/", p, w.Code)
 		}
+	}
+}
+
+func call(t *testing.T, h http.Handler, method, reqHost, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(method, "http://"+reqHost+path, strings.NewReader(body))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// answer calls the API and reads its JSON answer, failing unless the status is want.
+func answer(t *testing.T, h http.Handler, method, path, body string, want int) map[string]any {
+	t.Helper()
+	w := call(t, h, method, host, "/"+token+path, body)
+	if w.Code != want {
+		t.Fatalf("%s %s: status %d, %s; want %d", method, path, w.Code, w.Body, want)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("%s %s: Content-Type = %q, want application/json", method, path, ct)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return got
+}
+
+// refused calls the API and checks it answers status with a plain-text message holding said.
+func refused(t *testing.T, h http.Handler, method, path, body string, status int, said string) {
+	t.Helper()
+	w := call(t, h, method, host, "/"+token+path, body)
+	if w.Code != status || !strings.Contains(w.Body.String(), said) {
+		t.Errorf("%s %s: %d %q; want %d holding %q", method, path, w.Code, w.Body, status, said)
 	}
 }

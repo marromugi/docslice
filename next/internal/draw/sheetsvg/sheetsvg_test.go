@@ -150,7 +150,7 @@ func TestRenderBorders(t *testing.T) {
 func TestRenderText(t *testing.T) {
 	svg := render(t, openSheet(t, nil), nil)
 	for what, want := range map[string]string{
-		"a number to ten digits, right":  `text-anchor="end" xml:space="preserve">45000.12346</text>`,
+		"a date as a date, right":        `text-anchor="end" xml:space="preserve">2023/3/15</text>`,
 		"%g of a large number":           `>1e+20</text>`,
 		"escaped and wrapped":            `xml:space="preserve">here&gt; &amp; </text>`,
 		"vertical text":                  `writing-mode="vertical-rl"`,

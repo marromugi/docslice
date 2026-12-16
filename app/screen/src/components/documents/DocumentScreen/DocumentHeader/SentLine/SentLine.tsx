@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
 import type { SentLineProps } from "./type";
 
-/** Under the header: the line to paste into Claude Code after a send, or why the send failed. */
-export function SentLine({ sent, problem, onClose }: SentLineProps) {
+/** Under the header: how many comments were sent, with the line for Claude Code in case nothing there waits for them,
+ * or why they weren't. */
+export function SentLine({ sending: { sent, problem, close }, command }: SentLineProps) {
   return (
     <section
       aria-label="Sent feedback"
@@ -26,14 +27,17 @@ export function SentLine({ sent, problem, onClose }: SentLineProps) {
       {sent === null ? null : (
         <>
           <p>
-            Sent to <code className="font-mono text-xs break-all">{sent.file}</code>. Paste this line into
-            Claude Code to take it in:
+            Sent {sent} {sent === 1 ? "comment" : "comments"} to Claude. What was done about each shows here. If nothing happens, paste this line into Claude Code:
           </p>
-          <CommandLine command={sent.line} />
+          {command === null ? null : <CommandLine command={command} />}
         </>
       )}
-      {problem === null ? null : <Note tone="error" role="alert">{problem}</Note>}
-      <Button tone="outline" className="self-end" onClick={onClose}>
+      {problem === null ? null : (
+        <Note tone="error" role="alert">
+          {problem}
+        </Note>
+      )}
+      <Button type="button" tone="outline" className="self-end" onClick={close}>
         Close
       </Button>
     </section>

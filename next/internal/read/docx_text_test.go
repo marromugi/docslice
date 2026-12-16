@@ -224,7 +224,7 @@ func TestDocxCellsOfManyParagraphsAndOddSpans(t *testing.T) {
 		`<w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>`+cell(par(run("三列目の字")))+`</w:tr>`, row(span("0", "零の幅の字"), span("-3", "負の幅の字"))), drawnAs{{words: []model.BoxText{
 		w("一つ目の段落", 60, 50), w("二つ目の段落", 60, 80), w("右の欄の字", 260, 50), w("三列目の字", 460, 110), w("零の幅の字", 60, 140), w("負の幅の字", 260, 140)}}}, nil)
 	pg := pageOf(t, r, 1)
-	same(t, "rows", pg.Tables[0].Rows, [][]string{{"一つ目の段落 二つ目の段落", "右の欄の字"}, {"", "", "三列目の字"}, {"零の幅の字", "負の幅の字"}})
+	same(t, "rows", pg.Tables[0].Rows, [][]string{{"一つ目の段落\n二つ目の段落", "右の欄の字"}, {"", "", "三列目の字"}, {"零の幅の字", "負の幅の字"}})
 	r = openDocx(t, grid(row(span("900", "とても広い欄"))), drawnAs{lines("とても広い欄")}, nil)
 	same(t, "columns", len(pageOf(t, r, 1).Tables[0].Rows[0]), 63)
 }

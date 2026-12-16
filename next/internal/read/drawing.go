@@ -7,6 +7,7 @@ import (
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/ooxml"
+	"github.com/marromugi/docslice/internal/pytext"
 )
 
 // What both formats draw the same way: groups, pictures, lines and shapes that hold text.
@@ -36,6 +37,14 @@ func imageNames(rels ooxml.Rels) map[string]string {
 func imageOf(pic *ooxml.Node, images map[string]string) string {
 	embed, _ := pic.Within(ooxml.A, "blip").AttrNS(ooxml.R, "embed")
 	return images[embed]
+}
+
+// fillImage returns the name of the image file that fills a shape, or "".
+func fillImage(sp *ooxml.Node, images map[string]string) string {
+	if !pytext.Emphasis || sp.Child("blipFill") == nil {
+		return ""
+	}
+	return imageOf(sp.Child("blipFill"), images)
 }
 
 // unnamed numbers the shapes, lines, pictures and frames a page's file gives no id, or an empty one: noid-1,

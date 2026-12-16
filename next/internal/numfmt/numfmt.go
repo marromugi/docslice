@@ -14,6 +14,7 @@ import (
 // Those with a currency sign are left out: the id does not say which.
 var builtIn = map[int]string{
 	1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%",
+	18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 45: "mm:ss", 46: "[h]:mm:ss",
 	37: "#,##0;-#,##0", 38: "#,##0;[Red]-#,##0", 39: "#,##0.00;-#,##0.00", 40: "#,##0.00;[Red]-#,##0.00",
 	41: `_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ `, 43: `_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ `,
 }
@@ -43,7 +44,7 @@ func Codes(styles *ooxml.Node) map[int]string {
 }
 
 // Shown returns a number of the file as the sheet shows it under format id, which codes may define. It is not ok for
-// a format that is not written here: General, a date or time, an exponent, a fraction, a condition, digits of another script.
+// a format that is not written here: General, a date, a part of a second, an exponent, a fraction, a condition, digits of another script.
 func Shown(value string, id int, codes map[int]string) (text string, ok bool) {
 	code, coded := codes[id]
 	if !coded {
@@ -52,6 +53,9 @@ func Shown(value string, id int, codes map[int]string) (text string, ok bool) {
 	f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 	if code == "" || err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return "", false
+	}
+	if said, ok := clock(code, f); ok {
+		return said, true
 	}
 	sections, ok := parse(code)
 	if !ok {
@@ -70,6 +74,67 @@ func Shown(value string, id int, codes map[int]string) (text string, ok bool) {
 		return "", false
 	}
 	return sign + s.write(math.Abs(f)), true
+}
+
+var clockPart = regexp.MustCompile(`(?i)\[h+\]|AM/PM|h+|m+|s+|"[^"]*"|\\.|_.|[:\s時分秒]|;@$`)
+
+// clock returns a part of a day as the time a code of hours, minutes and seconds alone shows. An m with neither an hour nor a second is a month.
+func clock(code string, f float64) (string, bool) {
+	parts := clockPart.FindAllString(code, -1)
+	if f < 0 || strings.Join(parts, "") != code {
+		return "", false
+	}
+	seconds, half, timed := int(math.Round(f*86400)), false, false
+	for _, p := range parts {
+		p = strings.ToLower(p)
+		half = half || p == "am/pm"
+		timed = timed || strings.HasPrefix(p, "[h") || p[0] == 'h' || p[0] == 's'
+	}
+	if !timed {
+		return "", false
+	}
+	out := ""
+	for _, p := range parts {
+		width, n := len(p), 0
+		switch low := strings.ToLower(p); {
+		case low == "am/pm":
+			out += map[bool]string{true: "AM", false: "PM"}[seconds/3600%24 < 12]
+			continue
+		case strings.HasPrefix(low, "[h"):
+			n, width = seconds/3600, width-2
+		case low[0] == 'h':
+			if n = seconds / 3600 % 24; half {
+				n = (n+11)%12 + 1
+			}
+		case low[0] == 'm':
+			n = seconds / 60 % 60
+		case low[0] == 's':
+			n = seconds % 60
+		case p == ";@":
+			continue
+		case p[0] == '"':
+			out += p[1 : len(p)-1]
+			continue
+		case p[0] == '\\':
+			out += p[1:]
+			continue
+		case p[0] == '_':
+			out += " "
+			continue
+		default:
+			out += p
+			continue
+		}
+		if width > 2 {
+			return "", false
+		}
+		said := strconv.Itoa(n)
+		for len(said) < width {
+			said = "0" + said
+		}
+		out += said
+	}
+	return out, true
 }
 
 // token is a literal, or the place of a digit: '0', '#' or '?'.

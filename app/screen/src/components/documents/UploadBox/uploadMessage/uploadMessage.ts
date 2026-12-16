@@ -25,7 +25,7 @@ export function uploadMessage(state: UploadState): string | undefined {
 function failureMessage(name: string, failure: Extract<UploadState, { status: "failed" }>["failure"]): string {
   switch (failure) {
     case "unsupported":
-      return `${name} can't be added: only .xlsx and .pptx files can.`;
+      return `${name} can't be added: only .xlsx, .pptx and .docx files can.`;
     case "too-large":
       return `${name} can't be added: it is larger than 100 MiB, the most the app takes.`;
     case "unreachable":

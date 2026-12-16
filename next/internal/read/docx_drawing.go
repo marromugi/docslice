@@ -216,7 +216,7 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 	}
 	switch {
 	case el.Local == "pic":
-		l.shape = &model.Shape{ID: id, Box: box, Turned: turn, Kind: model.KindPicture, Group: group, Image: imageOf(el, b.images)}
+		l.shape = &model.Shape{ID: id, Box: box, Turned: turn, Kind: model.KindPicture, Group: group, Image: imageOf(el, b.images), Crop: cropOf(el)}
 		l.raster = !vector(l.shape.Image)
 		src := el.Child("blipFill").Child("srcRect")
 		for i, side := range []string{"l", "t", "r", "b"} {
@@ -226,6 +226,9 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 		l.shape = &model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: group}
 		if el.Local == "chart" || el.Within(ooxml.C, "chart") != nil {
 			l.shape.Geometry = "chart"
+			if b.charts != nil {
+				l.shape.Chart, l.shape.Plot = b.charts(el)
+			}
 		}
 	case ooxml.IsLineGeometry(geometry) || el.Child("cNvCnPr") != nil:
 		ln := ooxml.LineOf(el, sp, xf, geom, id, box, geometry, group)
@@ -324,9 +327,10 @@ func (b *docxBody) vmlThing(v *ooxml.Node, a *docxAnchor, box model.Box, ends [2
 			}
 		}
 		stroke := v.Child("stroke")
-		pointed := func(end string) bool { s := stroke.AttrOr(end, "none"); return s != "none" }
+		startTip, startMark := ooxml.LineEnd(stroke.AttrOr("startarrow", "none"))
+		endTip, endMark := ooxml.LineEnd(stroke.AttrOr("endarrow", "none"))
 		l.line = &model.Line{ID: id, Box: box, Ends: ends, Path: ends[:], Group: group,
-			Dashed: stroke.AttrOr("dashstyle", "solid") != "solid", Arrow: [2]bool{pointed("startarrow"), pointed("endarrow")}}
+			Dashed: stroke.AttrOr("dashstyle", "solid") != "solid", Arrow: [2]bool{startTip, endTip}, Marks: [2]string{startMark, endMark}}
 		return
 	}
 	l.shape = &model.Shape{ID: id, Box: box, Kind: model.KindShape, Group: group}

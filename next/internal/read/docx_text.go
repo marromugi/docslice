@@ -19,6 +19,7 @@ type docxPara struct {
 	runs    []pytext.Run
 	style   string
 	level   int
+	listed  bool   // the file asks for a number or a mark before it
 	align   string // "center", "right" or another w:jc; "" when the file gives none
 	float   bool   // drawn apart from the flow: in a textbox or a footnote
 	cell    *docxCell
@@ -93,11 +94,12 @@ type docxRow struct {
 }
 
 type docxCell struct {
-	table *docxTable
-	row   *docxRow // of the outermost table it is in
-	col   int      // the first column of the grid it covers
-	span  int
-	paras []*docxPara
+	table  *docxTable
+	row    *docxRow // of the outermost table it is in
+	col    int      // the first column of the grid it covers
+	span   int
+	paras  []*docxPara
+	goesOn bool // it is merged into the cell above it
 }
 
 // docxSection is the page the file asks for, in CSS pixels.
@@ -173,6 +175,7 @@ type docxBody struct {
 	ids    map[string]int // how many times an id was given
 	images map[string]string
 	unid   unnamed
+	charts func(el *ooxml.Node) (string, *model.Plot) // the part a frame's chart is in, and what it is drawn from; nil where none is read
 }
 
 // within is what holds the blocks being read.
@@ -209,9 +212,11 @@ func (b *docxBody) para(el *ooxml.Node, in within) {
 	if in.cell != nil {
 		p.row = in.cell.row
 	}
+	num := firstOf(props, "numPr")
+	p.listed = num != nil && wval(num.Child("numId")) != "0"
 	// The level of a numbered heading is the outline's, not a list's; outline level 9 is body text.
 	if outline := firstOf(props, "outlineLvl"); outline == nil || wval(outline) == "9" {
-		if num := firstOf(props, "numPr"); num != nil && wval(num.Child("numId")) != "0" {
+		if p.listed {
 			level, _ := strconv.Atoi(wval(num.Child("ilvl")))
 			p.level = min(max(level, 0), maxLevel)
 		}
@@ -408,6 +413,9 @@ func (b *docxBody) cells(n *ooxml.Node, t *docxTable, row *docxRow, col *int, in
 			}
 			span = min(span, maxColumns)
 			c := &docxCell{table: t, row: row, col: *col, span: span}
+			if down := el.Child("tcPr").Child("vMerge"); down != nil {
+				c.goesOn = wval(down) != "restart"
+			}
 			if in.cell != nil {
 				c.row = in.cell.row
 			}

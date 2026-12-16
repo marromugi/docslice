@@ -21,12 +21,10 @@ import (
 	"github.com/marromugi/docslice/app/internal/upload"
 )
 
-// Documents is what the server reads the documents and their progress from.
+// Documents is what the server reads the documents from.
 type Documents interface {
 	Documents(ctx context.Context) ([]store.Document, error)
 	Document(ctx context.Context, id int64) (store.Document, error)
-	Progress(ctx context.Context, doc int64) (store.Progress, error)
-	GridPages(ctx context.Context, doc int64) ([]store.GridPage, error)
 }
 
 // Uploads is what the server hands an uploaded source file to, and what deletes a document.
@@ -44,7 +42,6 @@ type Config struct {
 	Token     string
 	Documents Documents
 	Uploads   Uploads
-	Feedback  Feedback
 	Folders   Folders
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
@@ -67,29 +64,15 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentPages(w, r, c.Documents) })
 	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { deleteDocument(w, r, c.Uploads) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
-	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/markdown", func(w http.ResponseWriter, r *http.Request) {
-		editMarkdown(w, r, c.Documents)
+	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/comments", func(w http.ResponseWriter, r *http.Request) {
+		putComments(w, r, c.Documents)
 	})
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
-		pagePicture(w, r, c.Documents)
+		pageFile(w, r, c.Documents)
 	})
-	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/files/{name}", func(w http.ResponseWriter, r *http.Request) {
-		pageImage(w, r, c.Documents)
-	})
-	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
-		listFeedback(w, r, c.Documents, c.Feedback)
-	})
-	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
-		putReply(w, r, c.Documents, c.Feedback)
-	})
-	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
-		clearDraft(w, r, c.Documents, c.Feedback)
-	})
-	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}/feedback/{reply}", func(w http.ResponseWriter, r *http.Request) {
-		deleteReply(w, r, c.Documents, c.Feedback)
-	})
-	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/feedback/send", func(w http.ResponseWriter, r *http.Request) {
-		sendDraft(w, r, c.Documents, c.Feedback)
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/files/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		pageFile(w, r, c.Documents)
 	})
 	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/folder", func(w http.ResponseWriter, r *http.Request) {
 		setFolder(w, r, c.Folders)
@@ -319,58 +302,6 @@ func deleteDocument(w http.ResponseWriter, r *http.Request, from Uploads) {
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
-}
-
-type run struct {
-	Run       string     `json:"run"`
-	Cmd       string     `json:"cmd"`
-	State     string     `json:"state"`
-	StartedAt time.Time  `json:"startedAt"`
-	LastAt    time.Time  `json:"lastAt"`
-	EndedAt   *time.Time `json:"endedAt"`
-	Error     *string    `json:"error"`
-	Pages     []int      `json:"pages"`
-	PagesDone []int      `json:"pagesDone"`
-}
-
-type progress struct {
-	State        string `json:"state"`
-	Running      int    `json:"running"`
-	Done         int    `json:"done"`
-	Failed       int    `json:"failed"`
-	SkippedLines int    `json:"skippedLines"`
-	Runs         []run  `json:"runs"`
-}
-
-func documentProgress(w http.ResponseWriter, r *http.Request, from Documents) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.Error(w, "there is no such document", http.StatusNotFound)
-		return
-	}
-	p, err := from.Progress(r.Context(), id)
-	if errors.Is(err, store.ErrNoDocument) {
-		http.Error(w, "there is no such document", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		log.Printf("progress of document %d: %v", id, err)
-		http.Error(w, "the document's progress could not be read from the database", http.StatusInternalServerError)
-		return
-	}
-	out := progress{State: string(p.State), Running: p.Running, Done: p.Done, Failed: p.Failed, SkippedLines: p.Skipped,
-		Runs: make([]run, len(p.Runs))}
-	for i, r := range p.Runs {
-		out.Runs[i] = run{Run: r.Run, Cmd: r.Cmd, State: string(r.State), StartedAt: r.StartedAt, LastAt: r.LastAt,
-			Pages: r.Pages, PagesDone: r.PagesDone}
-		if r.State != store.Running {
-			out.Runs[i].EndedAt = &r.EndedAt
-		}
-		if r.State == store.Failed {
-			out.Runs[i].Error = &r.Error
-		}
-	}
-	writeJSON(w, http.StatusOK, out, "a document's progress")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any, what string) {

@@ -153,7 +153,7 @@ func TestShownBuiltIn(t *testing.T) {
 
 func TestShownLeavesOtherFormats(t *testing.T) {
 	for what, code := range map[string]string{
-		"General": "General", "General with more": `General"人"`, "a date": "yyyy/m/d", "a time": "[h]:mm", "an exponent": "0.00E+00",
+		"General": "General", "General with more": `General"人"`, "a date": "yyyy/m/d", "a date with a time": "m/d h:mm", "an exponent": "0.00E+00",
 		"a fraction": "# ?/?", "a condition": "[>=1000]#,##0;0", "a condition below": "0;[<1]0", "a condition above": "0;[>1]0", "a condition of one": "0;[=1]0",
 		"an open quote later": `0;0"x`, "an open bracket later": "0;[Red", "nothing after a later escape": `0;0\`, "five sections, the last for text": "0;0;0;0;@", "Japanese digits": "[DBNum1]0", "other digits": "[$-D07041E]0",
 		"text": "@", "two points": "0.0.0", "a letter before thousands": "a#,##0", "a letter before decimals": "a0.0", "a comma before any digit": ",0", "no code": "", "an open quote": `0"円`, "an open bracket": "0[Red",

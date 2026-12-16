@@ -25,7 +25,7 @@ func TestTheContainersCacheIsMounted(t *testing.T) {
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(program, "grid", testFile(t, "slides.pptx"), t.TempDir())
+	cmd := exec.Command(program, "pages", testFile(t, "slides.pptx"), "-o", t.TempDir())
 	cmd.Dir = here
 	cmd.Env = append(os.Environ(), "HOME="+link, "DOCSLICE_CACHE=", "DOCSLICE_IMAGE=image", "DOCSLICE_CONTAINER="+fake)
 	out, err := cmd.CombinedOutput()
@@ -43,37 +43,41 @@ func TestTheContainersCacheIsMounted(t *testing.T) {
 	}
 }
 
-// Replies kept in WORK, as WORK/pN/replies.json, leave WORK writable all through: answer writes pN/answers.json
-// beside them. The file's folder, outside WORK, stays read only.
-func TestRepliesInWorkLeaveItWritable(t *testing.T) {
+// A command writes where it says it writes, and the file's folder stays read only.
+func TestTheContainerWritesWhereItIsToldTo(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	from, work, page := filepath.Join(dir, "doc"), filepath.Join(dir, "doc", "work"), filepath.Join(dir, "doc", "work", "p1")
-	if err := os.MkdirAll(page, 0o755); err != nil {
+	from, work, fake := filepath.Join(dir, "doc"), filepath.Join(dir, "doc", "work"), filepath.Join(dir, "fake")
+	page := filepath.Join(work, "p1")
+	file, doc := filepath.Join(from, "book.xlsx"), filepath.Join(page, "document.md")
+	write(t, file, "")
+	write(t, doc, "")
+	write(t, fake, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+	if err := os.Chmod(fake, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	file, replies, fake := filepath.Join(from, "book.xlsx"), filepath.Join(page, "replies.json"), filepath.Join(dir, "fake")
-	for path, data := range map[string]string{file: "", replies: "[]\n", fake: "#!/bin/sh\nprintf '%s\\n' \"$@\"\n"} {
-		if err := os.WriteFile(path, []byte(data), 0o755); err != nil {
-			t.Fatal(err)
+	for _, c := range []struct{ argv, want []string }{
+		{[]string{"pages", file, "-o", work}, []string{from + ":ro", work + ":rw"}},
+		{[]string{"screenshot", file, "1", "-o", filepath.Join(page, "a.png")}, []string{from + ":ro", page + ":rw"}},
+		{[]string{"check", file, doc}, []string{from + ":ro", page + ":ro"}},
+		{[]string{"answer", doc, "1", "done"}, []string{page + ":rw"}},
+		{[]string{"ask", doc, "0", "?"}, []string{page + ":rw"}},
+		{[]string{"comments", work}, []string{work + ":ro"}},
+	} {
+		cmd := exec.Command(program, c.argv...)
+		cmd.Dir = here
+		cmd.Env = append(os.Environ(), "HOME="+dir, "DOCSLICE_IMAGE=image", "DOCSLICE_CONTAINER="+fake)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
 		}
-	}
-	cmd := exec.Command(program, "answer", file, work, "--from", replies)
-	cmd.Dir = here
-	cmd.Env = append(os.Environ(), "HOME="+dir, "DOCSLICE_CACHE=", "DOCSLICE_IMAGE=image", "DOCSLICE_CONTAINER="+fake)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	for _, want := range []string{from + ":" + from + ":ro\n", work + ":" + work + ":rw\n"} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("the container is not given %q:\n%s", want, out)
+		for _, want := range c.want {
+			if folder, _, _ := strings.Cut(want, ":"); !strings.Contains(string(out), folder+":"+want+"\n") {
+				t.Errorf("%v: the container is not given %q:\n%s", c.argv, want, out)
+			}
 		}
-	}
-	if strings.Contains(string(out), page+":") {
-		t.Errorf("%s is mounted apart from WORK:\n%s", page, out)
 	}
 }
 
@@ -99,7 +103,7 @@ func TestDrawingLeavesTheCurrentFolderAsItWas(t *testing.T) {
 	}
 	for drawer, file := range map[string]string{"own": withAChart(t), "libreoffice": testFile(t, "slides.pptx")} {
 		dir, home := t.TempDir(), t.TempDir()
-		cmd := exec.Command(program, "grid", file, t.TempDir())
+		cmd := exec.Command(program, "pages", file, "-o", t.TempDir())
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "HOME="+home, "DOCSLICE_CACHE=", "DOCSLICE_IMAGE=", "DOCSLICE_DRAW="+drawer,
 			"DOCSLICE_BROWSER=/usr/bin/false", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))

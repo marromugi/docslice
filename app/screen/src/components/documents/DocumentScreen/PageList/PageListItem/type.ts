@@ -1,3 +1,3 @@
-import type { PageItem } from "@/components/documents/DocumentScreen/useDocumentScreen";
+import type { PageItem } from "../type";
 
 export type PageListItemProps = { item: PageItem };

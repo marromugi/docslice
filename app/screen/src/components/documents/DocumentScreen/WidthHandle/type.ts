@@ -1,3 +1,3 @@
-import type { UseMarkdownWidth } from "../useMarkdownWidth";
+import type { UseDocumentWidth } from "../useDocumentWidth";
 
-export type WidthHandleProps = UseMarkdownWidth["handle"] & { width: number | null };
+export type WidthHandleProps = UseDocumentWidth["handle"] & { width: number | null };

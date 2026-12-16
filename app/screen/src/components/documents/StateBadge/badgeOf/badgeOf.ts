@@ -1,8 +1,12 @@
 import type { PillProps } from "@/components/ui/Pill";
 import type { ProgressState } from "@/hooks/documents/useProgress";
-import { runTone } from "@/lib/documents/runTone";
 
-/** The pill that tells where a document's slicing stands: its newest run, and how far a running one has got. */
+function many(n: number, what: string): string {
+  return `${String(n)} ${what}${n === 1 ? "" : "s"}`;
+}
+
+/** The pill that tells where a document stands: what waits for the person first, then for Claude, then how far it is
+ * written. */
 export function badgeOf(state: ProgressState): { tone: NonNullable<PillProps["tone"]>; text: string } {
   switch (state.status) {
     case "loading":
@@ -20,20 +24,16 @@ export function badgeOf(state: ProgressState): { tone: NonNullable<PillProps["to
   switch (progress.state) {
     case "none":
       return { tone: "neutral", text: "Not started" };
-    case "running":
-      return {
-        tone: runTone("running"),
-        text:
-          progress.pages === null || progress.pages.length === 0
-            ? `Running ${progress.cmd}`
-            : `Running ${progress.cmd} · ${String(progress.pagesDone.length)}/${String(progress.pages.length)}`,
-      };
-    case "done":
-      return { tone: runTone("done"), text: `Done: ${progress.cmd}` };
-    case "failed":
-      return { tone: runTone("failed"), text: `Failed in ${progress.cmd}` };
+    case "older":
+      return { tone: "neutral", text: "Made by an earlier version" };
+    case "writing":
+      return { tone: "accent", text: `Written ${String(progress.written)}/${String(progress.pages)}` };
+    case "written":
+      if (progress.questions > 0) return { tone: "warning", text: many(progress.questions, "question") };
+      if (progress.waiting > 0) return { tone: "accent", text: `${many(progress.waiting, "comment")} with Claude` };
+      return { tone: "success", text: "Written" };
     default: {
-      const unknown: never = progress;
+      const unknown: never = progress.state;
       throw new Error(`no badge for progress ${JSON.stringify(unknown)}`);
     }
   }

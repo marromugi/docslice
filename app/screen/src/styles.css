@@ -21,22 +21,24 @@
   --color-success-ground: #e7f5ec;
   --color-success-dot: #2f9e5b;
   --color-danger-ground: #fdecec;
-  /* Each kind of area, as build names them. */
-  --color-kind-title: #6e44d6;
-  --color-kind-text: #2457c5;
-  --color-kind-table: #c2410c;
-  --color-kind-form: #b42371;
-  --color-kind-figure: #4d7c0f;
-  --color-kind-flow: #0f7a6c;
-  --color-kind-image: #a16207;
-  --color-kind-note: #5b6470;
-  --color-kind-other: #8c6d5b;
-  /* An area left out of the document. */
-  --color-kind-omit: #94a3b8;
+  /* Words of a document that something is said of, and those of the comment pointed at. */
+  --color-mark: #ffe99a;
+  --color-mark-strong: #ffd24a;
 }
 
 @layer base {
   body {
     @apply m-2 bg-white leading-[normal] text-ink;
   }
+}
+
+/* Words of a document, marked where they are drawn (WrittenPane/useHighlights). */
+::highlight(said) {
+  background: var(--color-mark);
+}
+::highlight(strong) {
+  background: var(--color-mark-strong);
+}
+::highlight(writing) {
+  background: #cfdcfa;
 }

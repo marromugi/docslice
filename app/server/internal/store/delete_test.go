@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -13,14 +12,10 @@ import (
 func TestDeleteTakesTheDocumentWithAllKeptForIt(t *testing.T) {
 	s, ctx := open(t, filepath.Join(t.TempDir(), "app.db")), context.Background()
 	docs := addNamed(t, s, "a.xlsx", "b.pptx")
-	now := time.Now()
-	for _, d := range docs {
-		if _, _, err := s.PutReply(ctx, d.ID, "p1 words", json.RawMessage(`{"page":1}`), now); err != nil {
-			t.Fatal(err)
-		}
-		facts := json.RawMessage("{}")
-		if _, err := s.ReadIn(ctx, d.ID, EventsFile{}, EventsFile{ReadTo: 1}, []Event{
-			{Run: "r", Cmd: "grid", Kind: EventStart, At: now, Facts: facts}, {Run: "r", Cmd: "grid", Kind: EventPage, At: now, Page: 1, Facts: facts}}); err != nil {
+	// What docslice kept before page documents: no longer read, and gone with its document all the same.
+	for i, d := range docs {
+		if _, err := s.db.Exec(`INSERT INTO feedback_replies (document_id, target, reply, updated_at) VALUES (?1, 'p1 words', '{}', '');
+INSERT INTO runs (id, document_id, run, cmd, first_at, last_at) VALUES (?2, ?1, 'r', 'grid', '', '')`, d.ID, i+1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -30,7 +25,7 @@ func TestDeleteTakesTheDocumentWithAllKeptForIt(t *testing.T) {
 	if left, err := s.Documents(ctx); err != nil || len(left) != 1 || left[0] != docs[1] {
 		t.Errorf("Documents after Delete = %#v, %v; want only %#v", left, err, docs[1])
 	}
-	for _, table := range []string{"runs", "run_pages", "event_files", "feedback_replies"} {
+	for _, table := range []string{"runs", "feedback_replies"} {
 		var n int
 		if err := s.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s holds %d rows, %v; want only the other document's", table, n, err)

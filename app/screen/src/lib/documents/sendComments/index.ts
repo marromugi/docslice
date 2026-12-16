@@ -1,0 +1,1 @@
+export { sendComments } from "./sendComments";

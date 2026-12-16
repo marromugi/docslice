@@ -16,7 +16,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 		return
 	}
 	rels := x.z.RelsOf(dr)
-	d := &sheetDrawing{pg: pg, rels: rels, images: imageNames(rels), sheets: x.sheets()}
+	d := &sheetDrawing{z: x.z, pg: pg, rels: rels, images: imageNames(rels), sheets: x.sheets(), looks: sheetLooks(x.z, dr)}
 	for _, an := range ooxml.Chosen(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
 			for _, el := range ooxml.Chosen(an) {
@@ -28,11 +28,13 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 
 // sheetDrawing gathers what lies over one sheet.
 type sheetDrawing struct {
+	z      *ooxml.Zip
 	pg     *model.Page
 	rels   ooxml.Rels
 	images map[string]string
 	sheets []sheet
 	ids    unnamed
+	looks  *looks
 }
 
 // walk adds what an element draws. anchor is the anchor's box for what the anchor holds itself, and nil for what
@@ -98,23 +100,23 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 		if ok {
 			geometry = "chart"
 		}
-		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part})
+		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part, Plot: plotOf(d.z, part)})
 		return
 	case "pic":
-		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Image: imageOf(el, d.images),
-			Shows: d.linkedLabel(ooxml.LinkedRange(el))})
+		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Image: imageOf(el, d.images), Crop: cropOf(el),
+			Shows: d.linkedLabel(ooxml.LinkedRange(el)), Look: d.looks.shape(el, sp, box)})
 		return
 	}
 	geometry, geom := ooxml.Geometry(sp)
 	if isLine(el, geometry) {
-		d.pg.Lines = append(d.pg.Lines, ooxml.LineOf(el, sp, xf, geom, id, box, geometry, top))
+		d.pg.Lines = append(d.pg.Lines, d.looks.line(ooxml.LineOf(el, sp, xf, geom, id, box, geometry, top), el, sp))
 		return
 	}
 	paras := paragraphsOf(el)
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
-	shape := model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && !filled && !outlined, Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top)}
+	shape := model.Shape{ID: id, Box: box, Kind: model.KindShape, Text: text, Geometry: geometry, Group: top, Image: fillImage(sp, d.images),
+		FrameOnly: text != "" && !filled && !outlined, Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top), Look: d.looks.shape(el, sp, box)}
 	if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
 		shape.Tip = &tip
 	}

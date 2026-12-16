@@ -1,1 +1,0 @@
-export { samePlace } from "./samePlace";

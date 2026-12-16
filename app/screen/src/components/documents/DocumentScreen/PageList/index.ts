@@ -1,2 +1,2 @@
 export { PageList } from "./PageList";
-export type { PageListProps } from "./type";
+export type { PageItem } from "./type";

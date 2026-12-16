@@ -70,9 +70,10 @@ func (p *pptx) Page(number int) (pg *model.Page, err error) {
 		master = z.RelsOf(layout).First("slideMaster")
 	}
 	size := pres.Child("sldSz")
-	s := &slide{pg: &model.Page{Number: number, Width: float64(ooxml.Int(size.Must("cx"))) / ooxml.EMU, Height: float64(ooxml.Int(size.Must("cy"))) / ooxml.EMU}}
+	s := &slide{z: z, rels: rels, pg: &model.Page{Number: number, Width: float64(ooxml.Int(size.Must("cx"))) / ooxml.EMU, Height: float64(ooxml.Int(size.Must("cy"))) / ooxml.EMU}}
 	tree := z.Tree(part).Within(ooxml.P, "spTree")
 	s.images = imageNames(rels)
+	s.looks = slideLooks(z, part, master)
 	for _, shared := range []string{layout, master} {
 		if shared != "" {
 			s.above = append(s.above, z.Tree(shared).Within(ooxml.P, "spTree"))
@@ -93,8 +94,11 @@ func (p *pptx) Page(number int) (pg *model.Page, err error) {
 
 // slide gathers one slide's materials.
 type slide struct {
+	z      *ooxml.Zip
+	rels   ooxml.Rels
 	pg     *model.Page
 	images map[string]string
+	looks  *looks
 	above  []*ooxml.Node // the shape trees of the slide's layout, then of its master
 	ids    unnamed
 }
@@ -142,10 +146,14 @@ func (s *slide) frame(el *ooxml.Node, m ooxml.Map, top, id string) {
 	}
 	tbl := el.Within(ooxml.A, "tbl")
 	if tbl == nil {
-		s.pg.Shapes = append(s.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top})
+		one := model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top}
+		if part, ok := s.rels.Chart(el); ok {
+			one.Geometry, one.Chart, one.Plot = "chart", part, plotOf(s.z, part)
+		}
+		s.pg.Shapes = append(s.pg.Shapes, one)
 		return
 	}
-	s.pg.Tables = append(s.pg.Tables, model.Table{Box: box, Rows: tableRows(tbl), ID: id})
+	s.pg.Tables = append(s.pg.Tables, model.Table{Box: box, Rows: tableRows(tbl), Looks: s.looks.table(tbl), ID: id})
 }
 
 // tableRows returns the text of each cell of a table, a row at a time.
@@ -179,10 +187,10 @@ func (s *slide) shape(el *ooxml.Node, m ooxml.Map, top, id string) {
 	geometry, geom := ooxml.Geometry(sp)
 	switch {
 	case el.Local == "pic":
-		s.pg.Shapes = append(s.pg.Shapes, model.Shape{ID: id, Box: box, Turned: turned(box, xf), Kind: model.KindPicture, Group: top, Image: imageOf(el, s.images)})
+		s.pg.Shapes = append(s.pg.Shapes, model.Shape{ID: id, Box: box, Turned: turned(box, xf), Kind: model.KindPicture, Group: top, Image: imageOf(el, s.images), Crop: cropOf(el), Look: s.looks.shape(el, sp, box)})
 		return
 	case xf != nil && isLine(el, geometry):
-		s.pg.Lines = append(s.pg.Lines, ooxml.LineOf(el, sp, xf, geom, id, box, geometry, top))
+		s.pg.Lines = append(s.pg.Lines, s.looks.line(ooxml.LineOf(el, sp, xf, geom, id, box, geometry, top), el, sp))
 		return
 	}
 	paras := paragraphsOf(el)
@@ -195,8 +203,12 @@ func (s *slide) shape(el *ooxml.Node, m ooxml.Map, top, id string) {
 	}
 	text := joined(paras, "\n")
 	filled, outlined := ooxml.Drawn(el, sp)
-	addTextShape(s.pg, model.Shape{ID: id, Box: box, Turned: turned(box, xf), Kind: model.KindShape, Text: text, Geometry: geometry, Group: top,
-		FrameOnly: text != "" && (!filled && !outlined || ph != nil && geometry == ""), Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top)}, paras)
+	shape := model.Shape{ID: id, Box: box, Turned: turned(box, xf), Kind: model.KindShape, Text: text, Geometry: geometry, Group: top, Image: fillImage(sp, s.images),
+		FrameOnly: text != "" && (!filled && !outlined || ph != nil && geometry == ""), Stroke: ooxml.StrokeOf(el, sp, xf, geom, id, box, geometry, top), Look: s.looks.shape(el, sp, box)}
+	if tip, ok := ooxml.Tip(box, xf, geom, geometry); ok {
+		shape.Tip = &tip
+	}
+	addTextShape(s.pg, shape, paras)
 }
 
 // pageNumberOnly reports whether there are paragraphs and each holds the page-number field.

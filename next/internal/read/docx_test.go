@@ -755,7 +755,7 @@ func TestDocxRowAcrossPagesHasEachCellsTextOnThePageThatDrawsIt(t *testing.T) {
 	r := openDocx(t, grid(row(cell(pars(left)), cell(pars(right)))), drawnAs{
 		{words: []model.BoxText{w(left[0], 60, 700), w(right[0], 260, 700), w(left[1], 60, 730), w(right[1], 260, 730)}},
 		{words: []model.BoxText{w(left[2], 60, 50), w(right[2], 260, 50)}}}, nil)
-	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{left[0] + " " + left[1], right[0] + " " + right[1]}})
+	same(t, "page 1", pageOf(t, r, 1).Tables[0].Rows, [][]string{{left[0] + "\n" + left[1], right[0] + "\n" + right[1]}})
 	same(t, "page 2", pageOf(t, r, 2).Tables[0].Rows, [][]string{{left[2], right[2]}})
 }
 
@@ -881,4 +881,43 @@ func TestDocxHeaderCellOverTwoLinesIsDrawnAgain(t *testing.T) {
 	got := pageOf(t, r, 2).Tables[0]
 	same(t, "rows", got.Rows, [][]string{{"エラー番号", "エラーとした考え方"}, {"二行目の項目", "二行目の内容"}})
 	same(t, "top", got.Box.Y, 50.0)
+}
+
+func TestDocxAListsNumberIsTheOneThePageDrawsBeforeIt(t *testing.T) {
+	listed := `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>`
+	r := openDocx(t, par(listed, run("申請を受け付ける"))+par(listed, run("内容を確認する"))+par(run("以上とする")), drawnAs{{words: []model.BoxText{
+		w("①", 30, 50), w("申請を受け付ける", 50, 50), w("②", 30, 80), w("内容を確認する", 50, 80), w("※", 30, 110), w("以上とする", 50, 110)}}}, nil)
+	var got []string
+	for _, p := range pageOf(t, r, 1).Paragraphs {
+		got = append(got, p.Label)
+	}
+	same(t, "labels", got, []string{"①", "②", ""})
+}
+
+func TestDocxAListInACellHasTheNumbersThePageDraws(t *testing.T) {
+	listed := `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>`
+	r := openDocx(t, grid(row(cell(par(listed, run("申請を受け付ける"))+par(listed, run("内容を確認する"))), cell(par(run("窓口の担当"))))), drawnAs{{words: []model.BoxText{
+		w("①", 60, 50), w("申請を受け付ける", 80, 50), w("②", 60, 80), w("内容を確認する", 80, 80), w("窓口の担当", 260, 50)}}}, nil)
+	got := pageOf(t, r, 1).Tables[0]
+	same(t, "rows", got.Rows, [][]string{{"① 申請を受け付ける\n② 内容を確認する", "窓口の担当"}})
+	same(t, "without the numbers", got.Plain, [][]string{{"申請を受け付ける\n内容を確認する", "窓口の担当"}})
+}
+
+func TestDocxMergedCellsSpanTheRowsAndColumnsTheFileSays(t *testing.T) {
+	merged := func(pr, s string) string { return `<w:tc><w:tcPr>` + pr + `</w:tcPr>` + par(run(s)) + `</w:tc>` }
+	down, on := `<w:vMerge w:val="restart"/>`, `<w:vMerge/>`
+	one := func(s string) string { return cell(par(run(s))) }
+	r := openDocx(t, grid(row(merged(down, "平日の係"), one("情報係の者")), row(merged(on, ""), one("委託先の者")), row(merged(down, "休日の係"), one("当直の者")), row(merged(`<w:gridSpan w:val="2"/>`, "館長へ知らせる"))), drawnAs{{words: []model.BoxText{
+		w("平日の係", 60, 50), w("情報係の者", 260, 50), w("委託先の者", 260, 80), w("休日の係", 60, 110), w("当直の者", 260, 110), w("館長へ知らせる", 60, 140)}}}, nil)
+	var got [][3]int
+	for _, r := range pageOf(t, r, 1).Tables[0].Looks {
+		for _, k := range r {
+			covered := 0
+			if k.Covered {
+				covered = 1
+			}
+			got = append(got, [3]int{k.Cols, k.Rows, covered})
+		}
+	}
+	same(t, "columns, rows, covered", got, [][3]int{{1, 2, 0}, {1, 1, 0}, {1, 1, 1}, {1, 1, 0}, {1, 1, 0}, {1, 1, 0}, {2, 1, 0}, {0, 0, 1}})
 }

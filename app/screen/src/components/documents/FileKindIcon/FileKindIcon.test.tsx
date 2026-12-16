@@ -11,6 +11,7 @@ afterEach(cleanup);
 it.each<[FileKind, string, FileIconProps["shape"]]>([
   ["xlsx", "Spreadsheet (.xlsx)", "sheet"],
   ["pptx", "Slides (.pptx)", "slide"],
+  ["docx", "Text document (.docx)", "text"],
   ["other", "Other file", "page"],
 ])("names the %s picture %s and draws it as a %s", (kind, name, shape) => {
   render(

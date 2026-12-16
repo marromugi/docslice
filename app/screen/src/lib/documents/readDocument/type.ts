@@ -1,22 +1,23 @@
 import type { Document } from "@/lib/documents/parseDocument";
+import type { Progress } from "@/lib/documents/readProgress";
 
 /** One page of a document as the page list tells it. */
 export type PageSummary = {
   /** The page's number, from 1. */
   n: number;
-  /** The sheet's name; null for a slide, a chart-only sheet, and a page grid has said nothing of. */
-  name: string | null;
+  /** The sheet's name; empty for a page of anything else. */
+  name: string;
+  /** The first heading of what was written of it; empty for none. */
+  title: string;
   /** The workbook does not show the sheet. */
   hidden: boolean;
-  /** The sheet is a chart and nothing else. */
-  chartOnly: boolean;
-  /** build has written the page's doubts.json. */
-  built: boolean;
-  /** The page's doubts.json is there but can't be read now, as while build writes it again. */
-  unreadable: boolean;
-  /** How many doubts the page has; null when not built or unreadable. */
-  doubts: number | null;
+  /** The page's width over its height. */
+  ratio: number;
+  written: boolean;
+  /** Comments not sent, and questions with no answer sent. */
+  drafts: number;
+  questions: number;
 };
 
-/** A document and its pages, in page order. */
-export type DocumentPages = { document: Document; pages: PageSummary[] };
+/** A document, where it stands, and its pages in page order. */
+export type DocumentPages = { document: Document; progress: Progress; pages: PageSummary[] };

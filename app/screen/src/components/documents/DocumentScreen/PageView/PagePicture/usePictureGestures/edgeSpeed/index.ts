@@ -1,1 +1,0 @@
-export { edgeSpeed } from "./edgeSpeed";

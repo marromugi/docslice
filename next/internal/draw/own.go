@@ -115,6 +115,9 @@ func (o *Own) Mark(path string) (Mark, error) {
 // rows and columns drawn. A linked picture whose saved image is not drawn shows the range it is linked to, drawn
 // here. metafile gives the PNG of an EMF image by its part, or nil.
 func SheetSVG(path string, page *model.Page, metafile func(part string) []byte) (string, error) {
+	if page.Cells == nil { // a sheet that is a chart
+		return chartOnly(page), nil
+	}
 	z, err := ooxml.Open(path)
 	if err != nil {
 		return "", err
@@ -125,6 +128,20 @@ func SheetSVG(path string, page *model.Page, metafile func(part string) []byte) 
 		return "", err
 	}
 	return withLinked(drawing, path, page, metafile)
+}
+
+// chartOnly is the drawing of a sheet with no cells: its charts, each a hole to fill.
+func chartOnly(page *model.Page) string {
+	px := func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + px(page.Width) + `" height="` + px(page.Height) + `" viewBox="0 0 ` + px(page.Width) + " " + px(page.Height) + `">`)
+	for _, s := range page.Shapes {
+		if s.Geometry == "chart" {
+			b.WriteString(`<rect x="` + px(s.Box.X) + `" y="` + px(s.Box.Y) + `" width="` + px(s.Box.W) + `" height="` + px(s.Box.H) +
+				`" fill="#F3E8FF" data-chart="` + html.EscapeString(s.Chart) + `" stroke="#9333EA"/><text x="8" y="20">[未対応: chart]</text>`)
+		}
+	}
+	return b.String() + "</svg>"
 }
 
 // metafile returns the PNG of the EMF drawer's picture of an EMF image of the workbook, or nil. The pictures of a
@@ -357,9 +374,6 @@ func (o *Own) pdf(path string, number int) (out string, holes int, err error) {
 		page, err := sheet(path, number)
 		if err != nil {
 			return "", 0, err
-		}
-		if page.Cells == nil {
-			return "", 0, fmt.Errorf("sheet %d has no cells to draw", number)
 		}
 		page0, holes, err := o.webPage(path, page)
 		if err != nil {

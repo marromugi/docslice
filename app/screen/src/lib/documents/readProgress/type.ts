@@ -1,29 +1,19 @@
 import type { ReadFailure } from "@/lib/documents/getJson";
 
-/** One run of a docslice command on the document. `pages` is null for a command that names no pages. */
-export type Run = {
-  /** The run's own id, as the CLI gave it. */
-  id: string;
-  cmd: string;
-  pages: number[] | null;
-  pagesDone: number[];
-  startedAt: Date;
-  lastAt: Date;
-} & (
-  | { state: "running"; endedAt: null; error: null }
-  | { state: "done"; endedAt: Date; error: null }
-  | { state: "failed"; endedAt: Date; error: string }
-);
-
-/** Where a document's slicing stands: its newest run, or none read in yet; and every run, newest first. */
-export type Progress = { runs: Run[] } & (
-  | { state: "none" }
-  | { state: "running"; cmd: string; pages: number[] | null; pagesDone: number[]; lastAt: Date }
-  | { state: "done"; cmd: string; endedAt: Date }
-  | { state: "failed"; cmd: string; error: string; endedAt: Date }
-);
+/** Where the writing of a document stands. `none`: its file has not been opened yet. `older`: only what a version of
+ * docslice before this screen left is there. */
+export type Progress = {
+  state: "none" | "older" | "writing" | "written";
+  /** How many pages the file has, and how many of them are written. */
+  pages: number;
+  written: number;
+  /** Comments the person has not sent. */
+  drafts: number;
+  /** Comments sent that nothing was done about yet. */
+  waiting: number;
+  /** Questions the person has sent no answer to. */
+  questions: number;
+};
 
 /** Why a document's progress couldn't be had. `missing`: the app holds no such document. */
 export type ProgressFailure = ReadFailure;
-
-export type ProgressResult = { ok: true; progress: Progress } | { ok: false; failure: ProgressFailure };
