@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,7 +109,13 @@ func TestAFolderNothingWasOpenedInto(t *testing.T) {
 func TestCommentsAreKeptSentAndAnswered(t *testing.T) {
 	h, w := withWork(t)
 	var page struct{ View *review.View }
-	if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", `[{"from":3,"to":3,"quote":"申込書","said":"日付も"}]`, &page); code != http.StatusOK {
+	if code := ask(t, h, "GET", "/api/documents/7/pages/1", "", &page); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	said := func(comments string) string {
+		return fmt.Sprintf(`{"mark":%q,"comments":%s}`, page.View.Mark, comments)
+	}
+	if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", said(`[{"from":3,"to":3,"quote":"申込書","said":"日付も"}]`), &page); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
 	if c := page.View.Comments; len(c) != 1 || c[0].ID != 1 || c[0].Sent || len(c[0].Marks) != 1 || c[0].Marks[0] != "p1s1" {
@@ -132,16 +139,17 @@ func TestCommentsAreKeptSentAndAnswered(t *testing.T) {
 	if ask(t, h, "GET", "/api/documents/7/progress", "", &p); p.Waiting != 0 || p.Questions != 1 {
 		t.Errorf("after being asked back %+v", p)
 	}
-	for said, want := range map[string]int{
-		`[{"from":90,"to":90,"said":"x"}]`: http.StatusConflict,
-		`[{"reply":9,"said":"x"}]`:         http.StatusConflict,
-		`{`:                                http.StatusBadRequest,
+	for body, want := range map[string]int{
+		said(`[{"from":90,"to":90,"said":"x"}]`):                          http.StatusConflict,
+		said(`[{"reply":9,"said":"x"}]`):                                  http.StatusConflict,
+		`{"mark":"of another","comments":[{"from":3,"to":3,"said":"x"}]}`: http.StatusConflict,
+		`{`: http.StatusBadRequest,
 	} {
-		if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", said, nil); code != want {
-			t.Errorf("%s: status %d, want %d", said, code, want)
+		if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", body, nil); code != want {
+			t.Errorf("%s: status %d, want %d", body, code, want)
 		}
 	}
-	if code := ask(t, h, "PUT", "/api/documents/7/pages/2/comments", "[]", nil); code != http.StatusConflict {
+	if code := ask(t, h, "PUT", "/api/documents/7/pages/2/comments", said("[]"), nil); code != http.StatusConflict {
 		t.Errorf("on a page not written: status %d", code)
 	}
 }

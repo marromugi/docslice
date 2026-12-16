@@ -13,3 +13,13 @@ func TestEachLineKnowsWhereItComesFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestAChartThatNamesNoBoxComesFromWhereItIsSaidTo(t *testing.T) {
+	got := Sources("<!-- read-from-picture: p1 B7:K26 -->\n```mermaid\nflowchart LR\n  A --> B\n```\n")
+	want := []string{"p1 B7:K26"}
+	for line, marks := range got {
+		if said := line >= 1 && line <= 4; said != reflect.DeepEqual(marks, want) {
+			t.Errorf("line %d comes from %q", line+1, marks)
+		}
+	}
+}

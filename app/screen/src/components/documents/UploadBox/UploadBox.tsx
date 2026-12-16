@@ -5,7 +5,7 @@ import type { UploadBoxProps } from "./type";
 import { uploadMessage } from "./uploadMessage";
 import { useUpload } from "./useUpload";
 
-/** Takes an .xlsx or .pptx, chosen or dropped, and sends it to the app. */
+/** Takes an .xlsx, .pptx or .docx, chosen or dropped, and sends it to the app. */
 export function UploadBox({ folder, onAdded }: UploadBoxProps) {
   const { state, upload } = useUpload(folder, onAdded);
   const [dragging, setDragging] = useState(false);
@@ -30,13 +30,13 @@ export function UploadBox({ folder, onAdded }: UploadBoxProps) {
   return (
     <DropBox tone={dragging ? "highlighted" : "plain"} aria-label="Add a document" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <p>
-        Drop an .xlsx or .pptx file here, or{" "}
+        Drop an .xlsx, .pptx or .docx file here, or{" "}
         <label className="cursor-pointer text-accent underline">
           choose one
           <input
             className="absolute size-px opacity-0"
             type="file"
-            accept=".xlsx,.pptx"
+            accept=".xlsx,.pptx,.docx"
             disabled={busy}
             onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? []);

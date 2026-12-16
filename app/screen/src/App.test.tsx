@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const notStarted = JSON.stringify({ state: "none", running: 0, done: 0, failed: 0, skippedLines: 0, runs: [] });
+const notStarted = JSON.stringify({ state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0 });
 
 /** Answers api/documents with body and each document's progress as not started, and rejects a request aborted before
  * it is answered, as fetch does. */
@@ -157,16 +157,12 @@ it("shows each document's progress in its row", async () => {
         ),
       );
     }
-    const runs =
-      url === "api/documents/1/progress"
-        ? [{ run: "a", cmd: "grid", state: "done", startedAt: "2026-12-10T09:00:00Z", lastAt: "2026-12-10T09:00:01Z", endedAt: "2026-12-10T09:00:01Z", error: null, pages: [1], pagesDone: [1] }]
-        : [];
-    return Promise.resolve(new Response(JSON.stringify({ state: runs.length === 0 ? "none" : "done", running: 0, done: runs.length, failed: 0, skippedLines: 0, runs })));
+    return Promise.resolve(new Response(url === "api/documents/1/progress" ? JSON.stringify({ ...JSON.parse(notStarted), state: "writing", pages: 3, written: 1 }) : notStarted));
   });
   renderApp();
-  expect(await screen.findByText("Done: grid")).toBeDefined();
+  expect(await screen.findByText("Written 1/3")).toBeDefined();
   const [, deck, book] = screen.getAllByRole("row");
   expect(deck?.textContent).toContain("Not started");
-  expect(book?.textContent).toContain("Done: grid");
+  expect(book?.textContent).toContain("Written 1/3");
   expect(screen.getByRole("columnheader", { name: "Progress" })).toBeDefined();
 });

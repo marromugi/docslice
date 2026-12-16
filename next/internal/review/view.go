@@ -1,6 +1,8 @@
 package review
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"strings"
 
@@ -15,12 +17,18 @@ type Note struct {
 
 // View is a page's document as the screen shows it.
 type View struct {
+	Mark     string          `json:"mark"` // tells this document from one written since
 	Body     string          `json:"body"` // the document with its footnotes taken out, each line staying where it is
 	Notes    []Note          `json:"notes"`
 	Spots    [][]Spot        `json:"spots"`  // for each line, where it comes from
 	Places   map[string]Spot `json:"places"` // where each mark of the document and of the comments lies
 	Comments []Comment       `json:"comments"`
 	Asked    []Question      `json:"questions"`
+}
+
+func markOf(text []byte) string {
+	sum := sha256.Sum256(text)
+	return hex.EncodeToString(sum[:8])
 }
 
 // View reads what was written of a page. The error is fs.ErrNotExist when nothing was yet.
@@ -43,7 +51,7 @@ func (w Work) View(page int) (View, error) {
 	}
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	n := document.ReadNotes(text)
-	v := View{Body: n.Body, Notes: []Note{}, Spots: [][]Spot{}, Places: map[string]Spot{}, Comments: all, Asked: asked}
+	v := View{Mark: markOf(data), Body: n.Body, Notes: []Note{}, Spots: [][]Spot{}, Places: map[string]Spot{}, Comments: all, Asked: asked}
 	for _, name := range n.Names {
 		v.Notes = append(v.Notes, Note{n.At[name], strings.TrimSpace(n.Said[name])})
 	}

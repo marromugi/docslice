@@ -1,2 +1,2 @@
-export { readProgress } from "./readProgress";
-export type { Progress, ProgressFailure, Run } from "./type";
+export { parseProgress, readProgress } from "./readProgress";
+export type { Progress, ProgressFailure } from "./type";

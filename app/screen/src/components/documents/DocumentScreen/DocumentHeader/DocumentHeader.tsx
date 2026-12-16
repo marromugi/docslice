@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { SentLine } from "./SentLine";
 import type { DocumentHeaderProps } from "./type";
 
-/** The detail screen's top bar: the trail back to the list through the document's folder, the document's name, where its slicing stands, and sending the
- * draft of feedback, with what the send gave to paste below it. */
-export function DocumentHeader({ name, progress, trail, drafts, canSend, sending, onSend, sent, sendProblem, onClose }: DocumentHeaderProps) {
+/** The detail screen's top bar: the trail back to the list through the document's folder, the document's name, where
+ * it stands, and sending the comments written, with what came of that below. */
+export function DocumentHeader({ name, progress, trail, sending, command }: DocumentHeaderProps) {
+  const drafts = progress.status === "loaded" ? progress.progress.drafts : 0;
   return (
     <header
       className={clsx(
@@ -21,10 +22,10 @@ export function DocumentHeader({ name, progress, trail, drafts, canSend, sending
     >
       <Breadcrumbs trail={trail} current={name} heading className="shrink" />
       <StateBadge progress={progress} />
-      <Button tone="accent" className="ml-auto shrink-0" disabled={!canSend} onClick={onSend}>
-        {sending ? "Sending…" : `Send feedback (${String(drafts)})`}
+      <Button type="button" tone="accent" className="ml-auto shrink-0" disabled={sending.busy || drafts === 0} onClick={sending.send}>
+        {sending.busy ? "Sending…" : drafts === 0 ? "Send feedback" : `Send feedback (${String(drafts)})`}
       </Button>
-      {sent === null && sendProblem === null ? null : <SentLine sent={sent} problem={sendProblem} onClose={onClose} />}
+      {sending.sent === null && sending.problem === null ? null : <SentLine sending={sending} command={command} />}
     </header>
   );
 }

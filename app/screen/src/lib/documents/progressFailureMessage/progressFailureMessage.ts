@@ -10,7 +10,7 @@ export function progressFailureMessage(failure: ProgressFailure): string {
     case "missing":
       return "Progress unknown: the app no longer has this document. Reload.";
     case "server":
-      return "Progress unknown: the app couldn't read its database. Its terminal says why.";
+      return "Progress unknown: the app couldn't read its database or the document's WORK folder. Its terminal says why.";
     case "malformed":
       return "Progress unknown: the app answered in a form this page doesn't understand. Reload; if it persists, rebuild docslice-app.";
     default: {

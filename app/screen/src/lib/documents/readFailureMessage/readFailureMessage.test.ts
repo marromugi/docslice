@@ -6,8 +6,8 @@ it("tells a missing document from a missing page", () => {
   expect(readFailureMessage("missing", "page")).toMatch(/no such page/);
 });
 
-it("says to wait for build when a page can't be read", () => {
-  expect(readFailureMessage("server", "page")).toMatch(/If build is running/);
+it("says where a page that can't be read is", () => {
+  expect(readFailureMessage("server", "page")).toBe("The app couldn't read this page from the WORK folder. Its terminal says why.");
 });
 
 it.each([

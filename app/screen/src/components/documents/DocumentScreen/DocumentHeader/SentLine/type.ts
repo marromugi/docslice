@@ -1,7 +1,3 @@
-import type { Send } from "@/lib/documents/readFeedback";
+import type { Sending } from "../../useSending";
 
-export type SentLineProps = {
-  sent: Send | null;
-  problem: string | null;
-  onClose: () => void;
-};
+export type SentLineProps = { sending: Sending; command: string | null };

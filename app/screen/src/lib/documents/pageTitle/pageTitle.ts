@@ -1,4 +1,6 @@
-/** What page n is called: the sheet's name, or "Page n" for a page with none. */
-export function pageTitle(n: number, name: string | null): string {
-  return name === null || name.trim() === "" ? `Page ${String(n)}` : name;
+import type { PageSummary } from "@/lib/documents/readDocument";
+
+/** What a page is called: the sheet's name, else the title written of it, else "Page n". */
+export function pageTitle({ n, name, title }: Pick<PageSummary, "n" | "name" | "title">): string {
+  return [name, title].find((text) => text.trim() !== "") ?? `Page ${String(n)}`;
 }

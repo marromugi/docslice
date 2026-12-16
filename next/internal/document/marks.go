@@ -37,12 +37,13 @@ func Split(marks string) []string {
 }
 
 // Sources is, for each line of a document, the marks that say where it comes from. A heading takes only a mark of
-// its own or one right above it, and a chart's line the boxes it names.
+// its own or one right above it, and a chart's line the boxes it names; a chart that names none, as one read from a picture,
+// comes from where it is said to.
 func Sources(text string) [][]string {
 	lines := strings.Split(text, "\n")
 	out := make([][]string, len(lines))
 	var now []string
-	above, code := -1, false
+	above, code, opened, named := -1, false, 0, false
 	for i, l := range lines {
 		var marks []string
 		for _, m := range From.FindAllStringSubmatch(l, -1) {
@@ -52,8 +53,16 @@ func Sources(text string) [][]string {
 		switch {
 		case Fence.MatchString(l):
 			code = !code
+			if code {
+				opened, named = i, false
+			} else if !named {
+				for k := opened; k <= i; k++ {
+					out[k] = now
+				}
+			}
 		case code:
 			out[i] = NodeID.FindAllString(l, -1)
+			named = named || len(out[i]) > 0
 		case len(marks) > 0 && bare == "":
 			now, above = marks, i
 		case len(marks) > 0:

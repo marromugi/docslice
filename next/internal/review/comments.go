@@ -112,8 +112,10 @@ func Comments(doc string) ([]Comment, error) {
 	return all, nil
 }
 
-// Take puts what a person has written so far in place of what they had not sent.
-func Take(doc string, drafts []Comment) ([]Comment, error) {
+// Take puts what a person has written so far in place of what they had not sent. mark is the Mark of the document they
+// had before them: a new comment on a document rewritten since is refused, for its lines name something else there.
+// One kept before stays as it is.
+func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 	data, err := os.ReadFile(doc)
 	if err != nil {
 		return nil, err
@@ -126,6 +128,12 @@ func Take(doc string, drafts []Comment) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
+	kept := map[int]Comment{}
+	for _, m := range all {
+		if !m.Sent {
+			kept[m.ID] = m
+		}
+	}
 	all = slices.DeleteFunc(all, func(m Comment) bool { return !m.Sent })
 	last := 0
 	for _, m := range all {
@@ -136,7 +144,13 @@ func Take(doc string, drafts []Comment) ([]Comment, error) {
 		if strings.TrimSpace(m.Said) == "" {
 			continue
 		}
-		if m.From < 0 || m.To < m.From || m.To > len(sources) {
+		before, again := kept[m.ID]
+		if again {
+			before.Said = m.Said
+			m = before
+		} else if markOf(data) != mark && m.From > 0 {
+			return nil, ErrRewritten
+		} else if m.From < 0 || m.To < m.From || m.To > len(sources) {
 			return nil, fmt.Errorf("%w: %d-%d", ErrNoLine, m.From, m.To)
 		}
 		if m.Reply != 0 && !slices.ContainsFunc(all, func(q Comment) bool { return q.ID == m.Reply && q.Sent && q.Result == "asked" }) {
@@ -145,16 +159,20 @@ func Take(doc string, drafts []Comment) ([]Comment, error) {
 		if m.Ask != 0 && !slices.ContainsFunc(asked, func(q Question) bool { return q.ID == m.Ask }) {
 			return nil, fmt.Errorf("%w: 質問 %d", ErrNotAsked, m.Ask)
 		}
+		if !again {
+			m.Marks = marksOf(sources, m.From, m.To)
+		}
 		last++
-		m.ID, m.Sent, m.Result, m.Answer, m.Marks = last, false, "", "", marksOf(sources, m.From, m.To)
+		m.ID, m.Sent, m.Result, m.Answer = last, false, "", ""
 		all = append(all, m)
 	}
 	return all, keep(beside(doc, "comments"), all)
 }
 
 var (
-	ErrNoLine   = errors.New("文書に無い行")
-	ErrNotAsked = errors.New("質問していない番号")
+	ErrNoLine    = errors.New("文書に無い行")
+	ErrNotAsked  = errors.New("質問していない番号")
+	ErrRewritten = errors.New("文書が書き直されている")
 )
 
 // Send closes the drafts on every page's document, and returns how many there were.

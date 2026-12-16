@@ -1,44 +1,61 @@
 import { clsx } from "clsx";
-import { useCallback, type CSSProperties } from "react";
-import { pageFileUrl } from "@/lib/documents/pictureUrl";
-import { useProgress } from "@/hooks/documents/useProgress";
-import { DetailPanel } from "./DetailPanel";
+import { type CSSProperties, useCallback } from "react";
+import { Note } from "@/components/ui/Note";
+import { useRoute } from "@/hooks/common/useRoute";
+import { usePolled } from "@/hooks/documents/usePolled";
+import type { ProgressState } from "@/hooks/documents/useProgress";
+import { pageTitle } from "@/lib/documents/pageTitle";
+import { pageFileUrl, pictureUrl } from "@/lib/documents/pictureUrl";
+import { readDocument } from "@/lib/documents/readDocument";
+import { readFailureMessage } from "@/lib/documents/readFailureMessage";
+import { sliceCommand } from "@/lib/documents/sliceCommand";
 import { DocumentHeader } from "./DocumentHeader";
-import { MarkdownPane } from "./MarkdownPane";
+import { NotWritten } from "./NotWritten";
+import { OriginalPane } from "./OriginalPane";
 import { PageList } from "./PageList";
-import { PageView } from "./PageView";
-import { WidthHandle } from "./WidthHandle";
+import { pageItems } from "./pageItems";
 import type { DocumentScreenProps } from "./type";
-import { useDocument } from "./useDocument";
-import { useDocumentScreen } from "./useDocumentScreen";
-import { useFeedbackDrafts } from "./useFeedbackDrafts";
-import { useMarkdownWidth } from "./useMarkdownWidth";
-import { usePage } from "./usePage";
+import { useDocumentWidth } from "./useDocumentWidth";
+import { ReviewContext, useReview } from "./useReview";
+import { useSending } from "./useSending";
+import { WidthHandle } from "./WidthHandle";
+import { WrittenPane } from "./WrittenPane";
 
-/** One document: its pages on the left, the page's picture with its areas in the middle, the page's Markdown on the
- * right, and the document's progress, the page's doubts and the draft of feedback below. Narrower windows put the
- * Markdown under the rest, and a phone puts every part under the one before. */
+/** One document: its pages on the left, the page as it looks in the file in the middle, and what was written of it on
+ * the right, to comment on. Narrower windows put what was written under the page. */
 export function DocumentScreen({ id, page }: DocumentScreenProps) {
-  const document = useDocument(id);
-  const { page: shown, edit } = usePage(id, page);
-  const progress = useProgress(id);
-  const screen = useDocumentScreen(id, page, document, shown);
-  const drafts = useFeedbackDrafts(id, page);
-  const markdownWidth = useMarkdownWidth();
-  const files = useCallback((name: string) => pageFileUrl(id, page, name), [id, page]);
-  const widthStyle: CSSProperties & { "--markdown-width"?: string } =
-    markdownWidth.width === null ? {} : { "--markdown-width": `${String(markdownWidth.width)}px` };
+  const { link } = useRoute();
+  const read = useCallback((signal: AbortSignal) => readDocument(id, signal), [id]);
+  const { value: shown, failure } = usePolled(read);
+  const review = useReview(id, page);
+  const sending = useSending(id, review.unfinished);
+  const width = useDocumentWidth();
+  const files = useCallback((path: string) => pageFileUrl(id, page, path), [id, page]);
+
+  const progress: ProgressState = failure !== null ? { status: "failed", failure } : shown === undefined ? { status: "loading" } : { status: "loaded", progress: shown.progress };
+  const folder = shown?.document.folder ?? "";
+  const summary = shown?.pages.find(({ n }) => n === page);
+  const linkTo = (n: number) => {
+    const to = link({ screen: "document", id, page: n });
+    return {
+      ...to,
+      onClick: (event: Parameters<typeof to.onClick>[0]) => {
+        if (review.unfinished()) event.preventDefault();
+        else to.onClick(event);
+      },
+    };
+  };
+  const widthStyle: CSSProperties & { "--document-width"?: string } = width.width === null ? {} : { "--document-width": `${String(width.width)}px` };
+
   return (
     <div
       className={clsx(
         // layout: one column that scrolls, on a phone
-        "fixed inset-0 grid grid-cols-1 grid-rows-[max-content_160px_max-content_280px_70vh] overflow-y-auto",
-        // layout from md: the pages beside the page and its details, the Markdown under them
-        "md:grid-cols-[196px_minmax(0,1fr)] md:grid-rows-[52px_max-content_280px_70vh]",
-        // layout from lg: the mock's three columns in the window, the side ones narrower until xl; the Markdown as wide
-        // as it was dragged, leaving the page 320px
-        "lg:grid-cols-[176px_minmax(0,1fr)_min(var(--markdown-width,360px),calc(100%_-_496px))] lg:grid-rows-[52px_minmax(0,1fr)_236px] lg:overflow-hidden",
-        "xl:grid-cols-[196px_minmax(0,1fr)_min(var(--markdown-width,460px),calc(100%_-_516px))]",
+        "fixed inset-0 grid grid-cols-1 grid-rows-[max-content_160px_60vh_80vh] overflow-y-auto",
+        // layout from md: the pages beside the page, what was written under it
+        "md:grid-cols-[196px_minmax(0,1fr)] md:grid-rows-[52px_minmax(0,2fr)_minmax(0,3fr)] md:overflow-hidden",
+        // layout from lg: three columns, the last as wide as it was dragged, leaving the page 320px
+        "lg:grid-cols-[196px_minmax(0,1fr)_min(var(--document-width,50%),calc(100%_-_516px))] lg:grid-rows-[52px_minmax(0,1fr)]",
         // color
         "bg-white text-ink",
       )}
@@ -46,56 +63,34 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
     >
       <div className="col-span-full min-h-[52px] min-w-0">
         <DocumentHeader
-          name={screen.name}
+          name={shown?.document.name ?? null}
           progress={progress}
-          trail={screen.trail}
-          drafts={drafts.items.length}
-          canSend={drafts.canSend}
-          sending={drafts.sending}
-          onSend={drafts.send}
-          sent={drafts.sent}
-          sendProblem={drafts.sendProblem}
-          onClose={drafts.closeSent}
+          trail={[{ label: "Documents", link: link({ screen: "documents" }) }, ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }])]}
+          sending={sending}
+          command={shown === undefined || shown.document.file === "" ? null : sliceCommand(shown.document.file, shown.document.work)}
         />
       </div>
-      {/* contain-size: a long list scrolls in its rows instead of making them taller */}
-      <div className="min-h-0 contain-size md:row-span-2">
-        <PageList pages={screen.pages} />
-      </div>
-      <div className="min-h-64 min-w-0 lg:min-h-0">
-        <PageView
-          key={page}
-          page={shown}
-          title={screen.title}
-          areas={screen.areaCount}
-          doubts={screen.doubtCount}
-          picture={screen.picture}
-          doubted={screen.doubted}
-          selected={screen.selected}
-          onSelect={screen.select}
-          drafts={drafts}
-          onDraw={drafts.draw}
-          onReshape={drafts.reshapeBox}
-          onComment={drafts.sayOfBox}
-          onTakeOut={drafts.takeOutBox}
-          onWords={drafts.sayOfPage}
-        />
-      </div>
-      <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
-        <WidthHandle width={markdownWidth.width} {...markdownWidth.handle} />
-        <MarkdownPane n={page} page={shown} lines={screen.lines} files={files} onSave={edit} />
-      </div>
-      <div className="min-h-0 min-w-0">
-        <DetailPanel
-          progress={progress}
-          doubts={screen.doubts}
-          page={page}
-          areas={screen.areaNumbers}
-          drafts={drafts}
-          onAnswer={drafts.answer}
-          onRemove={drafts.remove}
-        />
-      </div>
+      {shown === undefined || shown.pages.length === 0 ? (
+        <div className="col-span-full p-6 md:row-span-full md:row-start-2">
+          {shown !== undefined ? <NotWritten document={shown.document} progress={shown.progress} /> : failure === null ? <Note>Loading…</Note> : <Note tone="error">{readFailureMessage(failure, "document")}</Note>}
+        </div>
+      ) : (
+        <ReviewContext value={review}>
+          {/* contain-size: a long list scrolls in its row instead of making it taller */}
+          <div className="min-h-0 contain-size md:row-span-2 lg:row-span-1">
+            <PageList pages={pageItems(id, shown.pages, page, linkTo)} />
+          </div>
+          <div className="min-h-0 min-w-0">
+            <OriginalPane key={page} page={page} title={summary === undefined ? "" : pageTitle(summary)} picture={pictureUrl(id, page)} ratio={summary?.ratio ?? 1} />
+          </div>
+          <div className="relative min-h-0 min-w-0">
+            <WidthHandle width={width.width} {...width.handle} />
+            <WrittenPane key={page} files={files}>
+              <NotWritten document={shown.document} progress={shown.progress} />
+            </WrittenPane>
+          </div>
+        </ReviewContext>
+      )}
     </div>
   );
 }

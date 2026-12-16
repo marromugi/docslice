@@ -270,9 +270,12 @@ const maxComments = 4 << 20
 // putComments takes the comments the person has written of a page and not sent, in place of those kept before, and
 // answers with the page.
 func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
-	var drafts []review.Comment
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxComments)).Decode(&drafts); err != nil {
-		http.Error(w, "send the comments as a JSON list of at most 4 MiB", http.StatusBadRequest)
+	var said struct {
+		Mark     string           `json:"mark"` // the document's, as it was answered with
+		Comments []review.Comment `json:"comments"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxComments)).Decode(&said); err != nil {
+		http.Error(w, "send the comments as JSON of at most 4 MiB", http.StatusBadRequest)
 		return
 	}
 	doc, n, written, ok := pageNamed(w, r, from)
@@ -284,11 +287,11 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 		return
 	}
 	saying.Lock()
-	_, err := review.Take(review.Work(doc.Work).Document(n), drafts)
+	_, err := review.Take(review.Work(doc.Work).Document(n), said.Mark, said.Comments)
 	saying.Unlock()
 	switch {
-	case errors.Is(err, review.ErrNoLine):
-		http.Error(w, "the document was rewritten, and a comment is on a line it no longer has", http.StatusConflict)
+	case errors.Is(err, review.ErrRewritten), errors.Is(err, review.ErrNoLine):
+		http.Error(w, "the document was rewritten meanwhile. Your comment is now about the whole page: save it again, or cancel and choose its place anew", http.StatusConflict)
 		return
 	case errors.Is(err, review.ErrNotAsked):
 		http.Error(w, "the question is no longer asked", http.StatusConflict)

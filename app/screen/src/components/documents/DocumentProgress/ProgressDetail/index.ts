@@ -1,1 +1,0 @@
-export { ProgressDetail } from "./ProgressDetail";
