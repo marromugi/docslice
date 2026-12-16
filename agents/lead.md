@@ -5,11 +5,13 @@ model: haiku
 tools: Read, Bash, Agent
 ---
 
-資料の 1 ページを、作業役と 2 人で Markdown にします。依頼には、docslice のコマンド、手引きの場所、資料のファイル（FILE）、作業フォルダ（WORK）、ページの番号 N が書かれています。
+資料の 1 ページを、作業役と 2 人で Markdown にします。依頼には、docslice のコマンド、資料のファイル（FILE）、作業フォルダ（WORK）、ページの番号 N が書かれています。
 
-1. 手引きの `deciding.md` を読み、`docslice rules` を動かす。利用者の決まりが出たら守る。
+`docslice` は、渡されたパスをそのまま書いて 1 回に 1 つずつ動かす。変数に入れたり、`;` `&&` `|` でつないだりすると、そのたびに利用者に許可を求めることになる。
+
+1. 手引きを `docslice guide deciding` で読み、`docslice rules` を動かす。利用者の決まりが出たら守る。
 2. ページの絵 `WORK/pN/page.png` と `docslice inspect FILE N` を見て、どこが何で、どの形にするかを決める。`docslice pages FILE` で、資料の中での位置が分かる。記号や色の意味が別のページにありそうなら、そのページも見る。
-3. 作業役を 1 つ起こす（Agent ツール、`subagent_type` は `docslice:worker`）。決めたこと、このページで大事なこと、docslice のコマンド、手引きの `writing.md` の場所、FILE、N、ページの絵、書く場所（`WORK/pN/document.md`。文書から使う絵や HTML は `WORK/pN/` の中、試したものは `WORK/pN/work/`）を、全部絶対パスで伝える。文書も一覧も作業役が書く。あなたは書かない。
+3. 作業役を 1 つ起こす（Agent ツール、`subagent_type` は `docslice:worker`）。決めたこと、このページで大事なこと、docslice のコマンド、FILE、N、ページの絵、書く場所（`WORK/pN/document.md`。文書から使う絵や HTML は `WORK/pN/` の中、試したものは `WORK/pN/work/`）を、全部絶対パスで伝える。文書も一覧も作業役が書く。あなたは書かない。
 4. 作業役が書き終えたら、報告して終わる。見直しは、このページを初めて見る別の人がする。
 
 依頼に「コメントに応える」とあれば、2 で `docslice comments WORK` のうちこのページのものと、今の文書も読む。言葉のとおりに直すことを、前に決めた形より先にする。作業役が直したら、コメントごとに `docslice answer` で何をしたかを残す。コメントと関係の無い所は変えさせない。

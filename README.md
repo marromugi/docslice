@@ -127,7 +127,7 @@ claude plugin update docslice@docslice
 | サブエージェント `docslice:worker` | 作業役。指示役に言われたとおりに書く |
 | サブエージェント `docslice:reviewer` | 見直し役。書いた経緯を知らないまま、文書を資料と見比べて直す |
 
-サブエージェントは、どれも安いモデル（Haiku）で動く。手引きは [skills/slice/](skills/slice/) にあり、CLI を自分のエージェントから使う時も、そのまま使える。
+サブエージェントは、どれも安いモデル（Haiku）で動く。手引きは `docslice guide deciding` と `docslice guide writing` で出るので、CLI を自分のエージェントから使う時も、そのまま使える。
 
 ### 毎回守らせたい決まり
 
@@ -164,6 +164,7 @@ docslice join WORK                            # ページの文書を 1 つに�
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
 docslice answer DOC.md N done|kept|asked TEXT # コメント N をどうしたか
+docslice guide deciding|writing               # 形の決め方と書き方の手引き
 ```
 
 全部の引数は `docslice --help`。

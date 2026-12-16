@@ -29,6 +29,7 @@ docslice join WORK                              the documents of the pages as on
 docslice ask DOC.md LINES QUESTION [--option X]...   ask the person of lines 4 or 4-6 of the document, or of all of it (0)
 docslice comments WORK [--wait]                 what the person said that has no answer yet; with --wait, once there is any
 docslice answer DOC.md N done|kept|asked [TEXT]      what was done about comment N, for that person
+docslice guide deciding|writing                 how to decide the form of a page, and how to write it
 docslice rules                                  the user's standing rules: the nearest DOCSLICE.md
 docslice doctor                                 which outside programs are here, and what can be drawn with them
 RANGE is cells of a sheet (B2:H9), or squares of any other page, 12 across (B2:H5); see them with --grid.`
@@ -59,6 +60,10 @@ func parse(argv []string) said {
 			}
 			s.values[a] = argv[i]
 		default:
+			if a == "--help" {
+				fmt.Println(usage)
+				os.Exit(0)
+			}
 			if strings.HasPrefix(a, "--") {
 				fail(fmt.Errorf("unknown option %s\n%s", a, usage))
 			}
@@ -87,7 +92,7 @@ func main() {
 	}
 	pytext.Emphasis = true
 	s := parse(os.Args[2:])
-	if os.Getenv(imageSaid) != "" && os.Args[1] != "rules" {
+	if os.Getenv(imageSaid) != "" && os.Args[1] != "rules" && os.Args[1] != "guide" {
 		os.Exit(inContainer(os.Args[1], os.Args[1:], s))
 	}
 	need := func(n int) {
@@ -238,6 +243,9 @@ func main() {
 		default:
 			fmt.Printf("rules %s\n%s\n", path, text)
 		}
+	case "guide":
+		need(1)
+		fmt.Print(must(guide(s.places[0])))
 	case "doctor":
 		if err := sayDoctor(); err == (missing{}) {
 			os.Exit(1)

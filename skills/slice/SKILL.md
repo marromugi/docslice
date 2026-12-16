@@ -16,7 +16,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUG
 "${CLAUDE_PLUGIN_ROOT}/bin/docslice" ...
 ```
 
-以下では `docslice` と書く。
+以下では `docslice` と書く。パスをそのまま書き、1 回に 1 つずつ動かす。変数に入れたり、`;` `&&` `|` でつないだりすると、そのたびに利用者に許可を求めることになる。
 
 - FILE: 資料のファイル。絶対パスにする。
 - WORK: 作業フォルダ。指定がなければ、いまのフォルダの `.docslice/<資料の名前>/`。絶対パスにする。
@@ -44,7 +44,6 @@ docslice pages FILE -o WORK
 ページごとに指示役を 1 つ起こし、終わったら、そのページの見直し役を新しく 1 つ起こす。10 ページほどまで並べて動かせる。依頼に書くのは次だけ。あなたの見立てや、ほかのページの結果は書かない。
 
 - docslice のコマンド（パスを展開したもの）
-- 手引きの場所: `${CLAUDE_SKILL_DIR}/deciding.md` と `${CLAUDE_SKILL_DIR}/writing.md`（パスを展開したもの）
 - FILE、WORK、ページの番号
 
 白紙のページと、入れないシートには起こさない。`WORK/pN/document.md` が出来なかったページは、新しい指示役で 1 回だけやり直す。
