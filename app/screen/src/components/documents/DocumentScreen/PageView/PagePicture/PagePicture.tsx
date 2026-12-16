@@ -8,11 +8,11 @@ import type { PagePictureProps } from "./type";
 import { usePagePicture } from "./usePagePicture";
 import { usePictureGestures } from "./usePictureGestures";
 
-/** The page's picture, with a frame over each area, the links between boxes and areas, and each box drawn in the
- * draft once the picture has loaded. Every drag and key on it goes through one place: a drag over the picture draws
- * a box, and drags on a drawn box move, resize or link it. */
-export function PagePicture(props: PagePictureProps) {
-  const { src, size, areas, doubted, selected, onSelect, boxes, selectedBox, onSelectBox, canDraw, canEdit } = props;
+/** The page's picture, scale times the pane's width, with a frame over each area, the links between boxes and areas,
+ * and each box drawn in the draft once the picture has loaded. Every drag and key on it goes through one place: a drag
+ * over the picture draws a box, drags on a drawn box move, resize or link it, and two fingers move and zoom it. */
+export function PagePicture({ stageRef, ...props }: PagePictureProps) {
+  const { src, size, areas, doubted, selected, onSelect, boxes, selectedBox, onSelectBox, canDraw, canEdit, scale } = props;
   const picture = usePagePicture(size, areas, doubted, selected);
   const gestures = usePictureGestures({
     boxes,
@@ -26,6 +26,9 @@ export function PagePicture(props: PagePictureProps) {
     onLink: props.onLink,
     onSelect: onSelectBox,
     onTakeOut: props.onTakeOut,
+    scroller: props.scroller,
+    onZoom: props.onZoom,
+    onPan: props.onPan,
   });
   return (
     <>
@@ -34,7 +37,9 @@ export function PagePicture(props: PagePictureProps) {
         aria-label="The page, to draw boxes on"
         role="group"
         tabIndex={-1}
+        ref={stageRef}
         {...gestures.stage}
+        style={{ width: `${String(scale * 100)}%` }}
         className={clsx(
           // place
           "relative",

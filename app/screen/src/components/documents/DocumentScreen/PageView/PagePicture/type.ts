@@ -1,3 +1,4 @@
+import type { RefCallback } from "react";
 import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { Area } from "@/lib/documents/readPage";
 import type { At } from "@/lib/documents/reply";
@@ -32,4 +33,14 @@ export type PagePictureProps = {
   onUnlink: (index: number) => void;
   /** Takes the selected box out of the draft. */
   onTakeOut: () => void;
+  /** How wide the picture is drawn, as a share of the pane's width. */
+  scale: number;
+  /** The ref of the picture with its frames and boxes. */
+  stageRef: RefCallback<HTMLDivElement>;
+  /** The element that scrolls the picture, which a drag at its edge scrolls; null before it is placed. */
+  scroller: () => HTMLElement | null;
+  /** Zooms by factor, keeping the point of the picture at `at` on the screen where it is. */
+  onZoom: (factor: number, at: { x: number; y: number }) => void;
+  /** Moves the picture on the screen by `by`. */
+  onPan: (by: { x: number; y: number }) => void;
 };

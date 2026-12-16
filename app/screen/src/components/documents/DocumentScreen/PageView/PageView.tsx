@@ -10,9 +10,11 @@ import { BoxInspector } from "./BoxInspector";
 import { PagePicture } from "./PagePicture";
 import { PageToolbar } from "./PageToolbar";
 import { PageWords } from "./PageWords";
+import { PageZoom } from "./PageZoom";
 import { TakeBackBoxes } from "./TakeBackBoxes";
 import type { PageViewProps } from "./type";
 import { usePageView } from "./usePageView";
+import { usePageZoom } from "./usePageZoom";
 
 /** The page's picture with its areas framed on it and its boxes, in the draft or last sent, or why it can't be shown;
  * boxes drawn on it go straight into the draft, and the one selected is changed on the picture and in the bar above it.
@@ -24,9 +26,21 @@ export function PageView(props: PageViewProps) {
   const view = usePageView({ ...props, selectedArea: selected });
   const noted = selectedArea !== null && takesNote(selectedArea) ? selectedArea : null;
   const { built } = view;
+  // Taken apart: the React Compiler's lint reads every field of an object one field of which is a ref as a ref.
+  const { scale, percent, canZoomIn, canZoomOut, zoomIn, zoomOut, fit, zoomBy, panBy, scroller, scrollerRef, stageRef, onKeyDown } = usePageZoom(picture);
   return (
     <section aria-label="Page" className="flex h-full flex-col bg-ground">
       <PageToolbar title={title} areas={areas} doubts={doubts}>
+        {built?.picture === true ? (
+          <PageZoom
+            percent={percent}
+            canZoomIn={canZoomIn}
+            canZoomOut={canZoomOut}
+            onZoomIn={zoomIn}
+            onZoomOut={zoomOut}
+            onFit={fit}
+          />
+        ) : null}
         {view.hint === null || boxes.length === 0 ? null : <TakeBackBoxes boxes={boxes} disabled={!drafts.ready} onTakeBack={view.takeBackBoxes} />}
       </PageToolbar>
       {view.hint === null ? null : (
@@ -94,6 +108,8 @@ export function PageView(props: PageViewProps) {
         </Note>
       )}
       <div
+        ref={scrollerRef}
+        onKeyDown={onKeyDown}
         className={clsx(
           // layout
           "min-h-0 flex-1 overflow-auto",
@@ -126,6 +142,11 @@ export function PageView(props: PageViewProps) {
             onLink={view.link}
             onUnlink={view.unlink}
             onTakeOut={view.takeOut}
+            scale={scale}
+            stageRef={stageRef}
+            scroller={scroller}
+            onZoom={zoomBy}
+            onPan={panBy}
           />
         ) : null}
       </div>

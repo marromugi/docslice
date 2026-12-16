@@ -3,6 +3,7 @@ import type { PageBox } from "@/lib/documents/pageBoxes";
 import type { At } from "@/lib/documents/reply";
 import type { Link, Linking, Placed } from "@/lib/documents/linkLines";
 import type { Target } from "@/lib/documents/targetAt";
+import type { Point } from "./toAt";
 
 export type PictureGestures = {
   /** The page's boxes, in the draft or last sent: notes on areas, and boxes a person drew. */
@@ -27,6 +28,12 @@ export type PictureGestures = {
   onSelect: (index: number | null) => void;
   /** Takes the selected box out of the draft. */
   onTakeOut: () => void;
+  /** The element that scrolls the picture, which a drag at its edge scrolls; null before it is placed. */
+  scroller: () => HTMLElement | null;
+  /** Zooms by factor, keeping the point of the picture at `at` on the screen where it is. */
+  onZoom: (factor: number, at: Point) => void;
+  /** Moves the picture on the screen by `by`. */
+  onPan: (by: Point) => void;
 };
 
 export type UsePictureGestures = {
