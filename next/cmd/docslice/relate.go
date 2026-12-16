@@ -648,7 +648,7 @@ func (v *view) oddities(text string, texts []role) (out []string) {
 			}
 		}
 		for e, n := range times {
-			if n > 1 {
+			if n > 1 && !strings.HasPrefix(strings.TrimSpace(m[1]), "sequenceDiagram") { // two messages are not a line twice
 				out = append(out, fmt.Sprintf("同じ線が %d 本: %s -> %s", n, e[0], e[1]))
 			}
 		}
@@ -803,6 +803,9 @@ func (v *view) against(text string, ties []tie, texts []role) (out, undrawn []st
 			want := words[t.key()]
 			said1 := plainLine(word, false)
 			off := false
+			if strings.HasPrefix(strings.TrimSpace(m[1]), "sequenceDiagram") {
+				continue // each message has its own words
+			}
 			for _, w := range want {
 				off = off || plainLine(w, true).times(said1) == 0
 			}
