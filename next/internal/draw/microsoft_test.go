@@ -418,7 +418,7 @@ func TestMicrosoftIsRefusedOffAMac(t *testing.T) {
 		t.Errorf("DrawsDocx: %v", err)
 	}
 	t.Setenv("DOCSLICE_OFFICE", "libreoffice") // what the words say to choose: the drawer named is then the one refused
-	want = why + "choose another drawer here (--draw or DOCSLICE_DRAW)"
+	want = why + "choose another drawer here (DOCSLICE_DRAW)"
 	if _, err := New("microsoft", "deck.pptx"); err == nil || err.Error() != want {
 		t.Errorf("New(microsoft): %v", err)
 	}

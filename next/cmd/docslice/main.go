@@ -244,6 +244,8 @@ func main() {
 		} else if err != nil {
 			fail(err)
 		}
+	case "--help", "-h", "help":
+		fmt.Println(usage)
 	default:
 		fail(fmt.Errorf("unknown command %s\n%s", os.Args[1], usage))
 	}

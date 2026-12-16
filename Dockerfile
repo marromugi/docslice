@@ -1,6 +1,6 @@
 # docslice with what it draws with, to run where no network is allowed:
 #   docker build -t docslice .
-#   DOCSLICE_IMAGE=docslice docslice grid FILE WORK     (the CLI outside starts each command in a container with --network none)
+#   DOCSLICE_IMAGE=docslice docslice pages FILE -o WORK     (the CLI outside starts each command in a container with --network none)
 FROM golang:1.27-bookworm AS build
 WORKDIR /src
 COPY next ./
