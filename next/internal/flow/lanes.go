@@ -284,7 +284,11 @@ func (b *building) lanesSaidOr(read []*lane, left, top float64) []*lane {
 		chosen = append(chosen, b.heads[k-1])
 	}
 	lanes := lanesOf(chosen, left, top, nil)
-	if len(chosen) > 0 && len(lanes) == 0 {
+	if len(chosen) == 0 {
+		b.applied, b.lanesSaid, b.picked, b.laneHeads = append(b.applied, LanesKey), true, true, nil
+		return nil
+	}
+	if len(lanes) == 0 {
 		b.refused[LanesKey] = "the texts picked head no lanes: two or more lie apart in a column left of the flow, or in a row above it"
 		return read
 	}
@@ -304,7 +308,7 @@ func (b *building) lanesSaidOr(read []*lane, left, top float64) []*lane {
 			}
 		}
 	}
-	b.applied, b.lanesSaid, b.laneHeads = append(b.applied, LanesKey), true, numbersOf(lanes, b.heads)
+	b.applied, b.lanesSaid, b.picked, b.laneHeads = append(b.applied, LanesKey), true, true, numbersOf(lanes, b.heads)
 	return lanes
 }
 

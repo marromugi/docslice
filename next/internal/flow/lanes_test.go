@@ -223,3 +223,60 @@ func TestALinesAnswerEndingAtALaneHeaderIsRefused(t *testing.T) {
 		t.Errorf("refused %q, applied %v", f.Refused[flow.LinesKey], f.Applied)
 	}
 }
+
+// layoutLanesPage has its lanes' headers, 申請者 and 承認者, in the slide's layout, and a title of its own, 経費精算
+// and 手順, side by side above the flow.
+func layoutLanesPage() *model.Page {
+	p := &model.Page{Number: 1, Width: 960, Height: 540,
+		Shapes: []model.Shape{rect("t1", "経費精算", 20, 10, 200, 30), rect("t2", "手順", 230, 10, 200, 30),
+			rect("a", "申請", 200, 80, 100, 40), rect("b", "承認", 200, 300, 100, 40)},
+		BackdropTexts: []model.BoxText{{Box: model.Box{X: 20, Y: 60, W: 60, H: 200}, Text: "申請者"},
+			{Box: model.Box{X: 20, Y: 270, W: 60, H: 200}, Text: "承認者"}}}
+	ln := stroke("l1", true, pt(250, 120), pt(250, 300))
+	ln.Connects = [2]string{"a", "b"}
+	p.Lines = []model.Line{ln}
+	return p
+}
+
+func TestTheLanesQuestionNumbersTheLayoutsTextsToo(t *testing.T) {
+	f := build(t, layoutLanesPage(), nil)
+	q := lanesQuestion(f)
+	if q == nil {
+		t.Fatal("not asked")
+	}
+	var texts []string
+	for _, m := range q.Texts {
+		texts = append(texts, m.Value.(string))
+	}
+	if want := []string{"経費精算", "手順", "申請者", "承認者"}; !reflect.DeepEqual(texts, want) {
+		t.Errorf("texts %v, want %v", texts, want)
+	}
+	if !strings.Contains(q.Options[0].Says, "見出しは 3 4") {
+		t.Errorf("options %+v", q.Options)
+	}
+	if got := mermaidOf(f); !strings.Contains(got, `subgraph lane1["申請者"]`) || !strings.Contains(got, `subgraph lane2["承認者"]`) {
+		t.Errorf("unanswered, the layout's lanes are lost:\n%s", got)
+	}
+}
+
+func TestALanesAnswerDecidesTheLayoutsLanesToo(t *testing.T) {
+	for answer, want := range map[string][]string{
+		"lanes=3 4": {"申請者", "承認者"},
+		"lanes=1 2": {"手順"}, // 経費精算 holds no box
+		"lanes=-":   nil,
+	} {
+		f := build(t, layoutLanesPage(), map[string]string{flow.LanesKey: answer})
+		if !reflect.DeepEqual(f.Applied, []string{flow.LanesKey}) {
+			t.Fatalf("%s: applied %v, refused %v", answer, f.Applied, f.Refused)
+		}
+		var got []string
+		for _, line := range strings.Split(mermaidOf(f), "\n") {
+			if _, name, ok := strings.Cut(line, `subgraph lane`); ok {
+				got = append(got, strings.Trim(name[strings.Index(name, "[")+1:], `"]`))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: lanes %v, want %v", answer, got, want)
+		}
+	}
+}

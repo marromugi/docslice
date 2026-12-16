@@ -157,6 +157,7 @@ type building struct {
 	laneHeads []int          // the numbers of those that head the lanes read, 1-based
 	headed    []*model.Shape // the shapes that head the lanes read
 	lanesSaid bool           // the lanes question is answered
+	picked    bool           // the lanes question's answer picks the headers, those of the layout among them
 
 	picks     []pick // what the lines question numbers
 	linesSaid bool   // the lines question is answered
@@ -936,6 +937,19 @@ func (b *building) markOnLine() {
 	}
 }
 
+// laidHeads returns the texts of the page's layout, behind its own shapes, that may head a lane.
+func (b *building) laidHeads() []*head {
+	if b.page.Document {
+		return nil
+	}
+	var out []*head
+	for i := range b.page.BackdropTexts {
+		t := &b.page.BackdropTexts[i]
+		out = append(out, &head{box: t.Box, text: t.Text, of: t})
+	}
+	return out
+}
+
 // ownLanes finds the lanes drawn on the page itself: their headers are not boxes of the flow, and the lines that
 // part them are not lines of it. The lanes question's answer says which texts head them; with none, they are read from
 // the lines along their edges. It returns the shapes that are left.
@@ -967,8 +981,20 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 		}
 		return false
 	}
-	b.heads = beside(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), past[1], past[0])
-	own := b.lanesSaidOr(lanesOf(b.heads, past[1], past[0], parted), past[1], past[0])
+	laid := b.laidHeads()
+	b.heads = beside(append(append(pageHeads(shapes, reached), cellHeads(b.page.Cells, in)...), laid...), past[1], past[0])
+	var mine []*head
+	for _, h := range b.heads {
+		if !slices.Contains(laid, h) {
+			mine = append(mine, h)
+		}
+	}
+	read := append(lanesOf(mine, past[1], past[0], parted), lanesOf(laid, past[1], past[0], nil)...)
+	lanes := b.lanesSaidOr(read, past[1], past[0])
+	if !b.picked { // the layout's lanes are made once the boxes are, from where they stand
+		lanes = slices.DeleteFunc(lanes, func(l *lane) bool { return slices.Contains(laid, l.by) })
+	}
+	own := lanes
 	if len(own) == 0 {
 		return shapes
 	}
@@ -1198,14 +1224,12 @@ func (b *building) walk() {
 
 	var laid []*head
 	left, top := 0.0, 0.0
-	if len(b.nodes) > 0 && !b.page.Document {
+	if len(b.nodes) > 0 && !b.picked {
 		left, top = math.Inf(1), math.Inf(1)
 		for _, n := range b.nodes {
 			left, top = math.Min(left, n.box.Centre().X), math.Min(top, n.box.Centre().Y)
 		}
-		for i := range b.page.BackdropTexts {
-			laid = append(laid, &head{box: b.page.BackdropTexts[i].Box, text: b.page.BackdropTexts[i].Text})
-		}
+		laid = b.laidHeads()
 	}
 	b.bands = append(lanesOf(laid, left, top, nil), b.bands...)
 	for _, l := range b.bands { // a lane that others are within is said through them
