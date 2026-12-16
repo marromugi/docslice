@@ -4,6 +4,13 @@ import { clampZoom } from "./clampZoom";
 import type { Point, UsePageZoom } from "./type";
 
 const step = 1.25;
+/** Pixels a wheel's line is taken for, as browsers scroll one. */
+const linePixels = 16;
+
+/** The scale of a Safari gesture event: how far apart the fingers are now, against when they were put down. */
+function gestureScale(event: Event): number | null {
+  return "scale" in event && typeof event.scale === "number" ? event.scale : null;
+}
 
 /** How wide the page's picture is drawn in its pane, from the pane's width up, changed with the bar's buttons, the
  * keys + - 0, ctrl or ⌘ with the wheel (a trackpad's pinch), or a pinch of two fingers on the picture. Another page
@@ -11,6 +18,8 @@ const step = 1.25;
 export function usePageZoom(picture: string): UsePageZoom {
   const view = useRef<HTMLElement | null>(null);
   const stage = useRef<HTMLElement | null>(null);
+  // The scale of the Safari gesture going on when it last zoomed the picture.
+  const gesture = useRef(1);
   const [zoom, setZoom] = useState({ picture, scale: 1 });
   if (zoom.picture !== picture) setZoom({ picture, scale: 1 });
   const scale = zoom.picture === picture ? zoom.scale : 1;
@@ -65,11 +74,30 @@ export function usePageZoom(picture: string): UsePageZoom {
       const onWheel = (event: WheelEvent) => {
         if (!event.ctrlKey && !event.metaKey) return;
         event.preventDefault();
-        zoomTo(scale * Math.exp(-event.deltaY / 200), { x: event.clientX, y: event.clientY });
+        const by = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? linePixels : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientHeight : 1;
+        zoomTo(scale * Math.exp((-event.deltaY * by) / 200), { x: event.clientX, y: event.clientY });
+      };
+      // Safari pinches with gesture events, not the wheel, and zooms the whole window unless they are stopped.
+      const onGestureStart = (event: Event) => {
+        event.preventDefault();
+        gesture.current = 1;
+      };
+      const onGestureChange = (event: Event) => {
+        event.preventDefault();
+        const now = gestureScale(event);
+        if (now === null || !("clientX" in event) || !("clientY" in event)) return;
+        const { clientX, clientY } = event;
+        if (typeof clientX !== "number" || typeof clientY !== "number") return;
+        zoomTo((scale * now) / gesture.current, { x: clientX, y: clientY });
+        gesture.current = now;
       };
       element.addEventListener("wheel", onWheel, { passive: false });
+      element.addEventListener("gesturestart", onGestureStart);
+      element.addEventListener("gesturechange", onGestureChange);
       return () => {
         element.removeEventListener("wheel", onWheel);
+        element.removeEventListener("gesturestart", onGestureStart);
+        element.removeEventListener("gesturechange", onGestureChange);
       };
     },
     stageRef: (element) => {

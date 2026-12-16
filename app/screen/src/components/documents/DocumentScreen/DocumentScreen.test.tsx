@@ -684,11 +684,16 @@ function zoomed() {
   return said;
 }
 
-/** Turns the wheel over the page's pane by deltaY, with ctrl held when ctrl is true. */
+/** The element that scrolls the page's picture. */
+function pane() {
+  const element = screen.getByRole("group", { name: "The page, to draw boxes on" }).parentElement;
+  if (element === null) throw new Error("the picture has no pane");
+  return element;
+}
+
+/** Turns the wheel over the page's pane by deltaY, in pixels, with ctrl held when ctrl is true. */
 function wheel(deltaY: number, ctrl: boolean) {
-  const pane = screen.getByRole("group", { name: "The page, to draw boxes on" }).parentElement;
-  if (pane === null) throw new Error("the picture has no pane");
-  fireEvent.wheel(pane, { deltaY, ctrlKey: ctrl, clientX: 50, clientY: 50 });
+  fireEvent.wheel(pane(), { deltaY, ctrlKey: ctrl, clientX: 50, clientY: 50 });
 }
 
 it("zooms the page from its pane's width to eight times it, by the bar, the keys and ctrl with the wheel, and starts the page again at its pane's width", async () => {
@@ -715,6 +720,15 @@ it("zooms the page from its pane's width to eight times it, by the bar, the keys
   expect(zoomed()).toBe("200%");
   fireEvent.keyDown(stage(), { key: "0" });
   expect(zoomed()).toBe("100%");
+  // A wheel that counts in lines, as Firefox's does with a mouse, of 16 pixels each.
+  fireEvent.wheel(pane(), { deltaY: (-200 * Math.log(2)) / 16, deltaMode: 1, ctrlKey: true, clientX: 50, clientY: 50 });
+  expect(zoomed()).toBe("200%");
+  fireEvent.keyDown(stage(), { key: "0" });
+  // Safari's pinch, its fingers twice as far apart and then three times as far as when they were put down.
+  fireEvent(pane(), new Event("gesturestart", { cancelable: true }));
+  for (const scale of [2, 3]) fireEvent(pane(), Object.assign(new Event("gesturechange", { cancelable: true }), { scale, clientX: 50, clientY: 50 }));
+  expect(zoomed()).toBe("300%");
+  fireEvent.keyDown(stage(), { key: "0" });
 
   for (let i = 0; i < 12; i += 1) fireEvent.click(bar.getByRole("button", { name: "Zoom in" }));
   expect(zoomed()).toBe("800%");
@@ -743,6 +757,46 @@ it("keeps where a box began on the picture when the picture is zoomed while it i
 
   await screen.findByRole("button", { name: "Box A, ?" });
   expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "?", at: [0.1, 0.1, 0.4, 0.4], said: "" }] }]]);
+});
+
+it("scrolls the pane while a box is drawn at its edge, the box following, but not for a press near the edge", async () => {
+  await openWith();
+  const picture = stage();
+  const view = pane();
+  // A pane 100 pixels square at the screen's top left, over a picture twice as wide that it scrolls up to 100 pixels.
+  let left = 0;
+  Object.defineProperty(view, "clientWidth", { value: 100 });
+  Object.defineProperty(view, "clientHeight", { value: 100 });
+  Object.defineProperty(view, "scrollTop", { get: () => 0, set: () => undefined });
+  Object.defineProperty(view, "scrollLeft", {
+    get: () => left,
+    set: (to: number) => {
+      left = Math.min(Math.max(to, 0), 100);
+    },
+  });
+  view.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 100 });
+  picture.getBoundingClientRect = () => DOMRect.fromRect({ x: -left, y: 0, width: 200, height: 100 });
+
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 1, clientX: 90, clientY: 50 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 99, clientY: 55 });
+  await new Promise((done) => setTimeout(done, 100));
+  expect(left).toBe(0);
+  fireEvent.keyDown(picture, { key: "Escape" });
+
+  fireEvent.pointerDown(picture, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 50, clientY: 50 });
+  fireEvent.pointerMove(picture, { pointerId: 1, clientX: 99, clientY: 59 });
+  await waitFor(() => {
+    expect(left).toBe(100);
+  });
+  // The box being drawn reaches the point of the picture now under the pointer.
+  await waitFor(() => {
+    expect(screen.getByRole("group", { name: "Boxes drawn" }).lastElementChild?.getAttribute("style")).toMatch(/width: 89\.5%/);
+  });
+  fireEvent.pointerUp(picture, { pointerId: 1, clientX: 99, clientY: 59 });
+
+  await screen.findByRole("button", { name: "Box A, ?" });
+  expect(changes()).toEqual([["POST", { page: 1, boxes: [{ kind: "?", at: [0.1, 0.2, 0.895, 0.39], said: "" }] }]]);
 });
 
 it("zooms the page with two fingers spread on it, ending the box the first began", async () => {
