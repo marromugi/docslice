@@ -978,12 +978,24 @@ func (b *building) ownLanes(shapes []*model.Shape, reached map[string]bool, in f
 			heading[id] = true
 		}
 	}
+	same := func(p, q model.Box) bool {
+		return math.Abs(p.X-q.X) <= samePx && math.Abs(p.Y-q.Y) <= samePx && math.Abs(p.W-q.W) <= samePx && math.Abs(p.H-q.H) <= samePx
+	}
+	under := map[string]bool{} // a shape with no text laid exactly under a header is part of it, as it is of a box
+	for _, s := range shapes {
+		for _, h := range shapes {
+			if s.Text == "" && heading[h.ID] && h.Text != "" && same(s.Box, h.Box) {
+				under[s.ID] = true
+			}
+		}
+	}
 	var left []*model.Shape
 	for _, s := range shapes {
-		if !heading[s.ID] {
-			left = append(left, s)
-		} else {
+		switch {
+		case heading[s.ID]:
 			b.headed = append(b.headed, s)
+		case !under[s.ID]:
+			left = append(left, s)
 		}
 	}
 	var links []*model.Line

@@ -2,6 +2,7 @@ package flow_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,5 +180,46 @@ func TestATextThatMayHeadALaneCanEndALine(t *testing.T) {
 	}
 	if number["開始"] == "" || !strings.Contains(q.Options[1].Value, number["開始"]+"-"+number["申請"]) {
 		t.Errorf("numbers %v, offered %q", number, q.Options[1].Value)
+	}
+}
+
+// A header drawn as a frame with no text and a text box laid exactly over it is one header: the lines question numbers
+// it once, whatever the lanes are answered.
+func TestAHeaderLaidOverAFrameIsNumberedOnce(t *testing.T) {
+	page := nestedLanesPage()
+	page.Lines = page.Lines[:2]
+	var shapes []model.Shape
+	for _, s := range page.Shapes {
+		if s.Group == "g" {
+			frame := s
+			frame.ID, frame.Text = s.ID+"f", ""
+			shapes = append(shapes, frame)
+		}
+		shapes = append(shapes, s)
+	}
+	page.Shapes = shapes
+	count := func(answers map[string]string) (int, string) {
+		q := linesQuestion(build(t, page, answers))
+		if q == nil {
+			t.Fatalf("%v: lines not asked", answers)
+		}
+		return len(q.Texts), q.Options[1].Value
+	}
+	n, offered := count(nil)
+	for _, lanes := range []string{"lanes=1 2 3 4 5 6", "lanes=-"} {
+		if m, o := count(map[string]string{flow.LanesKey: lanes}); m != n || o != offered {
+			t.Errorf("%s: %d numbered offering %q, want %d offering %q", lanes, m, o, n, offered)
+		}
+	}
+	if got := mermaidOf(build(t, page, map[string]string{flow.LanesKey: "lanes=1 2 3 4 5 6"})); strings.Contains(got, `[" "]`) {
+		t.Errorf("a frame under a header is an empty box:\n%s", got)
+	}
+}
+
+func TestALinesAnswerEndingAtALaneHeaderIsRefused(t *testing.T) {
+	page := nestedLanesPage()
+	f := build(t, page, map[string]string{flow.LanesKey: "lanes=1 2 3 4 5 6", flow.LinesKey: "lines=1>3 3>5"})
+	if f.Refused[flow.LinesKey] == "" || slices.Contains(f.Applied, flow.LinesKey) {
+		t.Errorf("refused %q, applied %v", f.Refused[flow.LinesKey], f.Applied)
 	}
 }

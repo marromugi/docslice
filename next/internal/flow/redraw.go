@@ -151,7 +151,14 @@ func (b *building) redraw(picks []pick) bool {
 		return false
 	}
 	lines, why := readLines(given, len(picks))
-	if lines == nil {
+	for _, w := range lines {
+		for _, k := range []int{w.from, w.to} {
+			if p := picks[k-1]; why == "" && p.text != nil && slices.Contains(b.headed, p.text) {
+				why = fmt.Sprintf("%d heads a lane, and a line does not end at a lane's header", k)
+			}
+		}
+	}
+	if why != "" {
 		b.refused[LinesKey] = why
 		return false
 	}
