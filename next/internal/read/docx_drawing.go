@@ -226,6 +226,9 @@ func (b *docxBody) thing(el *ooxml.Node, a *docxAnchor, box model.Box, xf *ooxml
 		l.shape = &model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: group}
 		if el.Local == "chart" || el.Within(ooxml.C, "chart") != nil {
 			l.shape.Geometry = "chart"
+			if b.charts != nil {
+				l.shape.Chart, l.shape.Plot = b.charts(el)
+			}
 		}
 	case ooxml.IsLineGeometry(geometry) || el.Child("cNvCnPr") != nil:
 		ln := ooxml.LineOf(el, sp, xf, geom, id, box, geometry, group)

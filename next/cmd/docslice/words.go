@@ -23,9 +23,12 @@ type line struct {
 // raised are the marks the reader of a file puts around raised, lowered, bold and underlined letters; they are no part of the text.
 var raised = regexp.MustCompile(`</?(?:su[pb]|b|u)>`)
 
-const kept = "○◯◎△▲●■□☐☑✓✔%"
+// signs stand for what a file says without words: a circle around a choice, a filled cell.
+const signs = "○◯◎△▲●■□☐☑✓✔"
 
-// plainLine drops marks and spaces. In a source, a space between two Latin words parts nothing: else any sentence could be made of its words.
+const kept = signs + "%"
+
+// plainLine drops marks and spaces. In a source, a space between two Latin words, or a word and a number, parts nothing: else any sentence could be made of its words.
 func plainLine(s string, isSource bool) line {
 	in := []rune(pytext.NFKC(html.UnescapeString(raised.ReplaceAllString(s, ""))))
 	digit := func(i int) bool { return i >= 0 && i < len(in) && unicode.IsDigit(in[i]) }
@@ -42,7 +45,8 @@ func plainLine(s string, isSource bool) line {
 			onlySpace = onlySpace && r == ' '
 			continue
 		}
-		if isSource && parted && onlySpace && latin(last) && latin(r) {
+		parted = parted || strings.ContainsRune(signs, r) || strings.ContainsRune(signs, last)
+		if isSource && parted && onlySpace && latin(last) && latin(r) && !(unicode.IsDigit(last) && unicode.IsDigit(r)) {
 			parted = false
 		}
 		l.runes, l.cut = append(l.runes, unicode.ToLower(r)), append(l.cut, parted)
@@ -143,6 +147,9 @@ func (v *view) texts() []place {
 	for i, s := range v.shapes {
 		if v.in(s.Box) {
 			out = append(out, place{fmt.Sprintf("%s 図形 %d", v.at(s.Box), i+1), s.Text})
+			for _, t := range s.Plot.Texts() {
+				out = append(out, place{fmt.Sprintf("%s 図形 %d", v.at(s.Box), i+1), t})
+			}
 		}
 	}
 	return out
@@ -262,7 +269,7 @@ var (
 func passagesOf(text string) []passage {
 	var out []passage
 	var now, here []string
-	fromPicture, herePicture, fence, chart := false, false, false, false
+	fromPicture, herePicture, fence, chart, since := false, false, false, false, 0
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
 		here, herePicture = now, fromPicture
@@ -273,20 +280,20 @@ func passagesOf(text string) []passage {
 			}
 			read := all[0][1] != "from"
 			if strings.TrimSpace(document.Comment.ReplaceAllString(l, "")) == "" {
-				now, fromPicture = marks, read
+				now, fromPicture, since = marks, read, i+1
 				continue
 			}
 			here, herePicture = marks, read
 		}
 		l = strings.TrimSpace(document.Comment.ReplaceAllString(l, ""))
-		if l == "" && fromPicture && len(out) > 0 && out[len(out)-1].kind == picture && out[len(out)-1].line == i {
+		if l == "" && fromPicture && !fence && len(out) > 0 && out[len(out)-1].kind == picture && out[len(out)-1].line >= since {
 			now, fromPicture = nil, false // what is read from a picture ends at the first empty line: nothing after it goes unheld
 		}
 		add := func(t string, k kind) {
 			if len(plainLine(t, false).runes) == 0 {
 				return
 			}
-			if herePicture && k != heading {
+			if herePicture && (k != heading || chart) {
 				k = picture
 			}
 			out = append(out, passage{t, i + 1, k, here})
@@ -461,6 +468,19 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 				order = append(order, s.row)
 			}
 			rows[s.row] = append(rows[s.row], fmt.Sprintf("%s「%s」", s.name, text))
+		}
+	}
+	for i, shape := range v.shapes { // a chart is told of once, with what of it is left out
+		var out []string
+		texts := shape.Plot.Texts()
+		for _, t := range texts {
+			if l := plainLine(t, false); len(l.runes) > 0 && times(l, spot{box: shape.Box, shape: i + 1}, true) == 0 {
+				out = append(out, t)
+			}
+		}
+		if len(out) > 0 {
+			few := out[:min(8, len(out))]
+			none = append(none, fmt.Sprintf("p%d %s（グラフ p%ds%d） 題名、項目、値 %d 個のうち %d 個「%s」", v.page.Number, v.at(shape.Box), v.page.Number, i+1, len(texts), len(out), strings.Join(few, "」「")))
 		}
 	}
 	sort.Ints(order)

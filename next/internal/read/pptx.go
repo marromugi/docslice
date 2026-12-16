@@ -70,7 +70,7 @@ func (p *pptx) Page(number int) (pg *model.Page, err error) {
 		master = z.RelsOf(layout).First("slideMaster")
 	}
 	size := pres.Child("sldSz")
-	s := &slide{pg: &model.Page{Number: number, Width: float64(ooxml.Int(size.Must("cx"))) / ooxml.EMU, Height: float64(ooxml.Int(size.Must("cy"))) / ooxml.EMU}}
+	s := &slide{z: z, rels: rels, pg: &model.Page{Number: number, Width: float64(ooxml.Int(size.Must("cx"))) / ooxml.EMU, Height: float64(ooxml.Int(size.Must("cy"))) / ooxml.EMU}}
 	tree := z.Tree(part).Within(ooxml.P, "spTree")
 	s.images = imageNames(rels)
 	s.looks = slideLooks(z, part, master)
@@ -94,6 +94,8 @@ func (p *pptx) Page(number int) (pg *model.Page, err error) {
 
 // slide gathers one slide's materials.
 type slide struct {
+	z      *ooxml.Zip
+	rels   ooxml.Rels
 	pg     *model.Page
 	images map[string]string
 	looks  *looks
@@ -144,7 +146,11 @@ func (s *slide) frame(el *ooxml.Node, m ooxml.Map, top, id string) {
 	}
 	tbl := el.Within(ooxml.A, "tbl")
 	if tbl == nil {
-		s.pg.Shapes = append(s.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top})
+		one := model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top}
+		if part, ok := s.rels.Chart(el); ok {
+			one.Geometry, one.Chart, one.Plot = "chart", part, plotOf(s.z, part)
+		}
+		s.pg.Shapes = append(s.pg.Shapes, one)
 		return
 	}
 	s.pg.Tables = append(s.pg.Tables, model.Table{Box: box, Rows: tableRows(tbl), Looks: s.looks.table(tbl), ID: id})

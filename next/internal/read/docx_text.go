@@ -174,6 +174,7 @@ type docxBody struct {
 	ids    map[string]int // how many times an id was given
 	images map[string]string
 	unid   unnamed
+	charts func(el *ooxml.Node) (string, *model.Plot) // the part a frame's chart is in, and what it is drawn from; nil where none is read
 }
 
 // within is what holds the blocks being read.

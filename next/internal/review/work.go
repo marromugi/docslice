@@ -1,6 +1,7 @@
 // Package review keeps what a person and an agent say to each other of a document, in the document's work folder:
 //
 //	WORK/pages.json                 the file's pages, and where things lie on them
+//	WORK/document.md               the pages' documents as one
 //	WORK/pN/page.png                how page N looks
 //	WORK/pN/document.md             what the agent wrote of it
 //	WORK/pN/document.comments.json  what the person said of that; only the screen writes it
@@ -50,6 +51,9 @@ func (w Work) Picture(page int) string { return filepath.Join(w.Dir(page), "page
 
 // Document is what was written of a page.
 func (w Work) Document(page int) string { return filepath.Join(w.Dir(page), "document.md") }
+
+// Whole is the documents of all pages as one.
+func (w Work) Whole() string { return filepath.Join(string(w), "document.md") }
 
 func (w Work) pages() string { return filepath.Join(string(w), "pages.json") }
 

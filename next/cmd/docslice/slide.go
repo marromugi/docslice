@@ -179,7 +179,30 @@ const shapeLegend = "## 図形と線\n" +
 	"shape は図形の種類で、text は枠も塗りも描かない文字。group はファイルのグループの番号。in は、範囲の全部が入る図形の id（小さい順）。\n" +
 	"fill（塗り）、line（枠線）、color（文字の色）、link は、その図形自身に記録がある時だけ付く。黒い文字は色を書かない。\n" +
 	"type=\"comment\" は、at のセルに付いたコメントやメモ。絵では、そのセルの右上の赤い三角だけが見える。shape の image は、塗りに使った画像。\n" +
+	"chart はグラフで、中身はファイルに残っている題名、軸の題名、系列ごとの「項目: 値」。項目と値が無ければ、ファイルに残っていない。\n" +
 	"線の from / to が ? の端は、つながりの記録がファイルに無い。near はその端に近い図形と、その辺までの距離。arrow は矢じりのある端。from-mark / to-mark は、その端に付いた丸（oval）かひし形（diamond）で、矢じりではない。from-at / to-at は、その端があるセル（境目にあれば両側）。"
+
+// plotted writes what a chart is drawn from.
+func plotted(p *model.Plot) string {
+	var b strings.Builder
+	if p.Title != "" {
+		b.WriteString("    <title>" + esc(p.Title) + "</title>\n")
+	}
+	for _, a := range p.Axes {
+		b.WriteString("    <axis>" + esc(a) + "</axis>\n")
+	}
+	for _, s := range p.Series {
+		fmt.Fprintf(&b, "    <series%s>", attr("type", s.Kind)+attr("name", s.Name))
+		for i, pt := range s.Points {
+			if i > 0 {
+				b.WriteString(" | ")
+			}
+			b.WriteString(strings.Trim(esc(pt[0])+": "+esc(pt[1]), ": "))
+		}
+		b.WriteString("</series>\n")
+	}
+	return b.String()
+}
 
 // markup writes each shape and line with what the file records of it.
 func (v *view) markup() string {
@@ -195,7 +218,9 @@ func (v *view) markup() string {
 		name, attrs := "shape", ""
 		switch {
 		case v.shapes[u.n-1].Kind == model.KindPicture:
-			name, attrs = "picture", attr("image", u.image)
+			if name, attrs = "picture", attr("image", u.image); v.shapes[u.n-1].Geometry == "chart" {
+				name, attrs = "chart", ""
+			}
 		case u.shape == "":
 			name = "text"
 		case u.shape != "shape":
@@ -217,7 +242,9 @@ func (v *view) markup() string {
 		}
 		attrs += attr("group", u.group) + attr("in", strings.Join(in, ",")) + lookAttrs(u.look)
 		fmt.Fprintf(&b, `  <%s id="%d" at="%s" %s%s`, name, u.n, v.at(u.box), place(u.box), attrs)
-		if u.text == "" {
+		if plot := v.shapes[u.n-1].Plot; plot != nil {
+			b.WriteString(">\n" + plotted(plot) + "  </chart>\n")
+		} else if u.text == "" {
 			b.WriteString("/>\n")
 		} else {
 			b.WriteString(">" + esc(u.text) + "</" + name + ">\n")

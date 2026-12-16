@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marromugi/docslice/internal/draw"
 	"github.com/marromugi/docslice/internal/model"
@@ -24,9 +25,9 @@ docslice extract FILE PAGE [RANGE] [--filled SHEET] [-o OUT]        the lines th
 docslice find FILE TEXT                         where a text is, in the whole file
 docslice check FILE DOC.md [--pages 1-3] [--filled SHEET]           where the document and the file differ
 docslice render DOC.md -o DIR                   the document, or a part of one, and each of its Mermaid charts as a PNG
-docslice join DOC.md... -o OUT.md               the documents of the pages as one, notes numbered anew, with their pictures
+docslice join WORK                              the documents of the pages as one, WORK/document.md, notes numbered anew, with their pictures
 docslice ask DOC.md LINES QUESTION [--option X]...   ask the person of lines 4 or 4-6 of the document, or of all of it (0)
-docslice comments WORK                          what the person said that has no answer yet
+docslice comments WORK [--wait]                 what the person said that has no answer yet; with --wait, once there is any
 docslice answer DOC.md N done|kept|asked [TEXT]      what was done about comment N, for that person
 docslice rules                                  the user's standing rules: the nearest DOCSLICE.md
 docslice doctor                                 which outside programs are here, and what can be drawn with them
@@ -44,7 +45,7 @@ func parse(argv []string) said {
 	s := said{flags: map[string]bool{}, values: map[string]string{}}
 	for i := 0; i < len(argv); i++ {
 		switch a := argv[i]; a {
-		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed":
+		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait":
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
 			if i++; i >= len(argv) {
@@ -202,12 +203,11 @@ func main() {
 		render(s.places[0], s.values["-o"])
 	case "join":
 		need(1)
-		if s.values["-o"] == "" {
-			fail(fmt.Errorf("join needs -o OUT.md"))
-		}
-		if err := join(s.values["-o"], s.places); err != nil {
+		out, err := joinPages(review.Work(s.places[0]))
+		if err != nil {
 			fail(err)
 		}
+		fmt.Println(out)
 	case "ask":
 		need(3)
 		n, err := review.Ask(s.places[0], s.places[1], strings.Join(s.places[2:], " "), s.options)
@@ -217,7 +217,12 @@ func main() {
 		fmt.Printf("質問 %d\n", n)
 	case "comments":
 		need(1)
-		fmt.Print(must(review.Work(s.places[0]).Unanswered()))
+		said, n, err := review.Work(s.places[0]).Unanswered()
+		for s.flags["--wait"] && err == nil && n == 0 {
+			time.Sleep(time.Second)
+			said, n, err = review.Work(s.places[0]).Unanswered()
+		}
+		fmt.Print(must(said, err))
 	case "answer":
 		need(3)
 		if err := review.Answer(s.places[0], s.places[1], s.places[2], strings.Join(s.places[3:], " ")); err != nil {

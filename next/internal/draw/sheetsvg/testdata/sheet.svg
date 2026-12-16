@@ -12,7 +12,7 @@
 <text x="35.0" y="19.3" font-size="18.67" fill="#FF0000" text-anchor="middle" font-weight="bold" xml:space="preserve">見出し</text>
 </svg>
 <svg x="0.0" y="0.0" width="1048542.0" height="40.0" viewBox="0.0 0.0 1048542.0 40.0" overflow="hidden">
-<text x="155.0" y="35.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">2023-03-15</text>
+<text x="155.0" y="35.8" font-size="14.67" fill="#000000" text-anchor="end" xml:space="preserve">2023/3/15</text>
 </svg>
 <svg x="158.0" y="0.0" width="64.0" height="40.0" viewBox="158.0 0.0 64.0 40.0" overflow="hidden">
 <text x="161.0" y="-35.6" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">A long l</text>
@@ -23,7 +23,7 @@
 <text x="161.0" y="36.4" font-size="12.00" fill="#0000FF" text-anchor="start" xml:space="preserve">there</text>
 </svg>
 <g transform="rotate(-45 35.0 50.0)">
-<text x="3.0" y="55.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve">Rich text</text>
+<text x="3.0" y="55.8" font-size="14.67" fill="#000000" text-anchor="start" xml:space="preserve"><tspan fill="#000000" font-weight="bold">Rich </tspan><tspan fill="#000000" font-weight="normal">text</tspan></text>
 </g>
 <svg x="70.0" y="40.0" width="88.0" height="20.0" viewBox="70.0 40.0 88.0 20.0" overflow="hidden">
 <text x="131.6" y="41.0" font-size="14.67" fill="#000000" writing-mode="vertical-rl" text-anchor="start" xml:space="preserve">縦</text>

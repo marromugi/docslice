@@ -60,12 +60,52 @@ type Shape struct {
 	Image     string // for a picture: the name of the image file it shows; the same name is the same image
 	Crop      *Crop  // for a picture: what is cut off its image; nil when nothing is, or when it was not read
 	Chart     string // for a chart: its part of the file; "" for a chartex one
+	Plot      *Plot  // for a chart: what it is drawn from; nil when the file does not keep it, or for anything else
 	Shows     string // for a linked picture: the range of cells it shows, with its sheet's page number (p2「素材」の $5:$5)
 	Turned    *Box   // the box it covers once turned by its rotation; nil when it is not turned
 	Tip       *Point // for a callout: where its tail ends; nil for a shape with no tail, or one that ends inside its box
 	Stroke    *Line  // the line it draws, for an open freeform or a block arrow; a flow reads it as a line when it holds no text
 	Guessed   bool   // the box was worked out from the file, not found on the drawn page
 	Look      *Look  // nil when it was not read
+}
+
+// Plot is what a chart is drawn from, as the file keeps it.
+type Plot struct {
+	Title  string
+	Axes   []string // the titles of its axes
+	Series []Series
+}
+
+// Series is one series of a chart.
+type Series struct {
+	Kind   string // bar, line, pie, ... as the file names it
+	Name   string
+	Points [][2]string // the category, then the value; for a scatter chart x, then y
+}
+
+// Texts are all the words and numbers of the chart.
+func (p *Plot) Texts() []string {
+	if p == nil {
+		return nil
+	}
+	out, seen := []string{}, map[string]bool{"": true}
+	add := func(s string) {
+		if !seen[s] {
+			out, seen[s] = append(out, s), true
+		}
+	}
+	add(p.Title)
+	for _, a := range p.Axes {
+		add(a)
+	}
+	for _, s := range p.Series {
+		add(s.Name)
+		for _, pt := range s.Points {
+			add(pt[0])
+			add(pt[1])
+		}
+	}
+	return out
 }
 
 // Crop is the part of an image cut off at each side, as a share of its width or height.

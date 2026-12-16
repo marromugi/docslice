@@ -74,13 +74,13 @@ func TestWhatAPersonSaysIsKeptSentAndAnswered(t *testing.T) {
 	if _, err := Take(doc, []Comment{{From: 4, To: 99, Said: "x"}}); err == nil {
 		t.Error("lines the document does not have are taken")
 	}
-	if said, err := w.Unanswered(); err != nil || !strings.Contains(said, "無い") {
+	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "無い") {
 		t.Errorf("a draft is told of: %s %v", said, err)
 	}
 	if n, err := w.Send(); err != nil || n != 2 {
 		t.Fatalf("sent %d %v", n, err)
 	}
-	said, err := w.Unanswered()
+	said, _, err := w.Unanswered()
 	if err != nil || !strings.Contains(said, "コメント 1: 4-5 行目（p1s1, p1s2）\n- 選んだ文字: 増やす\n- コメント: 数を書く") || !strings.Contains(said, "コメント 2: 文書全体\n- コメント: 日付が無い") {
 		t.Errorf("told: %s %v", said, err)
 	}
@@ -94,7 +94,7 @@ func TestWhatAPersonSaysIsKeptSentAndAnswered(t *testing.T) {
 	if err != nil || len(all) != 3 || all[0].Result != "done" || all[0].Answer != "3 台と書いた" || all[2].ID != 3 || all[2].Sent {
 		t.Errorf("kept %v %v", all, err)
 	}
-	if said, _ := w.Unanswered(); !strings.HasPrefix(said, "# コメント 1 件") {
+	if said, _, _ := w.Unanswered(); !strings.HasPrefix(said, "# コメント 1 件") {
 		t.Errorf("one answered is told of again: %s", said)
 	}
 }
@@ -119,7 +119,7 @@ func TestAQuestionAskedBackIsAnswered(t *testing.T) {
 	if _, err := w.Send(); err != nil {
 		t.Fatal(err)
 	}
-	if said, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 3: コメント 1 への質問の答え\n- 元のコメント: 見やすく\n- 質問: どこが？\n- 答え: 表") {
+	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 3: コメント 1 への質問の答え\n- 元のコメント: 見やすく\n- 質問: どこが？\n- 答え: 表") {
 		t.Errorf("told: %s %v", said, err)
 	}
 }
@@ -145,7 +145,7 @@ func TestAQuestionOfTheAgentsIsAnswered(t *testing.T) {
 	if _, err := w.Send(); err != nil {
 		t.Fatal(err)
 	}
-	if said, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 1: 質問 1 の答え\n- 質問: どちらの費用？\n- 答え: 今年") {
+	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 1: 質問 1 の答え\n- 質問: どちらの費用？\n- 答え: 今年") {
 		t.Errorf("told: %s %v", said, err)
 	}
 }

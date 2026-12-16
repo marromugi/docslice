@@ -3,6 +3,7 @@ package sheetsvg
 import (
 	"math"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -24,6 +25,31 @@ type cell struct {
 	number          bool
 	holds           bool   // a value or a formula, whether or not it shows anything
 	image           string // the part of the image placed in it, or ""
+	runs            []run  // of the value, when they differ in font; else nil
+}
+
+// run is a piece of a cell's text, with the font it has of its own.
+type run struct {
+	text string
+	font *ooxml.Node
+}
+
+// runsOf returns the pieces of a string item.
+func runsOf(si *ooxml.Node) []run {
+	var out []run
+	for _, r := range si.Kids() {
+		switch r.Local {
+		case "t":
+			out = append(out, run{text: r.Text})
+		case "r":
+			text := ""
+			for _, t := range r.FindAll(ooxml.X, "t") {
+				text += t.Text
+			}
+			out = append(out, run{text, r.Child("rPr")})
+		}
+	}
+	return out
 }
 
 // at returns item i of a list the styles hold, or fails saying what is missing.
@@ -133,21 +159,10 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 	from1904, _ := z.Tree("xl/workbook.xml").Find(ooxml.X, "workbookPr").Attr("date1904")
 	epoch := numfmt.Epoch(from1904 == "1")
 	images := z.CellImages()
-	var shared []string
+	var shared [][]run
 	if z.Has("xl/sharedStrings.xml") {
 		for _, si := range z.Tree("xl/sharedStrings.xml").Children {
-			text := ""
-			for _, r := range si.Children {
-				switch r.Local {
-				case "t":
-					text += r.Text
-				case "r":
-					for _, t := range r.FindAll(ooxml.X, "t") {
-						text += t.Text
-					}
-				}
-			}
-			shared = append(shared, text)
+			shared = append(shared, runsOf(si))
 		}
 	}
 	ws := z.Tree(part)
@@ -194,18 +209,16 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 			t, typed := k.Attr("t")
 			number := !typed || t == "n"
 			style := ooxml.Int(k.AttrOr("s", "0"))
-			val := ""
+			val, parts := "", []run(nil)
 			switch {
 			case t == "s" && v != nil:
 				i := ooxml.Int(v.Text)
 				if i < 0 || i >= len(shared) {
 					ooxml.Fail("the workbook has no shared string %d", i)
 				}
-				val = shared[i]
+				parts = shared[i]
 			case t == "inlineStr":
-				for _, tt := range k.All(ooxml.X, "t") {
-					val += tt.Text
-				}
+				parts = runsOf(k.Find(ooxml.X, "is"))
 			case v != nil && v.Text != "":
 				val = v.Text
 				if number {
@@ -220,12 +233,18 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 					}
 				}
 			}
+			for _, r := range parts {
+				val += r.text
+			}
+			if !slices.ContainsFunc(parts, func(r run) bool { return r.font != nil }) {
+				parts = nil
+			}
 			holds := val != "" || number && v != nil && v.Text != "" || k.Find(ooxml.X, "f") != nil
 			image := images[k.AttrOr("vm", "")]
 			if image != "" {
 				val = ""
 			}
-			s.cells = append(s.cells, cell{r, ci, style, val, number, holds, image})
+			s.cells = append(s.cells, cell{r, ci, style, val, number, holds, image, parts})
 			if val != "" || image != "" || has(k, "s") {
 				s.lastRow, s.lastCol = max(s.lastRow, r), max(s.lastCol, ci)
 			}
@@ -501,6 +520,26 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 	if color == "" {
 		color = "#000000"
 	}
+	marks := func(font *ooxml.Node, color string) textRun {
+		return textRun{color: color, bold: font.Child("b") != nil, struck: font.Child("strike") != nil && font.Child("strike").AttrOr("val", "1") != "0",
+			underlined: font.Child("u") != nil && font.Child("u").AttrOr("val", "single") != "none"}
+	}
+	var each []textRun // the look of each character of the value
+	for _, r := range k.runs {
+		look := marks(font, color)
+		if r.font != nil {
+			own := sheetColorOr(r.font.Child("color"), c.th, "#000000")
+			if own == "" {
+				own = "#000000"
+			}
+			look = marks(r.font, own)
+		}
+		for range []rune(r.text) {
+			each = append(each, look)
+		}
+	}
+	own := marks(font, color)
+	drawn := 0 // how many characters of the value are in the lines so far
 	var lines []textLine
 	for _, seg := range strings.Split(value, "\n") {
 		pieces := []string{seg}
@@ -510,8 +549,15 @@ func (s *sheet) cellText(c *context, k cell, xf *ooxml.Node, x0, y0, x1, y1 floa
 			pieces = wrapped(seg, size, x1-x0-6)
 		}
 		for _, piece := range pieces {
-			lines = append(lines, textLine{text: piece, size: size, bold: font.Child("b") != nil, color: color, align: align, width: fitted})
+			n := len([]rune(piece))
+			l := textLine{text: piece, size: size, bold: own.bold, color: color, align: align, width: fitted, struck: own.struck, underlined: own.underlined}
+			if each != nil {
+				l.runs = runsAlike([]rune(piece), each[drawn:drawn+n])
+			}
+			drawn += n
+			lines = append(lines, l)
 		}
+		drawn++ // the line break
 	}
 	valign, ok := map[string]string{"top": "t", "center": "ctr", "bottom": "b"}[va]
 	if !ok {

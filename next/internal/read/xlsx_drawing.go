@@ -16,7 +16,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 		return
 	}
 	rels := x.z.RelsOf(dr)
-	d := &sheetDrawing{pg: pg, rels: rels, images: imageNames(rels), sheets: x.sheets(), looks: sheetLooks(x.z, dr)}
+	d := &sheetDrawing{z: x.z, pg: pg, rels: rels, images: imageNames(rels), sheets: x.sheets(), looks: sheetLooks(x.z, dr)}
 	for _, an := range ooxml.Chosen(x.z.Tree(dr)) {
 		if box, ok := place(an); ok {
 			for _, el := range ooxml.Chosen(an) {
@@ -28,6 +28,7 @@ func (x *xlsx) over(part string, pg *model.Page, place func(anchor *ooxml.Node) 
 
 // sheetDrawing gathers what lies over one sheet.
 type sheetDrawing struct {
+	z      *ooxml.Zip
 	pg     *model.Page
 	rels   ooxml.Rels
 	images map[string]string
@@ -99,7 +100,7 @@ func (d *sheetDrawing) thing(el *ooxml.Node, m ooxml.Map, top, id string, anchor
 		if ok {
 			geometry = "chart"
 		}
-		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part})
+		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Geometry: geometry, Chart: part, Plot: plotOf(d.z, part)})
 		return
 	case "pic":
 		d.pg.Shapes = append(d.pg.Shapes, model.Shape{ID: id, Box: box, Kind: model.KindPicture, Group: top, Image: imageOf(el, d.images), Crop: cropOf(el),

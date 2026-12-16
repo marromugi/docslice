@@ -320,10 +320,12 @@ func (b *book) number(val string, xf *ooxml.Node) string {
 		return shown
 	}
 	if longFraction.MatchString(val) { // 2.2799999999999998 in the file is 2.28 in the sheet
-		return strconv.FormatFloat(ooxml.Float(val), 'g', 15, 64)
+		return short(val)
 	}
 	return val
 }
+
+func short(val string) string { return strconv.FormatFloat(ooxml.Float(val), 'g', 15, 64) }
 
 // borderSides returns the style of each side a border rules.
 func borderSides(border *ooxml.Node) model.Sides {

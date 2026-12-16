@@ -61,6 +61,60 @@ type textLine struct {
 	color string
 	align string
 	width float64
+
+	struck, underlined bool
+	runs               []textRun // when its letters differ in look; else nil
+}
+
+// textRun is a part of a line with its own look.
+type textRun struct {
+	text                     string
+	color                    string
+	bold, struck, underlined bool
+}
+
+// runsAlike parts a line where the look of its letters changes.
+func runsAlike(text []rune, each []textRun) []textRun {
+	var out []textRun
+	for i, ch := range text {
+		if i == 0 || each[i] != each[i-1] {
+			out = append(out, each[i])
+		}
+		out[len(out)-1].text += string(ch)
+	}
+	return out
+}
+
+func decoration(struck, underlined bool) string {
+	said := strings.TrimSpace(map[bool]string{true: "underline"}[underlined] + map[bool]string{true: " line-through"}[struck])
+	if said == "" {
+		return ""
+	}
+	return ` text-decoration="` + said + `"`
+}
+
+// inner is what the text element of a line holds.
+func (l textLine) inner() string {
+	if l.runs == nil {
+		return escape(l.text)
+	}
+	out := ""
+	for _, r := range l.runs {
+		weight := ` font-weight="normal"`
+		if r.bold {
+			weight = bold
+		}
+		out += `<tspan fill="` + r.color + `"` + weight + decoration(r.struck, r.underlined) + `>` + escape(r.text) + `</tspan>`
+	}
+	return out
+}
+
+// own is the decoration of a line whose letters are all alike.
+func (l textLine) own() string {
+	if l.runs != nil {
+		return ""
+	}
+	return decoration(l.struck, l.underlined)
 }
 
 var anchors = map[string]string{"l": "start", "ctr": "middle", "r": "end"}
@@ -102,7 +156,7 @@ func emitLines(out *[]string, lines []textLine, box rect, valign string, vertica
 					fitted = ` textLength="` + f1(l.width) + `" lengthAdjust="spacingAndGlyphs"`
 				}
 				*out = append(*out, `<text x="`+f1(tx)+`" y="`+f1(cy+float64(s*0.98))+`" font-size="`+f2(s)+`" fill="`+l.color+`"`+
-					` text-anchor="`+anchor(l)+`"`+weight(l)+fitted+` xml:space="preserve">`+escape(l.text)+`</text>`)
+					` text-anchor="`+anchor(l)+`"`+weight(l)+fitted+l.own()+` xml:space="preserve">`+l.inner()+`</text>`)
 			}
 			cy += float64(s * 1.2)
 		}
@@ -120,7 +174,7 @@ func emitLines(out *[]string, lines []textLine, box rect, valign string, vertica
 				ty = box.y + box.h
 			}
 			*out = append(*out, `<text x="`+f1(cx-float64(s*0.6))+`" y="`+f1(ty)+`" font-size="`+f2(s)+`" fill="`+l.color+`"`+
-				` writing-mode="vertical-rl" text-anchor="`+anchor(l)+`"`+weight(l)+` xml:space="preserve">`+escape(l.text)+`</text>`)
+				` writing-mode="vertical-rl" text-anchor="`+anchor(l)+`"`+weight(l)+l.own()+` xml:space="preserve">`+l.inner()+`</text>`)
 		}
 		cx -= float64(s * 1.2)
 	}

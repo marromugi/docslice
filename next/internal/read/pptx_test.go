@@ -126,7 +126,7 @@ func pageOne() *model.Page {
 			{ID: "2", Box: title, Kind: model.KindShape, Text: "Quarterly  report", FrameOnly: true},
 			{ID: "3", Box: body, Kind: model.KindShape, Text: "Point one\nfirst\nsecond", FrameOnly: true},
 			{ID: "11", Box: box(96, 96, 96, 48), Kind: model.KindShape, Text: "In group", Geometry: "rect", Group: "10"},
-			{ID: "21", Box: box(500, 400, 300, 200), Kind: model.KindPicture},
+			{ID: "21", Box: box(500, 400, 300, 200), Kind: model.KindPicture, Geometry: "chart"},
 			{ID: "30", Box: box(840, 100, 200, 100), Kind: model.KindPicture, Image: "image1.png",
 				Turned: &model.Box{X: 828.3974596215561, Y: 56.698729810778076, W: 223.20508075688775, H: 186.60254037844385}},
 			{ID: "50", Box: box(0, 600, 300, 40), Kind: model.KindShape, Text: "Free text", Geometry: "rect", FrameOnly: true},

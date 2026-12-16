@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/marromugi/docslice/internal/document"
+	"github.com/marromugi/docslice/internal/review"
 )
 
 // fileLink is where Markdown or HTML names another file.
@@ -23,6 +24,24 @@ type joiner struct {
 	notes  int
 	copied map[string]string // what each file taken is called beside the joined document
 	taken  map[string]string // the file each of those names holds
+}
+
+// joinPages joins the documents of a work folder's pages, in the file's order, and returns where the whole is.
+func joinPages(w review.Work) (string, error) {
+	pages, err := w.Pages()
+	if err != nil {
+		return "", err
+	}
+	var docs []string
+	for _, p := range pages {
+		if _, err := os.Stat(w.Document(p.N)); err == nil {
+			docs = append(docs, w.Document(p.N))
+		}
+	}
+	if len(docs) == 0 {
+		return "", fmt.Errorf("%s に、ページの文書が無い", w)
+	}
+	return w.Whole(), join(w.Whole(), docs)
 }
 
 // join puts documents one after another. Notes are numbered anew through all of them, and a file whose name another has

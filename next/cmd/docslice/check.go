@@ -97,7 +97,11 @@ func (b book) words(mark string) []line {
 	if shape == 0 {
 		return v.sources()
 	}
-	return []line{plainLine(v.shapes[shape-1].Text, true)}
+	out := []line{plainLine(v.shapes[shape-1].Text, true)}
+	for _, t := range v.shapes[shape-1].Plot.Texts() {
+		out = append(out, plainLine(t, true))
+	}
+	return out
 }
 
 // worn says whether the words are the shape's own with those of shapes drawn over its edge or on it, a number in a circle for one, before or after them.
@@ -139,10 +143,11 @@ func (v *view) worn(shape int, says string) bool {
 	return made(says, over, false)
 }
 
-// report is what the file settles (places, copied, lines, unread) and what it does not (drawn, left, pictures, none, fewer).
+// report is what the file settles (places, copied, lines, unread) and what it does not (the rest).
 type report struct {
-	places, copied, lines, unread      []string
-	drawn, left, pictures, none, fewer []string
+	places, copied, lines, unread []string
+	drawn, left, pictures, signs  []string
+	none, fewer                   []string
 }
 
 func (r report) failed() int { return len(r.unread) + len(r.places) + len(r.copied) + len(r.lines) }
@@ -202,7 +207,11 @@ func judge(text, plain string, b book, pages, asked []int) report {
 			near = everywhere
 		}
 		away := foreign(p.text, near)
-		if len(away) == 0 {
+		words := slices.DeleteFunc(slices.Clone(away), func(s string) bool { return strings.Trim(s, signs) == "" })
+		if len(words) < len(away) {
+			r.signs = append(r.signs, at)
+		}
+		if away = words; len(away) == 0 {
 			continue
 		}
 		why := "ファイルに無い"
@@ -370,7 +379,7 @@ func check(file, doc, only string, filled []string) {
 		}
 	}
 	if only != "" {
-		lo, hi, ok := strings.Cut(only, "-")
+		lo, hi, ok := strings.Cut(strings.ReplaceAll(only, "p", ""), "-")
 		if !ok {
 			hi = lo
 		}
@@ -483,6 +492,7 @@ func check(file, doc, only string, filled []string) {
 	}
 	section("ファイルに両端の記録があって、図にも、両方の番号を付けた行にも無い線（意味のあるものなら足す）", r.left)
 	section("画像から読んだ文字（絵で確かめる）", r.pictures)
+	section("文書にあって、資料の文字には無い記号（丸や塗りを表したものか、絵で確かめる）", r.signs)
 	section("書き落とし: 資料のその場所の文字が、その場所を示した所に無い（位置と内容。意味のあるものなら足す）", r.none)
 	section("示した場所が広く、どれが抜けたか決まらないもの（出てくる数が資料より少ない）", r.fewer)
 	if r.failed() > 0 {

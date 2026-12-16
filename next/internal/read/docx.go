@@ -159,7 +159,10 @@ func (d *docx) read(l *docxLaid) {
 	if root.Space == strictW {
 		ooxml.Fail("the file is a Strict Open XML document, which is not read: save it in Word as an ordinary Word document (.docx)")
 	}
-	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels)}
+	b := &docxBody{styles: docxStyles{}, ids: map[string]int{}, images: imageNames(rels), charts: func(el *ooxml.Node) (string, *model.Plot) {
+		part, _ := rels.Chart(el)
+		return part, plotOf(z, part)
+	}}
 	if part := rels.First("styles"); part != "" {
 		b.styles = readStyles(z.Tree(part))
 	}

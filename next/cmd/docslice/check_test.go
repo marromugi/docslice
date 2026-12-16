@@ -118,3 +118,26 @@ func TestUnusedNamesThePlaceOfEachText(t *testing.T) {
 		}
 	}
 }
+
+func TestNumbersASpaceApartAreTwoNumbers(t *testing.T) {
+	if got := foreign("2024 年度に試した", []line{plainLine("※2　2024 年度に試した", true)}); len(got) > 0 {
+		t.Errorf("%q is taken for the file's own", got)
+	}
+}
+
+func TestAChartReadFromAPictureIsNotHeldAgainstTheFile(t *testing.T) {
+	parts := passagesOf("<!-- read-from-picture: p1 B7:K26 -->\n```mermaid\nflowchart LR\n  A[\"種まき\"] --> B[\"間引き\"]\n```\n\n後の文\n")
+	if len(parts) != 3 || parts[0].kind != picture || parts[1].kind != picture || parts[2].kind != body || len(parts[2].marks) > 0 {
+		t.Errorf("read as %+v", parts)
+	}
+}
+
+func TestASignIsToldOfAndItsWordsAreHeld(t *testing.T) {
+	source := []line{plainLine("検査 血液 尿", true)}
+	if got := foreign("○血液", source); len(got) != 1 || got[0] != "○" {
+		t.Errorf("foreign: %q", got)
+	}
+	if got := foreign("○血圧", source); len(got) != 2 {
+		t.Errorf("foreign: %q", got)
+	}
+}

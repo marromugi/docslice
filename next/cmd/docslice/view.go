@@ -338,6 +338,11 @@ func find(p *model.Page, word string) {
 		if has(s.Text) {
 			fmt.Printf("p%d %s 図形 %d 「%s」\n", p.Number, v.at(s.Box), i+1, flat(s.Text))
 		}
+		for _, t := range s.Plot.Texts() {
+			if has(t) {
+				fmt.Printf("p%d %s グラフ %d 「%s」\n", p.Number, v.at(s.Box), i+1, flat(t))
+			}
+		}
 	}
 	for _, t := range p.Tables {
 		for r, row := range t.Rows {

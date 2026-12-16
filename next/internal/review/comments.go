@@ -187,18 +187,18 @@ func (w Work) Send() (int, error) {
 	return n, nil
 }
 
-// Unanswered says the comments sent that nothing was done about yet, for the one who is to act on them.
-func (w Work) Unanswered() (string, error) {
+// Unanswered says the comments sent that nothing was done about yet, for the one who is to act on them, and how many.
+func (w Work) Unanswered() (said string, count int, err error) {
 	pages, err := w.Pages()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	out, n := "", 0
 	for _, p := range pages {
 		doc := w.Document(p.N)
 		all, err := Comments(doc)
 		if err != nil {
-			return "", err
+			return "", 0, err
 		}
 		var now []Comment
 		for _, m := range all {
@@ -209,15 +209,15 @@ func (w Work) Unanswered() (string, error) {
 		if len(now) > 0 {
 			asked, err := Questions(doc)
 			if err != nil {
-				return "", err
+				return "", 0, err
 			}
 			out, n = out+told(doc, now, all, asked), n+len(now)
 		}
 	}
 	if n == 0 {
-		return "# 返事をしていないコメントは無い\n", nil
+		return "# 返事をしていないコメントは無い\n", 0, nil
 	}
-	return fmt.Sprintf("# コメント %d 件\n%s", n, out), nil
+	return fmt.Sprintf("# コメント %d 件\n%s", n, out), n, nil
 }
 
 // Answer keeps what was done about a comment, for the person who wrote it.
