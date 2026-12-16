@@ -129,15 +129,15 @@ func TestDeleteKeepsTheRecordWhenTheFilesStay(t *testing.T) {
 	}
 }
 
-// breaksOff cancels the request once the document is looked up, as a page closed then does.
+// breaksOff cancels the request once the list is read, right before the files go, as a page closed then does.
 type breaksOff struct {
 	*store.Store
 	cancel context.CancelFunc
 }
 
-func (b breaksOff) Document(ctx context.Context, id int64) (store.Document, error) {
+func (b breaksOff) Documents(ctx context.Context) ([]store.Document, error) {
 	defer b.cancel()
-	return b.Store.Document(ctx, id)
+	return b.Store.Documents(ctx)
 }
 
 func TestDeleteFinishesWhenTheRequestBreaksOff(t *testing.T) {
@@ -146,5 +146,45 @@ func TestDeleteFinishesWhenTheRequestBreaksOff(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := New(dir, breaksOff{st, cancel}).Delete(ctx, doc.ID); err != nil || recorded(t, st) != 0 {
 		t.Errorf("Delete = %v, %d recorded; want the record gone with the files", err, recorded(t, st))
+	}
+}
+
+func TestDeleteRefusesAFolderAnotherDocumentUses(t *testing.T) {
+	for what, place := range map[string]func(doc store.Document, own string) (file, work string){
+		"its copy": func(doc store.Document, own string) (string, string) { return doc.File, filepath.Join(own, "work") },
+		"a WORK beside it": func(doc store.Document, own string) (string, string) {
+			return filepath.Join(own, "b.xlsx"), filepath.Join(filepath.Dir(doc.Work), "work2")
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			u, dir, st := uploads(t)
+			doc := addBook(t, u, "")
+			// The other document reaches the folder through a link, as /tmp does /private/tmp.
+			link := filepath.Join(t.TempDir(), "link")
+			if err := os.Symlink(dir, link); err != nil {
+				t.Fatal(err)
+			}
+			through := doc
+			through.File = filepath.Join(link, filepath.Base(filepath.Dir(doc.File)), "book.xlsx")
+			through.Work = filepath.Join(filepath.Dir(through.File), "work")
+			file, work := place(through, t.TempDir())
+			other, _, err := st.Register(context.Background(), file, work, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var used *InUseError
+			if err := u.Delete(context.Background(), doc.ID); !errors.As(err, &used) || used.By != other.Name {
+				t.Errorf("Delete: %v, want an InUseError naming %s", err, other.Name)
+			}
+			if _, err := os.Stat(doc.File); err != nil || recorded(t, st) != 2 {
+				t.Errorf("after the refusal: the copy %v, %d recorded; want both kept", err, recorded(t, st))
+			}
+			if err := u.Delete(context.Background(), other.ID); err != nil {
+				t.Fatalf("Delete the other: %v", err)
+			}
+			if err := u.Delete(context.Background(), doc.ID); err != nil || len(entries(t, dir)) != 0 {
+				t.Errorf("Delete once unused: %v, left %v", err, entries(t, dir))
+			}
+		})
 	}
 }

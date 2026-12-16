@@ -7,7 +7,7 @@ import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { DeleteDocumentProps } from "./type";
 
 /** A button that deletes a document, once a dialog has said what goes with it and the person has agreed. */
-export function DeleteDocument({ document, onDeleted }: DeleteDocumentProps) {
+export function DeleteDocument({ document, onChanged }: DeleteDocumentProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -19,10 +19,12 @@ export function DeleteDocument({ document, onDeleted }: DeleteDocumentProps) {
     setDeleting(false);
     if (!deleted.ok) {
       setFailure(writeFailureMessage(deleted, "delete the document"));
+      // A second Escape closes the dialog past onCancel; the failure is shown all the same.
+      if (dialog.current?.open === false) dialog.current.showModal();
       return;
     }
     dialog.current?.close();
-    onDeleted();
+    onChanged();
   };
 
   return (
@@ -32,7 +34,6 @@ export function DeleteDocument({ document, onDeleted }: DeleteDocumentProps) {
         tone="outline"
         aria-label={`Delete ${document.name}`}
         onClick={() => {
-          setFailure(undefined);
           dialog.current?.showModal();
         }}
       >
@@ -43,6 +44,11 @@ export function DeleteDocument({ document, onDeleted }: DeleteDocumentProps) {
         aria-label={`Delete ${document.name}?`}
         onCancel={(event) => {
           if (deleting) event.preventDefault();
+        }}
+        onClose={() => {
+          if (failure === undefined) return;
+          setFailure(undefined);
+          onChanged();
         }}
         className={clsx(
           // layout

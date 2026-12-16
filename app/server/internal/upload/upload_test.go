@@ -114,6 +114,8 @@ func TestAddRecordsTheFilesSHA256(t *testing.T) {
 // recorder records nothing but what Add is given.
 type recorder func(store.NewDocument)
 
+func (recorder) Documents(context.Context) ([]store.Document, error) { return nil, nil }
+
 func (recorder) Document(context.Context, int64) (store.Document, error) {
 	return store.Document{}, store.ErrNoDocument
 }
@@ -293,6 +295,8 @@ func TestAddLeavesNothingWhenRecordingFails(t *testing.T) {
 
 type failing struct{ doc store.Document }
 
+func (f failing) Documents(context.Context) ([]store.Document, error) { return nil, nil }
+
 func (f failing) Document(context.Context, int64) (store.Document, error) { return f.doc, nil }
 
 func (failing) Delete(context.Context, int64) error { return errors.New("database is locked") }
@@ -366,5 +370,17 @@ func TestFolderName(t *testing.T) {
 		if got := folderName(c.name, jst); got != c.want {
 			t.Errorf("folderName(%q) = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestAddTakesTheTwoWaysToWriteANameAsOne(t *testing.T) {
+	u, _, _ := uploads(t)
+	composed, apart := "\u30ac.xlsx", "\u30ab\u3099.xlsx"
+	first, _, err := u.Add(context.Background(), "", apart, bytes.NewReader(zipped(t, "xl/workbook.xml")))
+	if err != nil || first.Name != composed || filepath.Base(first.File) != composed {
+		t.Fatalf("Add(%+q) = %+q at %+q, %v; want it named %+q", apart, first.Name, first.File, err, composed)
+	}
+	if again, created, err := u.Add(context.Background(), "", composed, bytes.NewReader(zipped(t, "xl/workbook.xml"))); err != nil || created || again != first {
+		t.Errorf("Add(%+q) = %#v, %v, %v; want the first, false", composed, again, created, err)
 	}
 }

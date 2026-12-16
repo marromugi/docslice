@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/app/internal/upload"
@@ -419,4 +420,15 @@ func TestDeleteReportsAFailureWithoutItsCause(t *testing.T) {
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "permission") {
 		t.Errorf("status %d %q; want 500 without the cause", w.Code, w.Body.String())
 	}
+}
+
+func TestDeleteNamesTheDocumentThatUsesItsFolder(t *testing.T) {
+	a := uploadApp(t)
+	ct, sent := form(t, "file", "book.xlsx", workbook(t, "one"))
+	doc := decodeAdded(t, post(t, a.h, host, "/"+token+"/api/documents", ct, sent))
+	file, _ := doc["file"].(string)
+	if _, _, err := a.st.Register(context.Background(), file, t.TempDir(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "book.xlsx, also in the list, is kept with it; delete that one first")
 }

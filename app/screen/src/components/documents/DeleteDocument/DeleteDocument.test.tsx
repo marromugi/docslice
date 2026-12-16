@@ -10,7 +10,9 @@ beforeAll(() => {
     this.open = true;
   };
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    if (!this.open) return;
     this.open = false;
+    this.dispatchEvent(new Event("close"));
   };
 });
 
@@ -31,15 +33,15 @@ function show(document: Document) {
   const answers: ((r: Response) => void)[] = [];
   const fetch = vi.fn(() => new Promise<Response>((resolve) => answers.push(resolve)));
   vi.stubGlobal("fetch", fetch);
-  const onDeleted = vi.fn();
-  render(<DeleteDocument document={document} onDeleted={onDeleted} />);
+  const onChanged = vi.fn();
+  render(<DeleteDocument document={document} onChanged={onChanged} />);
   const answer = async (r: Response) => {
     await act(async () => {
       answers.shift()?.(r);
       await Promise.resolve();
     });
   };
-  return { fetch, answer, onDeleted };
+  return { fetch, answer, onChanged };
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
@@ -48,14 +50,14 @@ const ask = () => {
 };
 
 it("deletes nothing until the person agrees, and nothing when they cancel", () => {
-  const { fetch, onDeleted } = show(book);
+  const { fetch, onChanged } = show(book);
   expect(screen.queryByRole("dialog")).toBeNull();
   ask();
   expect(screen.getByRole("dialog", { name: "Delete book.xlsx?" }).textContent).toContain("The app's copy of the file and everything sliced from it will be deleted. This can't be undone.");
   fireEvent.click(button("Cancel"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
-  expect(onDeleted).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
 });
 
 it("says the person's own file stays where it is", () => {
@@ -65,7 +67,7 @@ it("says the person's own file stays where it is", () => {
 });
 
 it("asks the app once, holds the dialog while it works, then closes it and tells the list", async () => {
-  const { fetch, answer, onDeleted } = show(book);
+  const { fetch, answer, onChanged } = show(book);
   ask();
   fireEvent.click(button("Delete"));
   expect(fetch.mock.calls).toEqual([["api/documents/4", { method: "DELETE" }]]);
@@ -74,25 +76,41 @@ it("asks the app once, holds the dialog while it works, then closes it and tells
   const escape = createEvent("cancel", screen.getByRole("dialog"), { cancelable: true });
   fireEvent(screen.getByRole("dialog"), escape);
   expect(escape.defaultPrevented).toBe(true);
-  expect(onDeleted).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
   await answer(new Response(null, { status: 204 }));
   await vi.waitFor(() => {
-    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("says why it failed in the dialog, and forgets it when asked anew", async () => {
-  const { answer, onDeleted } = show(book);
+  const { answer, onChanged } = show(book);
   ask();
   fireEvent.click(button("Delete"));
   await answer(new Response("there is no such document\n", { status: 404 }));
   expect((await screen.findByRole("alert")).textContent).toBe("Couldn't delete the document: there is no such document.");
-  expect(onDeleted).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
   const escape = createEvent("cancel", screen.getByRole("dialog"), { cancelable: true });
   fireEvent(screen.getByRole("dialog"), escape);
   expect(escape.defaultPrevented).toBe(false);
   fireEvent.click(button("Cancel"));
+  expect(onChanged).toHaveBeenCalledTimes(1);
   ask();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("opens again to say why it failed when the dialog was closed meanwhile", async () => {
+  const { answer, onChanged } = show(book);
+  ask();
+  const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+  fireEvent.click(button("Delete"));
+  act(() => {
+    dialog.close();
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await answer(new Response("", { status: 500 }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Couldn't delete the document. The app's terminal says why.");
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(onChanged).not.toHaveBeenCalled();
 });

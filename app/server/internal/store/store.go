@@ -35,7 +35,7 @@ type NewDocument struct {
 	CreatedAt time.Time
 }
 
-// A NameTakenError is returned for a document that can't be moved into a folder, as another of its name is there.
+// A NameTakenError is returned when a move or a folder's rename would put two documents of one name in a folder.
 type NameTakenError struct {
 	Name   string
 	Folder string // empty for the documents in no folder
@@ -113,7 +113,7 @@ func (s *Store) Document(ctx context.Context, id int64) (Document, error) {
 }
 
 // Add records d and returns it with true. When its folder holds a document of the same name already, it records
-// nothing and returns that document, the last added when there are several, with false.
+// nothing and returns that document, the last added when there are several, with false. One recorded without a file doesn't count: its file is to be added again.
 func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -121,7 +121,7 @@ func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) 
 	}
 	defer tx.Rollback()
 	there, err := scanDocument(tx.QueryRowContext(ctx,
-		"SELECT "+documentColumns+" FROM documents WHERE folder = ? AND name = ? ORDER BY id DESC LIMIT 1", d.Folder, d.Name))
+		"SELECT "+documentColumns+" FROM documents WHERE folder = ? AND name = ? AND coalesce(file, '') <> '' ORDER BY id DESC LIMIT 1", d.Folder, d.Name))
 	if err == nil {
 		return there, false, nil
 	}

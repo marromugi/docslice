@@ -19,6 +19,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
@@ -34,6 +36,13 @@ var (
 	ErrElsewhere = errors.New("the document's files are not in the app's folder for documents")
 )
 
+// An InUseError is returned for a document whose folder another document's file or WORK is in.
+type InUseError struct{ By string } // the other document's name
+
+func (e *InUseError) Error() string {
+	return fmt.Sprintf("the document's folder also holds the file or WORK of %s", e.By)
+}
+
 // partOf names, for each extension taken, the part every such file holds.
 var partOf = map[string]string{
 	".xlsx": "xl/workbook.xml",
@@ -43,6 +52,7 @@ var partOf = map[string]string{
 // Recorder is where documents are recorded.
 type Recorder interface {
 	Add(ctx context.Context, d store.NewDocument) (store.Document, bool, error)
+	Documents(ctx context.Context) ([]store.Document, error)
 	Document(ctx context.Context, id int64) (store.Document, error)
 	Delete(ctx context.Context, id int64) error
 }
@@ -64,10 +74,11 @@ func New(dir string, docs Recorder) *Uploads {
 
 // Add copies content, a file named name, into a new folder under the Uploads' folder, makes an empty WORK folder
 // beside it, and records the document, filed in the screen's folder in, returning it with true. A file of a name that
-// folder already holds is not kept: Add returns the document there and false. A file that isn't an .xlsx or .pptx gives ErrUnsupported,
+// folder already holds is not kept: Add returns the document there and false. A name is kept in NFC, so the two ways a
+// system may write ガ are one name. A file that isn't an .xlsx or .pptx gives ErrUnsupported,
 // and one past MaxSize ErrTooLarge; neither leaves anything behind.
 func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (store.Document, bool, error) {
-	name = baseName(name)
+	name = norm.NFC.String(baseName(name))
 	part, ok := partOf[strings.ToLower(filepath.Ext(name))]
 	if !ok || strings.ContainsFunc(name, unicode.IsControl) {
 		return store.Document{}, false, ErrUnsupported
@@ -112,7 +123,8 @@ func (u *Uploads) Add(ctx context.Context, in, name string, content io.Reader) (
 
 // Delete takes document id out of the records. The folder the app keeps its copy of the file and its WORK in goes with
 // it; a file and WORK of the person's own stay where they are. It gives store.ErrNoDocument when there is none, and
-// ErrElsewhere, deleting nothing, when the copy isn't under the Uploads' folder. When it fails partway the document
+// deleting nothing, ErrElsewhere when the copy isn't under the Uploads' folder, and an *InUseError when another document
+// was registered with the copy or a WORK beside it. When it fails partway the document
 // stays recorded, to be deleted again.
 func (u *Uploads) Delete(ctx context.Context, id int64) error {
 	doc, err := u.docs.Document(ctx, id)
@@ -120,13 +132,53 @@ func (u *Uploads) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	if doc.Kept {
-		if err := u.removeFolder(filepath.Dir(doc.Work)); err != nil {
+		folder := filepath.Dir(doc.Work)
+		if err := u.unused(ctx, folder, id); err != nil {
+			return err
+		}
+		if err := u.removeFolder(folder); err != nil {
 			return err
 		}
 	}
 	// Files gone and the record left would show a document that can't be read, so a request that breaks off now
 	// doesn't stop this.
 	return u.docs.Delete(context.WithoutCancel(ctx), id)
+}
+
+// unused returns an *InUseError when a document other than id has its file or WORK in folder.
+func (u *Uploads) unused(ctx context.Context, folder string, id int64) error {
+	info, err := os.Stat(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find %s: %w", folder, err)
+	}
+	docs, err := u.docs.Documents(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range docs {
+		if d.ID != id && (within(d.File, info) || within(d.Work, info)) {
+			return &InUseError{By: d.Name}
+		}
+	}
+	return nil
+}
+
+// within reports whether path lies in folder, whichever way its own path reaches there.
+func within(path string, folder fs.FileInfo) bool {
+	for path != "" {
+		if info, err := os.Stat(path); err == nil && os.SameFile(info, folder) {
+			return true
+		}
+		up := filepath.Dir(path)
+		if up == path {
+			return false
+		}
+		path = up
+	}
+	return false
 }
 
 // removeFolder removes folder and all it holds, provided it sits right under the Uploads' folder. One whose parent is

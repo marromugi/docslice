@@ -87,3 +87,13 @@ func TestOpenKeepsDocumentsThatShareAName(t *testing.T) {
 		t.Errorf("Add a third = %#v, %v, %v; want the last added, %#v", there, created, err, docs[0])
 	}
 }
+
+func TestAddTakesAgainAFileRecordedWithoutACopy(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	if _, err := s.db.Exec("INSERT INTO documents (name, work, created_at) VALUES ('a.xlsx', '/w/a', '2026-12-01T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	if d, created, err := s.Add(context.Background(), NewDocument{Name: "a.xlsx", File: "/1/a.xlsx", Work: "/1/work", SHA256: "aa", CreatedAt: time.Now()}); err != nil || !created {
+		t.Errorf("Add = %#v, %v, %v; want a new document", d, created, err)
+	}
+}

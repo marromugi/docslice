@@ -54,7 +54,7 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
               <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onChanged} />
             </td>
             <td>
-              <DeleteDocument document={d} onDeleted={onChanged} />
+              <DeleteDocument document={d} onChanged={onChanged} />
             </td>
           </tr>
         ))}
