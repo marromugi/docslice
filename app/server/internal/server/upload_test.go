@@ -210,7 +210,8 @@ func TestDeleteTakesTheDocumentAndItsFolder(t *testing.T) {
 
 func TestDeleteRefusesFilesOutsideTheFolderForDocuments(t *testing.T) {
 	a := uploadApp(t)
-	if _, _, err := a.st.Add(context.Background(), store.NewDocument{Name: "a.xlsx", File: filepath.Join(t.TempDir(), "a.xlsx"), Work: filepath.Join(t.TempDir(), "x", "work"), SHA256: "aa"}); err != nil {
+	elsewhere := t.TempDir()
+	if _, _, err := a.st.Add(context.Background(), store.NewDocument{Name: "a.xlsx", File: filepath.Join(elsewhere, "a.xlsx"), Work: filepath.Join(elsewhere, "work"), SHA256: "aa"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(a.dir, 0o700); err != nil {
@@ -427,8 +428,8 @@ func TestDeleteNamesTheDocumentThatUsesItsFolder(t *testing.T) {
 	ct, sent := form(t, "file", "book.xlsx", workbook(t, "one"))
 	doc := decodeAdded(t, post(t, a.h, host, "/"+token+"/api/documents", ct, sent))
 	file, _ := doc["file"].(string)
-	if _, _, err := a.st.Register(context.Background(), file, t.TempDir(), time.Now()); err != nil {
+	if _, _, err := a.st.Register(context.Background(), file, "/w/other", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "book.xlsx, also in the list, is kept with it; delete that one first")
+	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "another book.xlsx in the list, the one with its WORK at /w/other, is kept with it; delete that one first")
 }

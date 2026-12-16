@@ -91,6 +91,15 @@ func TestDeleteTakesTheRecordOfFilesGoneAlready(t *testing.T) {
 	if err := u.Delete(context.Background(), b.ID); err != nil {
 		t.Errorf("Delete with the folder for documents gone: %v", err)
 	}
+	// Moved away, with another folder where it was.
+	old := t.TempDir()
+	c := addBook(t, New(old, st), "c")
+	if err := os.RemoveAll(filepath.Dir(c.File)); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Delete(context.Background(), c.ID); err != nil {
+		t.Errorf("Delete with its folder gone from another place: %v", err)
+	}
 	if n := recorded(t, st); n != 0 {
 		t.Errorf("recorded %d documents, want none", n)
 	}
@@ -175,7 +184,7 @@ func TestDeleteRefusesAFolderAnotherDocumentUses(t *testing.T) {
 				t.Fatal(err)
 			}
 			var used *InUseError
-			if err := u.Delete(context.Background(), doc.ID); !errors.As(err, &used) || used.By != other.Name {
+			if err := u.Delete(context.Background(), doc.ID); !errors.As(err, &used) || used.By != other {
 				t.Errorf("Delete: %v, want an InUseError naming %s", err, other.Name)
 			}
 			if _, err := os.Stat(doc.File); err != nil || recorded(t, st) != 2 {
@@ -192,7 +201,7 @@ func TestDeleteRefusesAFolderAnotherDocumentUses(t *testing.T) {
 }
 
 func TestAFolderStillRecordedIsNotUsedAgain(t *testing.T) {
-	for _, names := range [][2]string{{"book.xlsx", "book.xlsx"}, {"book.xlsx", "Book.xlsx"}, {"a:b.xlsx", "a*b.xlsx"}} {
+	for _, names := range [][2]string{{"book.xlsx", "book.xlsx"}, {"book.xlsx", "Book.xlsx"}, {"Book.xlsx", "book.xlsx"}, {"a:b.xlsx", "a*b.xlsx"}, {"straße.xlsx", "STRASSE.xlsx"}} {
 		u, _, st := uploads(t)
 		add := func(in, name string) store.Document {
 			t.Helper()
@@ -279,5 +288,42 @@ func TestDeleteStopsWhenTheDocumentCannotBeLookedUp(t *testing.T) {
 	doc := addBook(t, u, "")
 	if err := New(dir, unread{st}).Delete(context.Background(), doc.ID); err == nil || recorded(t, st) != 1 {
 		t.Errorf("Delete = %v, %d recorded; want an error and the document kept", err, recorded(t, st))
+	}
+}
+
+// unlisted fails to list the documents.
+type unlisted struct{ *store.Store }
+
+func (unlisted) Documents(context.Context) ([]store.Document, error) {
+	return nil, errors.New("database is locked")
+}
+
+func TestNothingIsMadeOrRemovedWhenTheDocumentsCannotBeListed(t *testing.T) {
+	u, dir, st := uploads(t)
+	doc := addBook(t, u, "")
+	blind := New(dir, unlisted{st})
+	if err := blind.Delete(context.Background(), doc.ID); err == nil {
+		t.Error("Delete: no error")
+	}
+	if _, _, err := blind.Add(context.Background(), "x", "other.xlsx", bytes.NewReader(zipped(t, "xl/workbook.xml"))); err == nil {
+		t.Error("Add: no error")
+	}
+	if _, err := os.Stat(doc.File); err != nil || recorded(t, st) != 1 || len(entries(t, dir)) != 1 {
+		t.Errorf("the copy %v, %d recorded, %v on disk; want only the first document", err, recorded(t, st), entries(t, dir))
+	}
+}
+
+func TestDeleteIsNotHeldByAFolderOfTheSameNameElsewhere(t *testing.T) {
+	u, dir, st := uploads(t)
+	doc := addBook(t, u, "")
+	own := filepath.Join(t.TempDir(), filepath.Base(filepath.Dir(doc.File)))
+	if err := os.Mkdir(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.Register(context.Background(), filepath.Join(own, "b.xlsx"), filepath.Join(own, "work"), at); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Delete(context.Background(), doc.ID); err != nil || len(entries(t, dir)) != 0 {
+		t.Errorf("Delete = %v, left %v; want it gone", err, entries(t, dir))
 	}
 }

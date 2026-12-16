@@ -129,3 +129,23 @@ func TestAMoveOntoATakenNameIsRefused(t *testing.T) {
 	}
 	same("a move to where it is")
 }
+
+func TestTheTwoWaysToWriteANameAreOneInAFolder(t *testing.T) {
+	s, ctx := open(t, filepath.Join(t.TempDir(), "app.db")), context.Background()
+	composed, apart := "\u30ac.xlsx", "\u30ab\u3099.xlsx"
+	docs := addNamed(t, s, apart)
+	if got, created, err := s.Add(ctx, NewDocument{Name: composed, File: "/d/2", Work: "/w/2", SHA256: "bb", CreatedAt: time.Now()}); err != nil || created || got != docs[0] {
+		t.Errorf("Add the name written the other way = %#v, %v, %v; want the document there", got, created, err)
+	}
+	other, _, err := s.Add(ctx, NewDocument{Name: composed, File: "/d/2", Work: "/w/2", Folder: "x", SHA256: "bb", CreatedAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var taken *NameTakenError
+	if _, err := s.SetFolder(ctx, other.ID, ""); !errors.As(err, &taken) {
+		t.Errorf("SetFolder onto it: %v, want a NameTakenError", err)
+	}
+	if _, err := s.RenameFolder(ctx, "x", ""); !errors.As(err, &taken) {
+		t.Errorf("RenameFolder onto it: %v, want a NameTakenError", err)
+	}
+}

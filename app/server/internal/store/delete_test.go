@@ -115,6 +115,12 @@ func TestDeleteThatFailsChangesNothing(t *testing.T) {
 	if got, err := s.Document(ctx, doc.ID); err != nil || got != doc {
 		t.Errorf("after a failed Delete: %#v, %v; want %#v", got, err, doc)
 	}
+	if _, err := s.db.Exec("CREATE TRIGGER never BEFORE DELETE ON documents BEGIN SELECT raise(ABORT, 'no'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, doc.ID); err == nil || errors.Is(err, ErrNoDocument) {
+		t.Errorf("Delete the database refuses: %v, want its failure", err)
+	}
 	s.Close()
 	if err := s.Delete(ctx, doc.ID); err == nil || errors.Is(err, ErrNoDocument) {
 		t.Errorf("Delete on a closed database: %v, want its failure", err)

@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/marromugi/docslice/app/internal/store"
@@ -38,10 +39,10 @@ var (
 )
 
 // An InUseError is returned for a document whose folder another document's file or WORK is in.
-type InUseError struct{ By string } // the other document's name
+type InUseError struct{ By store.Document }
 
 func (e *InUseError) Error() string {
-	return fmt.Sprintf("the document's folder also holds the file or WORK of %s", e.By)
+	return fmt.Sprintf("the document's folder also holds the file or WORK of document %d, %s", e.By.ID, e.By.Name)
 }
 
 // partOf names, for each extension taken, the part every such file holds.
@@ -142,11 +143,7 @@ func (u *Uploads) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	if doc.Kept {
-		folder := filepath.Dir(doc.Work)
-		if err := u.unused(ctx, folder, id); err != nil {
-			return err
-		}
-		if err := u.removeFolder(folder); err != nil {
+		if err := u.removeFolder(ctx, filepath.Dir(doc.Work), id); err != nil {
 			return err
 		}
 	}
@@ -155,8 +152,9 @@ func (u *Uploads) Delete(ctx context.Context, id int64) error {
 	return u.docs.Delete(context.WithoutCancel(ctx), id)
 }
 
-// unused returns an *InUseError when a document other than id has its file or WORK in folder.
-func (u *Uploads) unused(ctx context.Context, folder string, id int64) error {
+// removeFolder removes the folder document id is kept in and all it holds, provided it sits right under the Uploads'
+// folder and no other document has its file or WORK in it. One not there is gone already.
+func (u *Uploads) removeFolder(ctx context.Context, folder string, id int64) error {
 	info, err := os.Stat(folder)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -164,14 +162,28 @@ func (u *Uploads) unused(ctx context.Context, folder string, id int64) error {
 	if err != nil {
 		return fmt.Errorf("find %s: %w", folder, err)
 	}
+	parent, err := os.Stat(filepath.Dir(folder))
+	if err != nil {
+		return fmt.Errorf("find the folder of %s: %w", folder, err)
+	}
+	dir, err := os.Stat(u.dir)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !os.SameFile(parent, dir) {
+		return fmt.Errorf("%w: %s", ErrElsewhere, folder)
+	}
+	if err != nil {
+		return fmt.Errorf("find the folder for documents: %w", err)
+	}
 	docs, err := u.docs.Documents(ctx)
 	if err != nil {
 		return err
 	}
 	for _, d := range docs {
 		if d.ID != id && (within(d.File, info) || within(d.Work, info)) {
-			return &InUseError{By: d.Name}
+			return &InUseError{By: d}
 		}
+	}
+	if err := os.RemoveAll(folder); err != nil {
+		return fmt.Errorf("remove %s: %w", folder, err)
 	}
 	return nil
 }
@@ -189,29 +201,6 @@ func within(path string, folder fs.FileInfo) bool {
 		path = up
 	}
 	return false
-}
-
-// removeFolder removes folder and all it holds, provided it sits right under the Uploads' folder. One whose parent is
-// gone is gone too.
-func (u *Uploads) removeFolder(folder string) error {
-	parent, err := os.Stat(filepath.Dir(folder))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("find the folder of %s: %w", folder, err)
-	}
-	dir, err := os.Stat(u.dir)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !os.SameFile(parent, dir) {
-		return fmt.Errorf("%w: %s", ErrElsewhere, folder)
-	}
-	if err != nil {
-		return fmt.Errorf("find the folder for documents: %w", err)
-	}
-	if err := os.RemoveAll(folder); err != nil {
-		return fmt.Errorf("remove %s: %w", folder, err)
-	}
-	return nil
 }
 
 // maxStemRunes is the most of the file's name, less its extension, a folder's name takes.
@@ -254,9 +243,9 @@ func (u *Uploads) recordedFolders(ctx context.Context) (map[string]bool, error) 
 	return folders, nil
 }
 
-// sameFolder returns one string for all the names a disk may take as one, whatever their case and Unicode form.
+// sameFolder returns one string for the names a disk may take as one: those alike but for case and Unicode form.
 func sameFolder(name string) string {
-	return strings.ToLower(norm.NFC.String(name))
+	return norm.NFC.String(cases.Fold().String(norm.NFC.String(name)))
 }
 
 // newFolder makes a new folder named name in dir, or name-2, name-3 and on when that is there or its sameFolder is in

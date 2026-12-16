@@ -5,14 +5,27 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"golang.org/x/text/unicode/norm"
+	"modernc.org/sqlite"
 )
+
+// nfc(name) in a query is name in Unicode's NFC: names are compared by it, as the two ways to write ガ are one name.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("nfc", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		name, ok := args[0].(string)
+		if !ok {
+			return nil, fmt.Errorf("nfc takes text, not %T", args[0])
+		}
+		return norm.NFC.String(name), nil
+	})
+}
 
 // A Document is one source file the app knows, and the WORK folder its slicing lives in.
 type Document struct {
@@ -121,7 +134,7 @@ func (s *Store) Add(ctx context.Context, d NewDocument) (Document, bool, error) 
 	}
 	defer tx.Rollback()
 	there, err := scanDocument(tx.QueryRowContext(ctx,
-		"SELECT "+documentColumns+" FROM documents WHERE folder = ? AND name = ? AND coalesce(file, '') <> '' ORDER BY id DESC LIMIT 1", d.Folder, d.Name))
+		"SELECT "+documentColumns+" FROM documents WHERE folder = ? AND nfc(name) = nfc(?) AND coalesce(file, '') <> '' ORDER BY id DESC LIMIT 1", d.Folder, d.Name))
 	if err == nil {
 		return there, false, nil
 	}
@@ -194,7 +207,7 @@ func (s *Store) SetFolder(ctx context.Context, id int64, folder string) (Documen
 		return d, nil
 	}
 	var taken bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM documents WHERE folder = ? AND name = ?)", folder, d.Name).Scan(&taken); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM documents WHERE folder = ? AND nfc(name) = nfc(?))", folder, d.Name).Scan(&taken); err != nil {
 		return Document{}, fmt.Errorf("look for %s in folder %q: %w", d.Name, folder, err)
 	}
 	if taken {
@@ -250,7 +263,7 @@ func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error
 	if from != to {
 		var name string
 		err := tx.QueryRowContext(ctx,
-			"SELECT name FROM documents WHERE folder = ? AND name IN (SELECT name FROM documents WHERE folder = ?) ORDER BY name LIMIT 1", from, to).Scan(&name)
+			"SELECT name FROM documents WHERE folder = ? AND nfc(name) IN (SELECT nfc(name) FROM documents WHERE folder = ?) ORDER BY name LIMIT 1", from, to).Scan(&name)
 		if err == nil {
 			return 0, &NameTakenError{Name: name, Folder: to}
 		}
