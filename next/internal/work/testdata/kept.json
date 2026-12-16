@@ -24,7 +24,7 @@
      "x\ny\tz"
     ]
    ],
-   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"set\",\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  },\n  \"para-12\": {\n   \"choice\": \"drop\"\n  }\n },\n \"notes\": {\n  \"grid-1\": \"x\\ny\\tz\"\n }\n}",
+   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"set\",\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  },\n  \"para-12\": {\n   \"choice\": \"drop\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -84,7 +84,7 @@
      "a \"quoted\" \\ word"
     ]
    ],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"kind\",\n   \"area\": 5,\n   \"value\": \"a=b\"\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"area\": 10,\n   \"kind\": \"figure\"\n  }\n },\n \"notes\": {\n  \"empty-5\": \"ﾃｽﾄ\",\n  \"flow-4\": \"a \\\"quoted\\\" \\\\ word\"\n }\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"kind\",\n   \"area\": 5,\n   \"value\": \"a=b\"\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"area\": 10,\n   \"kind\": \"figure\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -151,7 +151,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"drop\",\n   \"value\": \"1=into 2\"\n  },\n  \"empty-5\": {\n   \"choice\": \"drop\",\n   \"area\": 10\n  },\n  \"flow-4\": {\n   \"choice\": \"set\"\n  },\n  \"kind-2\": {\n   \"choice\": \"drop\"\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"drop\",\n   \"value\": \"1=into 2\"\n  },\n  \"empty-5\": {\n   \"choice\": \"drop\",\n   \"area\": 10\n  },\n  \"flow-4\": {\n   \"choice\": \"set\"\n  },\n  \"kind-2\": {\n   \"choice\": \"drop\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -220,7 +220,7 @@
      "😀"
     ]
    ],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"drop\",\n   \"value\": \"a=b\"\n  },\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"value\": \"a=b\"\n  }\n },\n \"notes\": {\n  \"empty-5\": \"a \\\"quoted\\\" \\\\ word\",\n  \"flow-4-q1\": \"a \\\"quoted\\\" \\\\ word\",\n  \"grid-1\": \"😀\"\n }\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"drop\",\n   \"value\": \"a=b\"\n  },\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"value\": \"a=b\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -301,7 +301,7 @@
      "😀"
     ]
    ],
-   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"omit\"\n  },\n  \"grid-1\": {\n   \"choice\": \"kind\",\n   \"area\": 1\n  },\n  \"overlap-1\": {\n   \"choice\": \"set\"\n  }\n },\n \"notes\": {\n  \"kind-2\": \"</script>\",\n  \"grid-1\": \"😀\",\n  \"flow-4\": \"😀\"\n }\n}",
+   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"omit\"\n  },\n  \"grid-1\": {\n   \"choice\": \"kind\",\n   \"area\": 1\n  },\n  \"overlap-1\": {\n   \"choice\": \"set\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -372,7 +372,7 @@
      "表にする"
     ]
    ],
-   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  }\n },\n \"notes\": {\n  \"flow-4-q1\": \"😀\",\n  \"overlap-1\": \"表にする\"\n }\n}",
+   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -444,7 +444,7 @@
      "a \"quoted\" \\ word"
     ]
    ],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 10\n  },\n  \"empty-5\": {\n   \"choice\": \"set\",\n   \"value\": \"a=b\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n },\n \"notes\": {\n  \"flow-4\": \"😀\",\n  \"flow-4-q1\": \"x\\ny\\tz\",\n  \"loose-3\": \"a \\\"quoted\\\" \\\\ word\"\n }\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 10\n  },\n  \"empty-5\": {\n   \"choice\": \"set\",\n   \"value\": \"a=b\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -535,7 +535,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"empty-5\": {\n   \"choice\": \"merge\"\n  },\n  \"grid-1\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"flow-4\": {\n   \"choice\": \"merge\",\n   \"kind\": \"table\"\n  },\n  \"para-12\": {\n   \"choice\": \"all\",\n   \"value\": \"1=into 2\"\n  }\n },\n \"notes\": {\n  \"flow-4\": \"a \\\"quoted\\\" \\\\ word\",\n  \"overlap-1\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"empty-5\": {\n   \"choice\": \"merge\"\n  },\n  \"grid-1\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"flow-4\": {\n   \"choice\": \"merge\",\n   \"kind\": \"table\"\n  },\n  \"para-12\": {\n   \"choice\": \"all\",\n   \"value\": \"1=into 2\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -599,7 +599,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"empty-5\": {\n   \"choice\": \"accept\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"empty-5\": {\n   \"choice\": \"accept\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -658,7 +658,7 @@
      "a \"quoted\" \\ word"
     ]
    ],
-   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"merge\"\n  },\n  \"kind-2\": {\n   \"choice\": \"accept\"\n  },\n  \"loose-3\": {\n   \"choice\": \"set\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 7,\n   \"value\": \"a=b\"\n  }\n },\n \"notes\": {\n  \"flow-4\": \"a \\\"quoted\\\" \\\\ word\"\n }\n}",
+   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"merge\"\n  },\n  \"kind-2\": {\n   \"choice\": \"accept\"\n  },\n  \"loose-3\": {\n   \"choice\": \"set\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 7,\n   \"value\": \"a=b\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -757,7 +757,7 @@
      "表にする"
     ]
    ],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"kind\",\n   \"area\": 8,\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 4\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"kind\",\n   \"kind\": \"table\",\n   \"value\": \"x\"\n  },\n  \"flow-4\": {\n   \"choice\": \"merge\",\n   \"kind\": \"図\"\n  },\n  \"para-12\": {\n   \"choice\": \"omit\",\n   \"kind\": \"figure\",\n   \"value\": \"x\"\n  }\n },\n \"notes\": {\n  \"flow-4-q1\": \"😀\",\n  \"para-12\": \"ﾃｽﾄ\",\n  \"loose-3\": \"表にする\"\n }\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"kind\",\n   \"area\": 8,\n   \"kind\": \"図\",\n   \"value\": \"x\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 4\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"kind\",\n   \"kind\": \"table\",\n   \"value\": \"x\"\n  },\n  \"flow-4\": {\n   \"choice\": \"merge\",\n   \"kind\": \"図\"\n  },\n  \"para-12\": {\n   \"choice\": \"omit\",\n   \"kind\": \"figure\",\n   \"value\": \"x\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -851,7 +851,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"drop\",\n   \"area\": 1\n  },\n  \"overlap-1\": {\n   \"choice\": \"into\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"into\"\n  },\n  \"empty-5\": {\n   \"choice\": \"all\",\n   \"kind\": \"figure\"\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"drop\",\n   \"area\": 1\n  },\n  \"overlap-1\": {\n   \"choice\": \"into\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"into\"\n  },\n  \"empty-5\": {\n   \"choice\": \"all\",\n   \"kind\": \"figure\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -909,7 +909,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"overlap-1\": {\n   \"choice\": \"set\",\n   \"area\": 2\n  }\n },\n \"notes\": {\n  \"loose-3\": \"a \\\"quoted\\\" \\\\ word\",\n  \"overlap-1\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"e3b9cb8d6a83949f5904563cb106ca7131b1c1a0f488727cb226ea225e003603\",\n \"answers\": {\n  \"overlap-1\": {\n   \"choice\": \"set\",\n   \"area\": 2\n  }\n }\n}",
    "read": [
     [
      [
@@ -955,7 +955,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"kind\",\n   \"kind\": \"figure\"\n  },\n  \"empty-5\": {\n   \"choice\": \"merge\",\n   \"area\": 3\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"kind\",\n   \"kind\": \"figure\"\n  },\n  \"empty-5\": {\n   \"choice\": \"merge\",\n   \"area\": 3\n  }\n }\n}",
    "read": [
     [
      [
@@ -1021,7 +1021,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 2,\n   \"kind\": \"table\"\n  },\n  \"grid-1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 11,\n   \"kind\": \"図\",\n   \"value\": \"a=b\"\n  },\n  \"flow-4\": {\n   \"choice\": \"accept\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"all\",\n   \"area\": 9\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 2,\n   \"kind\": \"table\"\n  },\n  \"grid-1\": {\n   \"choice\": \"omit\"\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 11,\n   \"kind\": \"図\",\n   \"value\": \"a=b\"\n  },\n  \"flow-4\": {\n   \"choice\": \"accept\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"all\",\n   \"area\": 9\n  }\n }\n}",
    "read": [
     [
      [
@@ -1077,7 +1077,7 @@
      "😀"
     ]
    ],
-   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {},\n \"notes\": {\n  \"flow-4\": \"😀\"\n }\n}",
+   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {}\n}",
    "read": [
     [],
     [
@@ -1105,7 +1105,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"merge\",\n   \"area\": 10,\n   \"kind\": \"table\"\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"flow-4-q1\": {\n   \"choice\": \"merge\",\n   \"area\": 10,\n   \"kind\": \"table\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1163,7 +1163,7 @@
      "a \"quoted\" \\ word"
     ]
    ],
-   "kept": "{\n \"areas\": \"bdc3c48e109c8912e84884e3d6c895fc2e14e7de8430f6d40793f67db1e60c17\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"merge\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"omit\"\n  },\n  \"grid-1\": {\n   \"choice\": \"kind\"\n  },\n  \"flow-4\": {\n   \"choice\": \"all\",\n   \"area\": 7\n  }\n },\n \"notes\": {\n  \"loose-3\": \"ﾃｽﾄ\",\n  \"kind-2\": \"a \\\"quoted\\\" \\\\ word\"\n }\n}",
+   "kept": "{\n \"areas\": \"bdc3c48e109c8912e84884e3d6c895fc2e14e7de8430f6d40793f67db1e60c17\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"merge\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"omit\"\n  },\n  \"grid-1\": {\n   \"choice\": \"kind\"\n  },\n  \"flow-4\": {\n   \"choice\": \"all\",\n   \"area\": 7\n  }\n }\n}",
    "read": [
     [
      [
@@ -1220,7 +1220,7 @@
     ]
    ],
    "notes": [],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"overlap-1\": {\n   \"choice\": \"set\",\n   \"value\": \"x\"\n  }\n },\n \"notes\": {}\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {\n  \"overlap-1\": {\n   \"choice\": \"set\",\n   \"value\": \"x\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1279,7 +1279,7 @@
      "😀"
     ]
    ],
-   "kept": "{\n \"areas\": \"21b6e6a5d0da8ae12a549084ce63b3177700b604b383d443e17cb95f497426e9\",\n \"answers\": {\n  \"kind-2\": {\n   \"choice\": \"accept\",\n   \"area\": 10,\n   \"kind\": \"figure\",\n   \"value\": \"1=into 2\"\n  },\n  \"loose-3\": {\n   \"choice\": \"omit\",\n   \"value\": \"a=b\"\n  },\n  \"para-12\": {\n   \"choice\": \"merge\",\n   \"kind\": \"figure\"\n  },\n  \"empty-5\": {\n   \"choice\": \"all\",\n   \"area\": 9,\n   \"kind\": \"table\"\n  }\n },\n \"notes\": {\n  \"grid-1\": \"😀\"\n }\n}",
+   "kept": "{\n \"areas\": \"21b6e6a5d0da8ae12a549084ce63b3177700b604b383d443e17cb95f497426e9\",\n \"answers\": {\n  \"kind-2\": {\n   \"choice\": \"accept\",\n   \"area\": 10,\n   \"kind\": \"figure\",\n   \"value\": \"1=into 2\"\n  },\n  \"loose-3\": {\n   \"choice\": \"omit\",\n   \"value\": \"a=b\"\n  },\n  \"para-12\": {\n   \"choice\": \"merge\",\n   \"kind\": \"figure\"\n  },\n  \"empty-5\": {\n   \"choice\": \"all\",\n   \"area\": 9,\n   \"kind\": \"table\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1360,7 +1360,7 @@
      "a \"quoted\" \\ word"
     ]
    ],
-   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 2\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n },\n \"notes\": {\n  \"flow-4-q1\": \"x\\ny\\tz\",\n  \"flow-4\": \"a \\\"quoted\\\" \\\\ word\"\n }\n}",
+   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 2\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1417,7 +1417,7 @@
      "x\ny\tz"
     ]
    ],
-   "kept": "{\n \"areas\": \"21b6e6a5d0da8ae12a549084ce63b3177700b604b383d443e17cb95f497426e9\",\n \"answers\": {},\n \"notes\": {\n  \"flow-4\": \"表にする\",\n  \"empty-5\": \"ﾃｽﾄ\",\n  \"kind-2\": \"x\\ny\\tz\"\n }\n}",
+   "kept": "{\n \"areas\": \"21b6e6a5d0da8ae12a549084ce63b3177700b604b383d443e17cb95f497426e9\",\n \"answers\": {}\n}",
    "read": [
     [],
     [
@@ -1457,7 +1457,7 @@
      "x\ny\tz"
     ]
    ],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {},\n \"notes\": {\n  \"overlap-1\": \"x\\ny\\tz\",\n  \"para-12\": \"😀\",\n  \"kind-2\": \"x\\ny\\tz\"\n }\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {}\n}",
    "read": [
     [],
     [
@@ -1497,7 +1497,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {},\n \"notes\": {\n  \"flow-4\": \"ﾃｽﾄ\",\n  \"overlap-1\": \"</script>\",\n  \"kind-2\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"674aa944efe38176ac70ad1e58b3ce387039e2b8749ca3e801a324403322e9d0\",\n \"answers\": {}\n}",
    "read": [
     [],
     [
@@ -1574,7 +1574,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"omit\",\n   \"area\": 4\n  },\n  \"kind-2\": {\n   \"choice\": \"drop\",\n   \"area\": 8\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 12,\n   \"value\": \"1=into 2\"\n  },\n  \"grid-1\": {\n   \"choice\": \"omit\",\n   \"value\": \"1=into 2\"\n  }\n },\n \"notes\": {\n  \"flow-4-q1\": \"x\\ny\\tz\",\n  \"flow-4\": \"表にする\",\n  \"kind-2\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"c687c42dac7f0413990d3c00364092f51ba43c71b3e6bf9f942142116b2d38e6\",\n \"answers\": {\n  \"loose-3\": {\n   \"choice\": \"omit\",\n   \"area\": 4\n  },\n  \"kind-2\": {\n   \"choice\": \"drop\",\n   \"area\": 8\n  },\n  \"empty-5\": {\n   \"choice\": \"into\",\n   \"kind\": \"figure\"\n  },\n  \"overlap-1\": {\n   \"choice\": \"drop\",\n   \"area\": 12,\n   \"value\": \"1=into 2\"\n  },\n  \"grid-1\": {\n   \"choice\": \"omit\",\n   \"value\": \"1=into 2\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1676,7 +1676,7 @@
      "</script>"
     ]
    ],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"value\": \"a=b\"\n  },\n  \"empty-5\": {\n   \"choice\": \"merge\",\n   \"area\": 3\n  },\n  \"para-12\": {\n   \"choice\": \"set\",\n   \"kind\": \"figure\"\n  },\n  \"loose-3\": {\n   \"choice\": \"kind\",\n   \"area\": 6\n  }\n },\n \"notes\": {\n  \"grid-1\": \"</script>\",\n  \"kind-2\": \"</script>\"\n }\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"flow-4\": {\n   \"choice\": \"accept\",\n   \"value\": \"a=b\"\n  },\n  \"empty-5\": {\n   \"choice\": \"merge\",\n   \"area\": 3\n  },\n  \"para-12\": {\n   \"choice\": \"set\",\n   \"kind\": \"figure\"\n  },\n  \"loose-3\": {\n   \"choice\": \"kind\",\n   \"area\": 6\n  }\n }\n}",
    "read": [
     [
      [
@@ -1761,7 +1761,7 @@
      "</script>"
     ]
    ],
-   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"into\"\n  },\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 3,\n   \"kind\": \"table\"\n  },\n  \"empty-5\": {\n   \"choice\": \"kind\",\n   \"value\": \"a=b\"\n  },\n  \"kind-2\": {\n   \"choice\": \"into\"\n  }\n },\n \"notes\": {\n  \"overlap-1\": \"</script>\"\n }\n}",
+   "kept": "{\n \"areas\": \"729466bbe19b7171113f7f948f0bd67550983fa550198c6377e1b259e78d6c81\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"into\"\n  },\n  \"loose-3\": {\n   \"choice\": \"into\",\n   \"area\": 3,\n   \"kind\": \"table\"\n  },\n  \"empty-5\": {\n   \"choice\": \"kind\",\n   \"value\": \"a=b\"\n  },\n  \"kind-2\": {\n   \"choice\": \"into\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1856,7 +1856,7 @@
      "😀"
     ]
    ],
-   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"drop\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"merge\",\n   \"area\": 12\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 4,\n   \"value\": \"1=into 2\"\n  },\n  \"loose-3\": {\n   \"choice\": \"merge\",\n   \"area\": 4\n  },\n  \"empty-5\": {\n   \"choice\": \"omit\"\n  }\n },\n \"notes\": {\n  \"para-12\": \"x\\ny\\tz\",\n  \"grid-1\": \"😀\",\n  \"loose-3\": \"😀\"\n }\n}",
+   "kept": "{\n \"areas\": \"93f1c1b29a745834d5510b5e9117d31c42c372f6098c533198e9407c35b18dfb\",\n \"answers\": {\n  \"grid-1\": {\n   \"choice\": \"drop\"\n  },\n  \"flow-4-q1\": {\n   \"choice\": \"merge\",\n   \"area\": 12\n  },\n  \"kind-2\": {\n   \"choice\": \"merge\",\n   \"area\": 4,\n   \"value\": \"1=into 2\"\n  },\n  \"loose-3\": {\n   \"choice\": \"merge\",\n   \"area\": 4\n  },\n  \"empty-5\": {\n   \"choice\": \"omit\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1939,7 +1939,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"drop\",\n   \"value\": \"1=into 2\"\n  }\n },\n \"notes\": {\n  \"flow-4-q1\": \"x\\ny\\tz\",\n  \"para-12\": \"x\\ny\\tz\",\n  \"overlap-1\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {\n  \"para-12\": {\n   \"choice\": \"drop\",\n   \"value\": \"1=into 2\"\n  }\n }\n}",
    "read": [
     [
      [
@@ -1983,7 +1983,7 @@
      "ﾃｽﾄ"
     ]
    ],
-   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {},\n \"notes\": {\n  \"overlap-1\": \"</script>\",\n  \"grid-1\": \"ﾃｽﾄ\"\n }\n}",
+   "kept": "{\n \"areas\": \"0484435e022a59789ddf409c2d0b508967e525ad552b3138fbdace065f0b83ee\",\n \"answers\": {}\n}",
    "read": [
     [],
     [

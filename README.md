@@ -173,7 +173,7 @@ Excel の非表示のシートを読むかどうかは `--hidden include|skip`�
 
 `grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。`DOCSLICE_OFFICE` を変えると、シートではグラフを描くプログラムが、スライドと Word の文書では（描き手を名前で選んでいなければ）描き手が変わるので、前の作業フォルダの `grid`、`build`、`answer` は止まる。Word の文書の `document` と `arrange` は、作業フォルダの印にある描き手で描くので、これだけでは止まらない。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
-page.md は手で仕上げてよい（画面でも、エディタでも）。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` にも `arranged.md` にも手直しが出る。手直しのあるページは、`arranged.md` では領域に分けず、ページ全体を 1 つのかたまり（`pN-page`）として置く。作り直したページでは、従った言葉も、まだ従っていないものに戻る（`document` が `words not followed yet` の行で知らせる）。
+page.md は手で仕上げてよい（画面でも、エディタでも）。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer` も、そのページを作り直すので止まる。`answer --from` は止まらず、そのページへの答えを言葉として `pN/words.json` に残す。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` にも `arranged.md` にも手直しが出る。手直しのあるページは、`arranged.md` では領域に分けず、ページ全体を 1 つのかたまり（`pN-page`）として置く。作り直したページでは、従った言葉も、まだ従っていないものに戻る（`document` が `words not followed yet` の行で知らせる）。
 
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 

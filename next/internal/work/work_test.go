@@ -26,7 +26,6 @@ type kept struct {
 	Pages []struct {
 		Areas   string
 		Answers []pair
-		Notes   []pair
 		Kept    string
 		Read    [2][]pair
 		After   [2][]pair
@@ -75,18 +74,6 @@ func answersOf(t *testing.T, pairs []pair) doubt.Answers {
 	return out
 }
 
-func notesOf(t *testing.T, pairs []pair) []work.Note {
-	t.Helper()
-	var out []work.Note
-	for _, p := range pairs {
-		var n work.Note
-		into(t, p[0], &n.Doubt)
-		into(t, p[1], &n.Said)
-		out = append(out, n)
-	}
-	return out
-}
-
 func sameAnswers(t *testing.T, what string, got, want doubt.Answers) {
 	t.Helper()
 	if !reflect.DeepEqual(got.Keys, want.Keys) && len(got.Keys)+len(want.Keys) > 0 {
@@ -102,7 +89,7 @@ func sameAnswers(t *testing.T, what string, got, want doubt.Answers) {
 	}
 }
 
-// Save writes answers.json to the byte as _save does, and Saved reads back what _saved reads; once areas.json has
+// Save writes answers.json to the byte as _save does, but for the notes it also kept, and Saved reads back what _saved reads; once areas.json has
 // changed, neither reads anything.
 func TestSaveAndSavedAreTheFirstImplementations(t *testing.T) {
 	for i, c := range load(t).Pages {
@@ -110,37 +97,34 @@ func TestSaveAndSavedAreTheFirstImplementations(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(out, work.AreasFile), []byte(c.Areas), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := work.Save(out, answersOf(t, c.Answers), notesOf(t, c.Notes)); err != nil {
+		if err := work.Save(out, answersOf(t, c.Answers)); err != nil {
 			t.Fatal(err)
 		}
 		if data, _ := os.ReadFile(filepath.Join(out, work.AnswersFile)); string(data) != c.Kept {
 			t.Errorf("case %d: answers.json\n%s\nwant\n%s", i, data, c.Kept)
 		}
-		answers, notes, err := work.Saved(out)
+		answers, err := work.Saved(out)
 		if err != nil {
 			t.Fatalf("case %d: %v", i, err)
 		}
 		sameAnswers(t, "read", answers, answersOf(t, c.Read[0]))
-		if want := notesOf(t, c.Read[1]); !reflect.DeepEqual(notes, want) {
-			t.Errorf("case %d: notes %v, want %v", i, notes, want)
-		}
 		f, err := os.OpenFile(filepath.Join(out, work.AreasFile), os.O_APPEND|os.O_WRONLY, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.WriteString(" ")
 		f.Close()
-		answers, notes, err = work.Saved(out)
-		if err != nil || len(answers.Keys) != len(c.After[0]) || len(notes) != len(c.After[1]) {
-			t.Errorf("case %d: after areas.json changed, %v %v %v; want none", i, answers.Keys, notes, err)
+		answers, err = work.Saved(out)
+		if err != nil || len(answers.Keys) != len(c.After[0]) {
+			t.Errorf("case %d: after areas.json changed, %v %v; want none", i, answers.Keys, err)
 		}
 	}
 }
 
 func TestSavedWithNothingKept(t *testing.T) {
-	answers, notes, err := work.Saved(t.TempDir())
-	if err != nil || len(answers.Keys) != 0 || notes != nil {
-		t.Errorf("Saved = %v, %v, %v; want none", answers.Keys, notes, err)
+	answers, err := work.Saved(t.TempDir())
+	if err != nil || len(answers.Keys) != 0 {
+		t.Errorf("Saved = %v, %v; want none", answers.Keys, err)
 	}
 	f, err := work.Folder(t.TempDir()).Forms()
 	if err != nil || f != nil {
@@ -152,25 +136,24 @@ func TestSavedWithNothingKept(t *testing.T) {
 }
 
 func TestSavedRefusesWhatIsNotKeptAsSaveKeepsIt(t *testing.T) {
-	for name, text := range map[string]string{"not JSON": "{", "answers not an object": `{"areas": "%s", "answers": [], "notes": {}}`,
-		"a note that is not text": `{"areas": "%s", "answers": {}, "notes": {"a": 1}}`, "notes not an object": `{"areas": "%s", "answers": {}, "notes": []}`} {
+	for name, text := range map[string]string{"not JSON": "{", "answers not an object": `{"areas": "%s", "answers": []}`} {
 		out := t.TempDir()
 		os.WriteFile(filepath.Join(out, work.AreasFile), []byte("{}"), 0o644)
-		if err := work.Save(out, doubt.Answers{}, nil); err != nil {
+		if err := work.Save(out, doubt.Answers{}); err != nil {
 			t.Fatal(err)
 		}
 		data, _ := os.ReadFile(filepath.Join(out, work.AnswersFile))
 		var mark struct{ Areas string }
 		json.Unmarshal(data, &mark)
 		os.WriteFile(filepath.Join(out, work.AnswersFile), []byte(strings.ReplaceAll(text, "%s", mark.Areas)), 0o644)
-		if _, _, err := work.Saved(out); err == nil {
+		if _, err := work.Saved(out); err == nil {
 			t.Errorf("%s: Saved took it", name)
 		}
 	}
 }
 
 func TestSaveNeedsAreas(t *testing.T) {
-	if err := work.Save(t.TempDir(), doubt.Answers{}, nil); err == nil {
+	if err := work.Save(t.TempDir(), doubt.Answers{}); err == nil {
 		t.Error("Save kept answers for no areas.json")
 	}
 }

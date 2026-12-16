@@ -1133,6 +1133,18 @@ it.each([
   expect(changes()).toEqual(refuseSave === null ? [save, "POST api/documents/7/feedback/send"] : [save]);
 });
 
+it("sends the words on the whole page typed just before the send button is pressed", async () => {
+  await openWith([drawnAt(0.5, 0.5, { said: "表にする" })]);
+  fireEvent.change(field(), { target: { value: "順に書く" } });
+  fireEvent.blur(field());
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback (1)" }));
+  await screen.findByRole("button", { name: "Send feedback (0)" });
+  expect(changes()).toEqual([
+    ["POST", { page: 1, said: "順に書く", boxes: [drawnAt(0.5, 0.5, { said: "表にする" })] }],
+    "POST api/documents/7/feedback/send",
+  ]);
+});
+
 it("offers the words but no box on a page without a picture", async () => {
   const [status, page] = page1;
   answers["api/documents/7/pages/1"] = [status, { ...Object(page), picture: false }];

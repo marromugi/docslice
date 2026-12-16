@@ -20,6 +20,7 @@ export function useWrittenWords(kept: string | undefined, put: (words: string) =
   }
   const text = own?.text ?? words;
   const written = text.trim();
+  const replaces = own !== null && words !== "" && words !== own.over && words !== written ? words : null;
   return {
     text,
     write: (text) => {
@@ -38,6 +39,7 @@ export function useWrittenWords(kept: string | undefined, put: (words: string) =
       });
     },
     adds: kept === undefined ? "Add to the draft" : "Change it in the draft",
-    replaces: own !== null && words !== "" && words !== own.over && words !== written ? words : null,
+    replaces,
+    addsOnLeaving: own !== null && written !== words && written !== own.over && replaces === null,
   };
 }

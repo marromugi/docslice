@@ -44,6 +44,7 @@ export function PageView(props: PageViewProps) {
               words={view.words}
               disabled={!drafts.ready}
               onFocus={view.enterWords}
+              onBlur={view.keepWords}
             />
           ) : (
             <>

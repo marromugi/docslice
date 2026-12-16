@@ -112,9 +112,6 @@ func TestBuildAndAnswerLeaveAPageMdChangedByHand(t *testing.T) {
 	if !errors.As(err, &refusal) || !strings.HasPrefix(err.Error(), "p1 page.md: changed by hand") {
 		t.Errorf("an answer on a page.md changed by hand: %v; want it refused", err)
 	}
-	if _, err := keepSaid(file, folder, "", 1, "loose", "見て"); !errors.As(err, &refusal) {
-		t.Errorf("a note on a page.md changed by hand: %v; want it refused", err)
-	}
 	if got := readText(t, md); got != handWritten {
 		t.Errorf("a refused answer wrote page.md:\n%s", got)
 	}

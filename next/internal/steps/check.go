@@ -2,12 +2,13 @@ package steps
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/work"
-	"github.com/marromugi/docslice/internal/write"
 )
 
 // Lost is a text the file has that page.md holds fewer times than the one build writes.
@@ -66,7 +67,7 @@ func compared(file string, folder work.Folder, drawerName string, number int, te
 	if !exists(filepath.Join(out, work.AreasFile)) { // a sheet that is a chart: build writes no text of the file
 		return &Checked{}, nil
 	}
-	page, p, _, err := placePage(r, d, file, number, folder, func() (int, error) { return 0, nil })
+	page, p, err := placePage(r, d, file, number, folder, func() (int, error) { return 0, nil })
 	if err != nil {
 		return nil, err
 	}
@@ -93,13 +94,52 @@ func textsOf(page *model.Page) []string {
 	return out
 }
 
-// unmarked is Markdown or a text as the two are compared: without white space and the marks that can stand in a text.
+// unmarked is a text as it is looked for in Markdown: without the marks that can stand in one, and without white space
+// but between two numbers or two Latin words, which would read as one.
 func unmarked(s string) string {
-	return write.Bare(strings.NewReplacer("<br>", "", "<br/>", "", "*", "", "\\", "").Replace(s))
+	s = strings.NewReplacer("<br>", " ", "<br/>", " ", "*", "", "\\", "", "|", "", "／", "").Replace(s)
+	var out []rune
+	space := false
+	for _, r := range s {
+		if unicode.IsSpace(r) {
+			space = true
+			continue
+		}
+		if space && len(out) > 0 && latin(r) != 0 && latin(r) == latin(out[len(out)-1]) {
+			out = append(out, ' ')
+		}
+		out, space = append(out, r), false
+	}
+	return string(out)
 }
 
+// latin tells ASCII digits (1) and letters (2) from everything else (0).
+func latin(r rune) int {
+	switch {
+	case '0' <= r && r <= '9':
+		return 1
+	case 'a' <= r && r <= 'z', 'A' <= r && r <= 'Z':
+		return 2
+	}
+	return 0
+}
+
+// apart stands in Markdown where no text goes on: between two cells, and where a text already found was.
+const apart = "\x00"
+
+// unmarkedPage is page.md as the texts are looked for in it. No text runs from one cell into the next.
+func unmarkedPage(markdown string) string {
+	cells := strings.Split(strings.ReplaceAll(markdown, `\|`, ""), "|")
+	for i, c := range cells {
+		cells[i] = unmarked(c)
+	}
+	return strings.Join(cells, apart)
+}
+
+// checked looks for the texts from the longest to the shortest and takes each out where it is found, so that "10" is
+// not found in the "100" of another cell.
 func checked(texts []string, built, now string) *Checked {
-	built, now = unmarked(built), unmarked(now)
+	built, now = unmarkedPage(built), unmarkedPage(now)
 	out := &Checked{}
 	times, first := map[string]int{}, map[string]string{}
 	var order []string
@@ -113,16 +153,22 @@ func checked(texts []string, built, now string) *Checked {
 			order, first[b] = append(order, b), t
 		}
 	}
+	longest := slices.Clone(order)
+	slices.SortStableFunc(longest, func(a, b string) int { return len(b) - len(a) })
+	was, is := map[string]int{}, map[string]int{}
+	for _, b := range longest {
+		was[b], is[b] = min(times[b], strings.Count(built, b)), strings.Count(now, b)
+		built, now = strings.Replace(built, b, apart, times[b]), strings.Replace(now, b, apart, times[b])
+	}
 	for _, b := range order {
-		was, is := min(times[b], strings.Count(built, b)), strings.Count(now, b)
 		switch {
-		case is >= max(was, 1):
-		case is == 0 && inPieces(b, now):
+		case is[b] >= max(was[b], 1):
+		case is[b] == 0 && inPieces(b, now):
 			out.Cut = append(out.Cut, first[b])
-		case was == 0:
+		case was[b] == 0:
 			out.NotBuilt = append(out.NotBuilt, first[b])
 		default:
-			out.Missing = append(out.Missing, Lost{first[b], is, was})
+			out.Missing = append(out.Missing, Lost{first[b], is[b], was[b]})
 		}
 	}
 	return out
@@ -139,7 +185,7 @@ func inPieces(text, now string) bool {
 		if k < 2 {
 			return false
 		}
-		if rest = rest[k:]; len(rest) == 0 {
+		if rest = []rune(strings.TrimPrefix(string(rest[k:]), " ")); len(rest) == 0 {
 			return true
 		}
 	}

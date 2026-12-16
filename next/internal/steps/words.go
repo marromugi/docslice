@@ -33,6 +33,9 @@ type PageSaid struct {
 // --cols is given.
 const wordCols = 12
 
+// maxBoxes is how many boxes a page's words hold, as in the app: their letters go from A to AZ.
+const maxBoxes = 52
+
 // saidOfPage keeps a reply on a page: what was written of the whole page and of each box drawn on it.
 func saidOfPage(file string, folder work.Folder, drawerName string, page int, r pyjson.Object) (*PageSaid, error) {
 	for _, m := range r { // a reply of an older app holds more, which would be lost
@@ -49,6 +52,9 @@ func saidOfPage(file string, folder work.Folder, drawerName string, page int, r 
 	list, isList := r.Lookup("boxes").([]any)
 	if _, has := r.Get("boxes"); has && !isList {
 		return nil, refuse("boxes is a list")
+	}
+	if len(list) > maxBoxes {
+		return nil, refuse("a page holds %d boxes at most, and these are %d", maxBoxes, len(list))
 	}
 	written := said != ""
 	for _, v := range list {

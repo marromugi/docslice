@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -96,7 +95,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 	if err != nil {
 		return nil, err
 	}
-	answers, notes, err := work.Saved(out)
+	answers, err := work.Saved(out)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +109,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 	}
 	if _, answered := answers.Get(ask.Doubt); find() == nil && answered { // answered before: take that answer back, then answer anew
 		answers.Remove(ask.Doubt)
-		if err := work.Save(out, answers, notes); err != nil {
+		if err := work.Save(out, answers); err != nil {
 			return nil, err
 		}
 		if _, err := again(); err != nil {
@@ -133,7 +132,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 		return nil, err
 	}
 	answers.Add(ask.Doubt, v)
-	if err := work.Save(out, answers, notes); err != nil {
+	if err := work.Save(out, answers); err != nil {
 		return nil, err
 	}
 	rep, err := again()
@@ -142,7 +141,7 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 	}
 	if among(rep.AnswersNotApplied, ask.Doubt) {
 		answers.Remove(ask.Doubt) // an answer that does not fit is not kept
-		if err := work.Save(out, answers, notes); err != nil {
+		if err := work.Save(out, answers); err != nil {
 			return nil, err
 		}
 		if _, err := again(); err != nil {
@@ -153,18 +152,6 @@ func Answer(ask AnswerAsk) (*Answered, error) {
 			why = "is the area one of the doubt's areas?"
 		}
 		return nil, refuse("%s: the answer did not fit (%s)", ask.Doubt, why)
-	}
-	for i, n := range notes {
-		if n.Doubt == ask.Doubt { // what was written beside the doubt is settled with it
-			notes = append(notes[:i:i], notes[i+1:]...)
-			if err := work.Save(out, answers, notes); err != nil {
-				return nil, err
-			}
-			if rep, err = again(); err != nil {
-				return nil, err
-			}
-			break
-		}
 	}
 	return &Answered{Page: ask.Page, Doubts: rep.DoubtIDs(), Settled: rep.Settled}, nil
 }
@@ -222,62 +209,6 @@ func orNone(words []string) string {
 	return strings.Join(words, ", ")
 }
 
-// Noted is what a person wrote freely beside a doubt. It is not read as an answer: the doubt stays open until the
-// agent acts on it.
-type Noted struct {
-	Page    int
-	Doubt   string
-	Picture string
-	Said    string
-}
-
-func keepSaid(file string, folder work.Folder, drawerName string, page int, id, said string) (*Noted, error) {
-	out := folder.Page(page)
-	open, err := openDoubts(out)
-	if err != nil {
-		return nil, err
-	}
-	if err := handEdited(folder, []int{page}, rebuiltBy("a note on a doubt")); err != nil {
-		return nil, err
-	}
-	ids, there := make([]string, len(open)), false
-	for i, dd := range open {
-		ids[i] = dd.Text("id")
-		there = there || ids[i] == id
-	}
-	if !there {
-		sort.Strings(ids)
-		return nil, refuse("p%d has no open doubt %s; open: %s", page, pytext.Repr(id), orNone(ids))
-	}
-	answers, notes, err := work.Saved(out)
-	if err != nil {
-		return nil, err
-	}
-	at := -1
-	for i, n := range notes {
-		if n.Doubt == id {
-			at = i
-		}
-	}
-	if at < 0 {
-		notes = append(notes, work.Note{Doubt: id, Said: said})
-	} else {
-		notes[at].Said = said
-	}
-	r, d, err := openUnchanged(drawerName, file, folder)
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
-	if err := work.Save(out, answers, notes); err != nil {
-		return nil, err
-	}
-	if _, err := buildPage(r, d, file, page, folder); err != nil {
-		return nil, err
-	}
-	return &Noted{page, id, filepath.Join(out, "doubt_"+id+".png"), said}, nil
-}
-
 // Taken is what taking a file of replies made.
 type Taken struct {
 	Document *Document
@@ -285,7 +216,6 @@ type Taken struct {
 	Answers  int      // answers taken
 	LeftOpen int      // replies that leave their doubt open
 	Refused  []string // the replies that were refused, each with why
-	Noted    []Noted
 	Words    []PageSaid
 }
 
@@ -308,14 +238,14 @@ func whole(r pyjson.Object, key string) (int, error) {
 }
 
 func textOf(r pyjson.Object, key string) string {
-	if _, has := r.Get(key); !has {
+	if r.Lookup(key) == nil { // not there, or null
 		return ""
 	}
 	return pytext.Strip(shown(r.Lookup(key)))
 }
 
-// TakeReplies takes every reply of a list: an answer to a doubt, what a person wrote freely beside one, and what a
-// person wrote of a page. Then it joins the pages again.
+// TakeReplies takes every reply of a list: an answer to a doubt, and what a person wrote, of a page or beside a doubt,
+// which is kept as words on the page. Then it joins the pages again.
 func TakeReplies(file string, folder work.Folder, drawerName string, data []byte) (*Taken, error) {
 	parsed, err := pyjson.Parse(data)
 	if err != nil {
@@ -360,24 +290,15 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 		if err != nil {
 			return nil, err
 		}
-		if said := textOf(r, "said"); said != "" && !edited {
-			one, err := keepSaid(file, folder, drawerName, page, r.Text("id"), said)
-			if err != nil {
-				refused(id, err)
-				continue
-			}
-			out.Noted = append(out.Noted, *one)
-			continue
-		}
-		said := textOf(r, "answer")
-		if textOf(r, "said") == "" && (said == "" || said == "?" || said == "？") { // left open by whoever answered
+		said, freely := textOf(r, "answer"), textOf(r, "said")
+		if freely == "" && (said == "" || said == "?" || said == "？") { // left open by whoever answered
 			out.LeftOpen++
 			continue
 		}
 		area, _ := r.Int("area")
 		ask := AnswerAsk{File: file, Work: folder, Draw: drawerName, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}
-		if edited { // an answer would have build write over page.md, so the agent follows it there
-			one, err := saidOfDoubt(folder, ask, textOf(r, "said"))
+		if freely != "" || edited { // an answer on a page changed by hand would have build write over page.md
+			one, err := saidOfDoubt(folder, ask, freely)
 			if err != nil {
 				refused(id, err)
 				continue

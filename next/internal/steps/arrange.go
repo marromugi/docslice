@@ -81,7 +81,7 @@ func piecesOf(r read.Reader, d draw.Drawer, file string, folder work.Folder) ([]
 			out = append(out, one)
 			continue
 		}
-		page, p, _, err := placePage(r, d, file, n, folder, func() (int, error) { return 0, nil })
+		page, p, err := placePage(r, d, file, n, folder, func() (int, error) { return 0, nil })
 		if err != nil {
 			return nil, nil, err
 		}

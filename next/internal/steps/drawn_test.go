@@ -9,8 +9,8 @@ import (
 )
 
 // A sheet is built, then answered step by step, as the first implementation builds and answers it: an answer that
-// does not fit is refused and not kept, one that is not taken is refused, answering again takes the earlier answer
-// back, and what is written freely is a note that is settled with the doubt. G1 is under its number format, which the
+// does not fit is refused and not kept, one that is not taken is refused, and answering again takes the earlier answer
+// back. G1 is under its number format, which the
 // first implementation leaves out. This draws the sheet.
 func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 	if testing.Short() {
@@ -45,8 +45,6 @@ func TestAnswersOnADrawnPageAreTheFirstImplementations(t *testing.T) {
 			if got, err = Answer(AnswerAsk{File: file, Work: folder, Page: 1, Doubt: s.Doubt, Choice: s.Said}); err == nil {
 				said = fmt.Sprintf("p%d doubts %s | settled %s\n", got.Page, orZero(got.Doubts), orZero(got.Settled))
 			}
-		case "said":
-			_, err = keepSaid(file, folder, "", 1, s.Doubt, s.Said)
 		}
 		switch {
 		case s.Refused != nil && (err == nil || plain(err.Error(), dir) != *s.Refused):

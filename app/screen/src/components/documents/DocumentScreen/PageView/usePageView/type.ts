@@ -33,8 +33,10 @@ export type UsePageView = {
   words: UseWrittenWords;
   /** The person goes to the field those words are written in. */
   enterWords: () => void;
+  /** Puts the words in the draft when the person wrote them and it doesn't hold them yet, as they leave the field. */
+  keepWords: () => void;
   /** What is being written on the selected box; null when none is. */
-  comment: (UseWrittenWords & {
+  comment: (Omit<UseWrittenWords, "addsOnLeaving"> & {
     /** The box was just drawn: the person goes on to write on it. */
     begun: boolean;
     /** Puts what is written in the draft when it isn't there yet, as the person leaves the field. */

@@ -12,7 +12,7 @@
   "printed": "pages 2 | not built 1 | doubts 3 on 1 pages | flows 1\ntext paragraphs 10 | written 8 | in no area 2\n",
   "refused": null,
   "written": {
-   "document.md": "<!-- page 1 -->\n\n# 見出し\n\n## 表\n\n![表](p1/area_2.png)\n\n![流れ](p1/flow_3.svg)\n\n![x](area_x.png) ![g](p1/chart.png) ![o](other.png) [l](area_2.png)\n\n<!-- page 2 -->\n\n（このページはまだ作られていない）\n",
+   "document.md": "<!-- page 1 -->\n\n# 見出し\n\n## 表\n\n![表](p1/area_2.png)\n\n![流れ](p1/flow_3.svg)\n\n![x](p1/area_x.png) ![g](p1/chart.png) ![o](p1/other.png) [l](area_2.png)\n\n<!-- page 2 -->\n\n（このページはまだ作られていない）\n",
    "doubts.json": "{\n \"pages\": 2,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"paragraphs\": 10,\n  \"written\": 8,\n  \"in_no_area\": 2\n },\n \"doubts\": [\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  },\n  {\n   \"id\": \"flow-3-q1\",\n   \"what\": \"線の先が分からない\",\n   \"areas\": [\n    3\n   ],\n   \"options\": [\n    {\n     \"says\": \"そのまま\",\n     \"value\": \"\"\n    },\n    {\n     \"says\": \"A は B へ\",\n     \"value\": \"A=B\"\n    },\n    {\n     \"says\": \"A <は> C へ\",\n     \"value\": \"A=C\"\n    }\n   ],\n   \"texts\": {\n    \"1\": \"申請\",\n    \"2\": \"承認\"\n   },\n   \"lines\": {\n    \"A\": \"1 → ?\"\n   },\n   \"count\": 2,\n   \"shows\": \"線\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_flow-3-q1.png\"\n  },\n  {\n   \"id\": \"loose-4\",\n   \"what\": \"どの領域にも入らない文字\",\n   \"areas\": [],\n   \"choices\": [\n    \"accept\",\n    \"into\",\n    \"omit\"\n   ],\n   \"note\": \"前のメモ\",\n   \"page\": 1,\n   \"picture\": \"p1/doubt_loose-4.png\"\n  }\n ]\n}"
   }
  },
@@ -50,7 +50,7 @@
   "printed": "pages 3 | not built 1 | doubts 2 on 1 pages\ntext cells 12 | written 10 | in no area 2\n",
   "refused": null,
   "written": {
-   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n# 見出し\n\n### 表\n\n![表](p1/area_2.png)\n\n![流れ](p1/flow_3.svg)\n\n![x](area_x.png) ![g](p1/chart.png) ![o](other.png) [l](area_2.png)\n\n### 下の見出し\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
+   "document.md": "<!-- page 1 -->\n\n# シート 1: Data\n\n# 見出し\n\n### 表\n\n![表](p1/area_2.png)\n\n![流れ](p1/flow_3.svg)\n\n![x](p1/area_x.png) ![g](p1/chart.png) ![o](p1/other.png) [l](area_2.png)\n\n### 下の見出し\n本文\n\n<!-- page 2 -->\n\n# シート 2: Secret（非表示）\n\n（このページはまだ作られていない）\n\n<!-- page 3 -->\n\n# シート 3: Chart1\n\n![グラフ](p3/chart.png)\n",
    "doubts.json": "{\n \"pages\": 3,\n \"not_built\": [\n  2\n ],\n \"hidden_sheets_left_out\": [],\n \"text\": {\n  \"cells\": 12,\n  \"written\": 10,\n  \"in_no_area\": 2\n },\n \"doubts\": [\n  {\n   \"id\": \"grid-1\",\n   \"what\": \"範囲が重なる\",\n   \"areas\": [\n    1,\n    2\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_grid-1.png\"\n  },\n  {\n   \"id\": \"kind-2\",\n   \"what\": \"種類が怪しい\",\n   \"areas\": [\n    2\n   ],\n   \"kind\": \"table\",\n   \"choices\": [\n    \"accept\",\n    \"kind\",\n    \"omit\"\n   ],\n   \"page\": 1,\n   \"picture\": \"p1/doubt_kind-2.png\"\n  }\n ]\n}"
   }
  },

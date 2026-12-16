@@ -204,36 +204,16 @@ func TestAnsweringAgainTakesTheAnswerBack(t *testing.T) {
 			continue
 		}
 		dir := lay(t, c.Files, nil)
-		before, _, _ := work.Saved(filepath.Join(dir, "p1"))
+		before, _ := work.Saved(filepath.Join(dir, "p1"))
 		if _, had := before.Get("para-9"); !had {
 			t.Fatal("para-9 was not answered before")
 		}
 		Answer(AnswerAsk{File: testFile(t, c.File), Work: work.Folder(dir), Page: 1, Doubt: c.Doubt, Choice: c.Choice})
-		after, notes, err := work.Saved(filepath.Join(dir, "p1"))
-		if _, has := after.Get("para-9"); has || err != nil || len(after.Keys) != len(before.Keys)-1 || len(notes) != 1 {
-			t.Errorf("after answering para-9 again: %v %v %v", after.Keys, notes, err)
+		after, err := work.Saved(filepath.Join(dir, "p1"))
+		if _, has := after.Get("para-9"); has || err != nil || len(after.Keys) != len(before.Keys)-1 {
+			t.Errorf("after answering para-9 again: %v %v", after.Keys, err)
 		}
 		return
 	}
 	t.Fatal("no case answers para-9 again")
-}
-
-// What a person writes freely beside a doubt is kept as a note, not read as an answer, and the doubt stays open.
-func TestWordsWrittenFreelyAreNotAnAnswer(t *testing.T) {
-	needDrawer(t, testFile(t, "book.xlsx"))
-	var cases []repliesCase
-	load(t, "replies.json", &cases)
-	c := cases[1]
-	dir := lay(t, c.Files, nil)
-	if _, err := TakeReplies(testFile(t, c.File), work.Folder(dir), "", c.Replies); err != nil {
-		t.Fatal(err)
-	}
-	answers, notes, err := work.Saved(filepath.Join(dir, "p1"))
-	if err != nil || len(answers.Keys) != 0 || len(notes) != 1 || notes[0] != (work.Note{Doubt: "loose-4", Said: "この文字は表の注記"}) {
-		t.Errorf("kept %v and notes %v, %v", answers.Keys, notes, err)
-	}
-	data, _ := os.ReadFile(filepath.Join(dir, "doubts.json"))
-	if !strings.Contains(string(data), `"id": "loose-4"`) {
-		t.Errorf("loose-4 is no longer open:\n%s", data)
-	}
 }

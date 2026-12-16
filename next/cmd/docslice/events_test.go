@@ -223,7 +223,7 @@ func TestEachCommandAppendsItsRun(t *testing.T) {
 		{answer[1], "doubts", `["charts"]`},
 		{document[1], "not_built", "[2]"},
 		{document[1], "doubts", "2"},
-		{replies[1], "noted", `[{"doubt":"charts","page":1,"picture":"` + filepath.Join(w, "p1", "doubt_charts.png") + `"}]`},
+		{replies[1], "words", `[{"boxes":0,"doubt":"charts","n":1,"page":1}]`},
 		{list[1], "pieces", "4"},
 		{list[1], "path", mustJSON(filepath.Join(w, "blocks.md"))},
 		{apply[1], "placed", "2"},
@@ -446,7 +446,7 @@ func TestWordsOnAPageAreTakenAndFollowed(t *testing.T) {
 	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"said":"A を分ける","boxes":[{"at":[0,0,1,1],"said":"線の文字"},{"at":[0,0,1,1]}]}]`)
 	got := run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
 	want := "words not followed yet: p1 up to 1\n" +
-		"answers 1 | taken 0 | written freely 0 | words on pages 1 | left open 0 | refused 0\n" +
+		"answers 1 | taken 0 | words on pages 1 | left open 0 | refused 0\n" +
 		"words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):\n" +
 		"  p1 words 1: \"A を分ける\"\n" +
 		"    A A1:M21: \"線の文字\"\n" +

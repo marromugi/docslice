@@ -205,3 +205,37 @@ func TestWordsMarkAPageBuiltWithNoMark(t *testing.T) {
 		t.Error("a page the agent changed is not hand-edited")
 	}
 }
+
+// What a person writes freely beside a doubt is kept as words on the page, not read as an answer, and the doubt stays
+// open until they are followed.
+func TestWordsBesideADoubtAreNotAnAnswer(t *testing.T) {
+	folder := builtFolder(t, "")
+	got, err := TakeReplies(testFile(t, "book.xlsx"), folder, "", []byte(`[{"page": 1, "id": "loose", "said": "この文字は表の注記"}, {"page": 1, "id": "gone-1", "said": "z"}]`))
+	if err != nil || len(got.Words) != 1 || len(got.Refused) != 1 || !strings.Contains(got.Refused[0], "no open doubt 'gone-1'") {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if words := wordsOf(t, folder); len(words) != 1 || words[0].Said != "この文字は表の注記" || words[0].Doubt == nil || words[0].Doubt.ID != "loose" {
+		t.Errorf("kept %+v", words)
+	}
+	if answers, err := work.Saved(folder.Page(1)); err != nil || len(answers.Keys) != 0 {
+		t.Errorf("answers %v, %v; want none", answers.Keys, err)
+	}
+	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 1 {
+		t.Errorf("open doubts %v, %v", open, err)
+	}
+}
+
+// Null is nothing written, and a page holds as many boxes as the app draws on one.
+func TestWordsThatHoldNothingOrTooManyBoxesAreRefused(t *testing.T) {
+	box := `{"at": [0, 0, 0.5, 0.5], "said": "x"}`
+	for reply, why := range map[string]string{
+		`{"page": 1, "said": null}`: "nothing was written",
+		`{"page": 1, "said": "", "boxes": [{"at": [0, 0, 1, 1], "said": null}]}`:         "nothing was written",
+		`{"page": 1, "said": "x", "boxes": [` + strings.Repeat(box+",", 52) + box + `]}`: "52 boxes at most",
+	} {
+		got, err := TakeReplies(testFile(t, "book.xlsx"), builtFolder(t, ""), "", []byte("["+reply+"]"))
+		if err != nil || len(got.Words) > 0 || len(got.Refused) != 1 || !strings.Contains(got.Refused[0], why) {
+			t.Errorf("%.60s: %+v, %v", reply, got, err)
+		}
+	}
+}

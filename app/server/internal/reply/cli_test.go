@@ -51,18 +51,15 @@ func takesWhatReadTook(t *testing.T, built clitest.Document) {
 					t.Fatalf("%s was not taken as words on its page:\n%s", out, got.Printed)
 				}
 				landed(t, doc, sent.pageWords)
+			case sent.Answer == "":
+				if words := doc.PageWords(t, sent.Page); len(words) != 1 || words[0].Said != sent.Said || words[0].Doubt == nil || words[0].Doubt.ID != sent.ID {
+					t.Errorf("%s was kept as %+v:\n%s", out, words, got.Printed)
+				}
 			default:
 				var kept struct {
 					Answers map[string]answer
-					Notes   map[string]string
 				}
 				doc.ReadJSON(t, fmt.Sprintf("p%d/answers.json", sent.Page), &kept)
-				if sent.Answer == "" {
-					if len(got.Noted) != 1 || kept.Notes[sent.ID] != sent.Said {
-						t.Errorf("%s was kept beside its doubt as %q:\n%s", out, kept.Notes[sent.ID], got.Printed)
-					}
-					return
-				}
 				want := answer{Choice: sent.Answer, Area: sent.Area, Kind: sent.Kind}
 				if sent.Answer == "2" || sent.Answer == "A=1" { // the doubt's second option, by number and written out
 					want = answer{Choice: "set", Value: "A=1"}
@@ -129,7 +126,7 @@ func onWhatReadRefuses(t *testing.T, built clitest.Document) {
 				if err != nil { // refused with the whole file
 					got.Refused = 1
 				}
-				taken := got.Answers + len(got.Noted) + len(got.Words)
+				taken := got.Answers + len(got.Words)
 				if got.Refused != list.refused || got.LeftOpen != list.leftOpen || taken != list.taken {
 					t.Errorf("%s: refused %d, left open %d, taken %d; want %d, %d, %d\n%s", in,
 						got.Refused, got.LeftOpen, taken, list.refused, list.leftOpen, list.taken, got.Printed)

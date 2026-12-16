@@ -186,11 +186,11 @@ docslice answer FILE WORK --from WORK/sent/replies-N.json
 
 取り込むと、次のように分かれる。
 
-- 怪しい所への答えは、そのまま文書に入る。
-- 怪しい所に自由に書いた言葉は、そのページの `doubts.json` の、その怪しい所の `note` に残る（出力の `notes on doubts` の行）。そのページに worker を起こして、`note` のとおりに答えさせる。4 と同じく、`options` のあるものは `${CLAUDE_SKILL_DIR}/questions.md`（答えは `WORK/pN/replies.json` から取り込む）、それ以外は `${CLAUDE_SKILL_DIR}/doubts.md` の手順で、別の worker にする。
-- ページへの言葉と箱は、`WORK/pN/words.json` に残る（出力の `words on pages` の行）。page.md がもう書き直されているページでは、怪しい所への答えもここに残る。取り込んだだけでは、文書は変わらない。
+- 怪しい所への答えは、そのまま文書に入る。page.md がもう書き直されているページでは、言葉として残る。
+- 自由に書かれた言葉は、ページへのものも、箱や怪しい所に付けたものも、`WORK/pN/words.json` に残る（出力の `words on pages` の行）。取り込んだだけでは、文書は変わらない。
+- 取り込めなかったものは、出力の `refused` の数と、その下の行に理由が出る。文書には入っていないので、どれがなぜ入らなかったかを利用者に伝える。前の版の画面から送った、領域やフロー図への指摘なら、書かれた言葉を上の形に書き写して `--from WORK/said.json` で取り込み直す。
 
-**言葉に従う**: 怪しい所への答えが終わってから、出力の `words on pages` のページごとに worker を 1 つ起こす（手順は `${CLAUDE_SKILL_DIR}/words.md`）。先に page.md を書き直すと、怪しい所に答えられなくなるため。worker が終わったら、ページごとに次を動かす。LAST は、そのページの言葉のいちばん大きい番号（`p1 words 2` なら 2）。
+**言葉に従う**: 出力の `words on pages` のページごとに worker を 1 つ起こす（手順は `${CLAUDE_SKILL_DIR}/words.md`）。worker が終わったら、ページごとに次を動かす。LAST は、そのページの言葉のいちばん大きい番号（`p1 words 2` なら 2）。
 
 ```bash
 docslice check FILE WORK N --followed LAST

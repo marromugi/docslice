@@ -35,10 +35,9 @@ func TestFactsOfEachResult(t *testing.T) {
 		{"document", documentOf(document), documentSaid},
 		{"answer", answeredOf(&steps.Answered{Page: 7, Doubts: []string{"a"}, Settled: []string{"b"}}), `{"page":7,"doubts":["a"],"settled":["b"]}`},
 		{"answer --from", takenOf(&steps.Taken{Document: document, Replies: 8, Answers: 9, LeftOpen: 10, Refused: []string{"p1 x: 'secret' is not an answer"},
-			Noted: []steps.Noted{{Page: 1, Doubt: "loose-4", Picture: "w/p1/doubt_loose-4.png", Said: "secret"}},
 			Words: []steps.PageSaid{{Page: 1, Words: work.Words{N: 2, Said: "secret", Doubt: &work.Asked{ID: "kind-3", What: "secret"}}},
 				{Page: 2, Words: work.Words{N: 1, Said: "secret", Boxes: []work.Place{{Letter: "A"}}}}}}),
-			`{"document":` + documentSaid + `,"replies":8,"answers":9,"left_open":10,"refused":1,"noted":[{"page":1,"doubt":"loose-4","picture":"w/p1/doubt_loose-4.png"}],` +
+			`{"document":` + documentSaid + `,"replies":8,"answers":9,"left_open":10,"refused":1,` +
 				`"words":[{"page":1,"n":2,"boxes":0,"doubt":"kind-3"},{"page":2,"n":1,"boxes":1,"doubt":""}]}`},
 		{"arrange list", listingOf(&steps.Listing{Pieces: 11, Pages: 12, Path: "w/blocks.md"}), `{"pieces":11,"pages":12,"path":"w/blocks.md"}`},
 		{"arrange apply", arrangedOf(&steps.Arranged{Pieces: 13, Placed: 14, Omitted: []string{"p1-1"}, NotInTheOutline: []string{"p1-2"}, HeadingsAdded: 15, HeadingsFromPieces: 16,

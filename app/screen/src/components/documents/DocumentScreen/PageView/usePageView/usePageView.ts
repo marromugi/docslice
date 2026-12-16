@@ -118,6 +118,9 @@ export function usePageView({ page, drafts, onDraw, onReshape, onComment, onTake
     enterWords: () => {
       entered.current += 1;
     },
+    keepWords: () => {
+      if (words.addsOnLeaving && drafts.ready) words.add();
+    },
     comment: selected === null ? null : commentOn(selected, chosen?.drawn === true),
   };
 }

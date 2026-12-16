@@ -69,10 +69,21 @@ func TestArrangePlacesAPageChangedByHandWhole(t *testing.T) {
 func TestCheckedTellsWhatARewriteLost(t *testing.T) {
 	built := "はい申請書を作る\n\n| 部署 | 担当 |\n\n承認する\n\nはい\n\nはい\n"
 	got := checked([]string{"はい申請書を作る", "部署", "担当", "承認する", "図の中", "はい", "はい", " "}, built,
-		"flowchart TD\n a[申請書を作る]\n a -->|はい| b[承認<br>する]\n\n部署\n")
-	want := &Checked{Texts: 7, Missing: []Lost{{"担当", 0, 1}, {"はい", 1, 2}}, Cut: []string{"はい申請書を作る"}, NotBuilt: []string{"図の中"}}
+		"flowchart TD\n a[申請書を作る]\n a -->|はい| b[承認<br>する]\n c -->|はい| d\n d -->|はい| e\n\n部署\n")
+	want := &Checked{Texts: 7, Missing: []Lost{{"担当", 0, 1}}, Cut: []string{"はい申請書を作る"}, NotBuilt: []string{"図の中"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v\nwant %+v", got, want)
+	}
+}
+
+// A cell that is gone is missing though another cell's text holds its characters, or two others' side by side do.
+func TestCheckedTellsACellFromTheOthersThatHoldItsText(t *testing.T) {
+	texts := []string{"10", "100", "5", "50", "2050", "20", "申請承認", "申請", "承認", "1 0", "Purchase order"}
+	built := "| 10 | 100 | 5 | 50 |\n| 2050 | 20 |\n| 申請承認 | 申請 | 承認 |\n\nPurchase order\n"
+	got := checked(texts, built, "| 100 |\n\n20\n50\n\n| 申請 | 承認 |\n\nPurchase<br>order\n")
+	want := []Lost{{"10", 0, 1}, {"5", 0, 1}, {"2050", 0, 1}, {"申請承認", 0, 1}}
+	if !reflect.DeepEqual(got.Missing, want) || len(got.Cut) > 0 || !reflect.DeepEqual(got.NotBuilt, []string{"1 0"}) {
+		t.Errorf("%+v\nwant missing %+v", got, want)
 	}
 }
 

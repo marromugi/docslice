@@ -145,8 +145,7 @@ type Doubt struct {
 	Options []Option // a flow question's answers; nil for other doubts
 	Write   *string  // how a flow question's own answer is written
 	Choices []string
-	// Note is doubts.json's note: what a person wrote beside the doubt with answer, or, for a pointer doubt build
-	// made, the start of the sheet's note it points from. A person's note takes the place of build's.
+	// Note is doubts.json's note: for a pointer doubt, the start of the sheet's note it points from.
 	Note *string
 }
 

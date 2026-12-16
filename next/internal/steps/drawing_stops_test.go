@@ -62,10 +62,6 @@ func everyStep(file string, folder work.Folder, name string) map[string]func() e
 			return err
 		},
 		"answer --from": replies(`[{"page": 1, "said": "a line is wrong"}]`),
-		"a note": func() error {
-			_, err := keepSaid(file, folder, name, 1, "loose", "a note")
-			return err
-		},
 		"words with a box": func() error {
 			box := pyjson.Object{{Key: "at", Value: []any{0.0, 0.0, 1.0, 1.0}}}
 			_, err := saidOfPage(file, folder, name, 1, pyjson.Object{{Key: "page", Value: 1}, {Key: "said", Value: "split it"}, {Key: "boxes", Value: []any{box}}})
@@ -129,7 +125,7 @@ func TestEachStepAsksForTheDrawerItIsTold(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	for _, reply := range []string{`{"page": 1, "id": "loose", "said": "a note"}`, `{"page": 1, "id": "loose", "answer": "1"}`,
+	for _, reply := range []string{`{"page": 1, "id": "loose", "answer": "1"}`,
 		`{"page": 1, "boxes": [{"at": [0, 0, 1, 1]}], "said": "split it"}`} {
 		taken, err := TakeReplies(book, folder, "paint", []byte("["+reply+"]"))
 		said := ""
@@ -162,15 +158,18 @@ func TestHiddenThatCannotBeKeptIsAnError(t *testing.T) {
 	}
 }
 
-// A note that cannot be kept is an error.
-func TestANoteThatCannotBeKeptIsAnError(t *testing.T) {
+// Words that cannot be kept are an error, not words lost.
+func TestWordsThatCannotBeKeptAreAnError(t *testing.T) {
 	nothingDraws(t)
 	folder := builtFolder(t, "")
-	if err := os.Symlink(filepath.Join(t.TempDir(), "none", work.AnswersFile), filepath.Join(folder.Page(1), work.AnswersFile)); err != nil {
+	if err := os.Symlink(filepath.Join(t.TempDir(), "none", work.WordsFile), filepath.Join(folder.Page(1), work.WordsFile)); err != nil {
 		t.Fatal(err)
 	}
-	if err := everyStep(testFile(t, "book.xlsx"), folder, "own")["a note"](); err == nil || !strings.Contains(err.Error(), work.AnswersFile) {
-		t.Errorf("a note: %v", err)
+	for _, reply := range []string{`{"page": 1, "id": "loose", "said": "a note"}`, `{"page": 1, "said": "a line is wrong"}`} {
+		taken, err := TakeReplies(testFile(t, "book.xlsx"), folder, "own", []byte("["+reply+"]"))
+		if err == nil && (len(taken.Words) > 0 || len(taken.Refused) != 1 || !strings.Contains(taken.Refused[0], work.WordsFile)) {
+			t.Errorf("%s: %+v", reply, taken)
+		}
 	}
 }
 
@@ -225,7 +224,7 @@ func TestAFileOfAnotherFormatIsRefusedByTheReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := everyStep(file, builtFolder(t, `{"drawer": "libreoffice", "sum": "any"}`), "libreoffice")
-	for _, what := range []string{"grid", "build", "answer", "a note", "words with a box"} {
+	for _, what := range []string{"grid", "build", "answer", "words with a box"} {
 		if err := steps[what](); err == nil || !strings.Contains(err.Error(), "no reader for .txt; one of: .docx, .pptx, .xlsx, .xlsm") {
 			t.Errorf("%s of a text file: %v", what, err)
 		}

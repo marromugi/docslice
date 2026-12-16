@@ -4,7 +4,7 @@ export type WordsFieldProps = {
   /** What the words are on, as the field is called. */
   name: string;
   placeholder: string;
-  words: UseWrittenWords;
+  words: Omit<UseWrittenWords, "addsOnLeaving">;
   /** The draft can't be changed now. */
   disabled: boolean;
   /** The field takes the focus as it first shows. */

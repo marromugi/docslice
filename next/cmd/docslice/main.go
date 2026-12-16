@@ -385,8 +385,8 @@ func answer(a args) error {
 		return err
 	}
 	said(t.Document)
-	fmt.Printf("answers %d | taken %d | written freely %d | words on pages %d | left open %d | refused %d\n",
-		t.Replies, t.Answers, len(t.Noted), len(t.Words), t.LeftOpen, len(t.Refused))
+	fmt.Printf("answers %d | taken %d | words on pages %d | left open %d | refused %d\n",
+		t.Replies, t.Answers, len(t.Words), t.LeftOpen, len(t.Refused))
 	for _, line := range t.Refused {
 		fmt.Println("  " + line)
 	}
@@ -408,12 +408,6 @@ func answer(a args) error {
 				}
 				fmt.Println(line)
 			}
-		}
-	}
-	if len(t.Noted) > 0 {
-		fmt.Println("written freely, for the agent to read and act on (each doubt stays open; rewrite areas.json or answer it):")
-		for _, n := range t.Noted {
-			fmt.Printf("  p%d %s (%s): %s\n", n.Page, n.Doubt, n.Picture, pyjson.Dump(n.Said))
 		}
 	}
 	a.log.Write(events.Done, takenOf(t))

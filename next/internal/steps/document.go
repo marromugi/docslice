@@ -32,8 +32,8 @@ type Document struct {
 // WordsLeft is a page a person's words are not followed on yet, up to the one numbered Last.
 type WordsLeft struct{ Page, Last int }
 
-// pictures are the pictures a page's Markdown names, which the document reaches through the page's folder.
-var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()((?:(?:area|note)_[0-9]+\.png|chart\.png|flow_[0-9]+\.svg)\))`)
+// pictures are the pictures beside page.md that it names, which the document reaches through the page's folder.
+var pictures = regexp.MustCompile(`(!\[[^\]]*\]\()([^()/:\s]+\.(?:png|svg)\))`)
 
 func inFolder(markdown string, number int) string {
 	return pictures.ReplaceAllString(markdown, fmt.Sprintf("${1}p%d/${2}", number))

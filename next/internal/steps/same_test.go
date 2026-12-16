@@ -109,10 +109,11 @@ func needDrawer(t *testing.T, file string) {
 
 func TestInFolder(t *testing.T) {
 	for in, want := range map[string]string{
-		"![a](area_2.png) ![b](chart.png) ![c](flow_3.svg)": "![a](p4/area_2.png) ![b](p4/chart.png) ![c](p4/flow_3.svg)",
-		"![x](area_x.png) ![o](other.png) [l](area_2.png)":  "![x](area_x.png) ![o](other.png) [l](area_2.png)",
-		"![](area_12.png)![図 [1]](area_1.png)":              "![](p4/area_12.png)![図 [1]](area_1.png)",
-		"![a](flow_1.json) ![a](area_1.pngx)":               "![a](flow_1.json) ![a](area_1.pngx)",
+		"![a](area_2.png) ![b](chart.png) ![c](flow_3.svg)":        "![a](p4/area_2.png) ![b](p4/chart.png) ![c](p4/flow_3.svg)",
+		"![x](words_2_A.png) ![o](crop_A2-D4.png) [l](area_2.png)": "![x](p4/words_2_A.png) ![o](p4/crop_A2-D4.png) [l](area_2.png)",
+		"![x](../a.png) ![y](http://h/a.png) ![z](images/a.png)":   "![x](../a.png) ![y](http://h/a.png) ![z](images/a.png)",
+		"![](area_12.png)![図 [1]](area_1.png)":                     "![](p4/area_12.png)![図 [1]](area_1.png)",
+		"![a](flow_1.json) ![a](area_1.pngx)":                      "![a](flow_1.json) ![a](area_1.pngx)",
 	} {
 		if got := inFolder(in, 4); got != want {
 			t.Errorf("inFolder(%q) = %q, want %q", in, got, want)
@@ -353,8 +354,8 @@ func repliesOne(t *testing.T, i int, c repliesCase) {
 			t.Fatalf("case %d: %v", i, err)
 		}
 		sameFiles(t, fmt.Sprint("case ", i), dir, c.Written, repliesFiles)
-		said := fmt.Sprintf("answers %d | taken %d | written freely %d | words on pages %d | left open %d | refused %d\n",
-			taken.Replies, taken.Answers, len(taken.Noted), len(taken.Words), taken.LeftOpen, len(taken.Refused))
+		said := fmt.Sprintf("answers %d | taken %d | words on pages %d | left open %d | refused %d\n",
+			taken.Replies, taken.Answers, len(taken.Words), taken.LeftOpen, len(taken.Refused))
 		for _, r := range taken.Refused {
 			said += "  " + r + "\n"
 		}

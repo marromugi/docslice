@@ -143,11 +143,7 @@ type Taken struct {
 	Answers  int `json:"answers"`
 	LeftOpen int `json:"left_open"`
 	Refused  int `json:"refused"`
-	Noted    []struct {
-		Page  int    `json:"page"`
-		Doubt string `json:"doubt"`
-	} `json:"noted"`
-	Words []struct {
+	Words    []struct {
 		Page  int    `json:"page"`
 		N     int    `json:"n"`
 		Doubt string `json:"doubt"`

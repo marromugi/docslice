@@ -58,7 +58,7 @@ var bothRefuse = []string{
 	`{"page":1,"said":"x","ordered":true}`, `{"page":1,"said":"x","kind":"table"}`,
 	onPage1("x", `{"said":"y"}`), onPage1("x", `{"at":[0,0,1]}`), onPage1("x", `{"at":[0,0,1,1,1]}`),
 	onPage1("x", `{"at":[0,0,1,null]}`), onPage1("x", `{"at":[0,0,1,"1"]}`), onPage1("x", `{"at":[0,0,1,1],"kind":"table"}`),
-	onPage1("x", `{"at":[-0.1,0,1,1]}`), onPage1("x", `{"at":[0,0,1.1,1]}`),
+	onPage1("x", `{"at":[-0.1,0,1,1]}`), onPage1("x", `{"at":[0,0,1.1,1]}`), onPage1("x", manyBoxes(MaxBoxes+1)...),
 }
 
 // leftOpen are replies Read refuses and the CLI passes over without refusing them: their doubt stays open.
@@ -80,8 +80,6 @@ var onlyReadRefuses = []string{
 	`{"page":1,"id":"flow-2-e8b","answer":1}`, `{"page":1,"id":"loose","said":1}`,
 	// a box with no width or height
 	onPage1("x", `{"at":[0,0,0,1]}`), onPage1("x", `{"at":[0,0,1,0]}`),
-	// the CLI letters the 53rd box "A["
-	onPage1("x", manyBoxes(MaxBoxes+1)...),
 }
 
 // Boxes drawn before anything is written are kept in the draft, and are told apart before it is sent.
