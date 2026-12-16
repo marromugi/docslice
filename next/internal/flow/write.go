@@ -455,6 +455,9 @@ func (b *building) done(md []string, body string) *Flow {
 			f.Guessed = append(f.Guessed, n.box)
 		}
 	}
+	if q := b.lanesQuestion(); q != nil {
+		f.Asks = append(f.Asks, *q)
+	}
 	if q := b.linesQuestion(f); q != nil {
 		f.Asks = append(f.Asks, *q)
 	}
