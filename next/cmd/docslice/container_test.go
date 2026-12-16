@@ -43,6 +43,40 @@ func TestTheContainersCacheIsMounted(t *testing.T) {
 	}
 }
 
+// Replies kept in WORK, as WORK/pN/replies.json, leave WORK writable all through: answer writes pN/answers.json
+// beside them. The file's folder, outside WORK, stays read only.
+func TestRepliesInWorkLeaveItWritable(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, work, page := filepath.Join(dir, "doc"), filepath.Join(dir, "doc", "work"), filepath.Join(dir, "doc", "work", "p1")
+	if err := os.MkdirAll(page, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file, replies, fake := filepath.Join(from, "book.xlsx"), filepath.Join(page, "replies.json"), filepath.Join(dir, "fake")
+	for path, data := range map[string]string{file: "", replies: "[]\n", fake: "#!/bin/sh\nprintf '%s\\n' \"$@\"\n"} {
+		if err := os.WriteFile(path, []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(program, "answer", file, work, "--from", replies)
+	cmd.Dir = here
+	cmd.Env = append(os.Environ(), "HOME="+dir, "DOCSLICE_CACHE=", "DOCSLICE_IMAGE=image", "DOCSLICE_CONTAINER="+fake)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{from + ":" + from + ":ro\n", work + ":" + work + ":rw\n"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the container is not given %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), page+":") {
+		t.Errorf("%s is mounted apart from WORK:\n%s", page, out)
+	}
+}
+
 // With no home to keep the cache in, no container is started, and the message names the way out.
 func TestNoContainerWithoutACache(t *testing.T) {
 	cmd := exec.Command(program, "doctor")

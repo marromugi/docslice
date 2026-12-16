@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/marromugi/docslice/internal/draw"
 )
@@ -18,6 +19,8 @@ import (
 const (
 	imageSaid   = "DOCSLICE_IMAGE"
 	programSaid = "DOCSLICE_CONTAINER" // docker by default; podman takes the same arguments
+
+	readOnly, readWrite = "ro", "rw"
 )
 
 func realPath(path string) string {
@@ -29,6 +32,37 @@ func realPath(path string) string {
 		return real
 	}
 	return abs
+}
+
+// volumes returns the -v arguments for mounts, a folder's mode by its path, in the order of their paths. A read-only
+// folder inside one mounted read-write is left out: mounted over it, it would take writing away from the command.
+func volumes(mounts map[string]string) []string {
+	folders := make([]string, 0, len(mounts))
+	for folder, mode := range mounts {
+		if mode == readOnly && withinWritable(folder, mounts) {
+			continue
+		}
+		folders = append(folders, folder)
+	}
+	sort.Strings(folders)
+	out := make([]string, 0, 2*len(folders))
+	for _, folder := range folders {
+		out = append(out, "-v", folder+":"+folder+":"+mounts[folder])
+	}
+	return out
+}
+
+// withinWritable says whether folder is inside, or is, a folder mounts has read-write.
+func withinWritable(folder string, mounts map[string]string) bool {
+	for other, mode := range mounts {
+		if mode != readWrite {
+			continue
+		}
+		if rel, err := filepath.Rel(other, folder); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func folderOf(file string) string {
@@ -47,7 +81,6 @@ func inContainer(argv []string, a args) int {
 		return 1
 	}
 	here = realPath(here)
-	const readOnly, readWrite = "ro", "rw"
 	mounts := map[string]string{here: readWrite}
 	mount := func(folder, mode string) {
 		if folder = realPath(folder); mounts[folder] != readWrite {
@@ -92,14 +125,7 @@ func inContainer(argv []string, a args) int {
 			command = append(command, "-e", said+"="+value)
 		}
 	}
-	folders := make([]string, 0, len(mounts))
-	for folder := range mounts {
-		folders = append(folders, folder)
-	}
-	sort.Strings(folders)
-	for _, folder := range folders {
-		command = append(command, "-v", folder+":"+folder+":"+mounts[folder])
-	}
+	command = append(command, volumes(mounts)...)
 	run := exec.Command(program, append(append(command, os.Getenv(imageSaid)), argv...)...)
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = run.Run()
