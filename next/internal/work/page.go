@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/marromugi/docslice/internal/doubt"
 	"github.com/marromugi/docslice/internal/pyjson"
@@ -167,4 +168,46 @@ func (f Folder) SayForms(forms []Form) error {
 		kept = append(kept, pyjson.Member{Key: form.Kind, Value: form.Parts})
 	}
 	return WriteJSON(filepath.Join(string(f), "forms.json"), kept)
+}
+
+// PageMarkFile holds the PageMark of the page.md build last wrote.
+const PageMarkFile = "page.md.sha256"
+
+// PageMark tells one page.md from another.
+func PageMark(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+// WritePage writes page.md and its mark. Until both are written the mark is empty, so a page.md left half written
+// is not taken for one changed by hand.
+func WritePage(out, text string) error {
+	if err := os.WriteFile(filepath.Join(out, PageMarkFile), nil, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, PageFile), []byte(text), 0o644); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, PageMarkFile), []byte(PageMark(text)+"\n"), 0o644)
+}
+
+// HandEdited says the page's page.md is not the one build last wrote. A page with no page.md, or no mark, is not:
+// build wrote no mark before it kept one, and leaves it empty while it writes page.md.
+func HandEdited(out string) (bool, error) {
+	text, err := os.ReadFile(filepath.Join(out, PageFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	mark, err := os.ReadFile(filepath.Join(out, PageMarkFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	kept := strings.TrimSpace(string(mark))
+	return kept != "" && kept != PageMark(string(text)), nil
 }

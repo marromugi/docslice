@@ -49,11 +49,10 @@ func Pages(file, drawer string) (count int, hidden []HiddenSheet, err error) {
 	return count, hidden, nil
 }
 
-// leftOut returns the numbers of the hidden sheets that are not read.
-func leftOut(r read.Reader, folder work.Folder) ([]int, error) {
-	said, err := folder.HiddenSaid()
-	if err != nil || said != work.HiddenSkip {
-		return nil, err
+// leftOut returns the numbers of the hidden sheets that are not read, when hidden says whether they are.
+func leftOut(r read.Reader, hidden string) ([]int, error) {
+	if hidden != work.HiddenSkip {
+		return nil, nil
 	}
 	return r.Hidden()
 }
@@ -69,11 +68,20 @@ type Chosen struct {
 // choose returns the pages asked for ("3,5-8"; "" for all), without the hidden sheets that are not read. A sheet
 // keeps its number whether or not the ones before it are read.
 func choose(r read.Reader, folder work.Folder, asked string) (Chosen, error) {
+	hidden, err := folder.HiddenSaid()
+	if err != nil {
+		return Chosen{}, err
+	}
+	return chooseAs(r, hidden, asked)
+}
+
+// chooseAs is choose with hidden saying whether the hidden sheets are read.
+func chooseAs(r read.Reader, hidden, asked string) (Chosen, error) {
 	total, err := r.Count()
 	if err != nil {
 		return Chosen{}, err
 	}
-	out, err := leftOut(r, folder)
+	out, err := leftOut(r, hidden)
 	if err != nil {
 		return Chosen{}, err
 	}
