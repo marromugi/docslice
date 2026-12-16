@@ -19,7 +19,7 @@ type Kept = { id: number; target: string; reply: Body; updatedAt: string; sent: 
 
 const area = { n: 2, kind: "flow", label: "", box: [10, 20, 40, 25], pageMdLines: null, flow: false, omitted: false } satisfies Shown["areas"][number]["area"];
 const areaBox: DrawnBox = { kind: "flow", at: [0.1, 0.4, 0.4, 0.5], said: "" };
-const read: ReadState<Page> = { status: "loaded", value: { state: "built", n: 1, doubts: [], size: [100, 50], areas: [area], picture: true, markdown: "", linesKept: true } };
+const read: ReadState<Page> = { status: "loaded", value: { state: "built", n: 1, doubts: [], size: [100, 50], areas: [area], picture: true, markdown: "", markdownMark: null, handEdited: false, linesKept: true } };
 const areas: Shown = { page: 1, size: [100, 50], areas: [{ area, box: areaBox }] };
 
 /** The app's feedback routes, with one page's replies, which refuse what they are told to. */

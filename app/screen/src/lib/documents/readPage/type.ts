@@ -37,20 +37,31 @@ export type Doubt = {
   note: string | null;
 };
 
-/** One page as build left it. `markdown` is page.md, null when there is none. */
-export type Page =
-  | { state: "unbuilt"; n: number; markdown: string | null }
-  | { state: "chartOnly"; n: number; doubts: Doubt[]; markdown: string | null }
-  | {
-      state: "built";
-      n: number;
-      /** The page's picture can be had from pictureUrl. */
-      picture: boolean;
-      /** build kept each area's lines of page.md: the page was built after it began to. */
-      linesKept: boolean;
-      /** The page's width and height, in the units of each area's box. */
-      size: [width: number, height: number];
-      areas: Area[];
-      doubts: Doubt[];
-      markdown: string | null;
-    };
+/** A page's page.md. */
+export type PageMarkdown = {
+  /** page.md, null when there is none. */
+  markdown: string | null;
+  /** Tells this page.md from another, for an edit of it to name; null when there is none. */
+  markdownMark: string | null;
+  /** page.md is not the one build last wrote: it was changed by hand. */
+  handEdited: boolean;
+};
+
+/** One page as WORK holds it. */
+export type Page = PageMarkdown &
+  (
+    | { state: "unbuilt"; n: number }
+    | { state: "chartOnly"; n: number; doubts: Doubt[] }
+    | {
+        state: "built";
+        n: number;
+        /** The page's picture can be had from pictureUrl. */
+        picture: boolean;
+        /** build kept each area's lines of page.md: the page was built after it began to. */
+        linesKept: boolean;
+        /** The page's width and height, in the units of each area's box. */
+        size: [width: number, height: number];
+        areas: Area[];
+        doubts: Doubt[];
+      }
+  );

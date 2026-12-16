@@ -78,7 +78,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx と .pptx。.docx はまだ取り込めない）を一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事を作業フォルダに送る。CLI とは別のプログラムで、プラグインには両方入る。
+`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx と .pptx。.docx はまだ取り込めない）を一覧にし、CLI が作業フォルダに残したものを見せ、それへの返事と、画面で書き直した `page.md` を作業フォルダに書く。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -140,11 +140,12 @@ claude plugin update docslice@docslice
 | 9 | `arranged.md` を読む。違う所があれば、`/docslice:ui` で画面を開いて答えや指摘を書き、送ると出てくる 1 行を貼る（Word の文書は画面で開けないので、領域の分け方の違う所を言葉で伝える） | Human |
 | 10 | 送られたものを取り込み、そのページを確かめて直し、直ったものと直せなかったものを伝える | Agent |
 
-画面でできることは 3 つ。
+画面でできることは 4 つ。
 
 - 残った怪しい所に答える
 - フロー図の絵と、読み取った構造から書いた Mermaid を見比べて、違う所を書く
 - 領域の分け方が違う所に箱を引く。文書に要らない所を除く、読む順番を変える、ほかの箱や領域への注釈や参照にする、も箱で伝える（シートの注釈は、相手のセルの脚注になる。スライドの注釈と、参照の文は、文書にはまだ書かれない）。スライドの資料では、箱の「Layout」の欄に、その箱の中の文字の並べ方や形を書ける。書いた言葉は、その箱に当たる領域のコメント（`reshape`）になり、文書ができたあとで、それに沿って文字を変えずに整えられる
+- ページの `page.md` を、その場で書き直して保存する（「Edit」）。すぐ作業フォルダに書かれるので、送らなくてよい。`document.md` には、次に `docslice document` を打った時に出る
 
 ## 流れ
 
@@ -168,7 +169,7 @@ Excel の非表示のシートを読むかどうかは `--hidden include|skip`�
 
 `grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。`DOCSLICE_OFFICE` を変えると、シートではグラフを描くプログラムが、スライドと Word の文書では（描き手を名前で選んでいなければ）描き手が変わるので、前の作業フォルダの `grid`、`build`、`answer` は止まる。Word の文書の `document` と `arrange` は、作業フォルダの印にある描き手で描くので、これだけでは止まらない。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
-page.md は手で仕上げてよい。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` には手直しが出る。`arranged.md` は領域から作り直すので、手直しは出ない（areas.json の無いページ、グラフだけのシートは page.md のまま出るので、手直しも出る）。
+page.md は手で仕上げてよい（画面でも、エディタでも）。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` には手直しが出る。`arranged.md` は領域から作り直すので、手直しは出ない（areas.json の無いページ、グラフだけのシートは page.md のまま出るので、手直しも出る）。
 
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 

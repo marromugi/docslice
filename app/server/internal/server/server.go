@@ -65,6 +65,9 @@ func New(c Config) http.Handler {
 	})
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentPages(w, r, c.Documents) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
+	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/markdown", func(w http.ResponseWriter, r *http.Request) {
+		editMarkdown(w, r, c.Documents)
+	})
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
 		pagePicture(w, r, c.Documents)
 	})

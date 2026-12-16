@@ -69,6 +69,9 @@ type page struct {
 	Doubts              []doubt         `json:"doubts"`
 	PageMdLinesInNoArea []linesInNoArea `json:"pageMdLinesInNoArea"`
 	Markdown            *string         `json:"markdown"`
+	// MarkdownMark tells this page.md from another, for an edit of it to name; null when there is no page.md.
+	MarkdownMark *string `json:"markdownMark"`
+	HandEdited   bool    `json:"handEdited"`
 }
 
 // documentNamed finds the document the request names. On false it has answered the request.
@@ -180,6 +183,11 @@ func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
 	if !ok {
 		return
 	}
+	answerPage(w, folder, doc, n, grid)
+}
+
+// answerPage answers with what folder holds of page n.
+func answerPage(w http.ResponseWriter, folder *work.Folder, doc store.Document, n int, grid map[int]store.GridPage) {
 	read, err := folder.Page(n)
 	if errors.Is(err, work.ErrNoPage) {
 		http.Error(w, "there is no such page", http.StatusNotFound)
@@ -194,7 +202,11 @@ func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
 		http.Error(w, msg, http.StatusInternalServerError)
 		return
 	}
-	out := page{N: n, ChartOnly: grid[n].ChartOnly, Picture: read.Picture, Markdown: read.Markdown}
+	out := page{N: n, ChartOnly: grid[n].ChartOnly, Picture: read.Picture, Markdown: read.Markdown, HandEdited: read.HandEdited}
+	if read.Markdown != nil {
+		mark := work.PageMark(*read.Markdown)
+		out.MarkdownMark = &mark
+	}
 	if rep := read.Report; rep != nil {
 		out.Built, out.Size = true, rep.Size
 		out.ChartOnly = out.ChartOnly || rep.Areas == nil

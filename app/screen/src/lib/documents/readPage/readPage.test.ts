@@ -23,7 +23,7 @@ const built = {
   areas: [area],
   doubts: [doubt, flow],
   pageMdLinesInNoArea: [{ key: "loose", lines: [12, 16] }],
-  markdown: "見出し\n",
+  markdown: "見出し\n", markdownMark: null, handEdited: false,
 };
 
 describe("parsePage", () => {
@@ -42,7 +42,7 @@ describe("parsePage", () => {
       size: [637.5, 411],
       areas: [{ n: 1, kind: "text", label: "見出し", box: [0, 0, 70, 60], pageMdLines: [1, 3], flow: false, omitted: false }],
       doubts: [doubt, flow],
-      markdown: "見出し\n",
+      markdown: "見出し\n", markdownMark: null, handEdited: false,
     });
   });
 
@@ -53,14 +53,14 @@ describe("parsePage", () => {
 
   it("reads a page not built", () => {
     expect(
-      parsePage({ n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null }),
-    ).toEqual({ state: "unbuilt", n: 2, markdown: null });
+      parsePage({ n: 2, built: false, chartOnly: false, picture: false, linesKept: false, size: null, areas: null, doubts: null, pageMdLinesInNoArea: null, markdown: null, markdownMark: null, handEdited: false }),
+    ).toEqual({ state: "unbuilt", n: 2, markdown: null, markdownMark: null, handEdited: false });
   });
 
   it("reads a chart-only sheet", () => {
     expect(
-      parsePage({ n: 3, built: true, chartOnly: true, picture: false, linesKept: false, size: null, areas: null, doubts: [doubt], pageMdLinesInNoArea: null, markdown: "（グラフだけ）\n" }),
-    ).toEqual({ state: "chartOnly", n: 3, doubts: [doubt], markdown: "（グラフだけ）\n" });
+      parsePage({ n: 3, built: true, chartOnly: true, picture: false, linesKept: false, size: null, areas: null, doubts: [doubt], pageMdLinesInNoArea: null, markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false }),
+    ).toEqual({ state: "chartOnly", n: 3, doubts: [doubt], markdown: "（グラフだけ）\n", markdownMark: null, handEdited: false });
   });
 
   it.each([

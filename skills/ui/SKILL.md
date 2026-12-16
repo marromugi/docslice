@@ -29,5 +29,6 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 
 - 画面は、この Claude Code を閉じると止まる。次に開く時は `/docslice:ui`。URL は起動ごとに変わる。
 - 画面で書いた指摘は、送ると、Claude Code に貼る 1 行が出る。それを貼ると取り込まれる。
+- 画面で page.md を書き直して保存した時は、すぐ作業フォルダに書かれる。貼るものはない。`document.md` には、`docslice document FILE WORK` で作り直すと出る。
 
 利用者が止めてと言ったら、起動したバックグラウンドのコマンドを止める。

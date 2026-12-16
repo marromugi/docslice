@@ -20,7 +20,7 @@ import { usePage } from "./usePage";
  * Markdown under the rest, and a phone puts every part under the one before. */
 export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const document = useDocument(id);
-  const shown = usePage(id, page);
+  const { page: shown, edit } = usePage(id, page);
   const progress = useProgress(id);
   const screen = useDocumentScreen(id, page, document, shown);
   const drafts = useFeedbackDrafts(id, page, screen.shown);
@@ -91,7 +91,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
       </div>
       <div className="relative row-start-5 min-h-0 min-w-0 md:col-span-2 md:row-start-4 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-2">
         <WidthHandle width={markdownWidth.width} {...markdownWidth.handle} />
-        <MarkdownPane page={shown} lines={screen.lines} files={files} />
+        <MarkdownPane n={page} page={shown} lines={screen.lines} files={files} onSave={edit} />
       </div>
       <div className="min-h-0 min-w-0">
         <DetailPanel
