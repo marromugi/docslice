@@ -41,14 +41,27 @@ func (p pick) name() string {
 	return pytext.Bare(p.text.Text)
 }
 
-// numbered lists what the lines question numbers, by place: the boxes and the texts no box holds.
+// numbered lists what the lines question numbers, by place: the boxes and the texts no box holds. What the lanes
+// question asks about is left out, so the numbers are the same whatever it is answered.
 func (b *building) numbered() []pick {
+	asked := map[string]bool{}
+	if len(b.heads) >= 2 {
+		for _, h := range b.heads {
+			for _, id := range h.ids {
+				asked[id] = true
+			}
+		}
+	}
 	var out []pick
 	for _, n := range b.nodes {
-		out = append(out, pick{n: n})
+		if !slices.ContainsFunc(sorted(n.ids), func(id string) bool { return asked[id] }) {
+			out = append(out, pick{n: n})
+		}
 	}
 	for _, f := range b.free {
-		out = append(out, pick{text: f})
+		if !asked[f.ID] {
+			out = append(out, pick{text: f})
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return byPlace(out[i].box(), out[j].box()) })
 	return out
@@ -225,10 +238,9 @@ func (b *building) unsure() bool {
 }
 
 // linesQuestion asks for every line of the flow written out from its picture, when the page leaves any line in
-// doubt: an end found by position or not found, a box no line reaches, or a text made a box. It waits for the lanes
-// question's answer, which takes lane headers out of what it numbers.
+// doubt: an end found by position or not found, a box no line reaches, or a text made a box.
 func (b *building) linesQuestion(f *Flow) *Question {
-	if b.linesSaid || b.lanesOpen() || b.answers[Every] == kinds.Accept || !b.unsure() && len(f.Alone)+len(f.Guessed) == 0 {
+	if b.linesSaid || b.answers[Every] == kinds.Accept || !b.unsure() && len(f.Alone)+len(f.Guessed) == 0 {
 		return nil
 	}
 	number := map[*node]int{}

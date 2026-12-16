@@ -114,23 +114,33 @@ func TestOneTextThatMayHeadALaneIsNotAskedAbout(t *testing.T) {
 	}
 }
 
-// The lines question numbers what the lanes answer leaves boxes, so it waits for that answer.
-func TestTheLinesQuestionWaitsForTheLanesAnswer(t *testing.T) {
+// The lines question numbers no text the lanes question asks about, so its numbers, and a lines answer, stay the same
+// whatever the lanes are answered.
+func TestTheLinesQuestionNumbersTheSameWhateverTheLanesAnswer(t *testing.T) {
 	page := nestedLanesPage()
 	page.Lines = page.Lines[:2] // 支払 is left alone, so the lines are asked about
-	if f := build(t, page, nil); lanesQuestion(f) == nil || linesQuestion(f) != nil {
-		t.Fatalf("lanes asked %v, lines asked %v", lanesQuestion(f) != nil, linesQuestion(f) != nil)
+	texts := func(q *flow.Question) []string {
+		var out []string
+		for _, m := range q.Texts {
+			out = append(out, m.Value.(string))
+		}
+		return out
 	}
-	q := linesQuestion(build(t, page, map[string]string{flow.LanesKey: "lanes=1 2 3 4 5 6"}))
-	if q == nil {
-		t.Fatal("lines not asked once the lanes are answered")
+	want := []string{"申請", "承認", "受付", "支払"}
+	for _, answers := range []map[string]string{nil, {flow.LanesKey: "lanes=1 2 3 4 5 6"}, {flow.LanesKey: "lanes=-"}} {
+		f := build(t, page, answers)
+		if q := linesQuestion(f); q == nil || !reflect.DeepEqual(texts(q), want) {
+			t.Errorf("%v: lines question %+v, want texts %v", answers, q, want)
+		}
 	}
-	var texts []string
-	for _, m := range q.Texts {
-		texts = append(texts, m.Value.(string))
-	}
-	if want := []string{"申請", "承認", "受付", "支払"}; !reflect.DeepEqual(texts, want) {
-		t.Errorf("lines question numbers %v, want %v", texts, want)
+	for _, lanes := range []string{"", "lanes=1 2 3 4 5 6"} {
+		answers := map[string]string{flow.LinesKey: "lines=1>2 2>3 3>4"}
+		if lanes != "" {
+			answers[flow.LanesKey] = lanes
+		}
+		if got, _ := linesOf(t, build(t, page, answers)); !reflect.DeepEqual(got, []string{"受付>支払", "承認>受付", "申請>承認"}) {
+			t.Errorf("%q: lines %v", lanes, got)
+		}
 	}
 }
 

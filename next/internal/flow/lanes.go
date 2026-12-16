@@ -330,15 +330,9 @@ func numbersOf(lanes []*lane, heads []*head) []int {
 	return out
 }
 
-// lanesOpen reports whether the lanes question is asked: two or more texts may head a lane, one heads none, and its
-// answer is not in.
-func (b *building) lanesOpen() bool {
-	return len(b.heads) >= 2 && !b.lanesSaid && b.answers[Every] != kinds.Accept
-}
-
-// lanesQuestion asks which texts head the flow's lanes, from its picture.
+// lanesQuestion asks which texts head the flow's lanes, from its picture, when two or more may: one heads none.
 func (b *building) lanesQuestion() *Question {
-	if !b.lanesOpen() {
+	if len(b.heads) < 2 || b.lanesSaid || b.answers[Every] == kinds.Accept {
 		return nil
 	}
 	q := Question{Key: LanesKey, Question: asked("フロー図のレーンの見出しになっている文字の番号を、絵のとおりに全部書いてください。入れ子のレーンは、外側と内側の見出しを両方書きます"),
