@@ -179,6 +179,8 @@ func TestBuildStopsWhenTheDrawingChanged(t *testing.T) {
 	replies := `[{"page": 1, "id": "d1", "said": "a note"}, {"page": 1, "area": 2, "said": "on a flow"}]`
 	_, err = TakeReplies(file, folder, "libreoffice", []byte(replies))
 	stopped("answer --from", err)
+	_, err = TakeWords(file, folder, "libreoffice", []byte(`[{"page": 1, "said": "a note"}]`))
+	stopped("words", err)
 	stopped("grid", grid())
 	if after := filesOf(t, string(folder)); !reflect.DeepEqual(after, before) {
 		t.Errorf("the stops changed the work folder: %v, was %v", after, before)

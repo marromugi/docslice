@@ -12,7 +12,8 @@ import (
 // The files of a page's folder that a person's words on the page make.
 const (
 	WordsFile = "words.json"
-	CheckFile = "check.json" // what check last found of page.md
+	CheckFile = "check.json"    // what check last found of page.md
+	DraftFile = "page.draft.md" // page.md as the agent wrote it again, until check takes it
 )
 
 // Place is a box a person drew, with what they wrote of what is in it.
@@ -25,21 +26,22 @@ type Place struct {
 	Picture string `json:"picture"` // what is in the box, cut out of the page at its edges
 }
 
-// Asked is the doubt words answer.
-type Asked struct {
-	ID      string `json:"id"`
-	What    string `json:"what"`    // "" when the doubt was closed and the reply did not say it
-	Picture string `json:"picture"` // "" when the doubt was closed
+// Passage is lines of page.md a person chose, with what they wrote of them.
+type Passage struct {
+	From int    `json:"from"` // from 1, as page.md was when they chose them
+	To   int    `json:"to"`
+	Text string `json:"text"` // the lines
+	Said string `json:"said"`
 }
 
 // Words is what a person wrote of a built page, for the agent to follow in page.md.
 type Words struct {
-	N        int     `json:"n"`
-	Said     string  `json:"said"` // of the whole page, or on Doubt; "" when only boxes have words
-	Boxes    []Place `json:"boxes"`
-	Picture  string  `json:"picture,omitempty"` // the page with the boxes drawn on it
-	Doubt    *Asked  `json:"doubt,omitempty"`
-	Followed bool    `json:"followed"`
+	N        int       `json:"n"`
+	Said     string    `json:"said"` // of the whole page; "" when only lines or boxes have words
+	Lines    []Passage `json:"lines"`
+	Boxes    []Place   `json:"boxes"`
+	Picture  string    `json:"picture,omitempty"` // the page with the boxes drawn on it
+	Followed bool      `json:"followed"`
 }
 
 // PageWords returns every word kept of a page, in the order they came.
@@ -102,8 +104,10 @@ func WordsLeft(out string) (int, error) {
 // startOver is for a page.md build has written again: it holds nothing of what the words asked, and what check found
 // was of another page.md.
 func startOver(out string) error {
-	if err := os.Remove(filepath.Join(out, CheckFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, name := range []string{CheckFile, DraftFile} {
+		if err := os.Remove(filepath.Join(out, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	kept, err := PageWords(out)
 	if err != nil || kept == nil {

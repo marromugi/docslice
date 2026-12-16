@@ -216,7 +216,6 @@ type Taken struct {
 	Answers  int      // answers taken
 	LeftOpen int      // replies that leave their doubt open
 	Refused  []string // the replies that were refused, each with why
-	Words    []PageSaid
 }
 
 // whole reads a reply's member as a whole number, written as a number or in digits.
@@ -244,9 +243,8 @@ func textOf(r pyjson.Object, key string) string {
 	return pytext.Strip(shown(r.Lookup(key)))
 }
 
-// TakeReplies takes every reply of a list: an answer to a doubt, and what a person wrote, of a page or beside a doubt,
-// which is kept as words on the page. Then it joins the pages again.
-func TakeReplies(file string, folder work.Folder, drawerName string, data []byte) (*Taken, error) {
+// repliesOf reads a list of replies on a folder whose pages are still as they were drawn.
+func repliesOf(file string, folder work.Folder, drawerName string, data []byte) ([]any, error) {
 	parsed, err := pyjson.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("the replies are not JSON: %w", err)
@@ -263,54 +261,37 @@ func TakeReplies(file string, folder work.Folder, drawerName string, data []byte
 		}
 	}
 	replies, _ := parsed.([]any)
+	return replies, nil
+}
+
+// TakeReplies takes every answer to a doubt of a list, then joins the pages again. What a person wrote is no answer:
+// TakeWords takes it.
+func TakeReplies(file string, folder work.Folder, drawerName string, data []byte) (*Taken, error) {
+	replies, err := repliesOf(file, folder, drawerName, data)
+	if err != nil {
+		return nil, err
+	}
 	out := &Taken{Replies: len(replies)}
 	for _, v := range replies {
 		r, _ := v.(pyjson.Object)
 		at := "p" + shownOr(r, "page")
 		refused := func(what string, err error) { out.Refused = append(out.Refused, at+what+": "+err.Error()) }
 		page, errPage := whole(r, "page")
-		if _, onDoubt := r.Get("id"); !onDoubt {
-			if errPage != nil {
-				refused(" words", errPage)
-				continue
-			}
-			one, err := saidOfPage(file, folder, drawerName, page, r)
-			if err != nil {
-				refused(" words", err)
-				continue
-			}
-			out.Words = append(out.Words, *one)
+		if _, onDoubt := r.Get("id"); !onDoubt || textOf(r, "said") != "" {
+			refused("", refuse("it is no answer to a doubt; words takes what a person wrote of a page"))
 			continue
 		}
 		id := " " + shownOr(r, "id")
 		if errPage != nil {
 			return nil, fmt.Errorf("a reply needs its page as a number")
 		}
-		edited, err := work.HandEdited(folder.Page(page))
-		if err != nil {
-			return nil, err
-		}
-		said, freely := textOf(r, "answer"), textOf(r, "said")
-		if freely == "" && (said == "" || said == "?" || said == "？") { // left open by whoever answered
+		said := textOf(r, "answer")
+		if said == "" || said == "?" || said == "？" { // left open by whoever answered
 			out.LeftOpen++
 			continue
 		}
 		area, _ := r.Int("area")
 		ask := AnswerAsk{File: file, Work: folder, Draw: drawerName, Page: page, Doubt: r.Text("id"), Choice: said, Area: area, Kind: r.Text("kind")}
-		if freely != "" || edited {
-			var one *PageSaid
-			if freely != "" {
-				one, err = noteOnDoubt(folder, page, ask.Doubt, textOf(r, "what"), freely)
-			} else { // Answer would have build write over page.md
-				one, err = answerAsWords(folder, ask)
-			}
-			if err != nil {
-				refused(id, err)
-				continue
-			}
-			out.Words = append(out.Words, *one)
-			continue
-		}
 		if _, err := Answer(ask); err != nil {
 			if _, isRefusal := err.(Refusal); !isRefusal {
 				return nil, err

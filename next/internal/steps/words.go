@@ -7,13 +7,10 @@ import (
 	"sort"
 
 	"github.com/marromugi/docslice/internal/canvas"
-	"github.com/marromugi/docslice/internal/doubt"
-	"github.com/marromugi/docslice/internal/kinds"
 	"github.com/marromugi/docslice/internal/marks"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pyjson"
 	"github.com/marromugi/docslice/internal/pynum"
-	"github.com/marromugi/docslice/internal/pytext"
 	"github.com/marromugi/docslice/internal/sheetfacts"
 	"github.com/marromugi/docslice/internal/slidefacts"
 	"github.com/marromugi/docslice/internal/work"
@@ -38,8 +35,8 @@ const maxBoxes = 52
 // saidOfPage keeps a reply on a page: what was written of the whole page and of each box drawn on it.
 func saidOfPage(file string, folder work.Folder, drawerName string, page int, r pyjson.Object) (*PageSaid, error) {
 	for _, m := range r { // a reply of an older app holds more, which would be lost
-		if m.Key != "page" && m.Key != "said" && m.Key != "boxes" {
-			return nil, refuse("words on a page hold page, said and boxes, and no %s", m.Key)
+		if m.Key != "page" && m.Key != "said" && m.Key != "lines" && m.Key != "boxes" {
+			return nil, refuse("words on a page hold page, said, lines and boxes, and no %s", m.Key)
 		}
 	}
 	said := textOf(r, "said")
@@ -47,7 +44,11 @@ func saidOfPage(file string, folder work.Folder, drawerName string, page int, r 
 	if !exists(filepath.Join(out, work.PageFile)) {
 		return nil, notFound(filepath.Join(out, work.PageFile))
 	}
-	one := work.Words{Said: said, Boxes: []work.Place{}}
+	lines, err := linesOf(r)
+	if err != nil {
+		return nil, err
+	}
+	one := work.Words{Said: said, Lines: lines, Boxes: []work.Place{}}
 	list, isList := r.Lookup("boxes").([]any)
 	if _, has := r.Get("boxes"); has && !isList {
 		return nil, refuse("boxes is a list")
@@ -55,13 +56,13 @@ func saidOfPage(file string, folder work.Folder, drawerName string, page int, r 
 	if len(list) > maxBoxes {
 		return nil, refuse("a page holds %d boxes at most, and these are %d", maxBoxes, len(list))
 	}
-	written := said != ""
+	written := said != "" || len(lines) > 0
 	for _, v := range list {
 		b, _ := v.(pyjson.Object)
 		written = written || textOf(b, "said") != ""
 	}
 	if !written {
-		return nil, refuse("nothing was written, of the page or of a box")
+		return nil, refuse("nothing was written, of the page, of lines or of a box")
 	}
 	if len(list) == 0 {
 		return keepWords(folder, page, one, nil)
@@ -105,89 +106,61 @@ func saidOfPage(file string, folder work.Folder, drawerName string, page int, r 
 	return keepWords(folder, page, one, pic)
 }
 
-// noteOnDoubt keeps what a person wrote beside a doubt as words on the page, whether or not the doubt is still open.
-// what is the doubt as the person read it, "" when the reply does not say.
-func noteOnDoubt(folder work.Folder, page int, id, what, note string) (*PageSaid, error) {
-	out := folder.Page(page)
-	open, err := openDoubts(out)
-	if err != nil {
-		return nil, err
+// linesOf reads the lines of page.md a reply is on.
+func linesOf(r pyjson.Object) ([]work.Passage, error) {
+	list, isList := r.Lookup("lines").([]any)
+	if _, has := r.Get("lines"); has && !isList {
+		return nil, refuse("lines is a list")
 	}
-	on := &work.Asked{ID: id, What: what}
-	for _, o := range open {
-		if o.Text("id") == id && (what == "" || o.Text("what") == what) {
-			on.What, on.Picture = o.Text("what"), doubtPictureFile(id)
+	if len(list) > maxBoxes {
+		return nil, refuse("a page holds words on %d places at most, and these are %d", maxBoxes, len(list))
+	}
+	out := []work.Passage{}
+	for i, v := range list {
+		l, _ := v.(pyjson.Object)
+		for _, m := range l {
+			if m.Key != "from" && m.Key != "to" && m.Key != "text" && m.Key != "said" {
+				return nil, refuse("lines %d hold from, to, text and said, and no %s", i+1, m.Key)
+			}
 		}
+		from, hasFrom := l.Int("from")
+		to, hasTo := l.Int("to")
+		one := work.Passage{From: from, To: to, Text: l.Text("text"), Said: textOf(l, "said")}
+		if !hasFrom || !hasTo || from < 1 || to < from || one.Text == "" || one.Said == "" {
+			return nil, refuse("lines %d need from and to, lines of page.md from 1, their text, and said", i+1)
+		}
+		out = append(out, one)
 	}
-	return keepWords(folder, page, work.Words{Said: note, Boxes: []work.Place{}, Doubt: on}, nil)
+	return out, nil
 }
 
-func doubtPictureFile(id string) string { return "doubt_" + id + ".png" }
-
-// answerAsWords keeps an answer to an open doubt of a page changed by hand as words on the page.
-func answerAsWords(folder work.Folder, ask AnswerAsk) (*PageSaid, error) {
-	out := folder.Page(ask.Page)
-	open, err := openDoubts(out)
-	if err != nil {
-		return nil, err
-	}
-	var dd pyjson.Object
-	ids := make([]string, len(open))
-	for i, o := range open {
-		if ids[i] = o.Text("id"); ids[i] == ask.Doubt {
-			dd = o
-		}
-	}
-	if dd == nil {
-		return nil, refuse("p%d has no open doubt %s; open: %s", ask.Page, pytext.Repr(ask.Doubt), orNone(ids))
-	}
-	v, err := answerTo(dd, ask)
-	if err != nil {
-		return nil, err
-	}
-	rep, err := report(out)
-	if err != nil {
-		return nil, err
-	}
-	said, err := inWords(v, dd, rep)
-	if err != nil {
-		return nil, err
-	}
-	on := &work.Asked{ID: ask.Doubt, What: dd.Text("what"), Picture: doubtPictureFile(ask.Doubt)}
-	return keepWords(folder, ask.Page, work.Words{Said: said, Boxes: []work.Place{}, Doubt: on}, nil)
+// TakenWords is what taking a file of a person's words made.
+type TakenWords struct {
+	Replies int
+	Words   []PageSaid
+	Refused []string // each with why
 }
 
-// inWords says an answer to a doubt so that it can be followed in page.md, where areas have no numbers.
-func inWords(v doubt.Answer, dd, rep pyjson.Object) (string, error) {
-	switch v.Choice {
-	case kinds.Accept, kinds.AcceptAll:
-		return "今のままでよい", nil
-	case kinds.Merge:
-		return "1 つにまとめる", nil
-	case kinds.Drop, kinds.Omit:
-		return "文書に出さない", nil
-	case kinds.SetKind:
-		for _, k := range kinds.All {
-			if k.Key == v.Kind {
-				return k.Name + "として書く", nil
-			}
-		}
-	case kinds.Into:
-		for _, a := range rep.List("areas") {
-			if o, _ := a.(pyjson.Object); o.Lookup("n") == v.Area {
-				return fmt.Sprintf("「%s」の所（%s）に入れる", o.Text("label"), pyjson.Dump(o.Lookup("box"))), nil
-			}
-		}
-		return "", refuse("no area %d on this page", v.Area)
-	case kinds.Set:
-		for _, o := range dd.List("options") {
-			if one, _ := o.(pyjson.Object); one.Text("value") == v.Value {
-				return one.Text("says"), nil
-			}
-		}
-		return v.Value, nil
+// TakeWords keeps what a person wrote of pages, for the agent to follow in page.md. It changes no page.
+func TakeWords(file string, folder work.Folder, drawerName string, data []byte) (*TakenWords, error) {
+	replies, err := repliesOf(file, folder, drawerName, data)
+	if err != nil {
+		return nil, err
 	}
-	return v.Choice, nil
+	out := &TakenWords{Replies: len(replies)}
+	for _, v := range replies {
+		r, _ := v.(pyjson.Object)
+		page, err := whole(r, "page")
+		if err == nil {
+			var one *PageSaid
+			if one, err = saidOfPage(file, folder, drawerName, page, r); err == nil {
+				out.Words = append(out.Words, *one)
+				continue
+			}
+		}
+		out.Refused = append(out.Refused, "p"+shownOr(r, "page")+": "+err.Error())
+	}
+	return out, nil
 }
 
 // keepWords adds one to the page's words, with pic, the page, when boxes were drawn on it. The same words sent again
@@ -202,7 +175,7 @@ func keepWords(folder work.Folder, page int, one work.Words, pic *canvas.Canvas)
 	others := kept[:0:0]
 	for _, w := range kept {
 		last = max(last, w.N)
-		if w.Said != one.Said || !slices.EqualFunc(w.Boxes, one.Boxes, sameBox) || !sameDoubt(w.Doubt, one.Doubt) {
+		if w.Said != one.Said || !slices.EqualFunc(w.Boxes, one.Boxes, sameBox) || !slices.Equal(w.Lines, one.Lines) {
 			others = append(others, w)
 		}
 	}
@@ -235,56 +208,20 @@ func sameBox(a, b work.Place) bool {
 	return a == b
 }
 
-// sameDoubt says whether words are on the same doubt, or both on none.
-func sameDoubt(a, b *work.Asked) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.ID == b.ID && a.What == b.What
-}
-
-// followedUpTo marks a page's words followed, up to the one numbered last, and takes the doubts they answered off the
-// page's report.
-func followedUpTo(out string, last int) error {
-	kept, err := work.PageWords(out)
-	if err != nil {
-		return err
-	}
-	there, answered := false, map[[2]string]bool{} // by id and what: a page built again can give the id to another doubt
+// markFollowed marks words followed, up to the one numbered last.
+func markFollowed(kept []work.Words, last int) error {
+	there := false
+	ns := make([]string, len(kept))
 	for i := range kept {
 		w := &kept[i]
+		ns[i] = fmt.Sprint(w.N)
 		there = there || w.N == last
-		if w.N > last {
-			continue
-		}
-		w.Followed = true
-		if w.Doubt != nil {
-			answered[[2]string{w.Doubt.ID, w.Doubt.What}] = true
-		}
+		w.Followed = w.Followed || w.N <= last
 	}
 	if !there {
-		ns := make([]string, len(kept))
-		for i, w := range kept {
-			ns[i] = fmt.Sprint(w.N)
-		}
 		return refuse("the page has no words %d; it has: %s", last, orNone(ns))
 	}
-	if len(answered) > 0 {
-		rep, err := report(out)
-		if err != nil {
-			return err
-		}
-		open := []any{}
-		for _, v := range rep.List("doubts") {
-			if dd, _ := v.(pyjson.Object); !answered[[2]string{dd.Text("id"), dd.Text("what")}] {
-				open = append(open, v)
-			}
-		}
-		if err := work.WriteJSON(filepath.Join(out, work.ReportFile), rep.Set("doubts", open)); err != nil {
-			return err
-		}
-	}
-	return work.KeepWords(out, kept)
+	return nil
 }
 
 // covered returns the range crop, look and find take for a box.

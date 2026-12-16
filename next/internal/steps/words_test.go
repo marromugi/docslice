@@ -4,9 +4,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -30,9 +27,9 @@ func rebuild(t *testing.T, file string, folder work.Folder) {
 	}
 }
 
-func taking(t *testing.T, file string, folder work.Folder, replies string) *Taken {
+func taking(t *testing.T, file string, folder work.Folder, replies string) *TakenWords {
 	t.Helper()
-	got, err := TakeReplies(file, folder, "", []byte(replies))
+	got, err := TakeWords(file, folder, "", []byte(replies))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +86,6 @@ func TestWordsOnAPageAreKeptWithWhereTheyAreAbout(t *testing.T) {
 		if now := readText(t, filepath.Join(folder.Page(1), work.PageFile)); now != built {
 			t.Errorf("hand %v: taking words changed page.md", hand)
 		}
-		if want := []WordsLeft{{1, kept[2].N}}; !reflect.DeepEqual(got.Document.WordsLeft, want) {
-			t.Errorf("hand %v: left %v, want %v", hand, got.Document.WordsLeft, want)
-		}
 	}
 }
 
@@ -107,6 +101,10 @@ func TestWordsThatCannotBeKeptAreRefused(t *testing.T) {
 		`{"page": 1, "said": "x", "boxes": [{"at": [0, 0, 1, 1], "kind": "table"}]}`:        "no kind",
 		`{"page": 1, "said": "x", "boxes": [{"at": [0, 0, 1]}]}`:                            "box A",
 		`{"page": 1, "said": "x", "boxes": [{"at": [0, 0, 1, 1]}, {"at": [0, 0, 1, 1.1]}]}`: "box B",
+		`{"page": 1, "id": "loose", "answer": "accept"}`:                                    "no id",
+		`{"page": 1, "lines": [{"from": 2, "to": 1, "text": "a", "said": "x"}]}`:            "lines 1",
+		`{"page": 1, "lines": [{"from": 1, "to": 1, "text": "a"}]}`:                         "lines 1",
+		`{"page": 1, "lines": 1}`:                                                           "a list",
 		`{"page": 1, "said": "x", "boxes": 1}`:                                              "a list",
 	} {
 		got := taking(t, file, folder, "["+reply+"]")
@@ -122,6 +120,7 @@ func TestWordsThatCannotBeKeptAreRefused(t *testing.T) {
 func TestWordsSentAgainAreKeptOnceAndFollowedAgain(t *testing.T) {
 	file, folder := builtSheet(t)
 	taking(t, file, folder, `[{"page": 1, "said": "一"}, {"page": 1, "said": "二"}]`)
+	writeText(t, filepath.Join(folder.Page(1), work.DraftFile), "見出し\n")
 	if _, err := CheckPage(file, folder, "", 1, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -132,55 +131,15 @@ func TestWordsSentAgainAreKeptOnceAndFollowedAgain(t *testing.T) {
 	}
 }
 
-// An answer to a doubt of a page changed by hand is kept as words, and the doubt goes once they are followed.
-func TestAnAnswerOnAPageChangedByHandIsKeptAsWords(t *testing.T) {
-	file, folder := builtSheet(t)
-	out := folder.Page(1)
-	writeText(t, filepath.Join(out, work.PageFile), handWritten)
-	for _, c := range []struct{ reply, said string }{
-		{`{"page": 1, "id": "loose", "said": "表に入れて"}`, "表に入れて"},
-		{`{"page": 1, "id": "loose", "answer": "omit"}`, "文書に出さない"},
-		{`{"page": 1, "id": "loose", "answer": "accept"}`, "今のままでよい"},
-		{`{"page": 1, "id": "loose", "answer": "into", "area": 1}`, "「見出し」の所（"},
-	} {
-		got := taking(t, file, folder, "["+c.reply+"]")
-		if len(got.Refused) > 0 || len(got.Words) != 1 || got.Words[0].Doubt == nil || got.Words[0].Doubt.ID != "loose" || got.Words[0].Doubt.What == "" || !strings.HasPrefix(got.Words[0].Said, c.said) {
-			t.Errorf("%s: %+v", c.reply, got)
-		}
-	}
-	got := taking(t, file, folder, `[{"page": 1, "id": "loose", "answer": "merge"}, {"page": 1, "id": "loose", "answer": "into", "area": 9}, {"page": 1, "id": "gone", "answer": "accept"}, {"page": 1, "id": "loose"}]`)
-	if len(got.Refused) != 3 || got.LeftOpen != 1 || len(got.Words) != 0 {
-		t.Errorf("answers the doubt does not take: %+v", got)
-	}
-	if now := readText(t, filepath.Join(out, work.PageFile)); now != handWritten {
-		t.Errorf("page.md was changed: %q", now)
-	}
-	if _, err := CheckPage(file, folder, "", 1, 4); err != nil {
-		t.Fatal(err)
-	}
-	open, err := openDoubts(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dd := range open {
-		if dd.Text("id") == "loose" {
-			t.Error("the doubt is open after the words on it were followed")
-		}
-	}
-	if len(open) == 0 {
-		t.Error("the other doubt was settled too")
-	}
-}
-
 // A page built again holds nothing of what was asked, so the words are to be followed again.
 func TestBuildOverwritingAPageOpensItsWordsAgain(t *testing.T) {
 	file, folder := builtSheet(t)
 	taking(t, file, folder, `[{"page": 1, "said": "一"}]`)
-	writeText(t, filepath.Join(folder.Page(1), work.PageFile), handWritten)
+	writeText(t, filepath.Join(folder.Page(1), work.DraftFile), "一\n")
 	if c, err := CheckPage(file, folder, "", 1, 1); err != nil || c.WordsLeft != 0 || len(c.Missing) == 0 {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if kept := readText(t, filepath.Join(folder.Page(1), work.CheckFile)); !strings.Contains(kept, work.PageMark(handWritten)) || !strings.Contains(kept, `"built": 1`) {
+	if kept := readText(t, filepath.Join(folder.Page(1), work.CheckFile)); !strings.Contains(kept, work.PageMark("一\n")) || !strings.Contains(kept, `"built": 1`) {
 		t.Errorf("check kept %s", kept)
 	}
 	rebuild(t, file, folder)
@@ -208,69 +167,6 @@ func TestWordsMarkAPageBuiltWithNoMark(t *testing.T) {
 	}
 }
 
-// What a person writes freely beside a doubt is kept as words on the page, not read as an answer, and the doubt stays
-// open until they are followed.
-func TestWordsBesideADoubtAreNotAnAnswer(t *testing.T) {
-	folder := builtFolder(t, "")
-	got, err := TakeReplies(testFile(t, "book.xlsx"), folder, "", []byte(`[{"page": 1, "id": "loose", "said": "この文字は表の注記"}]`))
-	if err != nil || len(got.Words) != 1 || len(got.Refused) != 0 {
-		t.Fatalf("%+v, %v", got, err)
-	}
-	if words := wordsOf(t, folder); len(words) != 1 || words[0].Said != "この文字は表の注記" || words[0].Doubt == nil || words[0].Doubt.ID != "loose" {
-		t.Errorf("kept %+v", words)
-	}
-	if answers, err := work.Saved(folder.Page(1)); err != nil || len(answers.Keys) != 0 {
-		t.Errorf("answers %v, %v; want none", answers.Keys, err)
-	}
-	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 1 {
-		t.Errorf("open doubts %v, %v", open, err)
-	}
-}
-
-// A note beside a doubt that is closed, or whose id another doubt has now, is kept with the doubt as the person read it,
-// and following it closes no other doubt.
-func TestWordsBesideAClosedDoubtAreKept(t *testing.T) {
-	folder := builtFolder(t, "")
-	file := testFile(t, "book.xlsx")
-	open, err := openDoubts(folder.Page(1))
-	if err != nil || len(open) != 1 {
-		t.Fatalf("open doubts %v, %v", open, err)
-	}
-	what := open[0].Text("what")
-	taking(t, file, folder, `[{"page": 1, "id": "loose", "said": "開"}]`)
-	replies := `[{"page": 1, "id": "loose", "said": "別", "what": "前の質問"}, {"page": 1, "id": "gone-1", "said": "閉"}]`
-	for range 2 { // sent again, they take the place of those kept
-		if got := taking(t, file, folder, replies); len(got.Words) != 2 || len(got.Refused) != 0 {
-			t.Fatalf("%+v", got)
-		}
-	}
-	var on []work.Asked
-	for _, w := range wordsOf(t, folder) {
-		on = append(on, *w.Doubt)
-	}
-	if want := []work.Asked{{ID: "loose", What: what, Picture: "doubt_loose.png"}, {ID: "loose", What: "前の質問"}, {ID: "gone-1"}}; !slices.Equal(on, want) {
-		t.Errorf("kept on %+v, want %+v", on, want)
-	}
-	if err := work.KeepWords(folder.Page(1), wordsOf(t, folder)[1:]); err != nil {
-		t.Fatal(err)
-	}
-	if err := followedUpTo(folder.Page(1), 5); err != nil {
-		t.Fatal(err)
-	}
-	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 1 {
-		t.Errorf("open doubts %v, %v; want the other one still open", open, err)
-	}
-	if got := taking(t, file, folder, `[{"page": 1, "id": "loose", "said": "同じ", "what": `+strconv.Quote(what)+`}]`); got.Words[0].Doubt.Picture != "doubt_loose.png" {
-		t.Errorf("on the open doubt: %+v", got.Words[0].Doubt)
-	}
-	if err := followedUpTo(folder.Page(1), 6); err != nil {
-		t.Fatal(err)
-	}
-	if open, err := openDoubts(folder.Page(1)); err != nil || len(open) != 0 {
-		t.Errorf("open doubts %v, %v; want none", open, err)
-	}
-}
-
 // Null is nothing written, and a page holds as many boxes as the app draws on one.
 func TestWordsThatHoldNothingOrTooManyBoxesAreRefused(t *testing.T) {
 	box := `{"at": [0, 0, 0.5, 0.5], "said": "x"}`
@@ -279,9 +175,17 @@ func TestWordsThatHoldNothingOrTooManyBoxesAreRefused(t *testing.T) {
 		`{"page": 1, "said": "", "boxes": [{"at": [0, 0, 1, 1], "said": null}]}`:         "nothing was written",
 		`{"page": 1, "said": "x", "boxes": [` + strings.Repeat(box+",", 52) + box + `]}`: "52 boxes at most",
 	} {
-		got, err := TakeReplies(testFile(t, "book.xlsx"), builtFolder(t, ""), "", []byte("["+reply+"]"))
+		got, err := TakeWords(testFile(t, "book.xlsx"), builtFolder(t, ""), "", []byte("["+reply+"]"))
 		if err != nil || len(got.Words) > 0 || len(got.Refused) != 1 || !strings.Contains(got.Refused[0], why) {
 			t.Errorf("%.60s: %+v, %v", reply, got, err)
 		}
+	}
+}
+
+// What a person wrote is never read as an answer to a doubt.
+func TestAnswersTakeNoWords(t *testing.T) {
+	got, err := TakeReplies(testFile(t, "book.xlsx"), builtFolder(t, ""), "", []byte(`[{"page": 1, "said": "x"}, {"page": 1, "id": "loose", "said": "x"}]`))
+	if err != nil || len(got.Refused) != 2 || got.Answers != 0 {
+		t.Errorf("%+v, %v", got, err)
 	}
 }

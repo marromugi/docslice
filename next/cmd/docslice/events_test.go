@@ -179,7 +179,7 @@ func TestEachCommandAppendsItsRun(t *testing.T) {
 	said("p1 areas 2 doubts charts kind-2\np2 no areas.json\np3 a chart and nothing else (not drawn)\n", "build", book, w)
 	said("p1 doubts charts | settled kind-2\n", "answer", book, w, "1", "kind-2", "accept")
 	run(t, "document", book, w)
-	write(t, filepath.Join(dir, "replies.json"), `[{"page": 1, "id": "charts", "said": "グラフを見て"}]`)
+	write(t, filepath.Join(dir, "replies.json"), `[{"page": 1, "id": "charts", "answer": "?"}]`)
 	run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
 	said("pieces 4 on 2 pages -> WORK/blocks.md\n", "arrange", "list", book, w)
 	write(t, filepath.Join(w, "outline.json"), `{"outline": [{"heading": "手引き", "level": 1}, {"block": "p1-1"}, {"block": "p1-2"}]}`)
@@ -223,7 +223,7 @@ func TestEachCommandAppendsItsRun(t *testing.T) {
 		{answer[1], "doubts", `["charts"]`},
 		{document[1], "not_built", "[2]"},
 		{document[1], "doubts", "2"},
-		{replies[1], "words", `[{"boxes":0,"doubt":"charts","n":1,"page":1}]`},
+		{replies[1], "left_open", "1"},
 		{list[1], "pieces", "4"},
 		{list[1], "path", mustJSON(filepath.Join(w, "blocks.md"))},
 		{apply[1], "placed", "2"},
@@ -443,25 +443,41 @@ func TestWordsOnAPageAreTakenAndFollowed(t *testing.T) {
 	run(t, "grid", book, w)
 	write(t, filepath.Join(w, "p1", "areas.json"), `{"areas": [{"range": "A1:A2", "kind": "text", "label": "見出し"}]}`)
 	run(t, "build", book, w)
-	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"said":"A を分ける","boxes":[{"at":[0,0,1,1],"said":"線の文字"},{"at":[0,0,1,1]}]}]`)
-	got := run(t, "answer", book, w, "--from", filepath.Join(dir, "replies.json"))
-	want := "words not followed yet: p1 up to 1\n" +
-		"answers 1 | taken 0 | words on pages 1 | left open 0 | refused 0\n" +
-		"words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):\n" +
-		"  p1 words 1: \"A を分ける\"\n" +
-		"    A A1:M21: \"線の文字\"\n" +
-		"    B A1:M21\n"
-	if got.code != 0 || !strings.HasSuffix(got.stdout, want) || got.stderr != "" {
-		t.Errorf("exit %d\n%s%s\nwant at its end\n%s", got.code, got.stdout, got.stderr, want)
+	write(t, filepath.Join(dir, "replies.json"), `[{"page":1,"said":"A を分ける","lines":[{"from":1,"to":1,"text":"見出し","said":"題にする"}],"boxes":[{"at":[0,0,1,1],"said":"線の文字"},{"at":[0,0,1,1]}]}]`)
+	got := run(t, "words", book, w, "--from", filepath.Join(dir, "replies.json"))
+	want := "words on pages 1 | refused 0\n" +
+		"p1 words 1: \"A を分ける\"\n" +
+		"  lines 1-1: \"題にする\"\n" +
+		"  A A1:M21: \"線の文字\"\n" +
+		"  B A1:M21\n"
+	if got.code != 0 || got.stdout != want || got.stderr != "" {
+		t.Errorf("exit %d\n%s%s\nwant\n%s", got.code, got.stdout, got.stderr, want)
 	}
+	page, draft := filepath.Join(w, "p1", "page.md"), filepath.Join(w, "p1", "page.draft.md")
+	was, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got = run(t, "check", book, w, "1", "--followed", "1"); got.code != 1 {
+		t.Errorf("check with no draft: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	write(t, draft, strings.Replace(string(was), "見出し", "# 見山し", 1))
+	got = run(t, "check", book, w, "1", "--followed", "1")
+	if now, _ := os.ReadFile(page); got.code != 1 || string(now) != string(was) || !strings.Contains(got.stdout, `not in the file: "見山し"; the file has "見出し"`) || !strings.Contains(got.stderr, "page.md is as it was") {
+		t.Errorf("a misread text: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	write(t, draft, strings.Replace(string(was), "見出し", "# 見出し", 1))
 	if got = run(t, "check", book, w, "1"); !strings.Contains(got.stdout, "missing 0") || !strings.Contains(got.stdout, "words not followed yet, up to 1") {
 		t.Errorf("check: %s%s", got.stdout, got.stderr)
 	}
-	if got = run(t, "check", book, w, "1", "--followed", "1"); got.code != 0 || strings.Contains(got.stdout, "not followed") {
-		t.Errorf("check --followed 1: exit %d %s%s", got.code, got.stdout, got.stderr)
-	}
 	if got = run(t, "check", book, w, "1", "--followed", "5"); got.code != 1 || !strings.Contains(got.stderr, "no words 5") {
 		t.Errorf("check --followed 5: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	if got = run(t, "check", book, w, "1", "--followed", "1"); got.code != 0 || strings.Contains(got.stdout, "not followed") || !strings.Contains(got.stdout, "the draft is page.md now") {
+		t.Errorf("check --followed 1: exit %d %s%s", got.code, got.stdout, got.stderr)
+	}
+	if now, _ := os.ReadFile(page); !strings.Contains(string(now), "# 見出し") {
+		t.Errorf("page.md: %s", now)
 	}
 	log, err := os.ReadFile(filepath.Join(w, "events.jsonl"))
 	if err != nil || strings.Contains(string(log), "分ける") || strings.Contains(string(log), "線の文字") {

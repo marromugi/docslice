@@ -133,33 +133,16 @@ func answeredOf(a *steps.Answered) answered {
 	return answered{a.Page, list(a.Doubts), list(a.Settled)}
 }
 
-// pageSaid is words kept on a page, without what they say.
-type pageSaid struct {
-	Page  int    `json:"page"`
-	N     int    `json:"n"`
-	Boxes int    `json:"boxes"`
-	Doubt string `json:"doubt"` // the doubt they answer; "" for words on the page
-}
-
 type taken struct {
 	Document documentFacts `json:"document"`
 	Replies  int           `json:"replies"`
 	Answers  int           `json:"answers"`
 	LeftOpen int           `json:"left_open"`
 	Refused  int           `json:"refused"` // how many; why each was refused can quote what was written
-	Words    []pageSaid    `json:"words"`
 }
 
 func takenOf(t *steps.Taken) taken {
-	out := taken{Document: documentOf(t.Document), Replies: t.Replies, Answers: t.Answers, LeftOpen: t.LeftOpen, Refused: len(t.Refused),
-		Words: make([]pageSaid, len(t.Words))}
-	for i, w := range t.Words {
-		out.Words[i] = pageSaid{Page: w.Page, N: w.N, Boxes: len(w.Boxes)}
-		if w.Doubt != nil {
-			out.Words[i].Doubt = w.Doubt.ID
-		}
-	}
-	return out
+	return taken{Document: documentOf(t.Document), Replies: t.Replies, Answers: t.Answers, LeftOpen: t.LeftOpen, Refused: len(t.Refused)}
 }
 
 func listingOf(l *steps.Listing) listing { return listing{l.Pieces, l.Pages, l.Path} }

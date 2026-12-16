@@ -35,6 +35,7 @@ var commands = map[string]command{
 	"rules":    {nil, nil, 0, rules},
 	"doctor":   {nil, nil, 0, doctor},
 	"build":    {[]string{"file", "work"}, append([]string{"hidden", "pages", "edited"}, kindNames()...), 0, build},
+	"words":    {[]string{"file", "work"}, []string{"from"}, 0, words},
 	"check":    {[]string{"file", "work", "page"}, []string{"followed"}, 0, check},
 	"crop":     {[]string{"file", "work", "page", "what"}, []string{"cols"}, 0, crop},
 	"look":     {[]string{"file", "page", "what"}, []string{"cols"}, 0, look},
@@ -385,32 +386,48 @@ func answer(a args) error {
 		return err
 	}
 	said(t.Document)
-	fmt.Printf("answers %d | taken %d | words on pages %d | left open %d | refused %d\n",
-		t.Replies, t.Answers, len(t.Words), t.LeftOpen, len(t.Refused))
+	fmt.Printf("answers %d | taken %d | left open %d | refused %d\n",
+		t.Replies, t.Answers, t.LeftOpen, len(t.Refused))
 	for _, line := range t.Refused {
 		fmt.Println("  " + line)
 	}
-	if len(t.Words) > 0 {
-		fmt.Println("words on pages, for the agent to follow in page.md (kept in WORK/pN/words.json; nothing was changed):")
-		for _, w := range t.Words {
-			line := fmt.Sprintf("  p%d words %d", w.Page, w.N)
-			if w.Doubt != nil {
-				line += " on " + w.Doubt.ID
-			}
-			if w.Said != "" {
-				line += ": " + pyjson.Dump(w.Said)
-			}
-			fmt.Println(line)
-			for _, b := range w.Boxes {
-				line := "    " + b.Letter + " " + b.Range
-				if b.Said != "" {
-					line += ": " + pyjson.Dump(b.Said)
-				}
-				fmt.Println(line)
-			}
+	a.log.Write(events.Done, takenOf(t))
+	return nil
+}
+
+// words keeps what a person wrote of pages. Its runs are not recorded: they change no page.
+func words(a args) error {
+	from := a.said["from"]
+	if from == "" {
+		return steps.Refusal{Why: "words needs --from FILE"}
+	}
+	data, err := steps.ReadReplies(from)
+	if err != nil {
+		return err
+	}
+	t, err := steps.TakeWords(a.said["file"], work.Folder(a.said["work"]), a.said["draw"], data)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("words on pages %d | refused %d\n", len(t.Words), len(t.Refused))
+	for _, line := range t.Refused {
+		fmt.Println("  " + line)
+	}
+	tail := func(said string) string {
+		if said == "" {
+			return ""
+		}
+		return ": " + pyjson.Dump(said)
+	}
+	for _, w := range t.Words {
+		fmt.Printf("p%d words %d%s\n", w.Page, w.N, tail(w.Said))
+		for _, l := range w.Lines {
+			fmt.Printf("  lines %d-%d%s\n", l.From, l.To, tail(l.Said))
+		}
+		for _, b := range w.Boxes {
+			fmt.Printf("  %s %s%s\n", b.Letter, b.Range, tail(b.Said))
 		}
 	}
-	a.log.Write(events.Done, takenOf(t))
 	return nil
 }
 
@@ -498,10 +515,10 @@ func check(a args) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("p%d texts %d | missing %d | cut %d | not in build's page.md %d\n", page, c.Texts, len(c.Missing), len(c.Cut), len(c.NotBuilt))
+	fmt.Printf("p%d texts %d | missing %d | cut %d | not in the file %d\n", page, c.Texts, len(c.Missing), len(c.Cut), len(c.Unfounded))
 	for _, m := range c.Missing {
 		if m.Now > 0 {
-			fmt.Printf("  missing: %s (written %d times, %d in build's)\n", pyjson.Dump(m.Text), m.Now, m.Built)
+			fmt.Printf("  missing: %s (written %d times, %d in page.md)\n", pyjson.Dump(m.Text), m.Now, m.Built)
 			continue
 		}
 		fmt.Printf("  missing: %s\n", pyjson.Dump(m.Text))
@@ -509,8 +526,17 @@ func check(a args) error {
 	for _, t := range c.Cut {
 		fmt.Printf("  cut: %s\n", pyjson.Dump(t))
 	}
-	for _, t := range c.NotBuilt {
-		fmt.Printf("  not in build's page.md (shown in a picture, or left out): %s\n", pyjson.Dump(t))
+	for _, u := range c.Unfounded {
+		near := ""
+		if u.Near != "" {
+			near = "; the file has " + pyjson.Dump(u.Near)
+		}
+		fmt.Printf("  not in the file: %s%s\n", pyjson.Dump(u.Text), near)
+	}
+	if c.Taken {
+		fmt.Println("the draft is page.md now")
+	} else if followed > 0 {
+		return steps.Refusal{Why: "page.md is as it was: the draft holds texts that are not in the file, in page.md or in the person's words"}
 	}
 	if c.WordsLeft > 0 {
 		fmt.Printf("words not followed yet, up to %d\n", c.WordsLeft)

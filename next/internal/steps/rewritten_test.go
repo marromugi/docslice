@@ -1,10 +1,12 @@
 package steps
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/internal/read"
 	"github.com/marromugi/docslice/internal/work"
@@ -70,7 +72,7 @@ func TestCheckedTellsWhatARewriteLost(t *testing.T) {
 	built := "はい申請書を作る\n\n| 部署 | 担当 |\n\n承認する\n\nはい\n\nはい\n"
 	got := checked([]string{"はい申請書を作る", "部署", "担当", "承認する", "図の中", "はい", "はい", " "}, built,
 		"flowchart TD\n a[申請書を作る]\n a -->|はい| b[承認<br>する]\n c -->|はい| d\n d -->|はい| e\n\n部署\n")
-	want := &Checked{Texts: 7, Missing: []Lost{{"担当", 0, 1}}, Cut: []string{"はい申請書を作る"}, NotBuilt: []string{"図の中"}}
+	want := &Checked{Texts: 7, Missing: []Lost{{"担当", 0, 1}}, Cut: []string{"はい申請書を作る"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v\nwant %+v", got, want)
 	}
@@ -82,7 +84,7 @@ func TestCheckedTellsACellFromTheOthersThatHoldItsText(t *testing.T) {
 	built := "| 10 | 100 | 5 | 50 |\n| 2050 | 20 |\n| 申請承認 | 申請 | 承認 |\n\nPurchase order\n"
 	got := checked(texts, built, "| 100 |\n\n20\n50\n\n| 申請 | 承認 |\n\nPurchase<br>order\n")
 	want := []Lost{{"10", 0, 1}, {"5", 0, 1}, {"2050", 0, 1}, {"申請承認", 0, 1}}
-	if !reflect.DeepEqual(got.Missing, want) || len(got.Cut) > 0 || !reflect.DeepEqual(got.NotBuilt, []string{"1 0"}) {
+	if !reflect.DeepEqual(got.Missing, want) || len(got.Cut) > 0 {
 		t.Errorf("%+v\nwant missing %+v", got, want)
 	}
 }
@@ -91,7 +93,7 @@ func TestCheckedTellsACellFromTheOthersThatHoldItsText(t *testing.T) {
 func TestCheckedReadsBarsAndPicturesOutsideATable(t *testing.T) {
 	texts := []string{"件数 | 一覧", "if a || b", "x|y", "2", "7"}
 	built := "# 件数 | 一覧\n\nif a || b\n\n![図](area_2.png)\n\n| x\\|y | 2 | 7 |\n"
-	if got := checked(texts, built, built); len(got.Missing)+len(got.Cut)+len(got.NotBuilt) > 0 {
+	if got := checked(texts, built, built); len(got.Missing)+len(got.Cut) > 0 {
 		t.Errorf("the page build wrote: %+v", got)
 	}
 	got := checked(texts, built, "![図](area_2.png)\n![7 の図](words_1_A.png)\n")
@@ -100,19 +102,67 @@ func TestCheckedReadsBarsAndPicturesOutsideATable(t *testing.T) {
 	}
 }
 
-func TestCheckPageOfThePageBuildWrote(t *testing.T) {
-	file := testFile(t, "book.xlsx")
-	needDrawer(t, file)
-	folder := work.Folder(lay(t, map[string]string{"p1/areas.json": sheetAreas}, nil))
-	if err := Build(BuildAsk{File: file, Work: folder, Pages: "1"}, func(Chosen) {}, func(BuiltPage) {}); err != nil {
+// What a draft may be made of: the file's texts, whole or in part, page.md before it, and what the person wrote.
+func TestUnfoundedTellsTextsOfNoSource(t *testing.T) {
+	src := sourcesOf([]string{"申請書を作る", "承認する", "Rich text", "昭和62年8月11日", "2,280 円", "10", "100", "部署\n担当", "A & B", "平", "成", "x|y", "https://example.com/a", "申請(任意)", "\"はい\"", "1. 目的"},
+		"見出しは「担当者」にして", "前の行")
+	for draft, want := range map[string][]string{
+		"# 申請書を作る\n\n- **承認する**\n1. 申請書\n> 前の行\n":                                 nil,
+		"| 担当者 | 10 | 100 |\n|---|---|---|\n| 部署<br>担当 | x\\|y |  |\n":            nil,
+		"申請書を作る：承認する、10\n申請書を作る承認する\n":                                            nil,
+		"<table>\n<tr><td rowspan=\"2\">A &amp; B<td>部署\n</table>\n":              nil,
+		"![図](area_1.png)\n![承認する](words_1_A.png)\n[承認する](https://example.com/a)": nil,
+		"申請(任意)\n1. 目的\n\n---\n<!-- p1 -->\n承認する[^1]\n":                           nil,
+		"Rich test\n":                   {"Rich test"},
+		"昭和67年8月11日\n":                  {"昭和67年8月11日"},
+		"| 2,230 円 | 100 |\n":           {"2,230"},
+		"00\n":                          {"00"},
+		"平成\n":                          {"平成"},
+		"承認する：山田部長\n":                   {"山田部長"},
+		"![山の図](area_1.png)\n":          {"山の図"},
+		"[承認する](https://example.org)\n": {"example.org"},
+		"```mermaid\nflowchart TD\n  a[\"申請書を作る\"] -->|\"”はい”\"| b{承認する}\n  subgraph s [部署]\n  a --> b\n  end\n  classDef x fill:#fff\n```\n": nil,
+		"```mermaid\nflowchart TD\n  a[申請書を作ろ] -->|いいえ| b(承認する)\n  b -- no --> c\n  承認\n  subgraph 部門\n  end\n```\n":                          {"いいえ", "申請書を作ろ", "no", "部門", "c"},
+	} {
+		var got []string
+		for _, u := range src.unfounded(draft) {
+			got = append(got, u.Text)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %q, want %q", draft, got, want)
+		}
+	}
+	if got := src.unfounded("昭和67年8月11日"); got[0].Near != "昭和62年8月11日" {
+		t.Errorf("near %q", got[0].Near)
+	}
+	if got := src.unfounded("山田部長"); got[0].Near != "" {
+		t.Errorf("near %q", got[0].Near)
+	}
+}
+
+// Every page build writes can be sent back as its own draft, and holds the file's texts alone.
+func TestCheckPageTakesTheDraft(t *testing.T) {
+	file, folder := builtSheet(t)
+	if err := os.Remove(filepath.Join(folder.Page(1), work.AreasFile)); err != nil { // check does not read it
 		t.Fatal(err)
 	}
+	page, draft := filepath.Join(folder.Page(1), work.PageFile), filepath.Join(folder.Page(1), work.DraftFile)
+	writeText(t, draft, "見出し\n")
 	c, err := CheckPage(file, folder, "", 1, 0)
-	if err != nil || c.Texts == 0 || len(c.Missing)+len(c.Cut) > 0 {
-		t.Errorf("the page build wrote: %+v %v", c, err)
-	}
-	writeText(t, filepath.Join(folder.Page(1), work.PageFile), "見出し\n")
-	if c, err = CheckPage(file, folder, "", 1, 0); err != nil || len(c.Missing) == 0 {
+	if err != nil || len(c.Missing) == 0 || c.Taken || len(c.Unfounded) > 0 {
 		t.Errorf("a page that holds one text: %+v %v", c, err)
+	}
+	taking(t, file, folder, `[{"page": 1, "said": "一"}]`)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(draft, old, old); err != nil {
+		t.Fatal(err)
+	}
+	was := readText(t, page)
+	if _, err := CheckPage(file, folder, "", 1, 1); err == nil || !strings.Contains(err.Error(), "was changed after") || readText(t, page) != was {
+		t.Errorf("a draft older than page.md: %v", err)
+	}
+	writeText(t, draft, "見出し\n")
+	if c, err = CheckPage(file, folder, "", 1, 1); err != nil || !c.Taken || readText(t, page) != "見出し\n" || exists(draft) {
+		t.Errorf("taken: %+v %v", c, err)
 	}
 }

@@ -127,7 +127,19 @@ func TestEachStepAsksForTheDrawerItIsTold(t *testing.T) {
 	}
 	for _, reply := range []string{`{"page": 1, "id": "loose", "answer": "1"}`,
 		`{"page": 1, "boxes": [{"at": [0, 0, 1, 1]}], "said": "split it"}`} {
-		taken, err := TakeReplies(book, folder, "paint", []byte("["+reply+"]"))
+		var taken struct{ Refused []string }
+		var err error
+		if strings.Contains(reply, "said") {
+			var t *TakenWords
+			if t, err = TakeWords(book, folder, "paint", []byte("["+reply+"]")); err == nil {
+				taken.Refused = t.Refused
+			}
+		} else {
+			var t *Taken
+			if t, err = TakeReplies(book, folder, "paint", []byte("["+reply+"]")); err == nil {
+				taken.Refused = t.Refused
+			}
+		}
 		said := ""
 		if err != nil {
 			said = err.Error()
@@ -165,8 +177,8 @@ func TestWordsThatCannotBeKeptAreAnError(t *testing.T) {
 	if err := os.Symlink(filepath.Join(t.TempDir(), "none", work.WordsFile), filepath.Join(folder.Page(1), work.WordsFile)); err != nil {
 		t.Fatal(err)
 	}
-	for _, reply := range []string{`{"page": 1, "id": "loose", "said": "a note"}`, `{"page": 1, "said": "a line is wrong"}`} {
-		taken, err := TakeReplies(testFile(t, "book.xlsx"), folder, "own", []byte("["+reply+"]"))
+	for _, reply := range []string{`{"page": 1, "said": "a line is wrong"}`} {
+		taken, err := TakeWords(testFile(t, "book.xlsx"), folder, "own", []byte("["+reply+"]"))
 		if err == nil && (len(taken.Words) > 0 || len(taken.Refused) != 1 || !strings.Contains(taken.Refused[0], work.WordsFile)) {
 			t.Errorf("%s: %+v", reply, taken)
 		}
@@ -210,7 +222,7 @@ func TestGridOfAChartAloneKeepsNoMark(t *testing.T) {
 func TestRepliesInAFolderWithNoMarkNeedNoDrawer(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	folder := builtFolder(t, "")
-	taken, err := TakeReplies(testFile(t, "slides.pptx"), folder, "libreoffice", []byte(`[{"page": 1, "said": "a line is wrong"}]`))
+	taken, err := TakeWords(testFile(t, "slides.pptx"), folder, "libreoffice", []byte(`[{"page": 1, "said": "a line is wrong"}]`))
 	if err != nil || len(taken.Words) != 1 {
 		t.Errorf("words with no box: %+v, %v", taken, err)
 	}
