@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReadState } from "@/hooks/documents/useRead";
 import { deleteDraft } from "@/lib/documents/deleteDraft";
 import { draftItems } from "@/lib/documents/draftItems";
@@ -58,6 +58,8 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
   // Set once what the app holds can't be known any more, as in Change: nothing is changed or sent from then on.
   const [unread, setUnread] = useState<ReadFailure | null>(null);
   const [saving, setSaving] = useState(false);
+  // The last change made: a send waits for it, as leaving a box's field for the send button saves what was typed in it.
+  const lastChange = useRef<Promise<boolean>>(Promise.resolve(true));
   const [sending, setSending] = useState(false);
   // Said where the change was made: on the page, or in the panel below it.
   const [saveProblem, setSaveProblem] = useState<{ text: string; from: From } | null>(null);
@@ -92,7 +94,7 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
   const change = (from: From, what: string, write: Promise<Written<Change>>) => {
     setSaving(true);
     setSaveProblem(null);
-    return write.then(
+    const done = write.then(
       (result) => {
         setSaving(false);
         if (!result.ok) {
@@ -111,6 +113,8 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
         return false;
       },
     );
+    lastChange.current = done;
+    return done;
   };
 
   const save = (reply: Reply, from: From) => {
@@ -146,7 +150,7 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
     ready,
     readProblem: notRead === null ? null : readFailureMessage(notRead, "document"),
     items,
-    canSend: ready && items.length > 0,
+    canSend: notRead === null && !sending && items.length > 0,
     onDoubts,
     words: words?.said || undefined,
     boxes: pageBoxes(words),
@@ -173,9 +177,11 @@ export function useFeedbackDrafts(id: number, page: number): UseFeedbackDrafts {
       setSending(true);
       setSendProblem(null);
       setSent(null);
-      sendFeedback(id).then(
+      const sent = (saving ? lastChange.current : Promise.resolve(true)).then((saved) => (saved ? sendFeedback(id) : null));
+      sent.then(
         (result) => {
           setSending(false);
+          if (result === null) return; // the change was refused, which is said where it was made
           if (!result.ok) {
             setSendProblem(writeFailureMessage(result, "send the feedback"));
             return;

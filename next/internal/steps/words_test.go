@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -63,6 +64,25 @@ func TestWordsOnAPageAreKeptWithWhereTheyAreAbout(t *testing.T) {
 		}
 		if !exists(filepath.Join(folder.Page(1), kept[0].Picture)) || kept[1].Picture != "" {
 			t.Errorf("hand %v: pictures %q %q", hand, kept[0].Picture, kept[1].Picture)
+		}
+		size := func(name string) (int, int) {
+			f, err := os.Open(filepath.Join(folder.Page(1), name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			c, err := png.DecodeConfig(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c.Width, c.Height
+		}
+		w, h := size(work.PagePicture)
+		if aw, ah := size(kept[0].Boxes[0].Picture); aw != w || ah != h {
+			t.Errorf("hand %v: the box over the page is cut to %d by %d, the page is %d by %d", hand, aw, ah, w, h)
+		}
+		if bw, bh := size(kept[0].Boxes[1].Picture); bw > w/50 || bh > h/50 {
+			t.Errorf("hand %v: the small box is cut to %d by %d of a page of %d by %d", hand, bw, bh, w, h)
 		}
 		if now := readText(t, filepath.Join(folder.Page(1), work.PageFile)); now != built {
 			t.Errorf("hand %v: taking words changed page.md", hand)

@@ -143,7 +143,7 @@ claude plugin update docslice@docslice
 画面でできることは 3 つ。
 
 - 残った怪しい所に答える
-- 直してほしいことを、ふつうの言葉で書く。ページ全体にも、絵の上に引いた箱ごとにも書ける。領域の分け方は気にしなくてよい。エージェントが、絵とファイルの中身を見て、そのとおりに `page.md` を書き直す
+- 直してほしいことを、ふつうの言葉で書く。ページ全体にも、絵の上に引いた箱ごとにも書ける。「この表は 2 つに分けて」「ここは画像にして」など。領域の分け方は気にしなくてよい。エージェントが、絵とファイルの中身を見て、そのとおりに `page.md` を書き直す
 - ページの `page.md` を、その場で書き直して保存する（「Edit」）。すぐ作業フォルダに書かれるので、送らなくてよい。`document.md` には、次に `docslice document` を打った時に出る
 
 書き直した `page.md` から、ファイルにある文字が消えていれば、画面のそのページに出る。消すように頼んだものなら、そのままでよい。
@@ -164,13 +164,16 @@ docslice shape list FILE WORK    # 6. コメント（reshape）のある領域�
 #    エージェントが WORK/pN/shape_K.md を書く（その領域の文字の並べ方と形）
 docslice shape check FILE WORK pN-K  # その整形が、領域の文字をそのまま持っているか
 docslice arrange apply FILE WORK # 7. 並べた文書。文字が合う整形は、その領域の文字の代わりに置く
+docslice answer FILE WORK --from FILE  # 8. 人の言葉を取り込む。ページへの言葉は WORK/pN/words.json に残る
+#    エージェントが、言葉のとおりに WORK/pN/page.md を書き直す
+docslice check FILE WORK N --followed LAST  # 書き直した page.md から消えた文字を出し、LAST 番までの言葉を従ったものにする
 ```
 
 Excel の非表示のシートを読むかどうかは `--hidden include|skip`（`grid`、`build`、`document`）で決める。何も言わなければ読む。答えは `WORK/hidden.json` に残る。`docslice pages FILE` が、非表示のシートを `hidden p2 名前` の形で出す。
 
 `grid` は、ページを何から描いたかの印を `WORK/drawing.json` に残す（LibreOffice か Microsoft Office ならファイルと、描かれたページと語。自前の描き手ならファイルと、シートのグラフと EMF 画像を描くプログラムの名前）。`build`、`answer`（`--from` も）、同じ作業フォルダへの `grid` は今の描画と比べ、違えば（フォントが違う、ファイルが変わった、描き手が違う、シートのグラフや EMF 画像を描くプログラムが違う、今日の日付や時刻を出すスライドを描き直した）止まる。Word の文書は、描画が変わるとページも変わるので、`document` と `arrange` も止まる。`DOCSLICE_OFFICE` を変えると、シートではグラフを描くプログラムが、スライドと Word の文書では（描き手を名前で選んでいなければ）描き手が変わるので、前の作業フォルダの `grid`、`build`、`answer` は止まる。Word の文書の `document` と `arrange` は、作業フォルダの印にある描き手で描くので、これだけでは止まらない。書くのは実行の記録（`WORK/events.jsonl`）だけ。ページと領域は作った時の絵にしか合わないので、新しい作業フォルダで `grid` からやり直す。印の無い作業フォルダ（印を残す前に作ったもの）は比べずに進む。
 
-page.md は手で仕上げてよい（画面でも、エディタでも）。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` には手直しが出る。`arranged.md` は領域から作り直すので、手直しは出ない（areas.json の無いページ、グラフだけのシートは page.md のまま出るので、手直しも出る）。
+page.md は手で仕上げてよい（画面でも、エディタでも）。`build` は書いた page.md の指紋を `pN/page.md.sha256` に残し、次に作る時、指紋と違う page.md のページがあれば何も書かずに止まる（`p2 page.md: changed by hand …`）。`answer`（`--from` も）も、そのページを作り直すので止まる。手直しを捨てて作り直すなら `build` に `--edited overwrite` を付ける。`document.md` にも `arranged.md` にも手直しが出る。手直しのあるページは、`arranged.md` では領域に分けず、ページ全体を 1 つのかたまり（`pN-page`）として置く。作り直したページでは、従った言葉も、まだ従っていないものに戻る（`document` が `words not followed yet` の行で知らせる）。
 
 領域を決める時と、怪しい所を確かめる時は、ファイルの中身を直接見られる。
 
@@ -194,6 +197,8 @@ docslice crop FILE WORK PAGE RANGE  # その範囲だけの絵
 | `doubts.json` | 残っている怪しい所と、文字の数の確かめ |
 | `pN/page.md`、`pN/area_K.png`、`pN/note_K.png` | ページごとの文書と、図の絵、脚注になった絵 |
 | `pN/page.md.sha256` | `build` が最後に書いた page.md の指紋。page.md が手で直されたかを見分ける |
+| `pN/words.json`、`pN/words_N.png`、`pN/words_N_A.png` | 人がページに書いた言葉と箱、箱を描いたページの絵、箱ごとに切り抜いた絵 |
+| `pN/check.json` | `docslice check` が見つけた、書き直した page.md から消えた文字 |
 | `pN/flow_K.json`、`pN/flow_K.svg` | フロー図の構造（レーンとその入れ子・箱とそのレーン・線と、それぞれの出どころ）と、そこから描き直した図 |
 | `images/` | フロー図の箱に付いている絵 |
 

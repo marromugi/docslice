@@ -1114,6 +1114,25 @@ it("leaves nothing on the page after a send but what was being written", async (
   expect(field().value).toBe("三度目");
 });
 
+// Leaving the field for the send button saves the comment, and the press lands before the app has answered.
+it.each([
+  ["sends a box's comment typed just before the send button is pressed", null, "Send feedback (0)"],
+  ["sends nothing when that comment could not be saved", "the disk is full", "Send feedback (1)"],
+])("%s", async (_, refuseSave, after) => {
+  await openWith([drawnAt(0.5, 0.5)]);
+  fireEvent.click(screen.getByRole("button", { name: /^Box A/ }));
+  const comment = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Comment on box A" });
+  fireEvent.change(comment, { target: { value: "画像にして" } });
+  feedback.refuseSave = refuseSave;
+  fireEvent.blur(comment);
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback (1)" }));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: after }).hasAttribute("disabled")).toBe(refuseSave === null);
+  });
+  const save = ["POST", { page: 1, said: "", boxes: [drawnAt(0.5, 0.5, { said: "画像にして" })] }];
+  expect(changes()).toEqual(refuseSave === null ? [save, "POST api/documents/7/feedback/send"] : [save]);
+});
+
 it("offers the words but no box on a page without a picture", async () => {
   const [status, page] = page1;
   answers["api/documents/7/pages/1"] = [status, { ...Object(page), picture: false }];

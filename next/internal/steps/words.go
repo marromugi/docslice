@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/marromugi/docslice/internal/canvas"
@@ -178,7 +179,7 @@ func keepWords(folder work.Folder, page int, one work.Words, pic *canvas.Canvas)
 	others := kept[:0:0]
 	for _, w := range kept {
 		last = max(last, w.N)
-		if w.Said != one.Said || !reflect.DeepEqual(w.Boxes, one.Boxes) || !reflect.DeepEqual(w.Doubt, one.Doubt) {
+		if w.Said != one.Said || !slices.EqualFunc(w.Boxes, one.Boxes, sameBox) || !reflect.DeepEqual(w.Doubt, one.Doubt) {
 			others = append(others, w)
 		}
 	}
@@ -186,8 +187,14 @@ func keepWords(folder work.Folder, page int, one work.Words, pic *canvas.Canvas)
 	if pic != nil {
 		one.Picture = fmt.Sprintf("words_%d.png", one.N)
 		c := pic.Copy()
-		for _, b := range one.Boxes {
-			marks.Person(c, model.Box{X: b.Box[0], Y: b.Box[1], W: b.Box[2], H: b.Box[3]}, b.Letter)
+		for i := range one.Boxes {
+			b := &one.Boxes[i]
+			box := model.Box{X: b.Box[0], Y: b.Box[1], W: b.Box[2], H: b.Box[3]}
+			b.Picture = fmt.Sprintf("words_%d_%s.png", one.N, b.Letter)
+			if err := pic.Crop(box).Save(filepath.Join(out, b.Picture)); err != nil {
+				return nil, err
+			}
+			marks.Person(c, box, b.Letter)
 		}
 		if err := c.Save(filepath.Join(out, one.Picture)); err != nil {
 			return nil, err
@@ -197,6 +204,12 @@ func keepWords(folder work.Folder, page int, one work.Words, pic *canvas.Canvas)
 		return nil, err
 	}
 	return &PageSaid{page, one}, nil
+}
+
+// sameBox says whether a person drew the same box and wrote the same of it.
+func sameBox(a, b work.Place) bool {
+	a.Picture, b.Picture = "", ""
+	return a == b
 }
 
 // followedUpTo marks a page's words followed, up to the one numbered last, and takes the doubts they answered off the

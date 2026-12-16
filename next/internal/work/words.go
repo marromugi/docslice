@@ -21,6 +21,8 @@ type Place struct {
 	Box    [4]float64 `json:"box"`   // left, top, width and height, in page units
 	Range  string     `json:"range"` // what crop, look and find take for it
 	Said   string     `json:"said"`  // "" when nothing was written of the box itself
+
+	Picture string `json:"picture"` // what is in the box, cut out of the page at its edges
 }
 
 // Asked is the doubt words answer.
