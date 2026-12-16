@@ -307,7 +307,7 @@ func deleteDocument(w http.ResponseWriter, r *http.Request, from Uploads) {
 	var used *upload.InUseError
 	switch {
 	case errors.As(err, &used):
-		http.Error(w, "the file or WORK folder of another "+used.By.Name+" in the list, the one with its WORK at "+used.By.Work+", is kept with it; delete that one first", http.StatusConflict)
+		http.Error(w, "the file or WORK folder of "+used.By.Name+", the document in the list with its WORK at "+used.By.Work+", is kept with it; delete that one first", http.StatusConflict)
 	case errors.Is(err, store.ErrNoDocument):
 		http.Error(w, "there is no such document", http.StatusNotFound)
 	case errors.Is(err, upload.ErrElsewhere):

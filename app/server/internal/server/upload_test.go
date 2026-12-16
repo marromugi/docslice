@@ -431,5 +431,5 @@ func TestDeleteNamesTheDocumentThatUsesItsFolder(t *testing.T) {
 	if _, _, err := a.st.Register(context.Background(), file, "/w/other", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "another book.xlsx in the list, the one with its WORK at /w/other, is kept with it; delete that one first")
+	refused(t, a.h, "DELETE", "/api/documents/1", "", http.StatusConflict, "book.xlsx, the document in the list with its WORK at /w/other, is kept with it; delete that one first")
 }

@@ -66,7 +66,7 @@ export function DeleteDocument({ document, onChanged }: DeleteDocumentProps) {
             : "It will be taken off the list, with the feedback and progress kept here. This can't be undone. The file and its WORK folder stay where they are."}
         </p>
         {failure === undefined ? null : (
-          <Note role="alert" tone="error" className="mt-2">
+          <Note role="alert" tone="error" className="mt-2 wrap-anywhere">
             {failure}
           </Note>
         )}

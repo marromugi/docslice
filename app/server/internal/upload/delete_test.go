@@ -183,11 +183,14 @@ func TestDeleteRefusesAFolderAnotherDocumentUses(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if _, _, err := st.Register(context.Background(), "/elsewhere/newer.xlsx", "/elsewhere/work", at); err != nil {
+				t.Fatal(err)
+			}
 			var used *InUseError
 			if err := u.Delete(context.Background(), doc.ID); !errors.As(err, &used) || used.By != other {
 				t.Errorf("Delete: %v, want an InUseError naming %s", err, other.Name)
 			}
-			if _, err := os.Stat(doc.File); err != nil || recorded(t, st) != 2 {
+			if _, err := os.Stat(doc.File); err != nil || recorded(t, st) != 3 {
 				t.Errorf("after the refusal: the copy %v, %d recorded; want both kept", err, recorded(t, st))
 			}
 			if err := u.Delete(context.Background(), other.ID); err != nil {

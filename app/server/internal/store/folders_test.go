@@ -148,4 +148,14 @@ func TestTheTwoWaysToWriteANameAreOneInAFolder(t *testing.T) {
 	if _, err := s.RenameFolder(ctx, "x", ""); !errors.As(err, &taken) {
 		t.Errorf("RenameFolder onto it: %v, want a NameTakenError", err)
 	}
+	// And the decomposed one onto the composed.
+	if _, err := s.SetFolder(ctx, docs[0].ID, "x"); !errors.As(err, &taken) {
+		t.Errorf("SetFolder of the decomposed name: %v, want a NameTakenError", err)
+	}
+	if _, err := s.SetFolder(ctx, docs[0].ID, "y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RenameFolder(ctx, "y", "x"); !errors.As(err, &taken) {
+		t.Errorf("RenameFolder of the decomposed name: %v, want a NameTakenError", err)
+	}
 }
