@@ -504,10 +504,78 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 var shaped = regexp.MustCompile(`\b(p\d+(?:s\d+|[A-Z]{1,3}\d+))@\{([^}\n]*)\}`)
 var shapeLabel = regexp.MustCompile(`\blabel:\s*"([^"]*)"`)
 
+var (
+	someone = regexp.MustCompile(`^(?:create\s+)?(?:participant|actor)\s+(\S+)(?:\s+as\s+(.+))?$`)
+	message = regexp.MustCompile(`^([^\s:]+?)\s*(<<)?(--?)(?:>>|>|x|\))\s*[+-]?\s*([^\s:]+)\s*:\s*(.*)$`)
+	remark  = regexp.MustCompile(`^(?i:note)\s+(?:over|left of|right of)\s+[^:]+:\s*(.*)$`)
+	framed  = regexp.MustCompile(`^(?:alt|else|opt|loop|par|and|critical|option|break|box)\s+(.+)$`)
+	status  = regexp.MustCompile(`^state\s+"([^"]*)"\s+as\s+(\S+)`)
+	told    = regexp.MustCompile(`^([^\s:]+)\s*:\s*(.+)$`)
+	moves   = regexp.MustCompile(`^(\S+)\s*-->\s*([^\s:]+)\s*:\s*(.+)$`)
+	column  = regexp.MustCompile(`^[^\s"|]+\s+([^\s"|]+)(?:\s+(?:PK|FK|UK)(?:\s*,\s*(?:PK|FK|UK))*)?(?:\s+"([^"]*)")?$`)
+	related = regexp.MustCompile(`^(\S+)\s+[|}o]{2}(--|\.\.)[|{o]{2}\s+(\S+)\s*:\s*(.*)$`)
+	trimmed = strings.NewReplacer(`"`, "", "<br>", "\n", "<br/>", "\n")
+)
+
+// asFlow writes a chart of who sends what, of states, or of what belongs to what the way a flowchart is written, line for line.
+func asFlow(chart string) string {
+	lines := strings.Split(chart, "\n")
+	first := 1 // after ```mermaid
+	for first < len(lines) && (strings.TrimSpace(lines[first]) == "" || strings.HasPrefix(strings.TrimSpace(lines[first]), "%%")) {
+		first++
+	}
+	if first >= len(lines) {
+		return chart
+	}
+	kind := strings.TrimSpace(lines[first])
+	if kind != "sequenceDiagram" && kind != "erDiagram" && !strings.HasPrefix(kind, "stateDiagram") {
+		return chart
+	}
+	box := func(id, text string) string {
+		return id + `["` + strings.ReplaceAll(trimmed.Replace(text), "\n", "<br>") + `"]`
+	}
+	for i := first + 1; i < len(lines); i++ {
+		l := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(l, "%%") {
+			continue
+		}
+		switch {
+		case kind == "sequenceDiagram":
+			if m := someone.FindStringSubmatch(l); m != nil && m[2] != "" {
+				l = box(m[1], m[2])
+			} else if m != nil {
+				l = box("x", m[1])
+			} else if m := remark.FindStringSubmatch(l); m != nil {
+				l = box("x", m[1])
+			} else if m := framed.FindStringSubmatch(l); m != nil {
+				l = box("x", m[1])
+			} else if m := message.FindStringSubmatch(l); m != nil {
+				l = m[1] + map[string]string{"-": " -->", "--": " -.->"}[m[3]] + `|"` + trimmed.Replace(m[5]) + `"| ` + m[4]
+			}
+		case strings.HasPrefix(kind, "stateDiagram"):
+			if m := status.FindStringSubmatch(l); m != nil {
+				l = box(m[2], m[1])
+			} else if m := moves.FindStringSubmatch(l); m != nil {
+				l = m[1] + ` -->|"` + trimmed.Replace(m[3]) + `"| ` + m[2]
+			} else if m := told.FindStringSubmatch(l); m != nil {
+				l = box(m[1], m[2])
+			}
+		case kind == "erDiagram":
+			if m := related.FindStringSubmatch(l); m != nil {
+				l = m[1] + map[string]string{"--": " ---", "..": " -.-"}[m[2]] + `|"` + trimmed.Replace(m[4]) + `"| ` + m[3]
+			} else if m := column.FindStringSubmatch(l); m != nil {
+				l = box("x", m[1]) + box("x", m[2])
+			}
+		}
+		lines[i] = l
+	}
+	return strings.Join(lines, "\n")
+}
+
 // barred writes the words of a chart the one way the rest reads them: those on its lines as -->|Yes|, and a box as p1s2["Form"].
 func barred(text string) string {
 	text = mermaid.ReplaceAllStringFunc(text, func(chart string) string {
-		return shaped.ReplaceAllStringFunc(chart, func(box string) string {
+		return shaped.ReplaceAllStringFunc(asFlow(chart), func(box string) string {
 			m := shaped.FindStringSubmatch(box)
 			if l := shapeLabel.FindStringSubmatch(m[2]); l != nil {
 				return m[1] + `["` + l[1] + `"]`

@@ -198,11 +198,18 @@ func presetPath(prst string, w, h float64, adj map[string]int) (d string, mirror
 		if prst == "wedgeEllipseCallout" {
 			body = ellipse
 		}
-		bx := math.Min(math.Max(px, w*0.2), w*0.8)
-		var by any = h / 2
-		if py < 0 {
-			by = 0
-		} else if py > h {
+		if px >= 0 && px <= w && py >= 0 && py <= h {
+			return body, noFlip, true
+		}
+		if math.Abs(px-w/2)*h > math.Abs(py-h/2)*w { // the tail leaves the side that faces its tip
+			bx, by := 0.0, math.Min(math.Max(py, h*0.25), h*0.75)
+			if px > w/2 {
+				bx = w
+			}
+			return body + cat("M", bx, ",", by-float64(h*0.12), "L", px, ",", py, "L", bx, ",", by+float64(h*0.12)), noFlip, true
+		}
+		bx, by := math.Min(math.Max(px, w*0.2), w*0.8), 0.0
+		if py > h/2 {
 			by = h
 		}
 		return body + cat("M", bx-float64(w*0.08), ",", by, "L", px, ",", py, "L", bx+float64(w*0.08), ",", by), noFlip, true
