@@ -133,35 +133,35 @@ func quote(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
-// Uploaded queues the slicing of a document just uploaded. Nothing is queued for a document the app keeps no copy of,
-// or while herdr does not answer.
-func (d *Dispatcher) Uploaded(ctx context.Context, doc store.Document) error {
+// Uploaded queues the slicing of a document just uploaded, and reports whether it did. Nothing is queued for a
+// document the app keeps no copy of, or while herdr does not answer.
+func (d *Dispatcher) Uploaded(ctx context.Context, doc store.Document) (bool, error) {
 	return d.queue(ctx, doc, store.JobSlice)
 }
 
 // Sent queues the answering of the comments just sent on a document, as Uploaded queues.
-func (d *Dispatcher) Sent(ctx context.Context, doc store.Document) error {
+func (d *Dispatcher) Sent(ctx context.Context, doc store.Document) (bool, error) {
 	return d.queue(ctx, doc, store.JobReplies)
 }
 
-func (d *Dispatcher) queue(ctx context.Context, doc store.Document, kind store.JobKind) error {
+func (d *Dispatcher) queue(ctx context.Context, doc store.Document, kind store.JobKind) (bool, error) {
 	if !doc.Kept {
-		return nil
+		return false, nil
 	}
 	if _, err := d.herdr.Agents(ctx); err != nil {
 		if errors.Is(err, herdr.ErrUnavailable) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	if err := d.jobs.Queue(ctx, doc.ID, kind, d.cfg.Now()); err != nil {
-		return err
+		return false, err
 	}
 	select {
 	case d.wake <- struct{}{}:
 	default:
 	}
-	return nil
+	return true, nil
 }
 
 // BeforeSend closes the document's finished pane, if one is open, before comments are written for it: the slicing

@@ -12,7 +12,7 @@ function Probe({ ids }: { ids: number[] }) {
   return ids.map((id) => <DocumentProgress key={id} state={states.get(id) ?? { status: "loading" }} />);
 }
 
-const notStarted = { state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0 };
+const notStarted = { state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0, handed: false };
 const writing = { ...notStarted, state: "writing", pages: 3, written: 1 };
 
 /** What the app answers next, and the URLs asked so far. */

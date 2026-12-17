@@ -39,19 +39,20 @@ type Reviews interface {
 }
 
 // Deliveries hands a document's work on to agents: a document uploaded anew, and the comments sent on one. BeforeSend
-// comes before the comments are written into the WORK folder, and Sent after, once at least one was sent.
+// comes before the comments are written into the WORK folder, and Sent after, once at least one was sent. Uploaded and
+// Sent report whether the work was queued for an agent; when it was not, a person hands it on.
 type Deliveries interface {
-	Uploaded(ctx context.Context, d store.Document) error
+	Uploaded(ctx context.Context, d store.Document) (queued bool, err error)
 	BeforeSend(ctx context.Context, d store.Document) error
-	Sent(ctx context.Context, d store.Document) error
+	Sent(ctx context.Context, d store.Document) (queued bool, err error)
 }
 
 // noDeliveries hands nothing on.
 type noDeliveries struct{}
 
-func (noDeliveries) Uploaded(context.Context, store.Document) error   { return nil }
-func (noDeliveries) BeforeSend(context.Context, store.Document) error { return nil }
-func (noDeliveries) Sent(context.Context, store.Document) error       { return nil }
+func (noDeliveries) Uploaded(context.Context, store.Document) (bool, error) { return false, nil }
+func (noDeliveries) BeforeSend(context.Context, store.Document) error       { return nil }
+func (noDeliveries) Sent(context.Context, store.Document) (bool, error)     { return false, nil }
 
 // Config is what a Handler needs.
 type Config struct {
@@ -64,7 +65,8 @@ type Config struct {
 	Uploads   Uploads
 	Folders   Folders
 	Reviews   Reviews
-	// Deliveries, when set, is told of uploads and sent comments. Its failures are logged and change no answer.
+	// Deliveries, when set, is told of uploads and sent comments, and the answer says whether it queued the work. Its
+	// failures are logged and answered as nothing queued.
 	Deliveries Deliveries
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
@@ -242,7 +244,7 @@ const maxNameBytes = 4096
 // part named "name" before it, or else the part's filename: browsers percent-encode '"', CR and LF in a filename,
 // and a text part carries the name as it is. A part named "folder" before the file names the folder to file it in, none
 // when it is missing. It answers 201 with the document made, or 200 with the one of that name already in the folder.
-// Only a document made is handed on.
+// Only a document made is handed on, and queued says whether its slicing was queued for an agent.
 func addDocument(w http.ResponseWriter, r *http.Request, to Uploads, deliveries Deliveries) {
 	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxSize+multipartSlack)
 	mr, err := r.MultipartReader()
@@ -301,15 +303,17 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads, deliveries 
 		http.Error(w, "the file could not be added", http.StatusInternalServerError)
 		return
 	}
-	status := http.StatusCreated
+	status, queued := http.StatusCreated, false
 	if !created {
 		status = http.StatusOK
-	} else if err := deliveries.Uploaded(r.Context(), doc); err != nil {
+	} else if queued, err = deliveries.Uploaded(r.Context(), doc); err != nil {
 		log.Printf("document %d: hand the upload on: %v", doc.ID, err)
+		queued = false
 	}
 	writeJSON(w, status, struct {
 		Document document `json:"document"`
-	}{documentOf(doc)}, "the added document")
+		Queued   bool     `json:"queued"`
+	}{documentOf(doc), queued}, "the added document")
 }
 
 // deleteDocument deletes the document, and the app's copy of its file and its WORK when the app keeps them, and answers

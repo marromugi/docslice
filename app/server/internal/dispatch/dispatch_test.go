@@ -353,7 +353,7 @@ func (r *rig) add(name string) store.Document {
 func (r *rig) upload(name string) store.Document {
 	r.t.Helper()
 	doc := r.add(name)
-	if err := r.d.Uploaded(r.ctx, doc); err != nil {
+	if _, err := r.d.Uploaded(r.ctx, doc); err != nil {
 		r.t.Fatalf("Uploaded %s: %v", name, err)
 	}
 	return doc
@@ -366,7 +366,7 @@ func (r *rig) send(doc store.Document, n int) {
 		r.t.Fatalf("BeforeSend: %v", err)
 	}
 	r.unanswered[doc.Work] = n
-	if err := r.d.Sent(r.ctx, doc); err != nil {
+	if _, err := r.d.Sent(r.ctx, doc); err != nil {
 		r.t.Fatalf("Sent: %v", err)
 	}
 }
@@ -848,6 +848,36 @@ func TestBeforeSendClosesThatDocumentsFinishedPane(t *testing.T) {
 	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 slice finished"})
 }
 
+func TestUploadedAndSentSayWhetherTheyQueued(t *testing.T) {
+	r := newRig(t, 10)
+	kept := r.add("a.xlsx")
+	mine, _, err := r.store.Register(r.ctx, "/mine/b.xlsx", "/mine/work", r.clock.Now())
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	for _, c := range []struct {
+		what string
+		doc  store.Document
+		away bool
+		want bool
+	}{
+		{"a document kept, herdr answering", kept, false, true},
+		{"a document kept, herdr away", kept, true, false},
+		{"a document not kept", mine, false, false},
+	} {
+		r.herdr.away(c.away)
+		for name, tell := range map[string]func(context.Context, store.Document) (bool, error){"Uploaded": r.d.Uploaded, "Sent": r.d.Sent} {
+			queued, err := tell(r.ctx, c.doc)
+			if err != nil {
+				t.Errorf("%s, %s: %v", c.what, name, err)
+			}
+			if queued != c.want {
+				t.Errorf("%s, %s: queued %v, want %v", c.what, name, queued, c.want)
+			}
+		}
+	}
+}
+
 func TestNothingIsQueuedOrMovedWhileHerdrIsAway(t *testing.T) {
 	r := newRig(t, 10)
 	r.herdr.away(true)
@@ -863,7 +893,7 @@ func TestADocumentTheAppKeepsNoCopyOfIsNotQueued(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if err := r.d.Uploaded(r.ctx, doc); err != nil {
+	if _, err := r.d.Uploaded(r.ctx, doc); err != nil {
 		t.Fatalf("Uploaded: %v", err)
 	}
 	r.send(doc, 1)
@@ -1485,7 +1515,7 @@ func TestAJobAddsWorkOutsideCwd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := r.d.Uploaded(r.ctx, doc); err != nil {
+		if _, err := r.d.Uploaded(r.ctx, doc); err != nil {
 			t.Fatal(err)
 		}
 	}

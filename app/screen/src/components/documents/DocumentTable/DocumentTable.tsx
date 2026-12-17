@@ -60,7 +60,7 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
             <tr>
               <th className="w-full min-w-44">Name</th>
               <th>Progress</th>
-              <th title="The line to paste into Claude Code">Command</th>
+              <th title="The line to paste into Claude Code, unless the document was sent to herdr">Command</th>
               <th>Folder</th>
               <th>
                 <span className="sr-only">Delete</span>
@@ -89,7 +89,15 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
                   <td>
                     <DocumentProgress state={state} />
                   </td>
-                  <td>{d.file === "" ? <span className="inline-block w-28 text-xs text-muted">No copy of the file: add it again.</span> : <CommandLine command={sliceCommand(d.file, d.work)} hideCommand />}</td>
+                  <td>
+                    {d.file === "" ? (
+                      <span className="inline-block w-28 text-xs text-muted">No copy of the file: add it again.</span>
+                    ) : state.status === "loaded" && state.progress.handed ? (
+                      <span className="inline-block w-28 text-xs text-muted">Sent to herdr.</span>
+                    ) : (
+                      <CommandLine command={sliceCommand(d.file, d.work)} hideCommand />
+                    )}
+                  </td>
                   <td>
                     <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onChanged} />
                   </td>

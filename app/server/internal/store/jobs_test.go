@@ -221,3 +221,57 @@ func TestJobsTableKeepsItsConstraints(t *testing.T) {
 		t.Errorf("SetJob to an unknown state: %v, want the database's refusal", err)
 	}
 }
+
+func TestADocumentIsHandedWhileASliceJobOfItIsQueuedStartingOrPrompted(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "app.db"))
+	for _, c := range []struct {
+		state JobState
+		want  bool
+	}{
+		{JobQueued, true}, {JobStarting, true}, {JobPrompted, true},
+		{JobFinished, false}, {JobClosed, false}, {JobLost, false}, {JobSkipped, false},
+	} {
+		doc := addNamed(t, s, string(c.state)+".xlsx")[0]
+		queue(t, s, doc.ID, JobSlice, jobTime)
+		var job Job
+		for _, j := range queued(t, s) {
+			if j.DocumentID == doc.ID {
+				job = j
+			}
+		}
+		job.State = c.state
+		if err := s.SetJob(ctx, job); err != nil {
+			t.Fatalf("SetJob %s: %v", c.state, err)
+		}
+		one, err := s.Document(ctx, doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.Documents(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := false
+		for _, d := range all {
+			if d.ID == doc.ID {
+				listed = d.Handed
+			}
+		}
+		marked, err := s.SetReviewed(ctx, doc.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if one.Handed != c.want || listed != c.want || marked.Handed != c.want {
+			t.Errorf("a job %s: Handed %v by Document, %v by Documents, %v by SetReviewed; want %v", c.state, one.Handed, listed, marked.Handed, c.want)
+		}
+	}
+	if doc := addNamed(t, s, "none.xlsx")[0]; doc.Handed {
+		t.Errorf("a document with no job is handed")
+	}
+	replies := addNamed(t, s, "replies.xlsx")[0]
+	queue(t, s, replies.ID, JobReplies, jobTime)
+	if d, err := s.Document(ctx, replies.ID); err != nil || d.Handed {
+		t.Errorf("a document with only a replies job queued: Handed %v, %v; want false", d.Handed, err)
+	}
+}

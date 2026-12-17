@@ -52,11 +52,19 @@ it("says it is adding the chosen file, then that it is added, and tells the list
   expect(input().disabled).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(1);
 
-  answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
+  answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
   expect(screen.getByRole("status").classList.contains("text-error")).toBe(false);
   expect(onAdded).toHaveBeenCalledTimes(1);
   expect(input().disabled).toBe(false);
+});
+
+it("says a file added was sent to herdr when the app queued its slicing", async () => {
+  const { answer } = holdAnswer();
+  render(<UploadBox folder="" onAdded={vi.fn()} />);
+  fireEvent.change(input(), { target: { files: [book] } });
+  answer(new Response(JSON.stringify({ document: sent, queued: true }), { status: 201 }));
+  expect(await screen.findByText("Added book.xlsx and sent it to herdr, where Claude Code slices it.")).toBeDefined();
 });
 
 it("says the file wasn't added when its folder holds one of that name", async () => {
@@ -66,7 +74,7 @@ it("says the file wasn't added when its folder holds one of that name", async ()
   fireEvent.change(input(), { target: { files: [book] } });
   const [, init] = fetch.mock.calls[0] ?? [];
   expect(init?.body instanceof FormData ? init.body.get("folder") : undefined).toBe("見積");
-  answer(new Response(JSON.stringify({ document: sent }), { status: 200 }));
+  answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 200 }));
   expect(await screen.findByText("book.xlsx wasn't added: a file of that name is already here.")).toBeDefined();
   expect(screen.getByRole("status").classList.contains("text-error")).toBe(true);
   expect(onAdded).toHaveBeenCalledTimes(1);
@@ -81,7 +89,7 @@ it("takes a dropped file", async () => {
   fireEvent.drop(box, { dataTransfer: { files: [book] } });
   expect(box.classList.contains("border-accent")).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
-  answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
+  answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 201 }));
   expect(await screen.findByText(/^Added book\.xlsx\./)).toBeDefined();
 });
 

@@ -10,9 +10,10 @@ export function uploadMessage(state: UploadState): string | undefined {
     case "several":
       return "Drop one file at a time.";
     case "added":
-      return state.created
-        ? `Added ${state.document.name}. Copy its command below and paste it into Claude Code to slice it.`
-        : `${state.document.name} wasn't added: a file of that name is already here.`;
+      if (!state.created) return `${state.document.name} wasn't added: a file of that name is already here.`;
+      return state.queued
+        ? `Added ${state.document.name} and sent it to herdr, where Claude Code slices it.`
+        : `Added ${state.document.name}. Copy its command below and paste it into Claude Code to slice it.`;
     case "failed":
       return failureMessage(state.name, state.failure);
     default: {
