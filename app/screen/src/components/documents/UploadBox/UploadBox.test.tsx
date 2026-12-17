@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { wasSentToHerdr } from "@/lib/documents/sentToHerdr";
 import { UploadBox } from "./UploadBox";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  sessionStorage.clear();
 });
 
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" };
 
 /** Stubs fetch with one that answers when the returned function is called. */
 function holdAnswer() {
@@ -61,22 +59,12 @@ it("says it is adding the chosen file, then that it is added, and tells the list
   expect(input().disabled).toBe(false);
 });
 
-it("says a file added was sent to herdr when the app queued its slicing, and notes it for the document's screen", async () => {
+it("says a file added was sent to herdr when the app queued its slicing", async () => {
   const { answer } = holdAnswer();
   render(<UploadBox folder="" onAdded={vi.fn()} />);
   fireEvent.change(input(), { target: { files: [book] } });
   answer(new Response(JSON.stringify({ document: sent, queued: true }), { status: 201 }));
   expect(await screen.findByText("Added book.xlsx and sent it to herdr, where Claude Code slices it.")).toBeDefined();
-  expect(wasSentToHerdr({ id: 4, createdAt: new Date(sent.createdAt) })).toBe(true);
-});
-
-it("notes nothing for the document's screen when the app queued nothing", async () => {
-  const { answer } = holdAnswer();
-  render(<UploadBox folder="" onAdded={vi.fn()} />);
-  fireEvent.change(input(), { target: { files: [book] } });
-  answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 201 }));
-  expect(await screen.findByText(/^Added book\.xlsx\. Copy its command below/)).toBeDefined();
-  expect(wasSentToHerdr({ id: 4, createdAt: new Date(sent.createdAt) })).toBe(false);
 });
 
 it("says the file wasn't added when its folder holds one of that name", async () => {

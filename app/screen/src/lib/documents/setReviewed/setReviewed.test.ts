@@ -12,10 +12,10 @@ function answer(body: string, status = 200) {
 }
 
 it("sends the mark and reads back the document marked", async () => {
-  const fetch = answer('{"document":{"id":3,"name":"a.xlsx","file":"/d/a.xlsx","work":"/w","folder":"","kept":true,"reviewed":true,"createdAt":"2026-12-15T08:00:00Z"}}');
+  const fetch = answer('{"document":{"id":3,"name":"a.xlsx","file":"/d/a.xlsx","work":"/w","folder":"","kept":true,"reviewed":true,"handed":false,"createdAt":"2026-12-15T08:00:00Z"}}');
   expect(await setReviewed(3, true)).toEqual({
     ok: true,
-    value: { id: 3, name: "a.xlsx", file: "/d/a.xlsx", work: "/w", folder: "", kept: true, reviewed: true, createdAt: new Date(Date.UTC(2026, 11, 15, 8)) },
+    value: { id: 3, name: "a.xlsx", file: "/d/a.xlsx", work: "/w", folder: "", kept: true, reviewed: true, handed: false, createdAt: new Date(Date.UTC(2026, 11, 15, 8)) },
   });
   expect(fetch).toHaveBeenCalledWith("api/documents/3/reviewed", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"reviewed":true}' });
 });

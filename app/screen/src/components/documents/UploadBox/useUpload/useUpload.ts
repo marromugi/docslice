@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { rememberSentToHerdr } from "@/lib/documents/sentToHerdr";
 import { uploadDocument } from "@/lib/documents/uploadDocument";
 import type { UploadState } from "./type";
 
@@ -28,7 +27,6 @@ export function useUpload(folder: string, onAdded: () => void): { state: UploadS
             setState({ status: "failed", name: file.name, failure: result.failure });
             return;
           }
-          if (result.queued) rememberSentToHerdr(result.document);
           setState({ status: "added", document: result.document, created: result.created, queued: result.queued });
           onAdded();
         },

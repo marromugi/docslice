@@ -1,15 +1,13 @@
 import { CommandLine } from "@/components/documents/CommandLine";
 import { Note } from "@/components/ui/Note";
-import { useSentToHerdr } from "@/hooks/documents/useSentToHerdr";
 import { sliceCommand } from "@/lib/documents/sliceCommand";
 import type { NotWrittenProps } from "./type";
 
 /** What to do about a document, or a page of it, that is not written yet. */
 export function NotWritten({ document, progress, left = false }: NotWrittenProps) {
-  const sentToHerdr = useSentToHerdr(document);
   if (document.file === "") return <Note>The app has no copy of this file. Add it again from the list.</Note>;
   if (left) return <Note>This page is hidden in the file, so it is left out of the document. To have it written too, ask for it in Claude Code by its name or number.</Note>;
-  if (sentToHerdr && progress.state !== "older") {
+  if (document.handed && progress.state !== "older") {
     return (
       <Note>
         {progress.state === "none"
