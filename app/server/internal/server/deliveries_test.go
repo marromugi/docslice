@@ -142,3 +142,30 @@ func TestHandingOnChangesNoAnswer(t *testing.T) {
 		t.Errorf("logged %d failures of %d calls:\n%s", n, len(failing.said()), logged.String())
 	}
 }
+
+// stuckReviews can't take a reviewed mark off.
+type stuckReviews struct{}
+
+func (stuckReviews) SetReviewed(context.Context, int64, bool) (store.Document, error) {
+	return store.Document{}, errors.New("the disk is full")
+}
+
+func TestCommentsSentAreHandedOnWhenTheReviewedMarkStays(t *testing.T) {
+	_, w := withWork(t)
+	d := &recording{t: t}
+	h := New(Config{Host: host, Token: token, Documents: documents{docs: []store.Document{{ID: 7, Name: "book.xlsx", Work: string(w), Reviewed: true}}}, Reviews: stuckReviews{}, Deliveries: d, Screen: screen})
+	var page struct{ View *review.View }
+	if code := ask(t, h, "GET", "/api/documents/7/pages/1", "", &page); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	said := fmt.Sprintf(`{"mark":%q,"comments":[{"from":3,"to":3,"quote":"申込書","said":"日付も"}]}`, page.View.Mark)
+	if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", said, nil); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if code := ask(t, h, "POST", "/api/documents/7/send", "", nil); code != http.StatusInternalServerError {
+		t.Errorf("send: status %d, want 500 for the mark left on", code)
+	}
+	if got, want := d.said(), []string{"before book.xlsx sent=0", "sent book.xlsx sent=1"}; !slices.Equal(got, want) {
+		t.Errorf("calls %q, want %q", got, want)
+	}
+}
