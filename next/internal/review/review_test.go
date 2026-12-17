@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -121,16 +122,13 @@ func TestAQuestionAskedBackIsAnswered(t *testing.T) {
 	if err := Answer(doc, "1", "asked", "どこが？"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Take(doc, shown(t, doc), []Comment{{Reply: 2, Said: "x"}}); err == nil {
-		t.Error("a comment nothing was asked about is answered")
-	}
 	if _, err := Take(doc, shown(t, doc), []Comment{{Reply: 1, Said: "表"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.Send(); err != nil {
 		t.Fatal(err)
 	}
-	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 3: コメント 1 への質問の答え\n- 元のコメント: 見やすく\n- 質問: どこが？\n- 答え: 表") {
+	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 3: コメント 1 への返信\n- これまでのやりとり:\n  - コメント 1: 見やすく\n  - コメント 1 への返事（asked）: どこが？\n- 返信: 表") {
 		t.Errorf("told: %s %v", said, err)
 	}
 }
@@ -156,7 +154,7 @@ func TestAQuestionOfTheAgentsIsAnswered(t *testing.T) {
 	if _, err := w.Send(); err != nil {
 		t.Fatal(err)
 	}
-	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 1: 質問 1 の答え\n- 質問: どちらの費用？\n- 答え: 今年") {
+	if said, _, err := w.Unanswered(); err != nil || !strings.Contains(said, "コメント 1: 質問 1 の答え（p1s1, p1s2）\n- 質問: どちらの費用？\n- 答え: 今年") {
 		t.Errorf("told: %s %v", said, err)
 	}
 }
@@ -181,5 +179,113 @@ func TestACommentBegunBeforeARewriteIsNotPutOnOtherLines(t *testing.T) {
 	now, err := Take(doc, before, append(kept, Comment{Said: "見やすく"}))
 	if err != nil || len(now) != 2 || now[0].Said != "何台？" || !reflect.DeepEqual(now[0].Marks, []string{"p1s2"}) || now[1].Said != "見やすく" {
 		t.Errorf("one kept before, and one on the whole document: %v %v", now, err)
+	}
+}
+
+// send keeps and sends one comment more.
+func send(t *testing.T, w Work, doc string, m Comment) {
+	t.Helper()
+	if _, err := Take(doc, shown(t, doc), []Comment{m}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Send(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func respond(t *testing.T, doc, id, result, said string) {
+	t.Helper()
+	if err := Answer(doc, id, result, said); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// heard is the threads of a document, each turn written as its comment's number, with a after it for an answer.
+func heard(t *testing.T, doc string) (said []string, open int) {
+	t.Helper()
+	all, err := Comments(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, thread := range Threads(all) {
+		line := ""
+		for _, turn := range thread {
+			line += strconv.Itoa(turn.Comment.ID)
+			if turn.Answer {
+				line += "a"
+			}
+			line += " "
+		}
+		said, open = append(said, strings.TrimSpace(line)), open+len(Open(thread))
+	}
+	return said, open
+}
+
+func TestARepliedCommentGoesOnAsOneThread(t *testing.T) {
+	w, doc := workOf(t)
+	send(t, w, doc, Comment{From: 4, To: 4, Quote: "増やす", Said: "数を書く"})
+	respond(t, doc, "1", "done", "3 台と書いた")
+	send(t, w, doc, Comment{Said: "ほかの話"})
+	if err := os.WriteFile(doc, []byte("# 題\n"), 0o644); err != nil { // the lines it was about are gone
+		t.Fatal(err)
+	}
+	send(t, w, doc, Comment{Reply: 1, Said: "単位も\nお願い"})
+	said, n, err := w.Unanswered()
+	want := "コメント 3: コメント 1 への返信（p1s1）\n- 選んだ文字: 増やす\n- これまでのやりとり:\n  - コメント 1: 数を書く\n  - コメント 1 への返事（done）: 3 台と書いた\n- 返信: 単位も\n  お願い\n"
+	if err != nil || n != 2 || !strings.HasSuffix(said, want) {
+		t.Errorf("told: %s %v", said, err)
+	}
+	respond(t, doc, "3", "kept", "資料に無い")
+	send(t, w, doc, Comment{Reply: 3, Said: "では戻して"})
+	if got, open := heard(t, doc); !reflect.DeepEqual(got, []string{"1 1a 3 3a 4", "2"}) || open != 0 {
+		t.Errorf("threads %q, %d open", got, open)
+	}
+	if said, _, _ := w.Unanswered(); !strings.Contains(said, "  - コメント 3 への返事（kept）: 資料に無い\n- 返信: では戻して") {
+		t.Errorf("told: %s", said)
+	}
+	if err := Answer(doc, "1", "done", "戻した"); err == nil {
+		t.Error("an answer replied to is written over")
+	}
+	respond(t, doc, "4", "done", "")
+	respond(t, doc, "4", "done", "戻した")
+}
+
+func TestAReplyBeforeTheAnswerComesBeforeIt(t *testing.T) {
+	w, doc := workOf(t)
+	send(t, w, doc, Comment{Said: "見やすく"})
+	if _, err := Take(doc, shown(t, doc), []Comment{{Reply: 2, Said: "x"}}); !errors.Is(err, ErrNotSent) {
+		t.Errorf("a reply to a comment not sent: %v", err)
+	}
+	send(t, w, doc, Comment{Reply: 1, Said: "表だけ"})
+	respond(t, doc, "1", "asked", "どの表？")
+	if got, open := heard(t, doc); got[0] != "1 2 1a" || open != 1 {
+		t.Errorf("thread %q, %d open", got, open)
+	}
+	if _, err := Take(doc, shown(t, doc), []Comment{{Reply: 1, Said: "上の"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, open := heard(t, doc); got[0] != "1 2 1a 3" || open != 1 {
+		t.Errorf("thread %q, %d open before the reply is sent", got, open)
+	}
+	if _, err := w.Send(); err != nil {
+		t.Fatal(err)
+	}
+	if got, open := heard(t, doc); got[0] != "1 2 1a 3" || open != 0 {
+		t.Errorf("thread %q, %d open", got, open)
+	}
+}
+
+func TestARecordWithoutTheOrderOfAnswersIsRead(t *testing.T) {
+	_, doc := workOf(t)
+	for what, text := range map[string]string{
+		"comments": `[{"id":1,"said":"見やすく","sent":true},{"id":2,"said":"表","sent":true,"reply":1},{"id":3,"said":"題","sent":true}]`,
+		"answers":  `{"1":{"result":"asked","said":"どこが？"},"3":{"result":"asked","said":"どの題？"}}`,
+	} {
+		if err := os.WriteFile(beside(doc, what), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, open := heard(t, doc); !reflect.DeepEqual(got, []string{"1 1a 2", "3 3a"}) || open != 1 {
+		t.Errorf("threads %q, %d open", got, open)
 	}
 }

@@ -119,6 +119,13 @@ func main() {
 			if err := openWork(review.Work(work), s.places[0], pages, hidden); err != nil {
 				fail(err)
 			}
+			said, n, err := review.Work(work).Unanswered()
+			if err != nil {
+				fail(err)
+			}
+			if n > 0 {
+				fmt.Printf("\nこの WORK の文書には、人が送って、まだ返事をしていないコメントがある。\n%s", said)
+			}
 		}
 	case "inspect":
 		need(2)

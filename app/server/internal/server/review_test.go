@@ -154,6 +154,28 @@ func TestCommentsAreKeptSentAndAnswered(t *testing.T) {
 	}
 }
 
+func TestAnyCommentSentIsRepliedTo(t *testing.T) {
+	h, w := withWork(t)
+	for i, said := range []string{`{"said":"日付も"}`, `{"reply":1,"said":"年も"}`} {
+		var page struct{ View *review.View }
+		if code := ask(t, h, "PUT", "/api/documents/7/pages/1/comments", `{"comments":[`+said+`]}`, &page); code != http.StatusOK {
+			t.Fatalf("%s: status %d", said, code)
+		}
+		if c := page.View.Comments; len(c) != i+1 || c[i].Reply != i {
+			t.Fatalf("comments %+v", c)
+		}
+		ask(t, h, "POST", "/api/documents/7/send", "", nil)
+	}
+	// The question comes after the reply, so that does not answer it.
+	if err := review.Answer(w.Document(1), "1", "asked", "どの日付?"); err != nil {
+		t.Fatal(err)
+	}
+	var p progress
+	if ask(t, h, "GET", "/api/documents/7/progress", "", &p); p.Waiting != 1 || p.Questions != 1 {
+		t.Errorf("progress %+v", p)
+	}
+}
+
 func TestOnlyAPagesPicturesAndHTMLAreServed(t *testing.T) {
 	h, w := withWork(t)
 	if err := os.Symlink(filepath.Join(string(w), "p2", "page.png"), filepath.Join(w.Dir(1), "link.png")); err != nil {

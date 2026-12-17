@@ -101,3 +101,25 @@ func TestPagesAreKeptInAWorkFolder(t *testing.T) {
 		}
 	}
 }
+
+// pages with -o tells the comments that wait, so that a document they are about is not written anew.
+func TestPagesTellsTheCommentsThatWait(t *testing.T) {
+	work := review.Work(t.TempDir())
+	again := func() ran { return run(t, "pages", testFile(t, "book.xlsx"), "-o", string(work)) }
+	if r := again(); r.code != 0 || strings.Contains(r.stdout, "コメント") {
+		t.Fatalf("with none: %+v", r)
+	}
+	write(t, work.Document(1), "# 受付\n")
+	if _, err := review.Take(work.Document(1), "", []review.Comment{{Said: "短くして"}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := again(); strings.Contains(r.stdout, "短くして") {
+		t.Errorf("one not sent is told: %s", r.stdout)
+	}
+	if _, err := work.Send(); err != nil {
+		t.Fatal(err)
+	}
+	if r := again(); !strings.Contains(r.stdout, "短くして") {
+		t.Errorf("one sent is not told: %s", r.stdout)
+	}
+}

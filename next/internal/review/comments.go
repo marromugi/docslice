@@ -24,16 +24,18 @@ type Comment struct {
 	Said   string   `json:"said"`
 	Marks  []string `json:"marks"` // where in the file those lines come from
 	Sent   bool     `json:"sent"`
-	Reply  int      `json:"reply"` // the comment whose question this answers; 0 for none
+	Reply  int      `json:"reply"` // the comment sent before that this replies to; 0 for none
 	Ask    int      `json:"ask"`   // the agent's own question this answers; 0 for none
 	Result string   `json:"result"`
 	Answer string   `json:"answer"`
+	After  int      `json:"after"` // the last comment sent when it was answered; 0 when that was not recorded
 }
 
 // answer is what was done about a comment: done, kept as it was, or asked back; with the words that go with it.
 type answer struct {
 	Result string `json:"result"`
 	Said   string `json:"said"`
+	After  int    `json:"after"` // as a Comment's
 }
 
 // Question is what the agent asks the person of a piece of a document.
@@ -107,7 +109,7 @@ func Comments(doc string) ([]Comment, error) {
 	}
 	for i := range all {
 		a := answers[strconv.Itoa(all[i].ID)]
-		all[i].Result, all[i].Answer = a.Result, a.Said
+		all[i].Result, all[i].Answer, all[i].After = a.Result, a.Said, a.After
 	}
 	return all, nil
 }
@@ -153,8 +155,8 @@ func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 		} else if m.From < 0 || m.To < m.From || m.To > len(sources) {
 			return nil, fmt.Errorf("%w: %d-%d", ErrNoLine, m.From, m.To)
 		}
-		if m.Reply != 0 && !slices.ContainsFunc(all, func(q Comment) bool { return q.ID == m.Reply && q.Sent && q.Result == "asked" }) {
-			return nil, fmt.Errorf("%w: %d", ErrNotAsked, m.Reply)
+		if m.Reply != 0 && !slices.ContainsFunc(all, func(q Comment) bool { return q.ID == m.Reply && q.Sent }) {
+			return nil, fmt.Errorf("%w: %d", ErrNotSent, m.Reply)
 		}
 		if m.Ask != 0 && !slices.ContainsFunc(asked, func(q Question) bool { return q.ID == m.Ask }) {
 			return nil, fmt.Errorf("%w: 質問 %d", ErrNotAsked, m.Ask)
@@ -163,7 +165,7 @@ func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 			m.Marks = marksOf(sources, m.From, m.To)
 		}
 		last++
-		m.ID, m.Sent, m.Result, m.Answer = last, false, "", ""
+		m.ID, m.Sent, m.Result, m.Answer, m.After = last, false, "", "", 0
 		all = append(all, m)
 	}
 	return all, keep(beside(doc, "comments"), all)
@@ -171,6 +173,7 @@ func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 
 var (
 	ErrNoLine    = errors.New("文書に無い行")
+	ErrNotSent   = errors.New("送られていないコメント")
 	ErrNotAsked  = errors.New("質問していない番号")
 	ErrRewritten = errors.New("文書が書き直されている")
 )
@@ -238,7 +241,8 @@ func (w Work) Unanswered() (said string, count int, err error) {
 	return fmt.Sprintf("# コメント %d 件\n%s", n, out), n, nil
 }
 
-// Answer keeps what was done about a comment, for the person who wrote it.
+// Answer keeps what was done about a comment, for the person who wrote it. An answer somebody replied to since stays as
+// it is.
 func Answer(doc, id, result, said string) error {
 	switch {
 	case result != "done" && result != "kept" && result != "asked":
@@ -253,23 +257,53 @@ func Answer(doc, id, result, said string) error {
 	if !slices.ContainsFunc(all, func(m Comment) bool { return strconv.Itoa(m.ID) == id && m.Sent }) {
 		return fmt.Errorf("%s に、送られたコメント %s は無い", doc, id)
 	}
+	after := 0
+	for _, m := range all {
+		if m.Sent {
+			after = max(after, m.ID)
+		}
+	}
+	for _, thread := range Threads(all) {
+		answered := false
+		for _, t := range thread {
+			answered = answered || t.Answer && strconv.Itoa(t.Comment.ID) == id
+			if answered && !t.Answer && t.Comment.Sent {
+				return fmt.Errorf("コメント %s への返事には、もう返信 %d が付いている。返事は %d に書く", id, t.Comment.ID, t.Comment.ID)
+			}
+		}
+	}
 	answers := map[string]answer{}
 	if err := read(beside(doc, "answers"), &answers); err != nil {
 		return err
 	}
-	answers[id] = answer{result, said}
+	answers[id] = answer{result, said, after}
 	return keep(beside(doc, "answers"), answers)
 }
 
-// told is the comments sent, for the one who is to act on them. all holds what they may answer.
+func indent(s, by string) string {
+	return strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n"+by)
+}
+
+// told is the comments sent, for the one who is to act on them, each with what was said in its thread before. all and
+// asked hold that.
 func told(where string, now, all []Comment, asked []Question) string {
+	threads := Threads(all)
 	var b strings.Builder
 	for _, m := range now {
-		at := "文書全体"
+		thread := threads[slices.IndexFunc(threads, func(turns []Turn) bool {
+			return slices.ContainsFunc(turns, func(t Turn) bool { return t.Comment.ID == m.ID })
+		})]
+		first := thread[0].Comment // what the thread is about
+		q := slices.IndexFunc(asked, func(q Question) bool { return first.Ask != 0 && q.ID == first.Ask })
+		marks := first.Marks
+		if q >= 0 {
+			marks = asked[q].Marks
+		}
+		at, label := "文書全体", "コメント"
 		if m.Reply != 0 {
-			at = fmt.Sprintf("コメント %d への質問の答え", m.Reply)
+			at, label = fmt.Sprintf("コメント %d への返信", m.Reply), "返信"
 		} else if m.Ask != 0 {
-			at = fmt.Sprintf("質問 %d の答え", m.Ask)
+			at, label = fmt.Sprintf("質問 %d の答え", m.Ask), "答え"
 		} else if m.From > 0 {
 			at = fmt.Sprintf("%d 行目", m.From)
 			if m.To > m.From {
@@ -277,27 +311,32 @@ func told(where string, now, all []Comment, asked []Question) string {
 			}
 		}
 		fmt.Fprintf(&b, "\n## %s のコメント %d: %s", where, m.ID, at)
-		if len(m.Marks) > 0 {
-			fmt.Fprintf(&b, "（%s）", strings.Join(m.Marks, ", "))
+		if len(marks) > 0 {
+			fmt.Fprintf(&b, "（%s）", strings.Join(marks, ", "))
 		}
 		b.WriteString("\n")
-		indent := func(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n  ") }
-		if i := slices.IndexFunc(all, func(q Comment) bool { return q.ID == m.Reply }); i >= 0 {
-			fmt.Fprintf(&b, "- 元のコメント: %s\n- 質問: %s\n", indent(all[i].Said), indent(all[i].Answer))
+		if first.Quote != "" {
+			fmt.Fprintf(&b, "- 選んだ文字: %s\n", indent(first.Quote, "  "))
+		} else if first.What != "" {
+			fmt.Fprintf(&b, "- 選んだもの: %s\n", first.What)
 		}
-		if i := slices.IndexFunc(asked, func(q Question) bool { return q.ID == m.Ask }); i >= 0 {
-			fmt.Fprintf(&b, "- 質問: %s\n", indent(asked[i].Text))
+		if q >= 0 {
+			fmt.Fprintf(&b, "- 質問: %s\n", indent(asked[q].Text, "  "))
 		}
-		if m.Quote != "" {
-			fmt.Fprintf(&b, "- 選んだ文字: %s\n", indent(m.Quote))
-		} else if m.What != "" {
-			fmt.Fprintf(&b, "- 選んだもの: %s\n", m.What)
+		if first.ID != m.ID {
+			b.WriteString("- これまでのやりとり:\n")
+			for _, t := range thread {
+				if t.Comment.ID >= m.ID {
+					continue
+				}
+				if t.Answer {
+					fmt.Fprintf(&b, "  - コメント %d への返事（%s）: %s\n", t.Comment.ID, t.Comment.Result, indent(t.Comment.Answer, "    "))
+				} else {
+					fmt.Fprintf(&b, "  - コメント %d: %s\n", t.Comment.ID, indent(t.Comment.Said, "    "))
+				}
+			}
 		}
-		label := "コメント"
-		if m.Reply != 0 || m.Ask != 0 {
-			label = "答え"
-		}
-		fmt.Fprintf(&b, "- %s: %s\n", label, indent(m.Said))
+		fmt.Fprintf(&b, "- %s: %s\n", label, indent(m.Said, "  "))
 	}
 	return b.String()
 }

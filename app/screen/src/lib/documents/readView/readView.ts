@@ -21,12 +21,12 @@ function isResult(value: unknown): value is Comment["result"] {
 
 function parseComment(item: unknown): Comment | undefined {
   if (!isRecord(item)) return undefined;
-  const { id, from, to, what, quote, nth, said, sent, reply, ask, result, answer } = item;
+  const { id, from, to, what, quote, nth, said, sent, reply, ask, result, answer, after } = item;
   const marks = parseList(item.marks, text);
-  if (!isWholeNumber(id, 1) || !isWholeNumber(from, 0) || !isWholeNumber(to, 0) || !isWholeNumber(nth, 0) || !isWholeNumber(reply, 0) || !isWholeNumber(ask, 0)) return undefined;
+  if (!isWholeNumber(id, 1) || !isWholeNumber(from, 0) || !isWholeNumber(to, 0) || !isWholeNumber(nth, 0) || !isWholeNumber(reply, 0) || !isWholeNumber(ask, 0) || !isWholeNumber(after, 0)) return undefined;
   if (typeof what !== "string" || typeof quote !== "string" || typeof said !== "string" || typeof answer !== "string" || typeof sent !== "boolean") return undefined;
   if (marks === undefined || !isResult(result)) return undefined;
-  return { id, from, to, what, quote, nth, said, marks, sent, reply, ask, result, answer };
+  return { id, from, to, what, quote, nth, said, marks, sent, reply, ask, result, answer, after };
 }
 
 function parseQuestion(item: unknown): Question | undefined {

@@ -20,7 +20,7 @@ import type { WrittenPaneProps } from "./type";
 const wholePage = { from: 0, to: 0, what: "", quote: "", nth: 0 };
 
 /** What was written of the page, with what is said of it in its place: comments under what they are about, the agent's
- * questions first, and what was sent before last. */
+ * questions first, and the threads of what was sent before last. */
 export function WrittenPane({ files, children }: WrittenPaneProps) {
   const review = useReviewed();
   const { view, failure, writing } = review;
