@@ -124,6 +124,23 @@ it("comments on a right-clicked block from the menu, reached by key", async () =
   expect(screen.getByRole("textbox", { name: "Comment" })).toBe(document.activeElement);
 });
 
+it("comments on a line of the Markdown, and lists every comment in the Comments tab", async () => {
+  await show();
+  fireEvent.click(await screen.findByRole("tab", { name: "Markdown" }));
+  const line = await screen.findByText("申込書を出す<sup>[1]</sup>");
+  expect(line.dataset.from).toBe("3");
+  fireEvent.contextMenu(line);
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Comment on this line" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), { target: { value: "注の書き方が違う" } });
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment" }), { key: "Enter", metaKey: true });
+  expect(await screen.findByText("注の書き方が違う", { selector: "p" })).toBeDefined();
+  expect(sent[0]).toMatchObject({ body: { comments: [{ from: 3, to: 3, what: "line", said: "注の書き方が違う" }] } });
+  expect(screen.getByText("The whole line").closest("[data-added]")?.parentElement?.previousElementSibling).toBe(line);
+  fireEvent.click(screen.getByRole("tab", { name: /^Comments\s*1$/ }));
+  expect(screen.queryByRole("heading", { name: "受付" })).toBeNull();
+  expect(screen.getByText("注の書き方が違う", { selector: "p" })).toBeDefined();
+});
+
 it("answers the agent's question with one of its options, or in the person's words", async () => {
   held.questions = [{ id: 1, from: 3, to: 3, marks: ["p1s1"], text: "いつの費用?", options: ["今年", "来年"] }];
   await show();
