@@ -12,6 +12,7 @@ import (
 	"github.com/marromugi/docslice/internal/document"
 	"github.com/marromugi/docslice/internal/model"
 	"github.com/marromugi/docslice/internal/pytext"
+	"github.com/marromugi/docslice/internal/sheetfacts"
 )
 
 // line is a text without its marks and spaces; cut[i] says the text may be parted before rune i.
@@ -124,9 +125,9 @@ func (v *view) texts() []place {
 	var out []place
 	if c := v.page.Cells; c != nil {
 		for _, k := range c.Text.Keys() {
-			if b := c.Box(c.Extent(k)); v.in(b) {
+			if e := c.Extent(k); v.holds(e) {
 				t, _ := c.Text.Get(k)
-				out = append(out, place{v.at(b), t})
+				out = append(out, place{sheetfacts.RangeName(e), t})
 			}
 		}
 	}
@@ -188,7 +189,7 @@ func (v *view) runs() []line {
 	for _, k := range c.Text.Keys() {
 		at := c.Extent(k)
 		t, _ := c.Text.Get(k)
-		if t = strings.TrimSpace(t); t != "" && v.in(c.Box(at)) {
+		if t = strings.TrimSpace(t); t != "" && v.holds(at) {
 			all = append(all, cell{at, t})
 			starts[at.First()] = t
 		}
@@ -342,7 +343,8 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 	type spot struct {
 		box   model.Box
 		shape int
-		row   int // of a sheet, else -1
+		row   int         // of a sheet, else -1
+		cells *model.Span // of a sheet, else nil
 		name  string
 		text  string
 	}
@@ -351,7 +353,7 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 		for _, k := range c.Text.Keys() {
 			at := c.Extent(k)
 			t, _ := c.Text.Get(k)
-			spots = append(spots, spot{c.Box(at), 0, at.R1, v.at(c.Box(at)), t})
+			spots = append(spots, spot{c.Box(at), 0, at.R1, &at, sheetfacts.RangeName(at), t})
 		}
 	}
 	for _, t := range v.page.Tables {
@@ -361,15 +363,15 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 		}
 		for _, r := range rows {
 			for _, cell := range r {
-				spots = append(spots, spot{t.Box, 0, -1, v.at(t.Box), cell})
+				spots = append(spots, spot{t.Box, 0, -1, nil, v.at(t.Box), cell})
 			}
 		}
 	}
 	for _, q := range running(v.page) {
-		spots = append(spots, spot{q.Frame, 0, -1, v.at(q.Frame), q.Text})
+		spots = append(spots, spot{q.Frame, 0, -1, nil, v.at(q.Frame), q.Text})
 	}
 	for i, s := range v.shapes {
-		spots = append(spots, spot{s.Box, i + 1, -1, fmt.Sprintf("%s（図形 p%ds%d）", v.at(s.Box), v.page.Number, i+1), s.Text})
+		spots = append(spots, spot{s.Box, i + 1, -1, nil, fmt.Sprintf("%s（図形 p%ds%d）", v.at(s.Box), v.page.Number, i+1), s.Text})
 	}
 	type said struct {
 		l        line
@@ -420,7 +422,7 @@ func unused(v *view, parts []passage, b book) (none, fewer []string) {
 			d := doc[h.at]
 			ok := !here || d.anywhere || s.shape > 0 && d.shapes[s.shape]
 			for _, w := range d.covers {
-				ok = ok || w.in(s.box)
+				ok = ok || s.cells != nil && w.holds(*s.cells) || s.cells == nil && w.in(s.box)
 			}
 			if ok {
 				n += h.n

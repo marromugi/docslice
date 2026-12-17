@@ -257,7 +257,7 @@ func (v *view) grid() (out [][]td, rows, cols []int) {
 		}
 		out = append(out, row)
 	}
-	return out, rows, cols
+	return unfolded(c, out, rows, cols)
 }
 
 // bare reports whether the file records nothing of a cell.

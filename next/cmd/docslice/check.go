@@ -146,11 +146,50 @@ func (v *view) worn(shape int, says string) bool {
 // report is what the file settles (places, copied, lines, unread) and what it does not (the rest).
 type report struct {
 	places, copied, lines, unread []string
+	loose                         []string // closing tags of nothing
 	drawn, left, pictures, signs  []string
 	none, fewer                   []string
 }
 
-func (r report) failed() int { return len(r.unread) + len(r.places) + len(r.copied) + len(r.lines) }
+// unseen are the texts the pages hide.
+func (b book) unseen(pages []int) (out []line) {
+	for _, n := range pages {
+		if c := b.page(n).Cells; c != nil {
+			for _, k := range c.Unseen.Keys() {
+				t, _ := c.Unseen.Get(k)
+				out = append(out, plainLine(t, true))
+			}
+		}
+	}
+	return out
+}
+
+var (
+	quoted = regexp.MustCompile("(?s)```.*?```|`[^`\n]*`|<!--.*?-->")
+	tagged = regexp.MustCompile(`<(/?)([a-zA-Z][\w:-]*)[^<>]*>`)
+)
+
+// loose lists the closing tags of a document that close nothing, each with its line.
+func loose(text string) (out []string) {
+	text = quoted.ReplaceAllStringFunc(text, func(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) })
+	open := map[string]int{}
+	for i, l := range strings.Split(text, "\n") {
+		for _, m := range tagged.FindAllStringSubmatch(l, -1) {
+			name := strings.ToLower(m[2])
+			if m[1] == "" {
+				open[name]++
+			} else if open[name]--; open[name] < 0 {
+				open[name] = 0
+				out = append(out, fmt.Sprintf("%4d 行目 %s", i+1, m[0]))
+			}
+		}
+	}
+	return out
+}
+
+func (r report) failed() int {
+	return len(r.unread) + len(r.loose) + len(r.places) + len(r.copied) + len(r.lines)
+}
 
 // judge takes the document, and the same document with its charts as Mermaid reads them; "" when one cannot be read.
 func judge(text, plain string, b book, pages, asked []int) report {
@@ -217,6 +256,8 @@ func judge(text, plain string, b book, pages, asked []int) report {
 		why := "ファイルに無い"
 		if len(foreign(p.text, everywhere)) == 0 {
 			why = "ファイルにはあるが、示した場所（" + strings.Join(p.marks, ", ") + "）に無い"
+		} else if len(foreign(p.text, append(b.unseen(pages), everywhere...))) == 0 {
+			why = "、ファイルでは隠れた所にある"
 		}
 		r.copied = append(r.copied, fmt.Sprintf("%s → 「%s」が%s", at, strings.Join(away, "」「"), why))
 	}
@@ -431,6 +472,7 @@ func check(file, doc, only string, filled []string) {
 	linked, changed := forms(doc, text, b)
 	r := judge(text+linked, redrawn, b, pages, asked)
 	r.unread = unread
+	r.loose = loose(text)
 	r.places = append(r.places, changed...)
 	section := func(title string, list []string) {
 		fmt.Printf("## %s: %d\n", title, len(list))
@@ -460,6 +502,7 @@ func check(file, doc, only string, filled []string) {
 	} else {
 		fmt.Printf("# 不合格: 直す所 %d（比べたページ %v）\n", r.failed(), pages)
 		section("Mermaid が読めず、表示されない図（図のつながりは、直ってから比べる）", r.unread)
+		section("開くタグの無い閉じタグ（文書のものでなければ消す）", r.loose)
 		section("出どころや図形の番号が、ファイルに無いか、付いていない", r.places)
 		section("文書の文字が、示した場所の文字と違う", r.copied)
 		section("図に入れた箱どうしを結ぶ、ファイルに記録のある線が、無いか逆向き", r.lines)

@@ -212,7 +212,13 @@ func (b *book) cell(c *model.Cells, el *ooxml.Node, row int) (col int, used bool
 		c.Border.Set(key, sides)
 	}
 	b.looks.read(c, key, el, xf, b)
-	if text := pytext.Strip(val); text != "" {
+	hidden := numfmt.Hides(ooxml.Int(xf.AttrOr("numFmtId", "0")), b.formats, !holdsNumber(el))
+	if hidden && val == "" && holdsNumber(el) {
+		val = short(el.Find(ooxml.X, "v").Text)
+	}
+	if text := pytext.Strip(val); text != "" && hidden {
+		c.Unseen.Set(key, text)
+	} else if text != "" {
 		c.Text.Set(key, text)
 		b.runs(key, text, el, xf)
 	}

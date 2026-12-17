@@ -32,6 +32,7 @@ docslice answer DOC.md N done|kept|asked [TEXT]      what was done about comment
 docslice guide deciding|writing                 how to decide the form of a page, and how to write it
 docslice rules                                  the user's standing rules: the nearest DOCSLICE.md
 docslice doctor                                 which outside programs are here, and what can be drawn with them
+With --hidden, pages, inspect, html, extract, find and check also tell what hidden rows, columns and formats hold.
 RANGE is cells of a sheet (B2:H9), or squares of any other page, 12 across (B2:H5); see them with --grid.`
 
 type said struct {
@@ -46,7 +47,7 @@ func parse(argv []string) said {
 	s := said{flags: map[string]bool{}, values: map[string]string{}}
 	for i := 0; i < len(argv); i++ {
 		switch a := argv[i]; a {
-		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait":
+		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden":
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
 			if i++; i >= len(argv) {
@@ -92,6 +93,7 @@ func main() {
 	}
 	pytext.Emphasis = true
 	s := parse(os.Args[2:])
+	withHidden = s.flags["--hidden"]
 	if os.Getenv(imageSaid) != "" && os.Args[1] != "rules" && os.Args[1] != "guide" {
 		os.Exit(inContainer(os.Args[1], os.Args[1:], s))
 	}

@@ -156,16 +156,17 @@ func TestRenderShowsNumbersUnderTheirFormats(t *testing.T) {
 	svg := cutSheet(t, `<row r="1"><c r="C1" s="16"><v>205349</v></c><c r="D1" s="17"><v>90</v></c><c r="E1"><v>205349</v></c>`+
 		`<c r="F1" s="16" t="str"><v>1234</v></c></row>`+
 		`<row r="2"><c r="C2" s="16"><v>12345678</v></c><c r="D2" s="19"><v>1234567</v></c><c r="E2" s="16"><v>123456789</v></c><c r="G2" s="17"><v>12345</v></c></row>`+
-		`<row r="3">`+str("C3", "0", "held by a number not shown")+`<c r="D3" s="18"><v>77</v></c></row>`, "", "11")
+		`<row r="3">`+str("C3", "0", "held by a number not shown")+`<c r="D3" s="18"><v>77</v></c>`+str("F3", "18", "a text not shown")+`</row>`, "", "11")
 	for text, want := range map[string]int{
-		">205,349<":   1,
-		">90.0円<":     1,
-		">205349<":    1,
-		">1234<":      1, // a text
-		">1,234,567<": 1, // a number is not broken into lines
-		">#######<":   2, // eight and nine digits with their commas in 64 px
-		">######<":    1, // six digits, a point and a wide character in 61 px
-		">77<":        0,
+		">205,349<":          1,
+		">90.0円<":            1,
+		">205349<":           1,
+		">1234<":             1, // a text
+		">1,234,567<":        1, // a number is not broken into lines
+		">#######<":          2, // eight and nine digits with their commas in 64 px
+		">######<":           1, // six digits, a point and a wide character in 61 px
+		">77<":               0,
+		">a text not shown<": 0, // a format of nothing shows no text either
 	} {
 		if got := strings.Count(svg, text); got != want {
 			t.Errorf("%s is drawn %d times, want %d", text, got, want)

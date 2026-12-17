@@ -106,6 +106,9 @@ func repeated(c *model.Cells, at model.Cell, s [4]string) bool {
 		return false
 	}
 	e := c.Extent(next)
+	if folded(c, e) {
+		return false
+	}
 	t, _ := c.Text.Get(e.First())
 	look, _ := c.Looks.Get(e.First())
 	lines := sides(c, e)
@@ -200,6 +203,9 @@ func (v *view) cellFacts(texts bool) []string {
 			if e.First() != cell && !(v.span != nil && (r == s.R1 || e.R1 == r) && (k == s.C1 || e.C1 == k)) {
 				continue
 			}
+			if folded(c, e) {
+				continue
+			}
 			t, _ := c.Text.Get(e.First())
 			look, _ := c.Looks.Get(e.First())
 			p := piece{at: e, txt: flat(t)}
@@ -271,6 +277,9 @@ func (v *view) table() []string {
 	out := []string{sheetLegend,
 		"列の幅（px。0 は隠れた列）: " + sizes(c.Xs, model.ColName, c.Used.Col),
 		"行の高さ（px。0 は隠れた行）: " + sizes(c.Ys, func(i int) string { return fmt.Sprint(i + 1) }, c.Used.Row)}
+	if said := unseen(c); said != "" {
+		out = append(out, "隠れていて、文字を出していない所: "+said+"（--hidden で出る）")
+	}
 	for _, k := range c.Conditional {
 		out = append(out, "条件付き書式 "+k.Range+" "+k.Rule+"（当てはまるセルの見た目は、ここにも絵にも出ない）")
 	}
