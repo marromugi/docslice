@@ -21,13 +21,15 @@ export type Comment = Place & {
   /** Where in the file its lines come from. */
   marks: string[];
   sent: boolean;
-  /** The comment whose question this answers; 0 for none. */
+  /** The comment sent before that this replies to; 0 for none. */
   reply: number;
   /** The question of the agent's own this answers; 0 for none. */
   ask: number;
   /** What was done about it; empty until something is. */
   result: "" | "done" | "kept" | "asked";
   answer: string;
+  /** The last comment sent when it was answered; 0 when that was not recorded. */
+  after: number;
 };
 
 /** What the agent asks the person of a piece of the document. */

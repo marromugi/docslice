@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/Button";
-import type { Comment } from "@/lib/documents/readView";
+import { conversationsOf } from "@/lib/documents/conversations";
 import { useReviewed } from "../../useReview";
 import { Card } from "../Card";
 import { Composer } from "../Composer";
 import { Said } from "../Said";
+import { Thread } from "../Thread";
 import type { AnswerProps } from "./type";
 
 /** The answer being written, the one written, or ways to answer. */
@@ -37,26 +38,14 @@ export function Questions() {
   const { view, writing } = review;
   if (view == null) return null;
   const { comments } = view;
-  const answered = (is: (c: Comment) => boolean) => comments.some((c) => c.sent && is(c));
-  const back = comments.filter((c) => c.result === "asked" && !answered((a) => a.reply === c.id));
-  const asked = view.questions.filter((q) => !answered((a) => a.ask === q.id));
+  const back = conversationsOf(comments).filter(({ open }) => open.length > 0);
+  const asked = view.questions.filter((q) => !comments.some((c) => c.sent && c.ask === q.id));
   if (back.length + asked.length === 0) return null;
   return (
     <section data-added className="mb-6">
       <h2 className="mb-3 text-[15px] font-semibold">Questions for you</h2>
-      {back.map((comment) => (
-        <Card key={`reply ${String(comment.id)}`} about={comment}>
-          <Said comment={comment} />
-          <Answer
-            written={comments.find((c) => !c.sent && c.reply === comment.id)}
-            writing={writing?.reply === comment.id}
-            options={[]}
-            onChoose={() => undefined}
-            onAnswer={() => {
-              review.answer({ reply: comment });
-            }}
-          />
-        </Card>
+      {back.map((conversation) => (
+        <Thread key={`thread ${String(conversation.first.id)}`} conversation={conversation} />
       ))}
       {asked.map((question) => (
         <Card key={`ask ${String(question.id)}`} about={{ ...question, what: "", quote: "", nth: 0, sent: true }}>

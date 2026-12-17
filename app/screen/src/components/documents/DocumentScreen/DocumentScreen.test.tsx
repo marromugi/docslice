@@ -33,7 +33,7 @@ function answer(url: string, init: RequestInit): Response {
   const { mark, comments } = said as { mark: string; comments: Comment[] };
   if (mark !== held.mark && comments.some((c) => c.id === 0 && c.from > 0)) return new Response("the document was rewritten meanwhile", { status: 409 });
   const before = held.comments.filter((c) => c.sent);
-  held.comments = [...before, ...comments.map((c, i) => ({ ...c, id: before.length + i + 1, marks: ["p1s1"], sent: false, result: "" as const, answer: "" }))];
+  held.comments = [...before, ...comments.map((c, i) => ({ ...c, id: before.length + i + 1, marks: ["p1s1"], sent: false, result: "" as const, answer: "", after: 0 }))];
   return Response.json({ view: view() });
 }
 
@@ -120,7 +120,7 @@ it("answers the agent's question with one of its options, or in the person's wor
 });
 
 it("answers what was asked back, and tells what was done about the rest", async () => {
-  const one = { from: 3, to: 3, what: "", quote: "申込書", nth: 0, said: "見やすく", marks: ["p1s1"], sent: true, reply: 0, ask: 0 };
+  const one = { from: 3, to: 3, what: "", quote: "申込書", nth: 0, said: "見やすく", marks: ["p1s1"], sent: true, reply: 0, ask: 0, after: 2 };
   held.comments = [
     { ...one, id: 1, result: "asked", answer: "どこが?" },
     { ...one, id: 2, said: "枚数も", result: "done", answer: "2 枚と書いた" },
@@ -137,6 +137,34 @@ it("answers what was asked back, and tells what was done about the rest", async 
   await waitFor(() => {
     expect(sent[0]).toMatchObject({ body: { comments: [{ reply: 1, said: "表" }] } });
   });
+});
+
+it("goes on from any comment sent as one thread, read from the top down", async () => {
+  const one = { from: 3, to: 3, what: "", quote: "申込書", nth: 0, marks: ["p1s1"], sent: true, ask: 0 };
+  held.comments = [
+    { ...one, id: 1, said: "枚数も", reply: 0, result: "done", answer: "2 枚と書いた", after: 1 },
+    { ...one, id: 2, said: "見やすく", reply: 0, result: "", answer: "", after: 0 },
+    { ...one, from: 0, to: 0, quote: "", id: 3, said: "3 枚では?", reply: 1, result: "kept", answer: "資料は 2 枚", after: 3 },
+  ];
+  held.body = "# 申込\n"; // the words they were about are gone
+  await show();
+  const [last, before] = await screen.findAllByRole("list", { name: "Thread" });
+  if (last === undefined || before === undefined) throw new Error("not two threads");
+  const turns = (of: HTMLElement) => within(of).getAllByRole("listitem").map((item) => item.textContent);
+  expect(turns(last)).toEqual(["You枚数も", "ClaudeDone2 枚と書いた", "You3 枚では?", "ClaudeNot changed資料は 2 枚"]);
+  expect(turns(before)).toEqual(["YouWaiting見やすく"]);
+  const reply = screen.getAllByRole("button", { name: "Reply…" })[0];
+  if (reply === undefined) throw new Error("no way to reply");
+  fireEvent.click(reply);
+  fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), { target: { value: "わかった" } });
+  fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+  await waitFor(() => {
+    expect(sent[0]).toMatchObject({ body: { comments: [{ id: 0, from: 0, reply: 3, said: "わかった" }] } });
+  });
+  await waitFor(() => {
+    expect(turns(last).at(-1)).toBe("YouNot sentわかった");
+  });
+  expect(screen.getAllByRole("button", { name: "Reply…" })).toHaveLength(1); // the other thread's
 });
 
 it("keeps what was written when the document is rewritten meanwhile, as of the whole page", async () => {

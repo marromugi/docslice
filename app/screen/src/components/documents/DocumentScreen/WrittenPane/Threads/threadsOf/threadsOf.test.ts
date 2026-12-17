@@ -3,7 +3,7 @@ import type { Comment } from "@/lib/documents/readView";
 import { threadsOf } from "./threadsOf";
 
 const place = { from: 3, to: 3, what: "", quote: "申込書", nth: 0 };
-const comment: Comment = { ...place, id: 1, said: "a", marks: [], sent: false, reply: 0, ask: 0, result: "", answer: "" };
+const comment: Comment = { ...place, id: 1, said: "a", marks: [], sent: false, reply: 0, ask: 0, result: "", answer: "", after: 0 };
 
 it("puts what is said of one place together, in the order the places came up", () => {
   const other = { ...comment, id: 2, quote: "", what: "table" };

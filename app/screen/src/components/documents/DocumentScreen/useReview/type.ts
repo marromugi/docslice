@@ -10,7 +10,7 @@ export type Writing = {
   said: string;
   /** The comment it changes; null for a new one. */
   was: Comment | null;
-  /** The comment, or the agent's own question, it answers; 0 for none. */
+  /** The comment it replies to, or the agent's own question it answers; 0 for none. */
   reply: number;
   ask: number;
 };
@@ -29,7 +29,7 @@ export type Review = {
   light: Light;
   /** The place whose words are marked more strongly, while it is pointed at. */
   strong: Place | null;
-  /** Begins a comment on a place, or an answer to a question. A comment half written comes first. */
+  /** Begins a comment on a place, a reply to a comment sent, or an answer to a question. A comment half written comes first. */
   write: (place: Place) => void;
   answer: (to: { reply: Comment } | { ask: Question }) => void;
   /** Keeps said as the answer to the question, as it is. */
