@@ -163,7 +163,8 @@ func TestJobsSurviveReopening(t *testing.T) {
 	queue(t, first, doc.ID, JobReplies, jobTime.Add(time.Minute))
 	j := queued(t, first)[0]
 	j.State, j.Pane, j.Line, j.PromptSeq, j.Note = JobFinished, "p_3", "/docslice:slice /a.xlsx /w", 7, "seen blocked once"
-	j.BlockedAt, j.EndedAt, j.ClosedAt = jobTime.Add(time.Second), jobTime.Add(2*time.Second), jobTime.Add(3*time.Second)
+	j.PromptedAt, j.BlockedAt = jobTime.Add(time.Second/2), jobTime.Add(time.Second)
+	j.EndedAt, j.ClosedAt = jobTime.Add(2*time.Second), jobTime.Add(3*time.Second)
 	if err := first.SetJob(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -184,17 +185,17 @@ func TestSetJobClearsWhatIsEmpty(t *testing.T) {
 	doc := addNamed(t, s, "a.xlsx")[0]
 	queue(t, s, doc.ID, JobSlice, jobTime)
 	j := queued(t, s)[0]
-	j.State, j.Pane, j.PromptSeq, j.BlockedAt = JobStarting, "p_1", 4, jobTime
+	j.State, j.Pane, j.PromptSeq, j.PromptedAt, j.BlockedAt = JobStarting, "p_1", 4, jobTime, jobTime
 	if err := s.SetJob(ctx, j); err != nil {
 		t.Fatal(err)
 	}
-	j.Pane, j.PromptSeq, j.BlockedAt = "", 0, time.Time{}
+	j.Pane, j.PromptSeq, j.PromptedAt, j.BlockedAt = "", 0, time.Time{}, time.Time{}
 	if err := s.SetJob(ctx, j); err != nil {
 		t.Fatal(err)
 	}
 	var nulls int
-	if err := s.db.QueryRow("SELECT (pane IS NULL) + (prompt_seq IS NULL) + (blocked_at IS NULL) FROM jobs WHERE id = ?", j.ID).Scan(&nulls); err != nil || nulls != 3 {
-		t.Errorf("pane, prompt_seq, blocked_at: %d of 3 NULL, %v", nulls, err)
+	if err := s.db.QueryRow("SELECT (pane IS NULL) + (prompt_seq IS NULL) + (prompted_at IS NULL) + (blocked_at IS NULL) FROM jobs WHERE id = ?", j.ID).Scan(&nulls); err != nil || nulls != 4 {
+		t.Errorf("pane, prompt_seq, prompted_at, blocked_at: %d of 4 NULL, %v", nulls, err)
 	}
 	if got := live(t, s); len(got) != 1 || got[0] != j {
 		t.Errorf("Live = %#v, want %#v", got, j)
