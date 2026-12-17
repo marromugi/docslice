@@ -17,6 +17,7 @@ function view() {
 }
 
 function answer(url: string, init: RequestInit): Response {
+  if (url === "api/documents/7/handoff") return Response.json({ state: "working", note: "", left: true, again: false });
   const drafts = held.comments.filter((c) => !c.sent).length;
   const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length, handed: held.handed };
   const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, createdAt: "2026-12-11T08:00:00Z" };
@@ -77,6 +78,11 @@ it("shows the page's document beside its picture, with its footnotes", async () 
   expect(screen.getByText("原本")).toBeDefined();
   expect(screen.getByText("[1]", { selector: "sup" }).title).toBe("原本");
   expect(screen.getByRole("img", { name: "Page 1 of the file" }).getAttribute("src")).toBe("api/documents/7/pages/1/picture");
+});
+
+it("says in the header what the document's pane is doing", async () => {
+  await show();
+  expect(await screen.findByText("Pane working")).toBeDefined();
 });
 
 it("lights on the picture where a block comes from", async () => {

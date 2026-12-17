@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/marromugi/docslice/app/internal/dispatch"
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/app/internal/upload"
 	"github.com/marromugi/docslice/internal/review"
@@ -25,6 +26,7 @@ type recording struct {
 	t      *testing.T
 	err    error
 	queued bool
+	pane   dispatch.PaneState
 	mu     sync.Mutex
 	calls  []string
 }
@@ -37,6 +39,10 @@ func (d *recording) BeforeSend(_ context.Context, doc store.Document) error {
 }
 func (d *recording) Sent(_ context.Context, doc store.Document) (bool, error) {
 	return d.queued, d.note("sent", doc)
+}
+
+func (d *recording) Handoff(context.Context, store.Document) (dispatch.Handoff, error) {
+	return dispatch.Handoff{State: d.pane}, d.err
 }
 
 func (d *recording) note(what string, doc store.Document) error {

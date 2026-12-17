@@ -13,6 +13,7 @@ import { DocumentHeader } from "./DocumentHeader";
 import { NotWritten } from "./NotWritten";
 import { OriginalPane } from "./OriginalPane";
 import { PageList } from "./PageList";
+import { PaneStatus } from "./PaneStatus";
 import { pageItems } from "./pageItems";
 import type { DocumentScreenProps } from "./type";
 import { useDocumentWidth } from "./useDocumentWidth";
@@ -72,6 +73,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           trail={[{ label: "Documents", link: link({ screen: "documents" }) }, ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }])]}
           reviewed={reviewed}
           sending={sending}
+          pane={<PaneStatus id={id} onSentAgain={sending.close} />}
           command={shown === undefined || shown.document.file === "" ? null : sliceCommand(shown.document.file, shown.document.work)}
         />
       </div>

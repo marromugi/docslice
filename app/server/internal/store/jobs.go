@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -71,6 +72,21 @@ func (s *Store) Live(ctx context.Context) ([]Job, error) {
 // Queued lists the queued jobs, the oldest first.
 func (s *Store) Queued(ctx context.Context) ([]Job, error) {
 	return s.jobs(ctx, "queued", JobQueued)
+}
+
+// Current is the job that says where document docID stands with herdr: the one starting or prompted, else the queued
+// one, else the last one queued. ok is false when the document never had a job.
+func (s *Store) Current(ctx context.Context, docID int64) (j Job, ok bool, err error) {
+	j, err = scanJob(s.db.QueryRowContext(ctx, "SELECT "+jobColumns+` FROM jobs WHERE document_id = ?
+		ORDER BY CASE WHEN state IN (?, ?) THEN 0 WHEN state = ? THEN 1 ELSE 2 END, id DESC LIMIT 1`,
+		docID, JobStarting, JobPrompted, JobQueued))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, false, nil
+	}
+	if err != nil {
+		return Job{}, false, fmt.Errorf("find the job of document %d: %w", docID, err)
+	}
+	return j, true, nil
 }
 
 func (s *Store) jobs(ctx context.Context, what string, states ...JobState) ([]Job, error) {

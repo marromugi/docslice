@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/dispatch"
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/app/internal/upload"
 )
@@ -45,6 +46,7 @@ type Deliveries interface {
 	Uploaded(ctx context.Context, d store.Document) (queued bool, err error)
 	BeforeSend(ctx context.Context, d store.Document) error
 	Sent(ctx context.Context, d store.Document) (queued bool, err error)
+	Handoff(ctx context.Context, d store.Document) (dispatch.Handoff, error)
 }
 
 // noDeliveries hands nothing on.
@@ -53,6 +55,9 @@ type noDeliveries struct{}
 func (noDeliveries) Uploaded(context.Context, store.Document) (bool, error) { return false, nil }
 func (noDeliveries) BeforeSend(context.Context, store.Document) error       { return nil }
 func (noDeliveries) Sent(context.Context, store.Document) (bool, error)     { return false, nil }
+func (noDeliveries) Handoff(context.Context, store.Document) (dispatch.Handoff, error) {
+	return dispatch.Handoff{State: paneOff}, nil
+}
 
 // Config is what a Handler needs.
 type Config struct {
@@ -95,6 +100,12 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
 	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/comments", func(w http.ResponseWriter, r *http.Request) {
 		putComments(w, r, c.Documents)
+	})
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/handoff", func(w http.ResponseWriter, r *http.Request) {
+		documentHandoff(w, r, c.Documents, deliveries)
+	})
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/handoff", func(w http.ResponseWriter, r *http.Request) {
+		handAgain(w, r, c.Documents, deliveries)
 	})
 	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents, c.Reviews, deliveries) })
 	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
