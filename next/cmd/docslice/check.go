@@ -550,7 +550,8 @@ var drawnSize = regexp.MustCompile(`<svg[^>]*viewBox="\S+ \S+ (\S+) (\S+)"`)
 // render draws the document, and each Mermaid chart alone, so that they can be held beside the page's picture.
 func render(doc, out string) {
 	if out == "" {
-		fail(fmt.Errorf("render needs -o OUTDIR"))
+		c, _ := commandNamed("render")
+		fail(c.lacking("-o DIR"))
 	}
 	if err := besideDocument(doc, out); err != nil {
 		fail(err)
