@@ -48,12 +48,7 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 		return nil, func() {}, nil
 	}
 	cwd := filepath.Dir(dbPath)
-	docs, err := st.Documents(ctx)
-	if err != nil {
-		lock.Close()
-		return nil, nil, err
-	}
-	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, permissionMode(ctx, cwd), docs))
+	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, permissionMode(ctx, cwd)))
 	if err != nil {
 		lock.Close()
 		return nil, nil, err
@@ -72,20 +67,12 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 }
 
 // dispatchConfig is how the dispatcher runs its panes: in cwd, as opts say, with Claude Code in the permission mode.
-// Args is the same for every job, so it gives --add-dir for the WORK of each document in docs the dispatcher may take
-// whose WORK is outside cwd; a document uploaded later keeps its WORK under cwd.
-func dispatchConfig(cwd string, opts options, mode string, docs []store.Document) dispatch.Config {
-	args := []string{"--permission-mode", mode}
-	for _, d := range docs {
-		if rel, err := filepath.Rel(cwd, d.Work); d.Kept && (err != nil || !filepath.IsLocal(rel)) {
-			args = append(args, "--add-dir", d.Work)
-		}
-	}
+func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
 	return dispatch.Config{
 		Panes:      opts.panes,
 		CloseAfter: opts.closeAfter,
 		Cwd:        cwd,
-		Args:       args,
+		Args:       []string{"--permission-mode", mode},
 		Unanswered: func(work string) (int, error) {
 			_, n, err := review.Work(work).Unanswered()
 			return n, err

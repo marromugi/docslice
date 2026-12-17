@@ -84,7 +84,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx、.pptx、.docx）を一覧にし、ページごとに元の絵と文書を並べて見せる。コメントは作業フォルダに書かれる。アプリ自身は外と通信しないが、起動時に `claude` を 1 度動かし、herdr に渡す時は Claude Code を起動する（下を見る）。CLI とは別のプログラムで、プラグインには両方入る。
+`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx、.pptx、.docx）を一覧にし、ページごとに元の絵と文書を並べて見せる。コメントは作業フォルダに書かれる。アプリ自身は外と通信しないが、herdr に渡すアプリは起動時に `claude` を 1 度動かし、渡す時に Claude Code を起動する（下を見る）。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 

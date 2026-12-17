@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/internal/review"
 )
 
 // TestMain keeps every test away from a real claude, which costs money, and from the person's own herdr: claude on
@@ -237,14 +239,8 @@ func TestRunRefusesBadFlags(t *testing.T) {
 
 func TestDispatchConfig(t *testing.T) {
 	o := options{panes: 3, closeAfter: 2 * time.Minute, herdrSession: "s"}
-	docs := []store.Document{
-		{Work: "/db/documents/a/work", Kept: true},
-		{Work: "/elsewhere/b/work", Kept: true},  // uploaded while the database sat in another folder
-		{Work: "/db-other/c/work", Kept: true},   // a folder that only starts like cwd
-		{Work: "/persons/own/work", Kept: false}, // added with add, which the dispatcher never takes
-	}
-	c := dispatchConfig("/db", o, "acceptEdits", docs)
-	want := []string{"--permission-mode", "acceptEdits", "--add-dir", "/elsewhere/b/work", "--add-dir", "/db-other/c/work"}
+	c := dispatchConfig("/db", o, "acceptEdits")
+	want := []string{"--permission-mode", "acceptEdits"}
 	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Now == nil {
 		t.Errorf("dispatchConfig: %+v; want Args %q", c, want)
 	}
@@ -463,26 +459,67 @@ func TestRunHandsAnUploadToHerdr(t *testing.T) {
 	}
 }
 
-// A document whose WORK is outside the folder the panes start in, as one uploaded while the database was reached
-// through another folder, is reachable from every pane through --add-dir.
+// A document uploaded through a second app that reaches the database from another folder has its WORK outside the
+// folder the first app's panes start in; comments sent on it through the first app reach a pane given that WORK with
+// --add-dir.
 func TestRunAddsWorkOutsideThePanesFolder(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
 	dbPath := filepath.Join(first, "app.db")
-	u, stop := startRunWith(t, dbPath, defaults(t))
-	_, work := uploadBook(t, u)
-	if err := stop(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(dbPath, filepath.Join(second, "app.db")); err != nil {
-		t.Fatal(err)
-	}
-
 	h := newHerdrAt(t, "s")
 	o := defaults(t)
 	o.herdrSession = "s"
-	u, stop = startRunWith(t, filepath.Join(second, "app.db"), o)
-	defer stop()
-	uploadBook(t, u)
+	u1, stop1 := startRunWith(t, dbPath, o)
+	defer stop1()
+	if err := os.Symlink(dbPath, filepath.Join(second, "app.db")); err != nil {
+		t.Fatal(err)
+	}
+	u2, stop2 := startRunWith(t, filepath.Join(second, "app.db"), defaults(t))
+	defer stop2()
+	_, work := uploadBook(t, u2)
+
+	w := review.Work(work)
+	if err := w.Keep([]review.Page{{N: 1, Width: 1, Height: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(w.Dir(1), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(w.Document(1), []byte("# a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	comments := `[{"id":1,"from":1,"to":1,"quote":"a","said":"fix","sent":false}]`
+	if err := os.WriteFile(filepath.Join(w.Dir(1), "document.comments.json"), []byte(comments), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Get(u1.String() + "api/documents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Documents []struct {
+			ID   int64
+			Work string
+		}
+	}
+	err = json.NewDecoder(res.Body).Decode(&list)
+	res.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	for _, d := range list.Documents {
+		if d.Work == work {
+			id = d.ID
+		}
+	}
+	res, err = http.Post(fmt.Sprintf("%sapi/documents/%d/send", u1, id), "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("send through the first app: status %d", res.StatusCode)
+	}
 	start := h.params(t, "agent.start")
 	if args, want := fmt.Sprint(start["args"]), "[--permission-mode auto --add-dir "+work+"]"; args != want {
 		t.Errorf("agent.start args %s, want %s", args, want)
