@@ -1,5 +1,6 @@
 // Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
-// line when the pane is really waiting, and closed a while after it finishes.
+// line when the pane is really waiting, and closed a while after it finishes, or sooner when its document or the pane
+// limit needs it closed.
 package dispatch
 
 import (
