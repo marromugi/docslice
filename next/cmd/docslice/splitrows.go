@@ -52,4 +52,3 @@ func splitRows(text string, b book) []string {
 	}
 	return out
 }
-
