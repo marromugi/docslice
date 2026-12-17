@@ -10,5 +10,7 @@ export type Document = {
   folder: string;
   /** The app keeps its own copy of the file and the WORK folder; false when both are the person's own. */
   kept: boolean;
+  /** A person marked it reviewed, and has sent no comments on it since. */
+  reviewed: boolean;
   createdAt: Date;
 };

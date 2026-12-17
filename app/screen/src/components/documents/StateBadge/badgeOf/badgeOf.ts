@@ -1,5 +1,5 @@
 import type { PillProps } from "@/components/ui/Pill";
-import type { ProgressState } from "@/hooks/documents/useProgress";
+import type { ProgressState } from "@/hooks/documents/useProgresses";
 
 function many(n: number, what: string): string {
   return `${String(n)} ${what}${n === 1 ? "" : "s"}`;

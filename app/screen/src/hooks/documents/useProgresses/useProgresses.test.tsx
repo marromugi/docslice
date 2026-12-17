@@ -3,7 +3,14 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { DocumentProgress } from "./DocumentProgress";
+import { DocumentProgress } from "@/components/documents/DocumentProgress";
+import { useProgresses } from "./useProgresses";
+
+/** Each document of ids where it stands, as the list shows it. */
+function Probe({ ids }: { ids: number[] }) {
+  const states = useProgresses(ids);
+  return ids.map((id) => <DocumentProgress key={id} state={states.get(id) ?? { status: "loading" }} />);
+}
 
 const notStarted = { state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0 };
 const writing = { ...notStarted, state: "writing", pages: 3, written: 1 };
@@ -49,7 +56,7 @@ async function wait(ms: number) {
 function show(id = 1) {
   return render(
     <StrictMode>
-      <DocumentProgress id={id} />
+      <Probe ids={[id]} />
     </StrictMode>,
   );
 }
@@ -198,7 +205,7 @@ it("reads the new document's progress when its id changes", async () => {
   await wait(0);
   rerender(
     <StrictMode>
-      <DocumentProgress id={2} />
+      <Probe ids={[2]} />
     </StrictMode>,
   );
   await wait(0);
@@ -212,7 +219,7 @@ it("lets the error boundary show a failure readProgress does not return", async 
   vi.stubGlobal("fetch", () => Promise.reject(new RangeError("odd")));
   render(
     <ErrorBoundary>
-      <DocumentProgress id={1} />
+      <Probe ids={[1]} />
     </ErrorBoundary>,
   );
   await wait(0);
@@ -250,4 +257,20 @@ it("reads no more once off screen, when a given-up read's failure arrives after"
   const before = asked.length;
   await wait(30000);
   expect(asked).toHaveLength(before);
+});
+
+it("reads every document's progress together, and tells each its own", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    asked.push(url);
+    const body = url === "api/documents/2/progress" ? writing : url === "api/documents/3/progress" ? "no" : notStarted;
+    return Promise.resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status: body === "no" ? 404 : 200 }));
+  });
+  render(<Probe ids={[1, 2, 3]} />);
+  await wait(0);
+  expect(asked).toEqual(["api/documents/1/progress", "api/documents/2/progress", "api/documents/3/progress"]);
+  expect(screen.getByText("Not started")).toBeDefined();
+  expect(screen.getByText("Written 1/3")).toBeDefined();
+  expect(screen.getByText("Progress unknown: the app no longer has this document. Reload.")).toBeDefined();
+  await wait(2000);
+  expect(asked).toHaveLength(6);
 });

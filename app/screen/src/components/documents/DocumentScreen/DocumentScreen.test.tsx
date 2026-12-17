@@ -9,7 +9,7 @@ const spot = { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.25 };
 const body = "# 受付\n\n申込書を出す<sup>[1]</sup>\n\n<table><tr><td>窓口</td></tr></table>\n";
 
 /** What the app holds, as its own server answers it. */
-let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean; hidden: boolean };
+let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean; hidden: boolean; reviewed: boolean };
 let sent: { url: string; body: unknown }[];
 
 function view() {
@@ -19,14 +19,19 @@ function view() {
 function answer(url: string, init: RequestInit): Response {
   const drafts = held.comments.filter((c) => !c.sent).length;
   const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length };
+  const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, createdAt: "2026-12-11T08:00:00Z" };
   if (init.method === undefined) {
     if (url === "api/documents/7/pages/1") return Response.json({ view: held.written ? view() : null });
-    const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
     return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: held.hidden, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
   }
   const said: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
   sent.push({ url, body: said });
+  if (url.endsWith("/reviewed")) {
+    held.reviewed = (said as { reviewed: boolean }).reviewed;
+    return Response.json({ document: { ...document, reviewed: held.reviewed } });
+  }
   if (url.endsWith("/send")) {
+    if (drafts > 0) held.reviewed = false;
     held.comments = held.comments.map((c) => ({ ...c, sent: true }));
     return Response.json({ sent: drafts });
   }
@@ -38,7 +43,7 @@ function answer(url: string, init: RequestInit): Response {
 }
 
 beforeEach(() => {
-  held = { mark: "a", body, comments: [], questions: [], written: true, hidden: false };
+  held = { mark: "a", body, comments: [], questions: [], written: true, hidden: false, reviewed: false };
   sent = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => Promise.resolve().then(() => answer(url, init)));
@@ -213,4 +218,29 @@ it("says how to begin when nothing is written", async () => {
   await show();
   expect(await screen.findByText(/Paste this line into Claude Code to begin/)).toBeDefined();
   expect(screen.getByText("/docslice:slice /d/book.xlsx /d/work")).toBeDefined();
+});
+
+it("marks a written document reviewed, and takes the mark off", async () => {
+  await show();
+  const mark = await screen.findByRole("button", { name: "Mark reviewed" });
+  await waitFor(() => {
+    expect(mark.hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(mark);
+  const marked = await screen.findByRole("button", { name: "Reviewed ✓" });
+  expect(marked.getAttribute("aria-pressed")).toBe("true");
+  expect(sent).toEqual([{ url: "api/documents/7/reviewed", body: { reviewed: true } }]);
+  fireEvent.click(marked);
+  expect((await screen.findByRole("button", { name: "Mark reviewed" })).getAttribute("aria-pressed")).toBe("false");
+  expect(sent.at(-1)).toEqual({ url: "api/documents/7/reviewed", body: { reviewed: false } });
+});
+
+it("lets a document with comments not sent, or not written, wait to be marked reviewed", async () => {
+  held.written = false;
+  await show();
+  const mark = await screen.findByRole("button", { name: "Mark reviewed" });
+  await waitFor(() => {
+    expect(mark.title).toBe("Every page has to be written first.");
+  });
+  expect(mark.hasAttribute("disabled")).toBe(true);
 });

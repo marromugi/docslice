@@ -35,6 +35,7 @@ type Document struct {
 	Work      string // absolute path of the WORK folder
 	Folder    string // the folder the person filed it in on the screen; empty for none. Nothing on disk moves with it.
 	Kept      bool   // the app keeps its own copy of the file, in one folder with WORK; false when both are the person's own
+	Reviewed  bool   // a person marked it reviewed on the screen, and has sent no comments on it since
 	CreatedAt time.Time
 }
 
@@ -93,7 +94,7 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-const documentColumns = "id, name, coalesce(file, ''), work, folder, sha256 IS NOT NULL, created_at"
+const documentColumns = "id, name, coalesce(file, ''), work, folder, sha256 IS NOT NULL, reviewed, created_at"
 
 // newID is the id a new document takes: past every one there is, and every one there was.
 const newID = "(SELECT max(last_id, coalesce((SELECT max(id) FROM documents), 0)) + 1 FROM deleted_documents)"
@@ -226,6 +227,18 @@ func (s *Store) SetFolder(ctx context.Context, id int64, folder string) (Documen
 	return d, nil
 }
 
+// SetReviewed marks document id reviewed, or takes the mark off, and returns it; ErrNoDocument when there is none.
+func (s *Store) SetReviewed(ctx context.Context, id int64, reviewed bool) (Document, error) {
+	d, err := scanDocument(s.db.QueryRowContext(ctx, "UPDATE documents SET reviewed = ? WHERE id = ? RETURNING "+documentColumns, reviewed, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Document{}, ErrNoDocument
+	}
+	if err != nil {
+		return Document{}, fmt.Errorf("mark document %d reviewed %t: %w", id, reviewed, err)
+	}
+	return d, nil
+}
+
 // Delete takes document id out of the database; ErrNoDocument when there is none.
 // Nothing on disk changes.
 func (s *Store) Delete(ctx context.Context, id int64) error {
@@ -291,7 +304,7 @@ func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error
 func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var d Document
 	var created string
-	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &d.Kept, &created); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &d.Kept, &d.Reviewed, &created); err != nil {
 		return Document{}, fmt.Errorf("read a document row: %w", err)
 	}
 	var err error
