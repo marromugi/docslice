@@ -10,6 +10,7 @@ var (
 	tableOpen  = regexp.MustCompile(`(?i)<table\b`)
 	tableClose = regexp.MustCompile(`(?i)</table\s*>`)
 	preOpen    = regexp.MustCompile(`(?i)<pre\b`)
+	preStart   = regexp.MustCompile(`(?i)^\s*<pre\b`)
 	preClose   = regexp.MustCompile(`(?i)</pre\s*>`)
 	codeSpan   = regexp.MustCompile("`[^`]*`")
 	unread     = regexp.MustCompile(`<!--.*?-->|\\<`) // a comment, and an escaped <, hold no tag
@@ -53,7 +54,7 @@ func Tidy(text string) Tidied {
 			for blank(next) {
 				next++
 			}
-			drop[i] = tag(prev) && tag(next)
+			drop[i] = tag(prev) && tag(next) && !preStart.MatchString(lines[next]) // <pre> holds empty lines only where it begins a block
 		}
 	}
 	cells := 0 // of the Markdown table the last line is in, or 0 out of one

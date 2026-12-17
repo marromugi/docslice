@@ -59,6 +59,12 @@ func TestTidyJoinsWhatAnEmptyLineCutsOutOfATable(t *testing.T) {
 		{"a fence indented four is no fence", "    ```\n" + head + "\n| 3 | 4 |\n", "    ```\n" + head + "| 3 | 4 |\n", []int{5}, nil},
 		{"a close between two comments", "<table>\n<tr><td>1</td></tr>\n\n<tr><td>2</td></tr>\n<!-- a --></table><!-- b -->\n", "<table>\n<tr><td>1</td></tr>\n<tr><td>2</td></tr>\n<!-- a --></table><!-- b -->\n", []int{3}, nil},
 		{"two backticks alone are no fence", "``\n" + head + "\n| 3 | 4 |\n", "``\n" + head + "| 3 | 4 |\n", []int{5}, nil},
+		{"an empty line before <pre> in a cell stays", "<table>\n<tr><td>\n\n<pre>\na\n\n**b**\n</pre>\n</td></tr>\n</table>\n", "<table>\n<tr><td>\n\n<pre>\na\n\n**b**\n</pre>\n</td></tr>\n</table>\n", nil, nil},
+		{"rows in capitals", "<table>\n<TR><TD>1</TD></TR>\n\n<TR><TD>2</TD></TR>\n</table>\n", "<table>\n<TR><TD>1</TD></TR>\n<TR><TD>2</TD></TR>\n</table>\n", []int{3}, nil},
+		{"a tag after words, or one that only begins like p", "<table>\n<tr><td>\n1 <td>\n\n<picture></picture>\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td>\n1 <td>\n\n<picture></picture>\n\n<tr><td>2</td></tr>\n</table>\n", nil, nil},
+		{"a backtick after tildes keeps the fence", "~~~ a`b\n" + head + "\n| 3 | 4 |\n~~~\n", "~~~ a`b\n" + head + "\n| 3 | 4 |\n~~~\n", nil, nil},
+		{"a row holding a pre joins", "<table>\n<tr><td>1</td></tr>\n\n<tr><td><pre>x</pre></td></tr>\n</table>\n", "<table>\n<tr><td>1</td></tr>\n<tr><td><pre>x</pre></td></tr>\n</table>\n", []int{3}, nil},
+		{"words before a tag in a cell stay apart", "<table>\n<tr><td>\nwords <td>\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td>\nwords <td>\n\n<tr><td>2</td></tr>\n</table>\n", nil, nil},
 	} {
 		got := Tidy(c.text)
 		if got.Text != c.want || !reflect.DeepEqual(got.Removed, c.removed) || !reflect.DeepEqual(got.Left, c.left) {
