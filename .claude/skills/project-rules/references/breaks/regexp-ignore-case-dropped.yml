@@ -1,0 +1,20 @@
+id: regexp-ignore-case-dropped
+language: Go
+rule:
+  kind: raw_string_literal
+  pattern: $S
+  regex: '^`\(\?i\)'
+  inside:
+    kind: argument_list
+    inside:
+      kind: call_expression
+      regex: ^regexp\.MustCompile\(
+transform:
+  T:
+    replace:
+      source: $S
+      replace: '^`\(\?i\)'
+      by: '`'
+fix: $T
+ignores:
+  - "**/*_test.go"

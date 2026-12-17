@@ -25,6 +25,17 @@ func TestFormatAndCheckJoinATableCutByAnEmptyLine(t *testing.T) {
 			t.Errorf("%s said:\n%s", argv[0], r.stdout)
 		}
 	}
+	if r := run(t, "format"); r.code != 1 || !strings.Contains(r.stderr, "too few arguments") {
+		t.Errorf("format of nothing: %+v", r)
+	}
+	kept := filepath.Join(t.TempDir(), "page.md")
+	write(t, kept, cut)
+	if err := os.Chmod(kept, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if run(t, "format", kept); mode(t, kept) != 0o640 {
+		t.Errorf("the document is written as %v", mode(t, kept))
+	}
 	doc := filepath.Join(t.TempDir(), "page.md")
 	write(t, doc, whole)
 	before, _ := os.Stat(doc)
@@ -34,4 +45,13 @@ func TestFormatAndCheckJoinATableCutByAnEmptyLine(t *testing.T) {
 	if after, _ := os.Stat(doc); !after.ModTime().Equal(before.ModTime()) {
 		t.Error("a document with nothing to take out is written")
 	}
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
 }
