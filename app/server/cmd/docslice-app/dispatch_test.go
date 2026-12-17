@@ -314,6 +314,16 @@ func TestDispatchConfig(t *testing.T) {
 	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Ended == nil || c.Now == nil {
 		t.Errorf("dispatchConfig: %+v; want Args %q", c, want)
 	}
+	work := t.TempDir()
+	if got, err := c.Ended(work, time.Now().Add(-time.Hour)); got || err != nil {
+		t.Errorf("Ended with no document.md = %v, %v; want false, nil", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "document.md"), []byte("# a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Ended(work, time.Now().Add(-time.Hour)); !got || err != nil {
+		t.Errorf("Ended with document.md joined since = %v, %v; want true, nil", got, err)
+	}
 }
 
 func TestARunHasEndedOnceItJoinsTheDocumentAfterItStarted(t *testing.T) {

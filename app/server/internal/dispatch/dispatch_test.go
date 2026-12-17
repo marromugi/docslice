@@ -954,6 +954,38 @@ func TestAnEndThatCannotBeReadIsNoneAndIsPassedOn(t *testing.T) {
 	want(t, "jobs", r.jobs(), []string{"1 slice finished"})
 }
 
+func TestANewCompletionAloneStartsTheWaitForAnEndAgain(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.unended[doc.Work] = true
+	r.herdr.set(t, 1, herdr.Idle, 7)
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.herdr.set(t, 1, herdr.Done, 8) // a turn went by between two looks
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+}
+
+func TestAStoreErrorWhileFinishingAsksNoEnd(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.asked = nil
+	failed := errors.New("database is locked")
+	r.jobsFail["Document"] = failed
+	r.herdr.set(t, 1, herdr.Done, 7)
+	if err := r.d.Step(r.ctx); !errors.Is(err, failed) {
+		t.Errorf("Step = %v, want the store's error", err)
+	}
+	want(t, "Ended asked", r.asked, nil)
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+}
+
 func TestAFinishedPaneClosesAfterWaitingCloseAfter(t *testing.T) {
 	r := newRig(t, 10)
 	r.upload("a.xlsx")

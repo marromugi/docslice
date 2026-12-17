@@ -1,7 +1,7 @@
 // Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
 // line when the pane is really waiting, finished once the pane waits again and the run the line started has written
-// its end in the document's WORK folder, and closed a while after it finishes, or sooner when its document or the pane
-// limit needs it closed.
+// its end in the document's WORK folder, or has waited EndWait with none, and closed a while after it finishes, or
+// sooner when its document or the pane limit needs it closed.
 package dispatch
 
 import (
