@@ -1,0 +1,444 @@
+// Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
+// line when the pane is really waiting, and closed a while after it finishes.
+package dispatch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/marromugi/docslice/app/internal/herdr"
+	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/internal/review"
+)
+
+// Herdr is what the dispatcher asks of herdr.
+type Herdr interface {
+	CreateWorkspace(ctx context.Context, cwd, label string) (herdr.Pane, error)
+	StartAgent(ctx context.Context, paneID, name string, args []string) error
+	Agents(ctx context.Context) ([]herdr.Agent, error)
+	Explain(ctx context.Context, paneID string) (herdr.Explain, error)
+	Prompt(ctx context.Context, paneID, text string) (herdr.Agent, error)
+	ClosePane(ctx context.Context, paneID string) error
+	Notify(ctx context.Context, title, body string) error
+}
+
+// Jobs is what the dispatcher keeps in the store.
+type Jobs interface {
+	Queue(ctx context.Context, docID int64, kind store.JobKind, at time.Time) error
+	Live(ctx context.Context) ([]store.Job, error)
+	Queued(ctx context.Context) ([]store.Job, error)
+	SetJob(ctx context.Context, j store.Job) error
+	Document(ctx context.Context, id int64) (store.Document, error)
+}
+
+var (
+	_ Herdr = (*herdr.Client)(nil)
+	_ Jobs  = (*store.Store)(nil)
+)
+
+// Config is how the dispatcher runs its panes.
+type Config struct {
+	Panes      int           // the most panes open at once
+	CloseAfter time.Duration // how long a finished pane stays waiting before it is closed
+	Cwd        string        // the folder every pane starts in
+	Args       []string      // Claude Code's command line, as the permission mode and --add-dir
+	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet.
+	Unanswered func(work string) (int, error)
+	Now        func() time.Time
+}
+
+// Unanswered counts the comments sent in the WORK folder work that nothing was done about yet.
+func Unanswered(work string) (int, error) {
+	_, n, err := review.Work(work).Unanswered()
+	return n, err
+}
+
+// Poll is how often the dispatcher looks at herdr's agents.
+const Poll = 2 * time.Second
+
+// A Dispatcher moves the jobs in the store through herdr's panes.
+type Dispatcher struct {
+	herdr Herdr
+	jobs  Jobs
+	cfg   Config
+	wake  chan struct{}
+
+	mu sync.Mutex // held by a Step and by BeforeSend, so only one of them moves jobs at a time
+	// waitingSince is when a finished job's pane was last seen to start waiting, for one the person used after it
+	// finished; a job not in it has waited since its EndedAt.
+	waitingSince map[int64]time.Time
+}
+
+// New returns a Dispatcher for cfg, which needs Panes of 1 or more and Unanswered and Now set.
+func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
+	switch {
+	case cfg.Panes < 1:
+		return nil, fmt.Errorf("dispatch: %d panes leaves no room for a job", cfg.Panes)
+	case cfg.CloseAfter < 0:
+		return nil, fmt.Errorf("dispatch: a finished pane can't close %v before it finished", -cfg.CloseAfter)
+	case cfg.Unanswered == nil || cfg.Now == nil:
+		return nil, errors.New("dispatch: Config needs Unanswered and Now")
+	}
+	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}}, nil
+}
+
+// Name is the agent name of job id's pane, which ties the two together across herdr's restarts.
+func Name(id int64) string {
+	return "docslice-" + strconv.FormatInt(id, 10)
+}
+
+var plainPath = regexp.MustCompile(`^[\w./-]+$`)
+
+// Line is the line that slices file into work, `/docslice:slice FILE WORK`, quoted as the screen's sliceCommand quotes it.
+func Line(file, work string) string {
+	return "/docslice:slice " + quote(file) + " " + quote(work)
+}
+
+// quote quotes a path the way a shell would read it back, leaving one that needs no quoting as it is.
+func quote(path string) string {
+	if plainPath.MatchString(path) {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// Uploaded queues the slicing of a document just uploaded. Nothing is queued for a document the app keeps no copy of,
+// or while herdr does not answer.
+func (d *Dispatcher) Uploaded(ctx context.Context, doc store.Document) error {
+	return d.queue(ctx, doc, store.JobSlice)
+}
+
+// Sent queues the answering of the comments just sent on a document, as Uploaded queues.
+func (d *Dispatcher) Sent(ctx context.Context, doc store.Document) error {
+	return d.queue(ctx, doc, store.JobReplies)
+}
+
+func (d *Dispatcher) queue(ctx context.Context, doc store.Document, kind store.JobKind) error {
+	if !doc.Kept {
+		return nil
+	}
+	if _, err := d.herdr.Agents(ctx); err != nil {
+		if errors.Is(err, herdr.ErrUnavailable) {
+			return nil
+		}
+		return err
+	}
+	if err := d.jobs.Queue(ctx, doc.ID, kind, d.cfg.Now()); err != nil {
+		return err
+	}
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// BeforeSend closes the document's finished pane, if one is open, before comments are written for it: the slicing
+// left in it would otherwise take them up beside the job Sent queues.
+func (d *Dispatcher) BeforeSend(ctx context.Context, doc store.Document) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	live, err := d.jobs.Live(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, j := range live {
+		if j.DocumentID == doc.ID && j.State == store.JobFinished {
+			if err := d.close(ctx, j); err != nil && !errors.Is(err, herdr.ErrUnavailable) {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Run takes a Step every Poll, and right after a job is queued, until ctx is done. A Step's error is logged.
+func (d *Dispatcher) Run(ctx context.Context) {
+	tick := time.NewTicker(Poll)
+	defer tick.Stop()
+	for {
+		if err := d.Step(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("dispatch: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-d.wake:
+		}
+	}
+}
+
+// Step looks at herdr's agents once and moves every job as far as it goes: a live job by what its pane shows, then
+// the queued ones, oldest first, into panes while there is room. It does nothing while herdr does not answer.
+func (d *Dispatcher) Step(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	agents, err := d.herdr.Agents(ctx)
+	if errors.Is(err, herdr.ErrUnavailable) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	byName := map[string]herdr.Agent{}
+	for _, a := range agents {
+		if a.Name != "" {
+			byName[a.Name] = a
+		}
+	}
+
+	live, err := d.jobs.Live(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	open := []store.Job{}
+	for _, j := range live {
+		j, err := d.follow(ctx, j, byName)
+		if err != nil {
+			if errors.Is(err, herdr.ErrUnavailable) {
+				return nil
+			}
+			errs = append(errs, fmt.Errorf("job %d: %w", j.ID, err))
+		}
+		if j.State == store.JobStarting || j.State == store.JobPrompted || j.State == store.JobFinished {
+			open = append(open, j)
+		}
+	}
+
+	queued, err := d.jobs.Queued(ctx)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	for _, j := range queued {
+		var full bool
+		open, full, err = d.begin(ctx, j, open, byName)
+		if err != nil {
+			if errors.Is(err, herdr.ErrUnavailable) {
+				return nil
+			}
+			errs = append(errs, fmt.Errorf("job %d: %w", j.ID, err))
+		}
+		if full {
+			break
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// follow moves a live job by what its pane shows, and returns it as it now stands.
+func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]herdr.Agent) (store.Job, error) {
+	a, ok := byName[Name(j.ID)]
+	if !ok {
+		return d.gone(ctx, j)
+	}
+	if a.PaneID != j.Pane {
+		j.Pane = a.PaneID
+		if err := d.jobs.SetJob(ctx, j); err != nil {
+			return j, err
+		}
+	}
+	waiting := a.Status == herdr.Idle || a.Status == herdr.Done
+
+	switch j.State {
+	case store.JobStarting, store.JobPrompted:
+		if a.Status == herdr.Blocked {
+			return d.blocked(ctx, j)
+		}
+		if !waiting {
+			return j, nil
+		}
+		if j.State == store.JobPrompted && (a.CompletionSeq == nil || int64(*a.CompletionSeq) <= j.PromptSeq) {
+			return j, nil
+		}
+		real, err := d.real(ctx, j.Pane)
+		if err != nil || !real {
+			return j, err
+		}
+		if j.State == store.JobStarting {
+			return d.prompt(ctx, j)
+		}
+		j.State, j.EndedAt = store.JobFinished, d.cfg.Now()
+		return j, d.jobs.SetJob(ctx, j)
+
+	case store.JobFinished:
+		now := d.cfg.Now()
+		if !waiting {
+			d.waitingSince[j.ID] = time.Time{}
+			return j, nil
+		}
+		since, ok := d.waitingSince[j.ID]
+		if !ok {
+			since = j.EndedAt
+		} else if since.IsZero() {
+			d.waitingSince[j.ID] = now
+			return j, nil
+		}
+		if now.Sub(since) < d.cfg.CloseAfter {
+			return j, nil
+		}
+		return j, d.close(ctx, j)
+	}
+	return j, nil
+}
+
+// real reports whether herdr read the pane's status off a prompt box on its screen, and not by a fallback that may
+// call a pane with a dialog open idle.
+func (d *Dispatcher) real(ctx context.Context, pane string) (bool, error) {
+	e, err := d.herdr.Explain(ctx, pane)
+	if errors.Is(err, herdr.ErrNoAgent) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return e.Real(), nil
+}
+
+// prompt sends a starting job's line and records the completion it has to go past to be finished.
+func (d *Dispatcher) prompt(ctx context.Context, j store.Job) (store.Job, error) {
+	a, err := d.herdr.Prompt(ctx, j.Pane, j.Line)
+	if err != nil {
+		return j, err
+	}
+	j.State, j.PromptSeq = store.JobPrompted, 0
+	if a.CompletionSeq != nil {
+		j.PromptSeq = int64(*a.CompletionSeq)
+	}
+	return j, d.jobs.SetJob(ctx, j)
+}
+
+// blocked tells the person, once for the job, that its pane waits on them. Nothing is answered for them: the
+// question may be whether to trust the folder.
+func (d *Dispatcher) blocked(ctx context.Context, j store.Job) (store.Job, error) {
+	if !j.BlockedAt.IsZero() {
+		return j, nil
+	}
+	name := d.documentName(ctx, j.DocumentID)
+	if err := d.herdr.Notify(ctx, "docslice is waiting on you",
+		fmt.Sprintf("The Claude Code pane %s working on %s is asking something. Answer it in herdr.", Name(j.ID), name)); err != nil {
+		return j, err
+	}
+	j.BlockedAt = d.cfg.Now()
+	return j, d.jobs.SetJob(ctx, j)
+}
+
+// gone settles a live job whose pane went away. A job at work is lost, and the person told; it is not started again,
+// as it may have done part of its work. A finished one is closed.
+func (d *Dispatcher) gone(ctx context.Context, j store.Job) (store.Job, error) {
+	now := d.cfg.Now()
+	delete(d.waitingSince, j.ID)
+	if j.State == store.JobFinished {
+		j.State, j.ClosedAt = store.JobClosed, now
+		return j, d.jobs.SetJob(ctx, j)
+	}
+	j.State, j.EndedAt, j.Note = store.JobLost, now, "its pane went away before it finished"
+	if err := d.jobs.SetJob(ctx, j); err != nil {
+		return j, err
+	}
+	name := d.documentName(ctx, j.DocumentID)
+	return j, d.herdr.Notify(ctx, "docslice lost a pane",
+		fmt.Sprintf("The Claude Code pane %s working on %s went away before it finished. It is not started again.", Name(j.ID), name))
+}
+
+// close closes a finished job's pane.
+func (d *Dispatcher) close(ctx context.Context, j store.Job) error {
+	if err := d.herdr.ClosePane(ctx, j.Pane); err != nil {
+		return err
+	}
+	delete(d.waitingSince, j.ID)
+	j.State, j.ClosedAt = store.JobClosed, d.cfg.Now()
+	return d.jobs.SetJob(ctx, j)
+}
+
+// begin starts a queued job in a pane of its own, unless its document has a job at work, or skips it when it has
+// nothing to do. open is the jobs holding a pane; it comes back with the job added when it started. full is true
+// when no pane is free and none finished could be closed for it.
+func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
+	for _, o := range open {
+		if o.DocumentID == j.DocumentID && o.State != store.JobFinished {
+			return open, false, nil
+		}
+	}
+	doc, err := d.jobs.Document(ctx, j.DocumentID)
+	if err != nil {
+		return open, false, err
+	}
+	if j.Kind == store.JobReplies {
+		n, err := d.cfg.Unanswered(doc.Work)
+		if err != nil {
+			return open, false, err
+		}
+		if n == 0 {
+			j.State, j.EndedAt, j.Note = store.JobSkipped, d.cfg.Now(), "no comment was left unanswered"
+			return open, false, d.jobs.SetJob(ctx, j)
+		}
+	}
+
+	// One pane per document: its own finished pane is closed first, then the oldest finished while there is no room.
+	for {
+		i := slices.IndexFunc(open, func(o store.Job) bool { return o.DocumentID == j.DocumentID })
+		if i < 0 && len(open) >= d.cfg.Panes {
+			i = oldestFinished(open)
+			if i < 0 {
+				return open, true, nil
+			}
+		}
+		if i < 0 {
+			break
+		}
+		if err := d.close(ctx, open[i]); err != nil {
+			return open, false, err
+		}
+		open = slices.Delete(slices.Clone(open), i, i+1)
+	}
+
+	j.Line = Line(doc.File, doc.Work)
+	if a, ok := byName[Name(j.ID)]; ok {
+		j.Pane = a.PaneID // started before a restart cut it short of being recorded
+	} else {
+		pane, err := d.herdr.CreateWorkspace(ctx, d.cfg.Cwd, doc.Name)
+		if err != nil {
+			return open, false, err
+		}
+		if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
+			return open, false, errors.Join(err, d.herdr.ClosePane(ctx, pane.ID))
+		}
+		j.Pane = pane.ID
+	}
+	j.State = store.JobStarting
+	if err := d.jobs.SetJob(ctx, j); err != nil {
+		return open, false, err
+	}
+	return append(open, j), false, nil
+}
+
+// oldestFinished is the index in open of the job that finished first, or -1 when none has.
+func oldestFinished(open []store.Job) int {
+	at := -1
+	for i, o := range open {
+		if o.State == store.JobFinished && (at < 0 || o.EndedAt.Before(open[at].EndedAt)) {
+			at = i
+		}
+	}
+	return at
+}
+
+// documentName is the document's name for a message, or its number when the store cannot say.
+func (d *Dispatcher) documentName(ctx context.Context, id int64) string {
+	doc, err := d.jobs.Document(ctx, id)
+	if err != nil {
+		return fmt.Sprintf("document %d", id)
+	}
+	return doc.Name
+}
