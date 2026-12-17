@@ -196,8 +196,8 @@ docslice picture FILE PAGE [RANGE] -o DIR     # 貼られた画像を、ファ�
 docslice html FILE PAGE [RANGE] --table       # 範囲を表にする（ほかに --boxed、--short、--md）
 docslice html FILE PAGE [RANGE] -o X.html     # 範囲を、見た目ごと HTML に写す
 docslice extract FILE PAGE -o SHEET           # 図形と線のつながり。記録で決まらない所は ? になる
-docslice check FILE DOC.md                    # 文書と資料の違い
-docslice render DOC.md -o DIR                 # 文書と、その中の Mermaid の図を絵にする
+docslice check [FILE] DOC.md                  # 文書と資料の違い。WORK の文書なら FILE は要らない
+docslice render DOC.md [-o DIR]               # 文書と、その中の Mermaid の図を絵にする。WORK/pN の下の文書は -o が無ければ WORK/pN/render へ
 docslice join WORK                            # ページの文書を 1 つにつなぐ
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
@@ -207,7 +207,7 @@ docslice guide deciding|writing               # 形の決め方と書き方の�
 
 隠してある行と列、何も表示しない書式（`;;;`）のセルは、どのコマンドの出力にも出ない。`--hidden` を付けると出る。非表示のシートとスライドは、`pages` に「（非表示）」と出る。
 
-全部の引数は `docslice --help`。
+全部の引数は `docslice --help`。1 つのコマンドだけなら `docslice check --help`。
 
 ## できるもの
 
@@ -219,6 +219,7 @@ docslice guide deciding|writing               # 形の決め方と書き方の�
 | `pN/document.md` | ページ（シート）ごとの文書 |
 | `images/`、`pN/images/` | 文書に置いた画像 |
 | `pN/page.png`、`pages.json` | 元のページの絵と、ページの一覧 |
+| `source.json` | 元の資料の場所 |
 | `pN/document.comments.json`、`.answers.json`、`.questions.json` | コメント、その返事、エージェントからの質問 |
 
 文書には、どこから取った言葉かが、表示に出ないコメントで付く（`<!-- from: p1 B3:F4 -->`）。`check` はこれを使って資料と比べ、画面はこれを使って元の絵の場所を示す。
