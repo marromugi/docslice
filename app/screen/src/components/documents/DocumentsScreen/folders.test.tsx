@@ -39,7 +39,7 @@ const notStarted = JSON.stringify({ state: "none", running: 0, done: 0, failed: 
 type Doc = { id: number; name: string; folder: string };
 
 const listed = (docs: Doc[]) =>
-  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, kept: true, reviewed: false, handed: false, createdAt: "2026-12-15T08:00:00Z" })) });
+  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, kept: true, reviewed: false, createdAt: "2026-12-15T08:00:00Z" })) });
 
 /** Serves the list from docs, and the folder routes by changing docs as the app would; answers what writes says
  * instead when it gives a response for the url. */

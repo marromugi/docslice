@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" };
+const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/doc-1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
 
 /** Stubs fetch with one that answers when the returned function is called. */
 function holdAnswer() {

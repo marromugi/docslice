@@ -7,7 +7,7 @@ import type { NotWrittenProps } from "./type";
 export function NotWritten({ document, progress, left = false }: NotWrittenProps) {
   if (document.file === "") return <Note>The app has no copy of this file. Add it again from the list.</Note>;
   if (left) return <Note>This page is hidden in the file, so it is left out of the document. To have it written too, ask for it in Claude Code by its name or number.</Note>;
-  if (document.handed && progress.state !== "older") {
+  if (progress.handed && progress.state !== "older") {
     return (
       <Note>
         {progress.state === "none"

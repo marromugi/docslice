@@ -12,7 +12,5 @@ export type Document = {
   kept: boolean;
   /** A person marked it reviewed, and has sent no comments on it since. */
   reviewed: boolean;
-  /** The app has handed its work to herdr, and it is not done yet: queued, or in a pane. */
-  handed: boolean;
   createdAt: Date;
 };

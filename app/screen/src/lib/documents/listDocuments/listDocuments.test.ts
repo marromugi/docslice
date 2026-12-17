@@ -4,8 +4,8 @@ import { listDocuments, parseDocuments } from "./listDocuments";
 describe("parseDocuments", () => {
   it("reads the documents the app sends", () => {
     expect(
-      parseDocuments({ documents: [{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", folder: "見積", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }),
-    ).toEqual([{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", folder: "見積", kept: true, reviewed: false, handed: false, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) }]);
+      parseDocuments({ documents: [{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", folder: "見積", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }),
+    ).toEqual([{ id: 3, name: "deck.pptx", file: "/d/deck.pptx", work: "/w/deck", folder: "見積", kept: true, reviewed: false, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) }]);
   });
 
   it("reads an empty list", () => {
@@ -18,20 +18,18 @@ describe("parseDocuments", () => {
     ["no documents field", {}],
     ["documents not an array", { documents: {} }],
     ["an item not an object", { documents: [1] }],
-    ["an id not a number", { documents: [{ id: "3", name: "a", work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["an id JavaScript can't hold exactly", { documents: [{ id: 2 ** 53, name: "a", work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["an id not an integer", { documents: [{ id: 1.5, name: "a", work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a file missing", { documents: [{ id: 3, name: "a", work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a name missing", { documents: [{ id: 3, work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a work not a string", { documents: [{ id: 3, name: "a", work: 1, folder: "", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a folder missing", { documents: [{ id: 3, name: "a", file: "", work: "/w", kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a folder not a string", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: null, kept: true, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["an id not a number", { documents: [{ id: "3", name: "a", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["an id JavaScript can't hold exactly", { documents: [{ id: 2 ** 53, name: "a", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["an id not an integer", { documents: [{ id: 1.5, name: "a", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a file missing", { documents: [{ id: 3, name: "a", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a name missing", { documents: [{ id: 3, work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a work not a string", { documents: [{ id: 3, name: "a", work: 1, folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a folder missing", { documents: [{ id: 3, name: "a", file: "", work: "/w", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a folder not a string", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: null, kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
     ["a kept missing", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a kept not true or false", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: 1, reviewed: false, handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a reviewed not true or false", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: true, reviewed: "no", handed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a handed not true or false", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: true, reviewed: false, handed: "no", createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["no handed", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
-    ["a createdAt that is no date", { documents: [{ id: 3, name: "a", work: "/w", folder: "", kept: true, reviewed: false, handed: false, createdAt: "yesterday" }] }],
+    ["a kept not true or false", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: 1, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a reviewed not true or false", { documents: [{ id: 3, name: "a", file: "", work: "/w", folder: "", kept: true, reviewed: "no", createdAt: "2026-12-11T08:00:00Z" }] }],
+    ["a createdAt that is no date", { documents: [{ id: 3, name: "a", work: "/w", folder: "", kept: true, reviewed: false, createdAt: "yesterday" }] }],
   ])("refuses %s", (_, body) => {
     expect(parseDocuments(body)).toBeUndefined();
   });

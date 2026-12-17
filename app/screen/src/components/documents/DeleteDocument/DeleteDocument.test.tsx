@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const book: Document = { id: 4, name: "book.xlsx", file: "/d/book/book.xlsx", work: "/d/book/work", folder: "", kept: true, reviewed: false, handed: false, createdAt: new Date(0) };
+const book: Document = { id: 4, name: "book.xlsx", file: "/d/book/book.xlsx", work: "/d/book/work", folder: "", kept: true, reviewed: false, createdAt: new Date(0) };
 
 /** Shows the button for document, and stubs fetch with one that answers when answer is called. */
 function show(document: Document) {

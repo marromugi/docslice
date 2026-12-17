@@ -18,8 +18,8 @@ function view() {
 
 function answer(url: string, init: RequestInit): Response {
   const drafts = held.comments.filter((c) => !c.sent).length;
-  const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length };
-  const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, handed: held.handed, createdAt: "2026-12-11T08:00:00Z" };
+  const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length, handed: held.handed };
+  const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, createdAt: "2026-12-11T08:00:00Z" };
   if (init.method === undefined) {
     if (url === "api/documents/7/pages/1") return Response.json({ view: held.written ? view() : null });
     return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: held.hidden, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
