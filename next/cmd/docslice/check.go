@@ -424,7 +424,13 @@ func check(file, doc, only string, filled []string) {
 		if !ok {
 			hi = lo
 		}
-		for n := must(strconv.Atoi(lo)); n <= must(strconv.Atoi(hi)); n++ {
+		from, errFrom := strconv.Atoi(lo)
+		to, errTo := strconv.Atoi(hi)
+		if errFrom != nil || errTo != nil {
+			c, _ := commandNamed("check")
+			fail(c.lacking("page numbers after --pages, as 4 or 1-3, not " + only))
+		}
+		for n := from; n <= to; n++ {
 			wanted[n], own[n] = true, true
 		}
 	}
@@ -550,7 +556,8 @@ var drawnSize = regexp.MustCompile(`<svg[^>]*viewBox="\S+ \S+ (\S+) (\S+)"`)
 // render draws the document, and each Mermaid chart alone, so that they can be held beside the page's picture.
 func render(doc, out string) {
 	if out == "" {
-		fail(fmt.Errorf("render needs -o OUTDIR"))
+		c, _ := commandNamed("render")
+		fail(c.lacking("-o DIR"))
 	}
 	if err := besideDocument(doc, out); err != nil {
 		fail(err)

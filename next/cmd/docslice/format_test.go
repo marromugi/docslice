@@ -25,7 +25,7 @@ func TestFormatAndCheckJoinATableCutByAnEmptyLine(t *testing.T) {
 			t.Errorf("%s said:\n%s", argv[0], r.stdout)
 		}
 	}
-	if r := run(t, "format"); r.code != 1 || !strings.Contains(r.stderr, "too few arguments") {
+	if r := run(t, "format"); r.code != 1 || !strings.Contains(r.stderr, "format needs DOC.md") {
 		t.Errorf("format of nothing: %+v", r)
 	}
 	kept := filepath.Join(t.TempDir(), "page.md")
