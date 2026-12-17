@@ -3,7 +3,7 @@ import type { ProgressState } from "@/hooks/documents/useProgresses";
 import type { Progress } from "@/lib/documents/readProgress";
 import { type Status, statusOf } from "./statusOf";
 
-const written: Progress = { state: "written", pages: 2, written: 2, drafts: 0, waiting: 0, questions: 0 };
+const written: Progress = { state: "written", pages: 2, written: 2, drafts: 0, waiting: 0, questions: 0, handed: false };
 const loaded = (progress: Partial<Progress>): ProgressState => ({ status: "loaded", progress: { ...written, ...progress } });
 
 it.each<[string, boolean, ProgressState, Status]>([

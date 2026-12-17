@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,21 +20,24 @@ import (
 )
 
 // recording is Deliveries that keeps each call made to it, with how many comments on page 1 of the document were sent
-// by then, and answers each with err.
+// by then, and answers each with err, and Uploaded and Sent with queued.
 type recording struct {
-	t     *testing.T
-	err   error
-	mu    sync.Mutex
-	calls []string
+	t      *testing.T
+	err    error
+	queued bool
+	mu     sync.Mutex
+	calls  []string
 }
 
-func (d *recording) Uploaded(_ context.Context, doc store.Document) error {
-	return d.note("uploaded", doc)
+func (d *recording) Uploaded(_ context.Context, doc store.Document) (bool, error) {
+	return d.queued, d.note("uploaded", doc)
 }
 func (d *recording) BeforeSend(_ context.Context, doc store.Document) error {
 	return d.note("before", doc)
 }
-func (d *recording) Sent(_ context.Context, doc store.Document) error { return d.note("sent", doc) }
+func (d *recording) Sent(_ context.Context, doc store.Document) (bool, error) {
+	return d.queued, d.note("sent", doc)
+}
 
 func (d *recording) note(what string, doc store.Document) error {
 	sent := 0
@@ -56,10 +60,12 @@ func (d *recording) said() []string {
 	return slices.Clone(d.calls)
 }
 
-// answered is a status and a body with what differs from run to run taken out.
+// answered is a status, a body with what differs from run to run and whether the work was queued taken out, and
+// whether it was.
 type answered struct {
-	code int
-	body string
+	code   int
+	body   string
+	queued bool
 }
 
 // uploads uploads book.xlsx twice and another.xlsx once to an app told of them by deliveries, and returns the answers.
@@ -76,8 +82,15 @@ func uploads(t *testing.T, deliveries Deliveries) []answered {
 	for _, sent := range []struct{ name, marker string }{{"book.xlsx", "one"}, {"book.xlsx", "two"}, {"another.xlsx", "three"}} {
 		ct, body := form(t, "file", sent.name, workbook(t, sent.marker))
 		w := post(t, h, host, "/"+token+"/api/documents", ct, body)
-		d := decodeAdded(t, w)
-		out = append(out, answered{w.Code, fmt.Sprint(d["id"], d["name"], d["folder"], d["kept"], d["reviewed"])})
+		var a struct {
+			Document map[string]any `json:"document"`
+			Queued   *bool          `json:"queued"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil || a.Queued == nil {
+			t.Fatalf("answer %q has no queued: %v", w.Body.String(), err)
+		}
+		d := a.Document
+		out = append(out, answered{w.Code, fmt.Sprint(d["id"], d["name"], d["folder"], d["kept"], d["reviewed"]), *a.Queued})
 	}
 	return out
 }
@@ -91,7 +104,14 @@ func sends(t *testing.T, deliveries Deliveries) []answered {
 	var out []answered
 	send := func() {
 		r := call(t, h, http.MethodPost, host, "/"+token+"/api/documents/7/send", "")
-		out = append(out, answered{r.Code, r.Body.String()})
+		var a struct {
+			Sent   *int  `json:"sent"`
+			Queued *bool `json:"queued"`
+		}
+		if err := json.Unmarshal(r.Body.Bytes(), &a); err != nil || a.Sent == nil || a.Queued == nil {
+			t.Fatalf("answer %q has no sent or queued: %v", r.Body.String(), err)
+		}
+		out = append(out, answered{r.Code, fmt.Sprint("sent ", *a.Sent), *a.Queued})
 	}
 	send()
 	var page struct{ View *review.View }
@@ -123,19 +143,42 @@ func TestCommentsAreHandedOnAroundTheirSending(t *testing.T) {
 	}
 }
 
-func TestHandingOnChangesNoAnswer(t *testing.T) {
+// queuedOnly is answers with queued set wherever Deliveries were told, as a Deliveries that queues every call answers.
+func queuedOnly(none []answered, told []bool) []answered {
+	out := slices.Clone(none)
+	for i := range out {
+		out[i].queued = told[i]
+	}
+	return out
+}
+
+func TestTheAnswerSaysWhetherTheWorkWasQueued(t *testing.T) {
 	var logged bytes.Buffer
 	was := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(was) })
-	failing := &recording{t: t, err: errors.New("herdr is down")}
-	for name, run := range map[string]func(*testing.T, Deliveries) []answered{"upload": uploads, "send": sends} {
-		none := run(t, nil)
-		if told := run(t, &recording{t: t}); !slices.Equal(told, none) {
-			t.Errorf("%s: answers %v with deliveries, %v without", name, told, none)
+	failing := &recording{t: t, err: errors.New("herdr is down"), queued: true}
+	for name, c := range map[string]struct {
+		run  func(*testing.T, Deliveries) []answered
+		told []bool // which answers follow a call that queues
+	}{
+		"upload": {uploads, []bool{true, false, true}},
+		"send":   {sends, []bool{false, true}},
+	} {
+		none := c.run(t, nil)
+		for _, a := range none {
+			if a.queued {
+				t.Errorf("%s: answers %v without deliveries, want nothing queued", name, none)
+			}
 		}
-		if failed := run(t, failing); !slices.Equal(failed, none) {
-			t.Errorf("%s: answers %v with failing deliveries, %v without", name, failed, none)
+		if got := c.run(t, &recording{t: t}); !slices.Equal(got, none) {
+			t.Errorf("%s: answers %v with deliveries that queue nothing, %v without", name, got, none)
+		}
+		if got, want := c.run(t, &recording{t: t, queued: true}), queuedOnly(none, c.told); !slices.Equal(got, want) {
+			t.Errorf("%s: answers %v with deliveries that queue, want %v", name, got, want)
+		}
+		if got := c.run(t, failing); !slices.Equal(got, none) {
+			t.Errorf("%s: answers %v with failing deliveries, %v without", name, got, none)
 		}
 	}
 	if n := strings.Count(logged.String(), "herdr is down"); n != len(failing.said()) {
@@ -167,5 +210,23 @@ func TestCommentsSentAreHandedOnWhenTheReviewedMarkStays(t *testing.T) {
 	}
 	if got, want := d.said(), []string{"before book.xlsx sent=0", "sent book.xlsx sent=1"}; !slices.Equal(got, want) {
 		t.Errorf("calls %q, want %q", got, want)
+	}
+}
+
+func TestProgressSaysWhetherTheSlicingIsHanded(t *testing.T) {
+	_, w := withWork(t)
+	h := handler(documents{docs: []store.Document{{ID: 7, Name: "book.xlsx", Work: string(w), Handed: true}, {ID: 8, Name: "other.xlsx", Work: string(w)}}})
+	for _, c := range []struct {
+		id   string
+		want bool
+	}{{"7", true}, {"8", false}} {
+		var p struct{ Handed *bool }
+		if code := ask(t, h, "GET", "/api/documents/"+c.id+"/progress", "", &p); code != http.StatusOK || p.Handed == nil || *p.Handed != c.want {
+			t.Errorf("progress of %s: status %d, handed %v; want 200, %v", c.id, code, p.Handed, c.want)
+		}
+		var one struct{ Progress struct{ Handed *bool } }
+		if code := ask(t, h, "GET", "/api/documents/"+c.id, "", &one); code != http.StatusOK || one.Progress.Handed == nil || *one.Progress.Handed != c.want {
+			t.Errorf("document %s: status %d, progress handed %v; want 200, %v", c.id, code, one.Progress.Handed, c.want)
+		}
 	}
 }

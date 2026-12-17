@@ -13,6 +13,8 @@ export type Progress = {
   waiting: number;
   /** Questions the person has sent no answer to. */
   questions: number;
+  /** Its slicing is handed to herdr and not done yet. */
+  handed: boolean;
 };
 
 /** Why a document's progress couldn't be had. `missing`: the app holds no such document. */

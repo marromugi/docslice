@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { sendComments } from "@/lib/documents/sendComments";
+import { type Sent, sendComments } from "@/lib/documents/sendComments";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 
 export type Sending = {
   busy: boolean;
-  /** How many comments the last send sent, until it is closed. */
-  sent: number | null;
+  /** What the last send sent, until it is closed. */
+  sent: Sent | null;
   /** Why the last send failed, in words for people. */
   problem: string | null;
   send: () => void;

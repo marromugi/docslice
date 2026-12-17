@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -12,7 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const notStarted = JSON.stringify({ state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0 });
+const notStarted = JSON.stringify({ state: "none", pages: 0, written: 0, drafts: 0, waiting: 0, questions: 0, handed: false });
 
 /** Answers api/documents with body and each document's progress as not started, and rejects a request aborted before
  * it is answered, as fetch does. */
@@ -36,6 +36,33 @@ function renderApp() {
     </StrictMode>,
   );
 }
+
+it("says a document whose slicing is handed to herdr was sent there, with no line to copy, until it is not", async () => {
+  let handed = true;
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url === "api/documents") {
+      return Promise.resolve(
+        Response.json({
+          documents: [
+            { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" },
+            { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" },
+          ],
+        }),
+      );
+    }
+    return Promise.resolve(new Response(url === "api/documents/2/progress" ? JSON.stringify({ ...JSON.parse(notStarted), handed }) : notStarted));
+  });
+  renderApp();
+  const deck = () => documentRows()[0];
+  await waitFor(() => {
+    expect(deck()?.textContent).toContain("Sent to herdr.");
+  });
+  expect(within(deck() ?? document.body).queryByRole("button", { name: "Copy" })).toBeNull();
+  expect(within(documentRows()[1] ?? document.body).getByRole("button", { name: "Copy" }).getAttribute("title")).toBe("/docslice:slice /d/1/book.xlsx /d/1/work");
+  handed = false;
+  expect((await within(deck() ?? document.body).findByRole("button", { name: "Copy" }, { timeout: 3000 })).getAttribute("title")).toBe("/docslice:slice /d/2/deck.pptx /d/2/work");
+  expect(deck()?.textContent).not.toContain("Sent to herdr.");
+});
 
 it("says it is loading, then that there are no documents", async () => {
   serve('{"documents":[]}');
@@ -109,7 +136,7 @@ it("lists the document added once the upload is done", async () => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       listed = [added];
-      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+      return Promise.resolve(new Response(JSON.stringify({ document: added, queued: false }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return Promise.resolve(new Response(JSON.stringify({ documents: listed })));
@@ -127,7 +154,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
-      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+      return Promise.resolve(new Response(JSON.stringify({ document: added, queued: false }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return new Promise<Response>((resolve) => answers.push(resolve));

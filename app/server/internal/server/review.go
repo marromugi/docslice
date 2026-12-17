@@ -35,6 +35,7 @@ type progress struct {
 	Drafts    int    `json:"drafts"`    // comments the person has not sent
 	Waiting   int    `json:"waiting"`   // comments sent that nothing was done about yet
 	Questions int    `json:"questions"` // what the person is asked and has sent no answer to
+	Handed    bool   `json:"handed"`    // its slicing is handed to herdr and not done yet
 }
 
 type pageItem struct {
@@ -101,7 +102,7 @@ func titleOf(text string) string {
 
 // standing reads what WORK holds of each page, and where the whole stands.
 func standing(doc store.Document) ([]pageItem, progress, error) {
-	out, p := []pageItem{}, progress{State: stateNone}
+	out, p := []pageItem{}, progress{State: stateNone, Handed: doc.Handed}
 	root, err := os.OpenRoot(doc.Work)
 	if err != nil {
 		return nil, p, err
@@ -314,7 +315,8 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 	onePage(w, r, from)
 }
 
-// sendComments closes the comments written of the document, for the agent to act on, and answers how many there were.
+// sendComments closes the comments written of the document, for the agent to act on, and answers how many there were
+// and whether their answering was queued for an agent.
 // Comments sent take off the document's reviewed mark: what they ask for is yet to be reviewed.
 func sendComments(w http.ResponseWriter, r *http.Request, from Documents, reviews Reviews, deliveries Deliveries) {
 	doc, ok := documentNamed(w, r, from)
@@ -332,9 +334,11 @@ func sendComments(w http.ResponseWriter, r *http.Request, from Documents, review
 		http.Error(w, "the comments could not be written into the WORK folder", http.StatusInternalServerError)
 		return
 	}
+	queued := false
 	if n > 0 {
-		if err := deliveries.Sent(r.Context(), doc); err != nil {
+		if queued, err = deliveries.Sent(r.Context(), doc); err != nil {
 			log.Printf("document %d: hand the sent comments on: %v", doc.ID, err)
+			queued = false
 		}
 	}
 	if n > 0 && doc.Reviewed {
@@ -345,8 +349,9 @@ func sendComments(w http.ResponseWriter, r *http.Request, from Documents, review
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Sent int `json:"sent"`
-	}{n}, "how many comments were sent")
+		Sent   int  `json:"sent"`
+		Queued bool `json:"queued"`
+	}{n, queued}, "how many comments were sent")
 }
 
 // fileKinds are the files of a page's folder the screen loads: pictures, and a part of the page as HTML.

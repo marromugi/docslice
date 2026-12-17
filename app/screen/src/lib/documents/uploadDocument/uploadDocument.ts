@@ -36,6 +36,6 @@ export async function uploadDocument(file: File, folder: string): Promise<Upload
     throw error;
   }
   const document = isRecord(answer) ? parseDocument(answer.document) : undefined;
-  if (document === undefined) return { ok: false, failure: "malformed" };
-  return { ok: true, document, created: response.status === 201 };
+  if (document === undefined || !isRecord(answer) || typeof answer.queued !== "boolean") return { ok: false, failure: "malformed" };
+  return { ok: true, document, created: response.status === 201, queued: answer.queued };
 }

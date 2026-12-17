@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Progress } from "@/lib/documents/readProgress";
 import { whyNotReviewed } from "./whyNotReviewed";
 
-const written: Progress = { state: "written", pages: 2, written: 2, drafts: 0, waiting: 0, questions: 0 };
+const written: Progress = { state: "written", pages: 2, written: 2, drafts: 0, waiting: 0, questions: 0, handed: false };
 
 it("lets a written document with nothing open be marked", () => {
   expect(whyNotReviewed(written)).toBeNull();

@@ -27,7 +27,7 @@ export function useUpload(folder: string, onAdded: () => void): { state: UploadS
             setState({ status: "failed", name: file.name, failure: result.failure });
             return;
           }
-          setState({ status: "added", document: result.document, created: result.created });
+          setState({ status: "added", document: result.document, created: result.created, queued: result.queued });
           onAdded();
         },
         (error: unknown) => {

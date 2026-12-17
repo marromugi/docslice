@@ -73,7 +73,7 @@ function serve(docs: Doc[], writes: (url: string, init?: RequestInit) => Respons
       const folder = init.body instanceof FormData ? init.body.get("folder") : undefined;
       const added = { id: Math.max(0, ...docs.map((d) => d.id)) + 1, name: "new.xlsx", folder: typeof folder === "string" ? folder : "" };
       docs.unshift(added);
-      return Promise.resolve(new Response(listed([added]).replace('"documents":[', '"document":').replace(/]}$/, "}"), { status: 201 }));
+      return Promise.resolve(new Response(listed([added]).replace('"documents":[', '"document":').replace(/]}$/, ",\"queued\":false}"), { status: 201 }));
     }
     if (url === "api/documents") return Promise.resolve(new Response(listed(docs)));
     return Promise.resolve(new Response(notStarted));
@@ -192,7 +192,7 @@ it("files a document added on a folder's page in that folder", async () => {
 it("says a file wasn't added when the folder holds one of its name", async () => {
   serve([{ id: 1, name: "a.xlsx", folder: "x" }], (url, init) =>
     url === "api/documents" && init?.method === "POST"
-      ? new Response(listed([{ id: 1, name: "a.xlsx", folder: "x" }]).replace('"documents":[', '"document":').replace(/]}$/, "}"))
+      ? new Response(listed([{ id: 1, name: "a.xlsx", folder: "x" }]).replace('"documents":[', '"document":').replace(/]}$/, ",\"queued\":false}"))
       : undefined,
   );
   open("/TOKEN/folder?name=x");

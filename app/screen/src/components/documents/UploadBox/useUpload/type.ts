@@ -5,6 +5,6 @@ import type { UploadFailure } from "@/lib/documents/uploadDocument";
 export type UploadState =
   | { status: "idle" }
   | { status: "uploading"; name: string }
-  | { status: "added"; document: Document; created: boolean }
+  | { status: "added"; document: Document; created: boolean; queued: boolean }
   | { status: "failed"; name: string; failure: UploadFailure }
   | { status: "several" };

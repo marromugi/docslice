@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { badgeOf } from "./badgeOf";
 
-const written = { state: "written", pages: 4, written: 4, drafts: 0, waiting: 0, questions: 0 } as const;
+const written = { state: "written", pages: 4, written: 4, drafts: 0, waiting: 0, questions: 0, handed: false } as const;
 
 it.each([
   [{ ...written, state: "none" as const }, "neutral", "Not started"],

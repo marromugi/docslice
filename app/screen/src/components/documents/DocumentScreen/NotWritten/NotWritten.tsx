@@ -7,6 +7,15 @@ import type { NotWrittenProps } from "./type";
 export function NotWritten({ document, progress, left = false }: NotWrittenProps) {
   if (document.file === "") return <Note>The app has no copy of this file. Add it again from the list.</Note>;
   if (left) return <Note>This page is hidden in the file, so it is left out of the document. To have it written too, ask for it in Claude Code by its name or number.</Note>;
+  if (progress.handed && progress.state !== "older") {
+    return (
+      <Note>
+        {progress.state === "none"
+          ? "Nothing is written yet. It was sent to herdr, where Claude Code slices it; its pages show here as they are written."
+          : "This page isn't written yet. The document was sent to herdr, where Claude Code slices it; the page shows here as soon as it is written."}
+      </Note>
+    );
+  }
   const why =
     progress.state === "older"
       ? "This document was made by an earlier version of docslice, which this page can't show. Its files are still in its WORK folder. To write it again, paste this line into Claude Code:"
