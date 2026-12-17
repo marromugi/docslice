@@ -515,6 +515,7 @@ func (v *view) markdown() string {
 			texts[i], taken[i] = map[int]string{}, map[int]bool{}
 		}
 		width, merged := 0, []string{}
+		looks, painted := []string{}, map[string][]string{}
 		for i, row := range grid {
 			k := 0
 			for _, t := range row {
@@ -525,6 +526,16 @@ func (v *view) markdown() string {
 					for c := k; c < k+t.cols; c++ {
 						taken[r][c] = true
 					}
+				}
+				if look := colored(t.look.Fill, t.look.Color); look != "" {
+					at := "「" + strings.ReplaceAll(strings.TrimSpace(t.text), "\n", "") + "」"
+					if v.page.Cells != nil {
+						at = sheetfacts.RangeName(t.at)
+					}
+					if painted[look] == nil {
+						looks = append(looks, look)
+					}
+					painted[look] = append(painted[look], at)
 				}
 				if said := strings.TrimSpace(t.html()); said != "" {
 					texts[i][k], used[k] = strings.ReplaceAll(said, "|", `\|`), true
@@ -542,6 +553,13 @@ func (v *view) markdown() string {
 		}
 		if len(merged) > 0 {
 			fmt.Fprintf(&b, "<!-- Markdown の表では結合が消える。文字が左上だけに入り、掛かる範囲が分からなくなったセル: %s -->\n", strings.Join(merged, ", "))
+		}
+		if len(looks) > 0 {
+			said := make([]string, len(looks))
+			for i, look := range looks {
+				said[i] = look + " " + strings.Join(painted[look], ", ")
+			}
+			fmt.Fprintf(&b, "<!-- Markdown の表では色が消える。色の付いていたセル: %s -->\n", strings.Join(said, " / "))
 		}
 		b.WriteString("\n")
 		n := 0

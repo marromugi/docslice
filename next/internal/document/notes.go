@@ -18,8 +18,9 @@ var (
 
 // Notes is a document's footnotes as a viewer of Markdown takes them: what is left once they are taken out, with each
 // mark drawn as its number; the notes under their names, in the order of their first marks; and the names that do not
-// meet, a mark without a note, a note without a mark, and a mark where none is read: HTML, code, and a chart outside the
-// quotes of a name, where it breaks the chart.
+// meet, a mark without a note, a note without a mark, and a mark where none is read: code, and a chart outside the
+// quotes of a name, where it breaks the chart. A mark in HTML is drawn as its number like any other; a note is not said
+// there.
 type Notes struct {
 	Body                 string
 	Names                []string
@@ -63,7 +64,7 @@ func ReadNotes(text string) Notes {
 		if blank && name != "" {
 			n.Said[name] += "\n"
 		}
-		body, raw = append(body, l), append(raw, code || html || Fence.MatchString(l))
+		body, raw = append(body, l), append(raw, code || Fence.MatchString(l))
 	}
 	seen := map[string]int{}
 	for i, l := range body {

@@ -113,3 +113,19 @@ func TestEachRuledBoxIsOneCell(t *testing.T) {
 		t.Errorf("not one cell:\n%s", got)
 	}
 }
+
+// A fill the Markdown table cannot hold is told by the cells it was on, an empty one too.
+func TestMarkdownTellsTheColorsItLoses(t *testing.T) {
+	v := sheetWithBoxes()
+	c := v.page.Cells
+	c.Looks.Set(model.Cell{Row: 2, Col: 1}, model.Look{Fill: "#FFCCFF"})
+	c.Looks.Set(model.Cell{Row: 2, Col: 3}, model.Look{Fill: "#FFCCFF"})
+	c.Looks.Set(model.Cell{Row: 2, Col: 0}, model.Look{Fill: "#FFC000", Color: "#FF0000"})
+	got := v.markdown()
+	if !strings.Contains(got, "色の付いていたセル: background:#FFC000;color:#FF0000 A3 / background:#FFCCFF B3, D3 -->") {
+		t.Errorf("got\n%s", got)
+	}
+	if plain := sheetWithBoxes().markdown(); strings.Contains(plain, "色の付いていた") {
+		t.Errorf("colors are told of a table without any:\n%s", plain)
+	}
+}

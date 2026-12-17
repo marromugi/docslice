@@ -523,7 +523,7 @@ func check(file, doc, only string, filled []string) {
 	if len(noted.Missing)+len(noted.Idle)+len(noted.Stray) > 0 {
 		section("注釈の番号だけあって、言葉が無い", noted.Missing)
 		section("注釈の言葉だけあって、本文に番号が無い（表示されない）", noted.Idle)
-		section("HTML の中か、Mermaid の \"…\" の外にあって、注釈にならない番号", noted.Stray)
+		section("コードの中か、Mermaid の \"…\" の外にあって、注釈にならない番号", noted.Stray)
 	}
 	section("文書に置かれていない、資料に貼られた画像", unplaced(text+shownIn(doc, text), b, asked))
 	if len(unread) > 0 {
