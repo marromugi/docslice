@@ -38,6 +38,21 @@ type Reviews interface {
 	SetReviewed(ctx context.Context, id int64, reviewed bool) (store.Document, error)
 }
 
+// Deliveries hands a document's work on to agents: a document uploaded anew, and the comments sent on one. BeforeSend
+// comes before the comments are written into the WORK folder, and Sent after, once at least one was sent.
+type Deliveries interface {
+	Uploaded(ctx context.Context, d store.Document) error
+	BeforeSend(ctx context.Context, d store.Document) error
+	Sent(ctx context.Context, d store.Document) error
+}
+
+// noDeliveries hands nothing on.
+type noDeliveries struct{}
+
+func (noDeliveries) Uploaded(context.Context, store.Document) error   { return nil }
+func (noDeliveries) BeforeSend(context.Context, store.Document) error { return nil }
+func (noDeliveries) Sent(context.Context, store.Document) error       { return nil }
+
 // Config is what a Handler needs.
 type Config struct {
 	// Host is the exact Host header a request must carry: the address the app listens on, such as 127.0.0.1:52817.
@@ -49,6 +64,8 @@ type Config struct {
 	Uploads   Uploads
 	Folders   Folders
 	Reviews   Reviews
+	// Deliveries, when set, is told of uploads and sent comments. Its failures are logged and change no answer.
+	Deliveries Deliveries
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -61,9 +78,13 @@ func New(c Config) http.Handler {
 	// Every route sits under /Token/, and the guard below lets through only paths that still start with /Token/ once
 	// cleaned, so the mux's own redirects (cleaning a path, adding a trailing slash) stay under it.
 	prefix := "/" + c.Token
+	deliveries := c.Deliveries
+	if deliveries == nil {
+		deliveries = noDeliveries{}
+	}
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { listDocuments(w, r, c.Documents) })
-	routes.HandleFunc("POST "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { addDocument(w, r, c.Uploads) })
+	routes.HandleFunc("POST "+prefix+"/api/documents", func(w http.ResponseWriter, r *http.Request) { addDocument(w, r, c.Uploads, deliveries) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/progress", func(w http.ResponseWriter, r *http.Request) {
 		documentProgress(w, r, c.Documents)
 	})
@@ -73,7 +94,7 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/comments", func(w http.ResponseWriter, r *http.Request) {
 		putComments(w, r, c.Documents)
 	})
-	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents, c.Reviews) })
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents, c.Reviews, deliveries) })
 	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
 		setReviewed(w, r, c.Reviews)
 	})
@@ -221,7 +242,8 @@ const maxNameBytes = 4096
 // part named "name" before it, or else the part's filename: browsers percent-encode '"', CR and LF in a filename,
 // and a text part carries the name as it is. A part named "folder" before the file names the folder to file it in, none
 // when it is missing. It answers 201 with the document made, or 200 with the one of that name already in the folder.
-func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
+// Only a document made is handed on.
+func addDocument(w http.ResponseWriter, r *http.Request, to Uploads, deliveries Deliveries) {
 	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxSize+multipartSlack)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -282,6 +304,8 @@ func addDocument(w http.ResponseWriter, r *http.Request, to Uploads) {
 	status := http.StatusCreated
 	if !created {
 		status = http.StatusOK
+	} else if err := deliveries.Uploaded(r.Context(), doc); err != nil {
+		log.Printf("document %d: hand the upload on: %v", doc.ID, err)
 	}
 	writeJSON(w, status, struct {
 		Document document `json:"document"`
