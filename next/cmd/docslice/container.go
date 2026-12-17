@@ -144,7 +144,7 @@ func inContainer(command string, argv []string, a said) int {
 // reads are the files and folders a command line names to read.
 func (s said) reads() []string {
 	var out []string
-	for _, p := range append(slices.Clone(s.places), s.filled...) {
+	for _, p := range slices.Concat(s.places, s.filled, s.also) {
 		if _, err := os.Stat(p); err == nil {
 			out = append(out, p)
 		}
@@ -162,8 +162,10 @@ func (s said) writes(command string) []string {
 		return []string{folderOf(to)}
 	case command == "join" && len(s.places) > 0:
 		return []string{s.places[0]}
-	case (command == "answer" || command == "ask") && len(s.places) > 0:
+	case (command == "answer" || command == "ask" || command == "format") && len(s.places) > 0:
 		return []string{folderOf(s.places[0])}
+	case command == "check" && len(s.places) > 1:
+		return []string{folderOf(s.places[1])}
 	}
 	return nil
 }

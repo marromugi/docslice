@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/marromugi/docslice/internal/review"
 )
 
 // The cache the container is told of is one it has, also when its path outside goes through a link.
@@ -58,10 +60,15 @@ func TestTheContainerWritesWhereItIsToldTo(t *testing.T) {
 	if err := os.Chmod(fake, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := review.Work(work).KeepSource(file); err != nil { // check takes FILE from here when given DOC.md alone
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ argv, want []string }{
 		{[]string{"pages", file, "-o", work}, []string{from + ":ro", work + ":rw"}},
 		{[]string{"screenshot", file, "1", "-o", filepath.Join(page, "a.png")}, []string{from + ":ro", page + ":rw"}},
-		{[]string{"check", file, doc}, []string{from + ":ro", page + ":ro"}},
+		{[]string{"check", file, doc}, []string{from + ":ro", page + ":rw"}},
+		{[]string{"check", doc}, []string{from + ":ro", page + ":rw"}},
+		{[]string{"format", doc}, []string{page + ":rw"}},
 		{[]string{"answer", doc, "1", "done"}, []string{page + ":rw"}},
 		{[]string{"ask", doc, "0", "?"}, []string{page + ":rw"}},
 		{[]string{"comments", work}, []string{work + ":ro"}},
