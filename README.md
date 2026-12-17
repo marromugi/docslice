@@ -72,7 +72,7 @@ docker build -t docslice .
 export DOCSLICE_IMAGE=docslice
 ```
 
-`DOCSLICE_IMAGE` を立てておくと、`docslice` のどのコマンドも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
+`DOCSLICE_IMAGE` を立てておくと、`docslice` のコマンドは（`rules` と `guide` のほかは）どれも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
 
 コンテナの中に Microsoft Office は無い。`DOCSLICE_OFFICE=microsoft` も `DOCSLICE_DRAW=microsoft` も中へ渡り、中で Mac でしか使えないと断られる。
 
@@ -112,13 +112,13 @@ herdr --session docslice
 
 ### ペインが止まった時
 
-ペインが許可の確認などで人の答えを待つと、アプリは herdr の通知で「docslice is waiting on you」と知らせる。知らせるのは 1 つの仕事につき 1 度だけで、アプリは代わりに答えない。そのペインに人が答えれば、続きが動く。答えを待っている間も、そのペインは同時に開くペインの数に入る。
+ペインが許可の確認などで人の答えを待つと、アプリは herdr の通知で「docslice is waiting on you」と知らせる。知らせるのは 1 つの仕事につき 1 度だけで、アプリは代わりに答えない。そのペインに人が答えれば、続きが動く。答えを待っている間も、そのペインは同時に開くペインの数に入る。herdr の通知は、herdr の設定（`~/.config/herdr/config.toml`）の `[ui.toast]` の `delivery` が `off`（既定）だと出ないので、`off` 以外にしておく。
 
-ペインが終わる前に消えた時（ペインを閉じた時や、herdr を起動し直した時）は「docslice lost a pane」、Claude Code を起動できなかった時は「docslice could not start Claude Code」と知らせる。どちらも、その仕事はもう始めない。
+ペインが終わる前に消えた時（ペインを閉じた時など）は「docslice lost a pane」、Claude Code を起動できなかった時は「docslice could not start Claude Code」と知らせる。どちらも、その仕事はやり直さない。
 
 ### コンテナで動かす
 
-ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こした時のもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、`DOCSLICE_IMAGE` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。podman なら `"DOCSLICE_CONTAINER": "podman"` も足す。
+ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こしたシェルのもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、`DOCSLICE_IMAGE` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。podman なら `"DOCSLICE_CONTAINER": "podman"` も足す。
 
 ```json
 {
@@ -132,7 +132,7 @@ Claude Code はこの `env` を、そのフォルダを信頼してから使う�
 
 ### `DOCSLICE.md` の置き場所
 
-ペインはデータベースのフォルダで動くので、`DOCSLICE.md` はそこ（既定で `~/.docslice/DOCSLICE.md`）か、その上のフォルダに置く。そこから上へ探して、いちばん近い 1 つだけが読まれる。いちばん近いものが空なら、決まりは無いことになり、その上のものも読まれない。
+ペインはデータベースのフォルダで動くので、`DOCSLICE.md`（[毎回守らせたい決まり](#毎回守らせたい決まり)）は、そこ（既定で `~/.docslice/DOCSLICE.md`）か、その上のフォルダに置く。
 
 ## Claude Code のプラグインとして使う
 
@@ -169,7 +169,7 @@ claude plugin update docslice@docslice
 
 ### 毎回守らせたい決まり
 
-毎回守らせたいこと（「付箋は文書に入れない」「ロゴは除く」など）は、`DOCSLICE.md` に書いておく。置き場所は、Claude Code を開いているフォルダか、その上のフォルダ。いちばん近い 1 つが読まれる。見せ方について手引きと食い違う時は、決まりに従う。資料に無い言葉を書かないことは、決まりでは変わらない。
+毎回守らせたいこと（「付箋は文書に入れない」「ロゴは除く」など）は、`DOCSLICE.md` に書いておく。置き場所は、Claude Code を開いているフォルダか、その上のフォルダ。いちばん近い 1 つが読まれる。いちばん近いものが空なら、決まりは無いことになり、その上のものも読まれない。見せ方について手引きと食い違う時は、決まりに従う。資料に無い言葉を書かないことは、決まりでは変わらない。
 
 ### 作業の流れ
 
