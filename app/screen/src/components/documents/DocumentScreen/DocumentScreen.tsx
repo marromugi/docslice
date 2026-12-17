@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { type CSSProperties, useCallback } from "react";
+import { type CSSProperties, useCallback, useState } from "react";
 import { Note } from "@/components/ui/Note";
 import { useRoute } from "@/hooks/common/useRoute";
 import { usePolled } from "@/hooks/documents/usePolled";
@@ -22,6 +22,7 @@ import { useReviewedMark } from "./useReviewedMark";
 import { useSending } from "./useSending";
 import { WidthHandle } from "./WidthHandle";
 import { WrittenPane } from "./WrittenPane";
+import type { Shown } from "./WrittenPane/type";
 
 /** One document: its pages on the left, the page as it looks in the file in the middle, and what was written of it on
  * the right, to comment on. Narrower windows put what was written under the page. */
@@ -33,6 +34,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const sending = useSending(id, review.unfinished);
   const reviewed = useReviewedMark(shown, change);
   const width = useDocumentWidth();
+  const [tab, setTab] = useState<Shown>("preview");
   const files = useCallback((path: string) => pageFileUrl(id, page, path), [id, page]);
 
   const progress: ProgressState = failure !== null ? { status: "failed", failure } : shown === undefined ? { status: "loading" } : { status: "loaded", progress: shown.progress };
@@ -90,7 +92,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           </div>
           <div className="relative min-h-0 min-w-0">
             <WidthHandle width={width.width} {...width.handle} />
-            <WrittenPane key={page} files={files}>
+            <WrittenPane key={page} files={files} shown={tab} onShow={setTab}>
               <NotWritten document={shown.document} progress={shown.progress} left={summary?.hidden === true && !summary.written} />
             </WrittenPane>
           </div>
