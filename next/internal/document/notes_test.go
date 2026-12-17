@@ -37,3 +37,13 @@ func TestNamesOfNotesAreNotTheDocumentsWords(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestATableInHTMLHoldsNotesInItsCells(t *testing.T) {
+	n := ReadNotes("<table>\n<tr><td>0千円[^a]</td><td>[^b]</td></tr>\n</table>\n\n[^a]: 全選抜学生に使用可能\n[^b]: 空のセル\n")
+	if !strings.Contains(n.Body, "<td>0千円<sup>[1]</sup></td><td><sup>[2]</sup></td>") || len(n.Stray)+len(n.Missing)+len(n.Idle) > 0 {
+		t.Errorf("body %s, stray %v, missing %v, idle %v", n.Body, n.Stray, n.Missing, n.Idle)
+	}
+	if n.Said["a"] != "全選抜学生に使用可能" {
+		t.Errorf("notes %q", n.Said)
+	}
+}
