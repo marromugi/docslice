@@ -91,6 +91,47 @@ func TestFlagDefaults(t *testing.T) {
 	}
 }
 
+func TestPanesFromEnv(t *testing.T) {
+	for _, c := range []struct {
+		env   string
+		args  []string
+		panes int
+		ok    bool
+	}{
+		{"", nil, 10, true},
+		{"4", nil, 4, true},
+		{"4", []string{"-panes", "2"}, 2, true},
+		{"x", []string{"-panes", "2"}, 2, true},
+		{"1", nil, 1, true},
+		{"0", nil, 0, false},
+		{"-3", nil, 0, false},
+		{"2.5", nil, 0, false},
+		{"x", nil, 0, false},
+		{" 4", nil, 0, false},
+	} {
+		t.Setenv("DOCSLICE_PANES", c.env)
+		fs := flag.NewFlagSet("docslice-app", flag.ContinueOnError)
+		_, o := defineFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		err := o.panesFromEnv(fs)
+		if (err == nil) != c.ok {
+			t.Errorf("DOCSLICE_PANES=%q %q: %v, want ok %v", c.env, c.args, err, c.ok)
+			continue
+		}
+		if err != nil {
+			if !strings.Contains(err.Error(), "DOCSLICE_PANES is '"+c.env+"'") {
+				t.Errorf("DOCSLICE_PANES=%q: %q doesn't name the variable and its value", c.env, err)
+			}
+			continue
+		}
+		if o.panes != c.panes {
+			t.Errorf("DOCSLICE_PANES=%q %q: %d panes, want %d", c.env, c.args, o.panes, c.panes)
+		}
+	}
+}
+
 func openTestStore(t *testing.T, dbPath string) *store.Store {
 	t.Helper()
 	st, err := store.Open(context.Background(), dbPath)

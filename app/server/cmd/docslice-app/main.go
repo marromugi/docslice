@@ -5,8 +5,8 @@
 // the database.
 //
 // A document uploaded on the screen, and the comments sent on one, are handed to fresh Claude Code panes in herdr's named
-// session given by -herdr-session, at most -panes at once, each closed -close-after after it finishes. Only one app per
-// database does this; another one on the same database, and any while herdr is not running, leaves it to the person.
+// session given by -herdr-session, at most -panes at once (else $DOCSLICE_PANES, else 10), each closed -close-after
+// after it finishes. Only one app per database does this; another one on the same database, and any while herdr is not running, leaves it to the person.
 //
 // With add it only records FILE and the WORK folder its documents are written in, both left where they are, whether or not the app
 // is running.
@@ -29,6 +29,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -61,6 +62,10 @@ func main() {
 		}
 		return
 	}
+	if err := opts.panesFromEnv(flag.CommandLine); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
 	files, err := screen.Files()
 	if err != nil {
 		log.Print(err)
@@ -90,11 +95,27 @@ func (o options) check() error {
 	return nil
 }
 
+// panesFromEnv sets o.panes from $DOCSLICE_PANES when -panes was not given on fs and the variable is not empty.
+func (o *options) panesFromEnv(fs *flag.FlagSet) error {
+	said := os.Getenv("DOCSLICE_PANES")
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "panes" })
+	if said == "" || given {
+		return nil
+	}
+	n, err := strconv.Atoi(said)
+	if err != nil || n < 1 {
+		return fmt.Errorf("DOCSLICE_PANES is '%s'; give a whole number, 1 or more", said)
+	}
+	o.panes = n
+	return nil
+}
+
 // defineFlags defines the app's flags on fs and returns where their values go.
 func defineFlags(fs *flag.FlagSet) (dbPath *string, o *options) {
 	o = &options{}
 	dbPath = fs.String("db", "", "the database file (default: ~/.docslice/app.db)")
-	fs.IntVar(&o.panes, "panes", 10, "the most Claude Code panes open in herdr at once")
+	fs.IntVar(&o.panes, "panes", 10, "the most Claude Code panes open in herdr at once (when not given, $DOCSLICE_PANES)")
 	fs.DurationVar(&o.closeAfter, "close-after", 10*time.Minute, "how long a finished pane waits before it is closed")
 	fs.StringVar(&o.herdrSession, "herdr-session", "docslice", "herdr's named session the panes open in")
 	return dbPath, o
