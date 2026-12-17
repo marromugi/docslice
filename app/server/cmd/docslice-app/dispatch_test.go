@@ -171,6 +171,35 @@ func TestASecondAppOnTheDatabaseRunsNoDispatcher(t *testing.T) {
 	stopThird()
 }
 
+// The app that hands the database's work to herdr says so, naming herdr's session; another one on the database doesn't.
+func TestTheAppThatHandsWorkToHerdrSaysSo(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "app.db")
+	o := defaults(t)
+	o.herdrSession = "s"
+	first, stopFirst, err := startDispatcher(ctx, dbPath, o, openTestStore(t, dbPath))
+	if err != nil || first == nil {
+		t.Fatalf("first app: %v, %v; want a dispatcher", first, err)
+	}
+	defer stopFirst()
+	const says = "to herdr's session s whenever herdr answers"
+	if n := strings.Count(logged.String(), says); n != 1 {
+		t.Errorf("the first app logged %q, want %q once", logged.String(), says)
+	}
+	logged.Reset()
+	_, stopSecond, err := startDispatcher(ctx, dbPath, o, openTestStore(t, dbPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopSecond()
+	if strings.Contains(logged.String(), "hands documents") {
+		t.Errorf("the second app logged %q, want nothing that says it hands documents", logged.String())
+	}
+}
+
 // Two paths to one database, one through a link, take one lock.
 func TestALinkToTheDatabaseTakesTheSameLock(t *testing.T) {
 	ctx := context.Background()
