@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -23,7 +25,7 @@ import (
 // start runs the app on the database at dbPath and returns the URL it printed.
 func start(t *testing.T, dbPath string) *url.URL {
 	t.Helper()
-	u, stop := startRun(t, dbPath)
+	u, stop := startRunWith(t, dbPath, defaults(t))
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("run after its context ended: %v", err)
@@ -32,15 +34,15 @@ func start(t *testing.T, dbPath string) *url.URL {
 	return u
 }
 
-// startRun runs the app on the database at dbPath and returns the URL it printed, and a func that ends run's
-// context and returns what run returned.
-func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
+// startRunWith runs the app on the database at dbPath with opts and returns the URL it printed, and a func that ends
+// run's context and returns what run returned.
+func startRunWith(t *testing.T, dbPath string, opts options) (*url.URL, func() error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r, w := io.Pipe()
 	done := make(chan error, 1)
 	files := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><head><title>docslice</title>")}}
-	go func() { done <- run(ctx, dbPath, files, w) }()
+	go func() { done <- run(ctx, dbPath, opts, files, w) }()
 	stop := func() error {
 		cancel()
 		return <-done
@@ -73,7 +75,7 @@ func TestRunKeepsTheDatabaseInHomeByDefault(t *testing.T) {
 	}
 	t.Setenv("HOME", "")
 	files := fstest.MapFS{}
-	if err := run(context.Background(), "", files, io.Discard); err == nil || !strings.Contains(err.Error(), "-db") {
+	if err := run(context.Background(), "", defaults(t), files, io.Discard); err == nil || !strings.Contains(err.Error(), "-db") {
 		t.Errorf("no home: %v", err)
 	}
 }
@@ -148,7 +150,7 @@ func TestRunLeavesAGivenFolderAsItIs(t *testing.T) {
 }
 
 func TestRunStopsPromptlyWithAnUnfinishedRequestOpen(t *testing.T) {
-	u, stop := startRun(t, filepath.Join(t.TempDir(), "app.db"))
+	u, stop := startRunWith(t, filepath.Join(t.TempDir(), "app.db"), defaults(t))
 	c, err := net.Dial("tcp", u.Host)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -175,7 +177,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 func TestRunStopsWhenItCannotPrintTheURL(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), fstest.MapFS{}, failingWriter{})
+	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), defaults(t), fstest.MapFS{}, failingWriter{})
 	if err == nil || !strings.Contains(err.Error(), "print the URL") {
 		t.Errorf("run with an output that fails: err = %v, want one about printing the URL", err)
 	}
@@ -207,6 +209,20 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 	t.Chdir(dir)
 	u := start(t, filepath.Join("data", "app.db"))
 
+	file, work := uploadBook(t, u)
+	documents := filepath.Join(dir, "data", "documents")
+	for _, p := range []string{file, work} {
+		if !filepath.IsAbs(p) || filepath.Dir(filepath.Dir(p)) != documents {
+			t.Errorf("recorded %s, want an absolute path in a folder under %s", p, documents)
+		}
+	}
+}
+
+var books atomic.Int64
+
+// uploadBook uploads a workbook to the app at u and returns the file and WORK folder it recorded.
+func uploadBook(t *testing.T, u *url.URL) (file, work string) {
+	t.Helper()
 	var zipped bytes.Buffer
 	z := zip.NewWriter(&zipped)
 	if _, err := z.Create("xl/workbook.xml"); err != nil {
@@ -215,7 +231,7 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 	z.Close()
 	var body bytes.Buffer
 	m := multipart.NewWriter(&body)
-	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p, _ := m.CreateFormFile("file", fmt.Sprintf("book%d.xlsx", books.Add(1))) // a name not taken yet
 	p.Write(zipped.Bytes())
 	m.Close()
 	res, err := http.Post(u.String()+"api/documents", m.FormDataContentType(), &body)
@@ -229,10 +245,5 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != http.StatusCreated {
 		t.Fatalf("POST a workbook: status %d, %v; want 201 with the document", res.StatusCode, err)
 	}
-	documents := filepath.Join(dir, "data", "documents")
-	for _, p := range []string{got.Document.File, got.Document.Work} {
-		if !filepath.IsAbs(p) || filepath.Dir(filepath.Dir(p)) != documents {
-			t.Errorf("recorded %s, want an absolute path in a folder under %s", p, documents)
-		}
-	}
+	return got.Document.File, got.Document.Work
 }

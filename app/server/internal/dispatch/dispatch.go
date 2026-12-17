@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -48,7 +49,7 @@ type Config struct {
 	Panes      int           // the most panes open at once
 	CloseAfter time.Duration // how long a finished pane stays waiting before it is closed
 	Cwd        string        // the folder every pane starts in
-	Args       []string      // Claude Code's command line, as the permission mode and --add-dir
+	Args       []string      // Claude Code's command line, as the permission mode; a job adds --add-dir as args says
 	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet, as
 	// review.Work(work).Unanswered does.
 	Unanswered func(work string) (int, error)
@@ -489,7 +490,7 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	if err != nil {
 		return open, false, err
 	}
-	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
+	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.args(doc)); err != nil {
 		closeErr := d.herdr.ClosePane(ctx, pane.ID)
 		if !d.final(ctx, j, "agent.start", err) {
 			return open, false, errors.Join(err, closeErr)
@@ -531,6 +532,14 @@ func oldestFinished(open []store.Job) int {
 		}
 	}
 	return at
+}
+
+// args is Claude Code's command line for a job on doc: Args, and --add-dir WORK when doc's WORK is outside Cwd.
+func (d *Dispatcher) args(doc store.Document) []string {
+	if rel, err := filepath.Rel(d.cfg.Cwd, doc.Work); err == nil && filepath.IsLocal(rel) {
+		return d.cfg.Args
+	}
+	return append(slices.Clone(d.cfg.Args), "--add-dir", doc.Work)
 }
 
 // documentName is the document's name for a message, or its number when the store cannot say.
