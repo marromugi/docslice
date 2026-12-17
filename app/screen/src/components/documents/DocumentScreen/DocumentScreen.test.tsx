@@ -151,6 +151,9 @@ it("keeps the tab chosen when another page is shown", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "Markdown" }));
   rerender(at(2));
   expect(screen.getByRole("tab", { name: "Markdown" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("tab", { name: /^Comments/ }));
+  rerender(at(1));
+  expect(screen.getByRole("tab", { name: /^Comments/ }).getAttribute("aria-selected")).toBe("true");
 });
 
 it("answers the agent's question with one of its options, or in the person's words", async () => {
