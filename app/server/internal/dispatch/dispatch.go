@@ -69,6 +69,8 @@ type Dispatcher struct {
 	// waitingSince is when a finished job's pane was last seen to start waiting, for one the person used after it
 	// finished; a job not in it has waited since its EndedAt.
 	waitingSince map[int64]time.Time
+	// unread holds the queued jobs whose last agent.start got no answer that could be read.
+	unread map[int64]bool
 }
 
 // New returns a Dispatcher for cfg, which needs Panes of 1 or more and Unanswered and Now set.
@@ -81,7 +83,7 @@ func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
 	case cfg.Unanswered == nil || cfg.Now == nil:
 		return nil, errors.New("dispatch: Config needs Unanswered and Now")
 	}
-	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}}, nil
+	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}, unread: map[int64]bool{}}, nil
 }
 
 // Name is the agent name of job id's pane, which ties the two together.
@@ -89,8 +91,15 @@ func Name(id int64) string {
 	return "docslice-" + strconv.FormatInt(id, 10)
 }
 
-// jobName matches the names Name gives.
-var jobName = regexp.MustCompile(`^docslice-[0-9]+$`)
+// jobName reports whether name is one Name gives.
+func jobName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "docslice-")
+	if !ok {
+		return false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	return err == nil && Name(id) == name
+}
 
 // Label is the label of a job's workspace, which tells a person in herdr which document it works on and how.
 func Label(doc store.Document, kind store.JobKind) string {
@@ -236,7 +245,7 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 	// A pane named for a job that holds none was left by a document deleted under it, or by a start cut short before
 	// it was recorded. It is closed before a job that may take its name again starts.
 	for _, a := range agents {
-		if jobName.MatchString(a.Name) && !held[a.Name] {
+		if jobName(a.Name) && !held[a.Name] {
 			if err := d.herdr.ClosePane(ctx, a.PaneID); err != nil {
 				if errors.Is(err, herdr.ErrUnavailable) {
 					return err
@@ -251,6 +260,11 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 	queued, err := d.jobs.Queued(ctx)
 	if err != nil {
 		return err
+	}
+	for id := range d.unread {
+		if !slices.ContainsFunc(queued, func(j store.Job) bool { return j.ID == id }) {
+			delete(d.unread, id)
+		}
 	}
 	for _, j := range queued {
 		var full bool
@@ -346,19 +360,20 @@ func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (st
 	_, err := d.herdr.Prompt(ctx, j.Pane, j.Line)
 	var refused *herdr.Error
 	if errors.Is(err, herdr.ErrUnavailable) || errors.Is(err, herdr.ErrNoAgent) || errors.As(err, &refused) {
-		return starting, errors.Join(err, d.jobs.SetJob(ctx, starting))
+		return starting, errors.Join(err, d.jobs.SetJob(context.WithoutCancel(ctx), starting))
 	}
 	return j, err
 }
 
-// tell notifies the person. Only herdr being away stops the caller, which tells them once herdr answers again; a
-// notice herdr refused is not asked again, and its error comes back beside the caller's.
+// tell notifies the person. A notice herdr refused is not asked again: it comes back as refused, and the caller goes
+// on. Any other error, herdr away or no answer read, comes back as stop, and the caller asks again next step.
 func (d *Dispatcher) tell(ctx context.Context, title, body string) (refused, stop error) {
 	err := d.herdr.Notify(ctx, title, body)
-	if errors.Is(err, herdr.ErrUnavailable) {
-		return nil, err
+	var refusal *herdr.Error
+	if errors.As(err, &refusal) {
+		return err, nil
 	}
-	return err, nil
+	return nil, err
 }
 
 // blocked tells the person, once for the job, that its pane waits on them. Nothing is answered for them: the
@@ -368,13 +383,12 @@ func (d *Dispatcher) blocked(ctx context.Context, j store.Job) (store.Job, error
 		return j, nil
 	}
 	name := d.documentName(ctx, j.DocumentID)
-	refused, stop := d.tell(ctx, "docslice is waiting on you",
-		fmt.Sprintf("The Claude Code pane %s working on %s is asking something. Answer it in herdr.", Name(j.ID), name))
-	if stop != nil {
-		return j, stop
+	if err := d.herdr.Notify(ctx, "docslice is waiting on you",
+		fmt.Sprintf("The Claude Code pane %s working on %s is asking something. Answer it in herdr.", Name(j.ID), name)); err != nil {
+		return j, err
 	}
 	j.BlockedAt = d.cfg.Now()
-	return j, errors.Join(refused, d.jobs.SetJob(ctx, j))
+	return j, d.jobs.SetJob(ctx, j)
 }
 
 // gone settles a live job whose pane went away. A job at work is lost, once the person is told; it is not started
@@ -450,19 +464,16 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	}
 	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
 		closeErr := d.herdr.ClosePane(ctx, pane.ID)
-		var refusal *herdr.Error
-		if !errors.As(err, &refusal) {
-			// herdr away, or no answer read: the agent may have started, and the job is tried again once its pane
-			// is closed.
+		why, lose := d.startFailed(ctx, j.ID, err)
+		if !lose {
 			return open, false, errors.Join(err, closeErr)
 		}
-		// Refused, as for arguments it can't take: trying again each step would only open and close panes.
 		refused, stop := d.tell(ctx, "docslice could not start Claude Code",
-			fmt.Sprintf("Claude Code could not be started for %s: %v", doc.Name, err))
+			fmt.Sprintf("Claude Code could not be started for %s: %s", doc.Name, why))
 		if stop != nil {
 			return open, false, errors.Join(err, closeErr, stop)
 		}
-		j.State, j.EndedAt, j.Note = store.JobLost, d.cfg.Now(), "Claude Code could not be started: "+err.Error()
+		j.State, j.EndedAt, j.Note = store.JobLost, d.cfg.Now(), "Claude Code could not be started: "+why
 		return open, false, errors.Join(err, closeErr, refused, d.jobs.SetJob(ctx, j))
 	}
 	j.State, j.Pane, j.Line = store.JobStarting, pane.ID, Line(doc.File, doc.Work)
@@ -470,6 +481,23 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		return open, false, err
 	}
 	return append(open, j), false, nil
+}
+
+// startFailed says whether a job whose agent.start failed with err is lost, and why, for the person. Trying again
+// each step would open and close a pane every Poll, so a refusal loses it at once. herdr away or the step stopping
+// is not counted. No answer read may mean the agent started, so the job is tried once more, and lost the second time.
+func (d *Dispatcher) startFailed(ctx context.Context, id int64, err error) (why string, lose bool) {
+	var refusal *herdr.Error
+	switch {
+	case errors.As(err, &refusal):
+		return refusal.Message, true
+	case errors.Is(err, herdr.ErrUnavailable) || ctx.Err() != nil:
+		return "", false
+	case d.unread[id]:
+		return "herdr's answer could not be read twice in a row", true
+	}
+	d.unread[id] = true
+	return "", false
 }
 
 // oldestFinished is the index in open of the job that finished first, or -1 when none has.
