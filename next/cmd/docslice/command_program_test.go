@@ -90,3 +90,28 @@ func TestOnlyTheDecidingGuideIsGivenTheForms(t *testing.T) {
 		t.Errorf("writing: %v", err)
 	}
 }
+
+func TestWhatIsAskedOfAWrongLineFirst(t *testing.T) {
+	c, _ := commandNamed("inspect")
+	if r := run(t, "inspect", "--help", "-o"); r.code != 0 || r.stdout != c.help()+"\n" {
+		t.Errorf("help comes first: %+v", r)
+	}
+	for _, argv := range [][]string{{"nosuch", "--help"}, {"nosuch", "--x"}, {"nosuch", "-o"}} {
+		if r := run(t, argv...); r.code != 1 || !strings.Contains(r.stderr, "unknown command nosuch") {
+			t.Errorf("%v: %+v", argv, r)
+		}
+	}
+	if c, _ := commandNamed("doctor"); c.form() != "docslice doctor" {
+		t.Errorf("form %q", c.form())
+	}
+	book, doc := testFile(t, "book.xlsx"), filepath.Join(t.TempDir(), "document.md")
+	write(t, doc, "<!-- from: p1 -->\n")
+	if r := run(t, "check", book, doc, "--pages", "x"); r.code != 1 || !strings.Contains(r.stderr, "check needs page numbers after --pages") {
+		t.Errorf("--pages x: %+v", r)
+	}
+	// A record that cannot be read is said, not taken for none.
+	write(t, filepath.Join(filepath.Dir(doc), "source.json"), "{")
+	if r := run(t, "check", doc); r.code != 1 || !strings.Contains(r.stderr, "source.json") {
+		t.Errorf("broken record: %+v", r)
+	}
+}
