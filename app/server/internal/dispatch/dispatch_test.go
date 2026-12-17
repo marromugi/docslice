@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +23,8 @@ type fakeHerdr struct {
 	mu          sync.Mutex
 	unavailable bool
 	fail        map[string]error // method name to the error it answers
+	goneAt      string           // the method at whose call herdr goes away
+	notified    int              // notification.show calls, answered or not
 	promptLost  bool             // the next line sent reaches the pane, but its answer is lost
 	panes       int
 	listed      int // agent.list calls answered
@@ -34,6 +38,9 @@ type fakeHerdr struct {
 }
 
 func (f *fakeHerdr) refuse(method string) error {
+	if method == f.goneAt {
+		f.unavailable = true
+	}
 	if f.unavailable {
 		return fmt.Errorf("%w: dial unix: no such file", herdr.ErrUnavailable)
 	}
@@ -62,9 +69,13 @@ func (f *fakeHerdr) StartAgent(_ context.Context, paneID, name string, args []st
 	return nil
 }
 
-func (f *fakeHerdr) Agents(context.Context) ([]herdr.Agent, error) {
+// Agents and Prompt answer a context already done with its error, as the client does before it dials.
+func (f *fakeHerdr) Agents(ctx context.Context) ([]herdr.Agent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := f.refuse("Agents"); err != nil {
 		return nil, err
 	}
@@ -84,9 +95,12 @@ func (f *fakeHerdr) Explain(_ context.Context, paneID string) (herdr.Explain, er
 	return herdr.Explain{Rule: "live_prompt_box"}, nil
 }
 
-func (f *fakeHerdr) Prompt(_ context.Context, paneID, text string) (herdr.Agent, error) {
+func (f *fakeHerdr) Prompt(ctx context.Context, paneID, text string) (herdr.Agent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return herdr.Agent{}, err
+	}
 	if err := f.refuse("Prompt"); err != nil {
 		return herdr.Agent{}, err
 	}
@@ -122,6 +136,7 @@ func (f *fakeHerdr) ClosePane(_ context.Context, paneID string) error {
 func (f *fakeHerdr) Notify(_ context.Context, title, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.notified++
 	if err := f.refuse("Notify"); err != nil {
 		return err
 	}
@@ -194,10 +209,12 @@ func (f *fakeHerdr) seen() (prompts, closed, notes []string) {
 	return slices.Clone(f.prompts), slices.Clone(f.closed), slices.Clone(f.notes)
 }
 
-// failingJobs is the store, with the methods named in fail answering that error.
+// failingJobs is the store, with the methods named in fail answering that error, and set called with each job it
+// stores.
 type failingJobs struct {
 	*store.Store
 	fail map[string]error
+	set  func(store.Job)
 }
 
 func (f failingJobs) Queue(ctx context.Context, docID int64, kind store.JobKind, at time.Time) error {
@@ -228,7 +245,11 @@ func (f failingJobs) SetJob(ctx context.Context, j store.Job) error {
 	if err := f.fail["SetJob "+string(j.State)]; err != nil {
 		return err
 	}
-	return f.Store.SetJob(ctx, j)
+	if err := f.Store.SetJob(ctx, j); err != nil {
+		return err
+	}
+	f.set(j)
+	return nil
 }
 
 func (f failingJobs) Document(ctx context.Context, id int64) (store.Document, error) {
@@ -266,6 +287,8 @@ type rig struct {
 	unanswered map[string]int
 	cfg        Config
 	d          *Dispatcher
+	stored     map[int64]store.Job // each job as last stored
+	afterSet   func(store.Job)     // called after a job is stored
 }
 
 func newRig(t *testing.T, panes int) *rig {
@@ -278,7 +301,8 @@ func newRig(t *testing.T, panes int) *rig {
 	}
 	t.Cleanup(func() { s.Close() })
 	r := &rig{t: t, ctx: ctx, path: path, store: s, jobsFail: map[string]error{}, herdr: &fakeHerdr{},
-		clock: &clock{now: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}, unanswered: map[string]int{}}
+		clock: &clock{now: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}, unanswered: map[string]int{},
+		stored: map[int64]store.Job{}}
 	var mu sync.Mutex
 	r.cfg = Config{
 		Panes:      panes,
@@ -299,7 +323,12 @@ func newRig(t *testing.T, panes int) *rig {
 // restart puts a new Dispatcher on the same store and herdr, as the server starting again does.
 func (r *rig) restart() {
 	r.t.Helper()
-	d, err := New(r.herdr, failingJobs{r.store, r.jobsFail}, r.cfg)
+	d, err := New(r.herdr, failingJobs{r.store, r.jobsFail, func(j store.Job) {
+		r.stored[j.ID] = j
+		if r.afterSet != nil {
+			r.afterSet(j)
+		}
+	}}, r.cfg)
 	if err != nil {
 		r.t.Fatalf("New: %v", err)
 	}
@@ -603,8 +632,15 @@ func TestAVanishedPaneMakesItsJobLost(t *testing.T) {
 	r.step()
 	want(t, "jobs", r.jobs(), []string{"1 slice lost", "2 slice lost", "3 slice closed"})
 	_, _, notes := r.herdr.seen()
-	if len(notes) != 2 || !strings.Contains(notes[0], "docslice-1") || !strings.Contains(notes[1], "docslice-2") {
-		t.Fatalf("notifications = %q, want one for each job at work, none for the finished one", notes)
+	if len(notes) != 2 || !strings.Contains(notes[0], "docslice-1 working on a.xlsx") || !strings.Contains(notes[1], "docslice-2 working on b.xlsx") {
+		t.Fatalf("notifications = %q, want one for each job at work naming its pane and document, none for the finished one", notes)
+	}
+	now := r.clock.Now()
+	if j := r.stored[1]; j.EndedAt != now {
+		t.Errorf("the lost job ended at %v, want %v", j.EndedAt, now)
+	}
+	if j := r.stored[3]; j.ClosedAt != now {
+		t.Errorf("the finished job closed at %v, want %v", j.ClosedAt, now)
 	}
 	r.step()
 	if got := len(r.herdr.started); got != 3 {
@@ -626,6 +662,29 @@ func TestALostPaneIsToldOfOnceHerdrAnswersAgain(t *testing.T) {
 	want(t, "jobs", r.jobs(), []string{"1 slice lost"})
 	if _, _, notes := r.herdr.seen(); len(notes) != 1 {
 		t.Errorf("notifications = %q, want one", notes)
+	}
+}
+
+func TestARefusedNoticeIsNotAskedAgainAndTheJobGoesOn(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.upload("b.xlsx")
+	r.step()
+	r.prompted(1)
+	r.herdr.vanish(1)
+	r.herdr.set(t, 2, herdr.Blocked, 0)
+	refusal := &herdr.Error{Method: "notification.show", Code: "invalid_params"}
+	r.herdr.failing("Notify", refusal)
+	if err := r.d.Step(r.ctx); !errors.Is(err, refusal) {
+		t.Errorf("Step = %v, want the refusal", err)
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice lost", "2 slice starting"})
+	if r.job(2).BlockedAt.IsZero() {
+		t.Error("the blocked job is not recorded as found blocked")
+	}
+	r.step()
+	if got := r.herdr.notified; got != 2 {
+		t.Errorf("%d notices asked, want one for each job", got)
 	}
 }
 
@@ -856,6 +915,221 @@ func TestAnAgentHerdrWillNotStartLosesItsJobOnce(t *testing.T) {
 }
 
 // Each call that fails comes back from Step.
+func TestARefusedStartWhoseNoticeIsRefusedLosesItsJobOnce(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.herdr.failing("StartAgent", &herdr.Error{Method: "agent.start", Code: "invalid_params", Message: "bad args"})
+	notice := &herdr.Error{Method: "notification.show", Code: "invalid_params", Message: "no"}
+	r.herdr.failing("Notify", notice)
+	if err := r.d.Step(r.ctx); !errors.Is(err, notice) {
+		t.Errorf("Step = %v, want the notice's refusal with it", err)
+	}
+	r.d.Step(r.ctx)
+	want(t, "jobs", r.jobs(), []string{"1 slice lost"})
+	if got := len(r.herdr.workspaces); got != 1 {
+		t.Errorf("%d workspaces opened, want one", got)
+	}
+}
+
+func TestAStartWithNoAnswerReadIsTriedAgain(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.herdr.failing("StartAgent", errors.New("herdr agent.start: read unix: i/o timeout"))
+	if err := r.d.Step(r.ctx); err == nil {
+		t.Error("Step = nil, want the timeout")
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
+	_, closed, notes := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w1:p1"})
+	if len(notes) != 0 {
+		t.Errorf("notifications = %q, want none", notes)
+	}
+	r.herdr.failing("StartAgent", nil)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice starting"})
+}
+
+func TestALineIsNotSentOnceTheStepIsCancelled(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.step()
+	ctx, cancel := context.WithCancel(r.ctx)
+	defer cancel()
+	r.afterSet = func(j store.Job) {
+		if j.State == store.JobPrompted {
+			cancel() // the server stops right after the line is recorded
+		}
+	}
+	r.herdr.set(t, 1, herdr.Idle, 0)
+	r.d.Step(ctx)
+	r.afterSet = nil
+	want(t, "jobs", r.jobs(), []string{"1 slice starting"})
+	r.step()
+	p, _, _ := r.herdr.seen()
+	want(t, "lines sent", p, []string{"w1:p1 /docslice:slice /d/a.xlsx /w/a.xlsx"})
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+}
+
+func TestOnlyPanesNamedAsAJobsAreClosedWhenNoJobHoldsThem(t *testing.T) {
+	r := newRig(t, 10)
+	r.herdr.mu.Lock()
+	for i, name := range []string{"docslice-notes", "docslice-", "docslice-7"} {
+		r.herdr.agents = append(r.herdr.agents, herdr.Agent{PaneID: fmt.Sprintf("w%d:p1", 10+i), Name: name, Status: herdr.Idle})
+	}
+	r.herdr.mu.Unlock()
+	r.step()
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w12:p1"})
+}
+
+func TestAJobWaitsWhileAnAgentStillHasItsName(t *testing.T) {
+	r := newRig(t, 10)
+	a := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	if err := r.store.Delete(r.ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.upload("b.xlsx") // its job takes number 1 again
+	refusal := &herdr.Error{Method: "pane.close", Code: "internal"}
+	r.herdr.failing("ClosePane", refusal)
+	if err := r.d.Step(r.ctx); !errors.Is(err, refusal) {
+		t.Errorf("Step = %v, want the refusal", err)
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
+	r.herdr.failing("ClosePane", nil)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice starting"})
+	want(t, "agents started", r.herdr.started, []string{"docslice-1 --permission-mode auto", "docslice-1 --permission-mode auto"})
+	if n := len(r.herdr.agents); n != 1 {
+		t.Errorf("%d agents, want b's alone", n)
+	}
+}
+
+// Once herdr goes away, the step moves nothing more: a replies job with nothing unanswered, queued behind, stays queued.
+func TestHerdrGoingAwayEndsTheStep(t *testing.T) {
+	for _, c := range []struct {
+		call  string
+		setup func(r *rig)
+	}{
+		{"Explain", func(r *rig) { r.upload("a.xlsx"); r.step(); r.herdr.set(r.t, 1, herdr.Idle, 0) }},
+		{"CreateWorkspace", func(r *rig) { r.upload("a.xlsx") }},
+		{"StartAgent", func(r *rig) { r.upload("a.xlsx") }},
+		{"ClosePane", func(r *rig) {
+			r.herdr.agents = append(r.herdr.agents, herdr.Agent{PaneID: "w9:p1", Name: "docslice-9", Status: herdr.Idle})
+		}},
+	} {
+		r := newRig(t, 10)
+		c.setup(r)
+		r.send(r.add("w.xlsx"), 0)
+		r.herdr.goneAt = c.call
+		if err := r.d.Step(r.ctx); err != nil {
+			t.Errorf("herdr gone at %s: Step = %v, want nil", c.call, err)
+		}
+		if q, err := r.store.Queued(r.ctx); err != nil || len(q) == 0 || q[len(q)-1].Kind != store.JobReplies {
+			t.Errorf("herdr gone at %s: queued = %v, %v; want the replies job still queued", c.call, q, err)
+		}
+	}
+}
+
+func TestAReplyWithNothingUnansweredClosesNoPaneToMakeRoom(t *testing.T) {
+	r := newRig(t, 1)
+	r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.finished(1)
+	r.send(r.add("b.xlsx"), 0)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies skipped"})
+}
+
+func TestAtTheLimitTheFirstOpenPaneClosesWhenItFinishedFirst(t *testing.T) {
+	r := newRig(t, 2)
+	r.upload("a.xlsx")
+	r.upload("b.xlsx")
+	r.step()
+	r.prompted(1)
+	r.prompted(2)
+	r.finished(1)
+	r.clock.pass(time.Minute)
+	r.finished(2)
+	r.upload("c.xlsx")
+	r.step()
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w1:p1"})
+}
+
+// A job number taken again after its document was deleted starts waiting afresh, however the job before it waited.
+func TestAJobNumberTakenAgainWaitsCloseAfterAfresh(t *testing.T) {
+	for _, closedBy := range []string{"CloseAfter", "the person"} {
+		r := newRig(t, 10)
+		a := r.upload("a.xlsx")
+		r.step()
+		r.prompted(1)
+		r.finished(1)
+		r.herdr.set(t, 1, herdr.Working, 7) // the person uses it
+		r.step()
+		r.herdr.set(t, 1, herdr.Idle, 8)
+		r.step()
+		if closedBy == "the person" {
+			r.herdr.vanish(1)
+		} else {
+			r.clock.pass(10 * time.Minute)
+		}
+		r.step()
+		want(t, "jobs after "+closedBy, r.jobs(), []string{"1 slice closed"})
+		if err := r.store.Delete(r.ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		r.clock.pass(time.Hour)
+		r.upload("b.xlsx") // its job takes number 1 again
+		r.step()
+		r.prompted(1)
+		r.finished(1)
+		r.clock.pass(time.Minute)
+		r.step()
+		want(t, "jobs after "+closedBy, r.jobs(), []string{"1 slice finished"})
+	}
+}
+
+func TestBeforeSendPassesOnARefusedClose(t *testing.T) {
+	r := newRig(t, 10)
+	a := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.finished(1)
+	refusal := &herdr.Error{Method: "pane.close", Code: "internal"}
+	r.herdr.failing("ClosePane", refusal)
+	if err := r.d.BeforeSend(r.ctx, a); !errors.Is(err, refusal) {
+		t.Errorf("BeforeSend = %v, want the refusal", err)
+	}
+}
+
+func TestANoticeNamesTheDocumentByNumberWhenTheStoreCannotSay(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.step()
+	r.herdr.set(t, 1, herdr.Blocked, 0)
+	r.jobsFail["Document"] = errors.New("database is locked")
+	r.step()
+	if _, _, notes := r.herdr.seen(); len(notes) != 1 || !strings.Contains(notes[0], "working on document 1") {
+		t.Errorf("notifications = %q, want one naming document 1", notes)
+	}
+}
+
+func TestRunLogsNothingOnceStopped(t *testing.T) {
+	r := newRig(t, 10)
+	var logged strings.Builder
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	ctx, stop := context.WithCancel(r.ctx)
+	stop()
+	r.d.Run(ctx)
+	if logged.Len() != 0 {
+		t.Errorf("logged %q once stopped", logged.String())
+	}
+}
+
 func TestStepPassesOnEachError(t *testing.T) {
 	broken := errors.New("broken")
 	for _, c := range []struct {
