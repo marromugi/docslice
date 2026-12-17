@@ -316,10 +316,13 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 
 // sendComments closes the comments written of the document, for the agent to act on, and answers how many there were.
 // Comments sent take off the document's reviewed mark: what they ask for is yet to be reviewed.
-func sendComments(w http.ResponseWriter, r *http.Request, from Documents, reviews Reviews) {
+func sendComments(w http.ResponseWriter, r *http.Request, from Documents, reviews Reviews, deliveries Deliveries) {
 	doc, ok := documentNamed(w, r, from)
 	if !ok {
 		return
+	}
+	if err := deliveries.BeforeSend(r.Context(), doc); err != nil {
+		log.Printf("document %d: make ready to hand comments on: %v", doc.ID, err)
 	}
 	saying.Lock()
 	n, err := review.Work(doc.Work).Send()
@@ -328,6 +331,11 @@ func sendComments(w http.ResponseWriter, r *http.Request, from Documents, review
 		log.Printf("send comments on document %d: %v", doc.ID, err)
 		http.Error(w, "the comments could not be written into the WORK folder", http.StatusInternalServerError)
 		return
+	}
+	if n > 0 {
+		if err := deliveries.Sent(r.Context(), doc); err != nil {
+			log.Printf("document %d: hand the sent comments on: %v", doc.ID, err)
+		}
 	}
 	if n > 0 && doc.Reviewed {
 		if _, err := reviews.SetReviewed(r.Context(), doc.ID, false); err != nil {
