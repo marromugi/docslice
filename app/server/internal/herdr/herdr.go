@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 var (
 	// ErrUnavailable is returned when nothing answers on the socket: herdr is not running in that session.
 	ErrUnavailable = errors.New("herdr is not running")
-	// ErrNoAgent is returned when the pane asked about has no agent in it, or is gone.
+	// ErrNoAgent is returned when herdr finds no agent in the pane asked about (code agent_not_found).
 	ErrNoAgent = errors.New("no agent in that pane")
 )
 
@@ -87,16 +88,15 @@ type Agent struct {
 
 // An Explain is why herdr gave an agent its status.
 type Explain struct {
-	Rule           string // id of the rule that matched; empty for none
-	FallbackReason string // empty for none
+	Rule string // id of the rule that matched the screen; empty for none
+	// FallbackReason is why herdr gave a status no rule matched, as default_known_agent_idle_fallback for a known agent
+	// called idle; empty for none.
+	FallbackReason string
 }
-
-// fallbackRule is the rule herdr matches when it calls a known agent idle without seeing it so.
-const fallbackRule = "default_known_agent_idle_fallback"
 
 // Real reports whether the status came from a rule that matched the screen, not from a fallback.
 func (e Explain) Real() bool {
-	return e.Rule != "" && e.Rule != fallbackRule && e.FallbackReason == ""
+	return e.Rule != "" && e.FallbackReason == ""
 }
 
 // CreateWorkspace opens a workspace in cwd, without taking focus, and returns its one pane.
@@ -109,6 +109,9 @@ func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (Pane, 
 	err := c.call(ctx, "workspace.create", map[string]any{"cwd": cwd, "label": label, "focus": false}, "workspace_created", &r)
 	if err != nil {
 		return Pane{}, err
+	}
+	if r.RootPane.PaneID == "" {
+		return Pane{}, errors.New("herdr workspace.create: the answer names no pane")
 	}
 	return Pane{ID: r.RootPane.PaneID}, nil
 }
@@ -132,6 +135,9 @@ func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
 	}
 	agents := make([]Agent, len(r.Agents))
 	for i, a := range r.Agents {
+		if a.PaneID == "" {
+			return nil, errors.New("herdr agent.list: an agent in the answer has no pane")
+		}
 		agents[i] = a.agent()
 	}
 	return agents, nil
@@ -167,6 +173,9 @@ func (c *Client) Prompt(ctx context.Context, paneID, text string) (Agent, error)
 	}
 	if err := c.call(ctx, "agent.prompt", map[string]any{"target": paneID, "text": text}, "agent_prompted", &r); err != nil {
 		return Agent{}, err
+	}
+	if r.Agent.PaneID == "" {
+		return Agent{}, errors.New("herdr agent.prompt: the answer names no agent")
 	}
 	return r.Agent.agent(), nil
 }
@@ -263,12 +272,19 @@ func (c *Client) call(ctx context.Context, method string, params any, want strin
 	return nil
 }
 
+// maxAnswer bounds the answer line, so a server that never ends it cannot fill memory. agent.explain's, the longest the
+// client reads, is tens of kilobytes.
+const maxAnswer = 16 << 20
+
 // exchange writes the request line and reads the one line that answers it.
 func exchange(conn net.Conn, request []byte) ([]byte, error) {
 	if _, err := conn.Write(request); err != nil {
 		return nil, err
 	}
-	reply, err := bufio.NewReader(conn).ReadBytes('\n')
+	reply, err := bufio.NewReader(io.LimitReader(conn, maxAnswer)).ReadBytes('\n')
+	if errors.Is(err, io.EOF) && len(reply) == maxAnswer {
+		return nil, fmt.Errorf("the answer is longer than %d bytes", maxAnswer)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the answer: %w", err)
 	}

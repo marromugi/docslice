@@ -229,9 +229,10 @@ func TestExplainIsRealOnlyForAMatchedRuleThatIsNoFallback(t *testing.T) {
 		real    bool
 	}{
 		{"the prompt box", `"fallback_reason":null,"matched_rule":{"id":"live_prompt_box","state":"idle"}`, Explain{Rule: "live_prompt_box"}, true},
-		{"the idle fallback", `"fallback_reason":null,"matched_rule":{"id":"default_known_agent_idle_fallback","state":"idle"}`, Explain{Rule: "default_known_agent_idle_fallback"}, false},
+		// As herdr 0.9.5 explains a Claude Code screen no rule matches.
+		{"the idle fallback", `"fallback_reason":"default_known_agent_idle_fallback","matched_rule":null,"state":"idle"`, Explain{FallbackReason: "default_known_agent_idle_fallback"}, false},
 		{"no rule", `"fallback_reason":null,"matched_rule":null`, Explain{}, false},
-		{"a fallback reason", `"fallback_reason":"no_screen","matched_rule":{"id":"live_prompt_box","state":"idle"}`, Explain{Rule: "live_prompt_box", FallbackReason: "no_screen"}, false},
+		{"a rule and a fallback reason", `"fallback_reason":"default_known_agent_idle_fallback","matched_rule":{"id":"live_prompt_box","state":"idle"}`, Explain{Rule: "live_prompt_box", FallbackReason: "default_known_agent_idle_fallback"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := New(newFakeHerdr(t, func(string) string {
@@ -265,5 +266,97 @@ func TestSocketPath(t *testing.T) {
 	t.Setenv("HOME", "/x/home")
 	if got, err := SocketPath("docslice"); err != nil || got != "/x/home/.config/herdr/sessions/docslice/herdr.sock" {
 		t.Errorf("SocketPath with no XDG_CONFIG_HOME = %q, %v", got, err)
+	}
+}
+
+// rawHerdr answers every request with the bytes reply gives it for the request's id, and then closes the connection.
+func rawHerdr(t *testing.T, reply func(id string) string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "herdr.sock")
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				line, err := bufio.NewReader(conn).ReadString('\n')
+				if err != nil {
+					return
+				}
+				var req struct{ ID string }
+				json.Unmarshal([]byte(line), &req)
+				conn.Write([]byte(reply(req.ID)))
+			}()
+		}
+	}()
+	return socket
+}
+
+func TestABadAnswerIsAnError(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reply func(id string) string
+		want  string // in the error's text
+	}{
+		{"closed without an answer", func(string) string { return "" }, "EOF"},
+		{"not JSON", func(string) string { return "herdr\n" }, "invalid character"},
+		{"to another request", func(id string) string { return `{"id":"x` + id + `","result":{"type":"ok"}}` + "\n" }, "not \""},
+		{"a result that is no object", func(id string) string { return `{"id":"` + id + `","result":"ok"}` + "\n" }, "reading the result"},
+		{"longer than the limit", func(string) string { return strings.Repeat("x", maxAnswer+1) }, "longer than"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := New(rawHerdr(t, tc.reply)).ClosePane(context.Background(), "w1:p1"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("ClosePane: %v, want an error saying %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnAnswerWithoutItsPaneIsAnError(t *testing.T) {
+	ctx := context.Background()
+	answer := func(result string) string {
+		return rawHerdr(t, func(id string) string { return `{"id":"` + id + `","result":` + result + "}\n" })
+	}
+	if p, err := New(answer(`{"type":"workspace_created"}`)).CreateWorkspace(ctx, "/w", "a"); err == nil {
+		t.Errorf("CreateWorkspace with no root_pane = %+v, nil error", p)
+	}
+	if a, err := New(answer(`{"type":"agent_prompted","agent":null}`)).Prompt(ctx, "w1:p1", "x"); err == nil {
+		t.Errorf("Prompt with agent null = %+v, nil error", a)
+	}
+	if a, err := New(answer(`{"type":"agent_list","agents":[null]}`)).Agents(ctx); err == nil {
+		t.Errorf("Agents with a null agent = %+v, nil error", a)
+	}
+}
+
+func TestARefusedWorkspaceIsAnError(t *testing.T) {
+	c := New(newFakeHerdr(t, func(string) string {
+		return `"error":{"code":"invalid_request","message":"cwd does not exist"}`
+	}).socket)
+	var he *Error
+	if _, err := c.CreateWorkspace(context.Background(), "/gone", "a"); !errors.As(err, &he) || he.Code != "invalid_request" {
+		t.Errorf("CreateWorkspace refused: %v, want *Error with code invalid_request", err)
+	}
+	if got, want := he.Error(), "herdr workspace.create: cwd does not exist (invalid_request)"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestACancelledContextIsNotTakenForHerdrStopped(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := New(newFakeHerdr(t, answerAll).socket).Agents(ctx); !errors.Is(err, context.Canceled) || errors.Is(err, ErrUnavailable) {
+		t.Errorf("Agents with a cancelled context: %v, want context.Canceled", err)
 	}
 }
