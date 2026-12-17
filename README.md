@@ -72,7 +72,7 @@ docker build -t docslice .
 export DOCSLICE_IMAGE=docslice
 ```
 
-`DOCSLICE_IMAGE` を立てておくと、`docslice` のどのコマンドも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
+`DOCSLICE_IMAGE` を立てておくと、`docslice` のコマンドは（`rules` と `guide` のほかは）どれも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
 
 コンテナの中に Microsoft Office は無い。`DOCSLICE_OFFICE=microsoft` も `DOCSLICE_DRAW=microsoft` も中へ渡り、中で Mac でしか使えないと断られる。
 
@@ -94,11 +94,45 @@ docslice-app
 
 起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で `~/.docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。前の版はユーザーの設定フォルダの `docslice`（macOS では `~/Library/Application Support/docslice`）に置いていた。そこにあるものを使い続けるなら、`-db` でそこの `app.db` を渡す（資料の場所を絶対パスで覚えているので、フォルダは移さない）。
 
-herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
-
 画面から同じ名前のファイルを取り込めるのは、1 つのフォルダに 1 つだけ（`docslice-app add` は同じ名前があっても登録する）。フォルダが違えば、同じ名前でも、同じ中身でも取り込める。一覧の Delete は、アプリが持つファイルの写しと作業フォルダを消し、元には戻せない。その写しや隣の作業フォルダを使う別の資料が一覧にある間は、消せない。`docslice-app add` で登録した資料は、一覧から外すだけで、ファイルと作業フォルダは残す。
 
+## herdr と使う
+
+[herdr](https://herdr.dev) の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。
+
+```bash
+herdr --session docslice
+```
+
+で、セッション `docslice` を起こして（無ければ作る）、開く。動いているセッションを別のターミナルから見るには `herdr session attach docslice`。止める時は `herdr session stop docslice`。
+
+ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
+
 画面から取り込んだ資料や、送ったコメントを herdr に渡せた時、画面には貼る 1 行の代わりに herdr に送ったと出る。渡せなかった時と、`docslice-app add` で登録した資料には、今までどおり貼る 1 行が出る。
+
+### ペインが止まった時
+
+ペインが許可の確認などで人の答えを待つと、アプリは herdr の通知で「docslice is waiting on you」と知らせる。知らせるのは 1 つの仕事につき 1 度だけで、アプリは代わりに答えない。そのペインに人が答えれば、続きが動く。答えを待っている間も、そのペインは同時に開くペインの数に入る。herdr の通知は、herdr の設定（`~/.config/herdr/config.toml`）の `[ui.toast]` の `delivery` が `off`（既定）だと出ないので、`off` 以外にしておく。
+
+ペインが終わる前に消えた時（ペインを閉じた時など）は「docslice lost a pane」、Claude Code を起動できなかった時は「docslice could not start Claude Code」と知らせる。どちらも、その仕事はやり直さない。
+
+### コンテナで動かす
+
+ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こしたシェルのもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、`DOCSLICE_IMAGE` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。podman なら `"DOCSLICE_CONTAINER": "podman"` も足す。
+
+```json
+{
+  "env": {
+    "DOCSLICE_IMAGE": "docslice"
+  }
+}
+```
+
+Claude Code はこの `env` を、そのフォルダを信頼してから使う。
+
+### `DOCSLICE.md` の置き場所
+
+ペインはデータベースのフォルダで動くので、`DOCSLICE.md`（[毎回守らせたい決まり](#毎回守らせたい決まり)）は、そこ（既定で `~/.docslice/DOCSLICE.md`）か、その上のフォルダに置く。
 
 ## Claude Code のプラグインとして使う
 
@@ -135,7 +169,7 @@ claude plugin update docslice@docslice
 
 ### 毎回守らせたい決まり
 
-毎回守らせたいこと（「付箋は文書に入れない」「ロゴは除く」など）は、`DOCSLICE.md` に書いておく。置き場所は、Claude Code を開いているフォルダか、その上のフォルダ。いちばん近い 1 つが読まれる。見せ方について手引きと食い違う時は、決まりに従う。資料に無い言葉を書かないことは、決まりでは変わらない。
+毎回守らせたいこと（「付箋は文書に入れない」「ロゴは除く」など）は、`DOCSLICE.md` に書いておく。置き場所は、Claude Code を開いているフォルダか、その上のフォルダ。いちばん近い 1 つが読まれる。いちばん近いものが空なら、決まりは無いことになり、その上のものも読まれない。見せ方について手引きと食い違う時は、決まりに従う。資料に無い言葉を書かないことは、決まりでは変わらない。
 
 ### 作業の流れ
 
