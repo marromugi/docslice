@@ -106,3 +106,10 @@ func TestAddShowsInARunningApp(t *testing.T) {
 		t.Errorf("the running app lists %s, want book.xlsx in it", b)
 	}
 }
+
+// A WORK uploaded on the screen is already added, and add says it was uploaded there.
+func TestAddSaysADocumentWasUploadedOnTheScreen(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "app.db")
+	file, work := uploadBook(t, start(t, dbPath))
+	mustAdd(t, dbPath, file, work, "already added "+filepath.Base(file)+", uploaded on the screen\n")
+}

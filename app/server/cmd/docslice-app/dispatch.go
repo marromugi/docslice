@@ -53,6 +53,7 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 		lock.Close()
 		return nil, nil, err
 	}
+	log.Printf("hands documents uploaded on the screen, and the comments sent on them, to herdr's session %s whenever herdr answers", opts.herdrSession)
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {

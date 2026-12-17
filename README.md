@@ -106,9 +106,9 @@ herdr --session docslice
 
 で、セッション `docslice` を起こして（無ければ作る）、開く。動いているセッションを別のターミナルから見るには `herdr session attach docslice`。止める時は `herdr session stop docslice`。
 
-ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
+ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。herdr に渡すアプリは、起動時に `hands documents uploaded on the screen, … to herdr's session docslice whenever herdr answers` と出す。herdr が動いていなくても出し、渡すのは、送った時に herdr が答えた時だけ。`docslice-app add` は、画面から取り込んだ資料には `already added NAME, uploaded on the screen` と答える。
 
-画面から取り込んだ資料や、送ったコメントを herdr に渡せた時、画面には貼る 1 行の代わりに herdr に送ったと出る。渡せなかった時と、`docslice-app add` で登録した資料には、今までどおり貼る 1 行が出る。
+画面から取り込んだ資料や、送ったコメントを herdr に渡せた時、画面には貼る 1 行の代わりに herdr に送ったと出る。渡せなかった時と、`docslice-app add` で登録した資料には、今までどおり貼る 1 行が出る。`/docslice:ui` は、herdr の Claude Code が答えうるコメントを待たない（同じコメントに 2 か所で答えないため）。待つのは、それ以外の資料のコメント。
 
 ### ペインが止まった時
 
