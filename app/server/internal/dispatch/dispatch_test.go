@@ -584,6 +584,23 @@ func TestAReplyDuringARunWaitsAndThenRuns(t *testing.T) {
 	}
 }
 
+func TestAReplyDuringAReplyClosesTheFirstReplysPane(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.send(doc, 1)
+	r.herdr.set(t, 1, herdr.Done, 7)
+	r.step()
+	r.prompted(2)
+	r.send(doc, 1)
+	r.herdr.set(t, 2, herdr.Done, 7)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies closed", "3 replies starting"})
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w1:p1", "w2:p1"})
+}
+
 func TestAReplySkippedAfterARunLeavesTheRunsPaneOpen(t *testing.T) {
 	r := newRig(t, 10)
 	doc := r.upload("a.xlsx")
