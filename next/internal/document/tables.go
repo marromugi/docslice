@@ -14,8 +14,10 @@ var (
 	codeSpan   = regexp.MustCompile("`[^`]*`")
 	unread     = regexp.MustCompile(`<!--.*?-->|\\<`) // a comment, and an escaped <, hold no tag
 	fence      = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
-	delimiter  = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
-	pipeRow    = regexp.MustCompile(`^ {0,3}\|`)
+	// blockTag begins a block of HTML, inside which Markdown is not read.
+	blockTag  = regexp.MustCompile(`(?i)^\s*</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|div|p|pre|ul|ol|li|dl|dt|dd|section|details|summary|figure|figcaption|blockquote|hr|h[1-6])\b`)
+	delimiter = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	pipeRow   = regexp.MustCompile(`^ {0,3}\|`)
 )
 
 // Tidied is a document with the empty lines inside its tables taken out. Lines are counted from 1.
@@ -28,14 +30,14 @@ type Tidied struct {
 }
 
 // Tidy takes out the empty lines that end a table for a viewer of Markdown: between two rows of a Markdown table of as
-// many cells, and between two tags inside a <table> that begins a line and its </table>, outside <pre>. An empty line
-// next to words in a cell stays, for Markdown there is read as Markdown. Fenced code is left as it is, and so is a
-// <table> without its </table>.
+// many cells, and between two lines that begin a block of HTML inside a <table> that begins a line and its </table>,
+// outside <pre>. An empty line next to anything else in a cell stays, for Markdown there is read as Markdown. Fenced
+// code is left as it is, and so is a <table> without its </table>.
 func Tidy(text string) Tidied {
 	lines := strings.Split(text, "\n")
 	code := fenced(lines)
 	blank := func(i int) bool { return strings.TrimSpace(lines[i]) == "" }
-	tag := func(i int) bool { return strings.HasPrefix(strings.TrimSpace(lines[i]), "<") }
+	tag := func(i int) bool { return blockTag.MatchString(lines[i]) }
 	drop := make([]bool, len(lines))
 	var t Tidied
 	for _, r := range closed(lines, code, tableStart, tableOpen, tableClose, false) {
@@ -109,7 +111,7 @@ func fenced(lines []string) []bool {
 	for i, l := range lines {
 		m := fence.FindStringSubmatch(l)
 		switch {
-		case mark == "" && m != nil:
+		case mark == "" && m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")): // a backtick after ``` makes code of a line
 			mark = m[1]
 		case mark != "" && m != nil && m[1][0] == mark[0] && len(m[1]) >= len(mark) && strings.TrimSpace(m[2]) == "":
 			code[i], mark = true, ""

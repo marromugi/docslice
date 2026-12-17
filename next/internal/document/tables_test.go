@@ -48,6 +48,17 @@ func TestTidyJoinsWhatAnEmptyLineCutsOutOfATable(t *testing.T) {
 		{"HTML in HTML", "<table>\n<tr><td><table>\n<tr><td>1</td></tr>\n</table></td></tr>\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td><table>\n<tr><td>1</td></tr>\n</table></td></tr>\n<tr><td>2</td></tr>\n</table>\n", []int{5}, nil},
 		{"a close without its open", "</table>\n\n<table>\n<tr><td>1</td></tr>\n\n<tr><td>2</td></tr>\n</table>\n", "</table>\n\n<table>\n<tr><td>1</td></tr>\n<tr><td>2</td></tr>\n</table>\n", []int{5}, nil},
 		{"pre without its close runs to the table's end", "<table>\n<tr><td><pre>\n<b>a</b>\n\n</td></tr>\n</table>\n", "<table>\n<tr><td><pre>\n<b>a</b>\n\n</td></tr>\n</table>\n", nil, nil},
+		{"Markdown after a tag in a cell stays", "<table>\n<tr><td>\n\n<b>Note:</b> see **this**\n\n<https://example.com> and *x*\n\n</td></tr>\n</table>\n", "<table>\n<tr><td>\n\n<b>Note:</b> see **this**\n\n<https://example.com> and *x*\n\n</td></tr>\n</table>\n", nil, nil},
+		{"two empty lines between rows", "<table>\n<tr><td>1</td></tr>\n\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td>1</td></tr>\n<tr><td>2</td></tr>\n</table>\n", []int{3, 4}, nil},
+		{"a close in a comment inside a table", "<table>\n<tr><td>1</td></tr> <!-- </table> -->\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td>1</td></tr> <!-- </table> -->\n<tr><td>2</td></tr>\n</table>\n", []int{3}, nil},
+		{"an escaped close inside a table", "<table>\n<tr><td>\\</table></td></tr>\n\n<tr><td>2</td></tr>\n</table>\n", "<table>\n<tr><td>\\</table></td></tr>\n<tr><td>2</td></tr>\n</table>\n", []int{3}, nil},
+		{"code inline at the start of a line is no fence", "```x``` is inline code.\n\n```\n" + head + "\n| 3 | 4 |\n```\n", "```x``` is inline code.\n\n```\n" + head + "\n| 3 | 4 |\n```\n", nil, nil},
+		{"two backticks are no fence", "``x`` y\n\n" + head + "\n| 3 | 4 |\n", "``x`` y\n\n" + head + "| 3 | 4 |\n", []int{6}, nil},
+		{"a fence of tildes, closed with spaces after", "text\n~~~\n" + head + "\n| 3 | 4 |\n~~~  \n" + head + "\n| 3 | 4 |\n", "text\n~~~\n" + head + "\n| 3 | 4 |\n~~~  \n" + head + "| 3 | 4 |\n", []int{12}, nil},
+		{"a fence closes only with its own mark, no shorter, and nothing after", "```\n~~~\n```` js\n``\n" + head + "\n| 3 | 4 |\n```\n" + head + "\n| 3 | 4 |\n", "```\n~~~\n```` js\n``\n" + head + "\n| 3 | 4 |\n```\n" + head + "| 3 | 4 |\n", []int{14}, nil},
+		{"a fence indented four is no fence", "    ```\n" + head + "\n| 3 | 4 |\n", "    ```\n" + head + "| 3 | 4 |\n", []int{5}, nil},
+		{"a close between two comments", "<table>\n<tr><td>1</td></tr>\n\n<tr><td>2</td></tr>\n<!-- a --></table><!-- b -->\n", "<table>\n<tr><td>1</td></tr>\n<tr><td>2</td></tr>\n<!-- a --></table><!-- b -->\n", []int{3}, nil},
+		{"two backticks alone are no fence", "``\n" + head + "\n| 3 | 4 |\n", "``\n" + head + "| 3 | 4 |\n", []int{5}, nil},
 	} {
 		got := Tidy(c.text)
 		if got.Text != c.want || !reflect.DeepEqual(got.Removed, c.removed) || !reflect.DeepEqual(got.Left, c.left) {
