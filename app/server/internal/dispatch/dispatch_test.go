@@ -574,10 +574,84 @@ func TestAReplyDuringARunWaitsAndThenRuns(t *testing.T) {
 
 	r.herdr.set(t, 1, herdr.Done, 7)
 	r.step()
-	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies starting"})
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies starting"})
 	r.prompted(2)
-	p, _, _ := r.herdr.seen()
+	p, closed, _ := r.herdr.seen()
 	want(t, "lines sent", p, []string{"w1:p1 /docslice:slice /d/a.xlsx /w/a.xlsx", "w2:p1 /docslice:slice /d/a.xlsx /w/a.xlsx"})
+	want(t, "panes closed", closed, []string{"w1:p1"})
+	if agents, _ := r.herdr.Agents(r.ctx); len(agents) != 1 || agents[0].PaneID != "w2:p1" {
+		t.Errorf("agents = %+v, want only the replies job's pane", agents)
+	}
+}
+
+func TestAReplyDuringAReplyClosesTheFirstReplysPane(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.send(doc, 1)
+	r.herdr.set(t, 1, herdr.Done, 7)
+	r.step()
+	r.prompted(2)
+	r.send(doc, 1)
+	r.herdr.set(t, 2, herdr.Done, 7)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies closed", "3 replies starting"})
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w1:p1", "w2:p1"})
+}
+
+func TestAReplySkippedAfterARunLeavesTheRunsPaneOpen(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.send(doc, 1)
+	r.unanswered[doc.Work] = 0 // answered by the slicing, which waits for comments
+	r.finished(1)
+	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies skipped"})
+	if _, closed, _ := r.herdr.seen(); len(closed) != 0 {
+		t.Errorf("panes closed = %q, want none", closed)
+	}
+}
+
+func TestADocumentsOwnFinishedPaneMakesRoomBeforeTheOldestFinished(t *testing.T) {
+	r := newRig(t, 3)
+	r.upload("a.xlsx")
+	b := r.upload("b.xlsx")
+	r.upload("c.xlsx")
+	r.step()
+	for id := int64(1); id <= 3; id++ {
+		r.prompted(id)
+	}
+	r.finished(1)
+	r.send(b, 1)
+	r.clock.pass(time.Minute)
+	r.herdr.set(t, 2, herdr.Done, 7)
+	r.step()
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w2:p1"})
+	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 slice closed", "3 slice prompted", "4 replies starting"})
+}
+
+func TestARefusedCloseOfADocumentsOwnPaneKeepsItsNextJobQueued(t *testing.T) {
+	r := newRig(t, 10)
+	a := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.send(a, 1)
+	r.upload("b.xlsx")
+	closeRefused := &herdr.Error{Method: "pane.close", Code: "internal"}
+	r.herdr.closeFail = map[string]error{"w1:p1": closeRefused}
+	r.herdr.set(t, 1, herdr.Done, 7)
+	if err := r.d.Step(r.ctx); !errors.Is(err, closeRefused) {
+		t.Errorf("Step = %v, want the close's refusal", err)
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies queued", "3 slice starting"})
+
+	r.herdr.closeFail = nil
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies starting", "3 slice starting"})
 }
 
 func TestAReplyWithNothingUnansweredIsSkipped(t *testing.T) {

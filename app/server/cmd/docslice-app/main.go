@@ -6,7 +6,8 @@
 //
 // A document uploaded on the screen, and the comments sent on one, are handed to fresh Claude Code panes in herdr's named
 // session given by -herdr-session, at most -panes at once (else $DOCSLICE_PANES, else 10), each closed -close-after
-// after it finishes. Only one app per database does this; another one on the same database, and any while herdr is not running, leaves it to the person.
+// after it finishes, or sooner when comments are sent on its document, its document's next job starts, or another job
+// needs its room. Only one app per database does this; another one on the same database, and any while herdr is not running, leaves it to the person.
 //
 // With add it only records FILE and the WORK folder its documents are written in, both left where they are, whether or not the app
 // is running.

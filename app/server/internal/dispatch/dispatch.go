@@ -1,5 +1,6 @@
 // Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
-// line when the pane is really waiting, and closed a while after it finishes.
+// line when the pane is really waiting, and closed a while after it finishes, or sooner when its document or the pane
+// limit needs it closed.
 package dispatch
 
 import (
@@ -447,10 +448,10 @@ func (d *Dispatcher) close(ctx context.Context, j store.Job) error {
 	return d.jobs.SetJob(ctx, j)
 }
 
-// begin starts a queued job in a pane of its own, unless its document has a job at work or an agent still has its
-// name, or skips it when it has nothing to do. open is the jobs holding a pane; it comes back with the job added when
-// it started. byName is the agents listed, but for those closed since. full is true when no pane is free and none
-// finished could be closed for it.
+// begin starts a queued job in a pane of its own, after closing its document's finished pane, unless its document
+// has a job at work or an agent still has its name, or skips it when it has nothing to do. open is the jobs holding a
+// pane; it comes back with the job added when it started. byName is the agents listed, but for those closed since.
+// full is true when no pane is free and none finished could be closed for it.
 func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
 	for _, o := range open {
 		if o.DocumentID == j.DocumentID && o.State != store.JobFinished {
@@ -473,6 +474,15 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 			j.State, j.EndedAt, j.Note = store.JobSkipped, d.cfg.Now(), "no comment was left unanswered"
 			return open, false, d.jobs.SetJob(ctx, j)
 		}
+	}
+
+	// One pane per document (#238): its own finished pane closes before its next job starts, as in BeforeSend.
+	sameDocument := func(o store.Job) bool { return o.DocumentID == j.DocumentID }
+	for i := slices.IndexFunc(open, sameDocument); i >= 0; i = slices.IndexFunc(open, sameDocument) {
+		if err := d.close(ctx, open[i]); err != nil {
+			return open, false, err
+		}
+		open = slices.Delete(slices.Clone(open), i, i+1)
 	}
 
 	for len(open) >= d.cfg.Panes {
