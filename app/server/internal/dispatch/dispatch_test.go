@@ -1040,9 +1040,30 @@ func TestAStartFailingWhileHerdrIsAwayOrTheStepStopsIsNotCounted(t *testing.T) {
 	r.d.Step(ctx)
 	r.d.herdr = r.herdr
 	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
+	if _, _, notes := r.herdr.seen(); len(notes) != 0 {
+		t.Errorf("notifications = %q, want none yet", notes)
+	}
 	r.herdr.failing("StartAgent", unreadStart)
 	r.d.Step(r.ctx)
 	want(t, "jobs", r.jobs(), []string{"1 slice lost"})
+}
+
+func TestAnUnreadNoticeOfAJobDoesNotCountForItsOtherNotice(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.herdr.failing("StartAgent", unreadStart)
+	r.d.Step(r.ctx)
+	r.herdr.failing("Notify", unreadNotice)
+	r.d.Step(r.ctx) // the start given up; its notice unread once, so the job stays queued
+	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
+	r.herdr.failing("StartAgent", nil)
+	r.herdr.failing("Notify", nil)
+	r.step()
+	r.prompted(1)
+	r.herdr.vanish(1)
+	r.herdr.failing("Notify", unreadNotice)
+	r.d.Step(r.ctx)
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
 }
 
 // cancelOnStart cancels the step as agent.start is asked, which then answers the context's error.

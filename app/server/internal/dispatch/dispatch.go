@@ -382,18 +382,22 @@ func (d *Dispatcher) final(ctx context.Context, j store.Job, method string, err 
 	switch {
 	case errors.Is(err, herdr.ErrUnavailable) || ctx.Err() != nil:
 		return false
-	case err == nil || errors.As(err, &refusal) || d.unread[c]:
+	case errors.As(err, &refusal) || d.unread[c]:
 		return true
 	}
 	d.unread[c] = true
 	return false
 }
 
-// tell notifies the person of job j. A notice whose failure is final, as final says, comes back as refused, and the
-// caller goes on; any other comes back as stop, and the caller asks again next step.
+// tell notifies the person of job j, with title, which tells one notice of the job from another. A notice whose
+// failure is final, as final says, comes back as refused, and the caller goes on; any other comes back as stop, and
+// the caller asks again next step.
 func (d *Dispatcher) tell(ctx context.Context, j store.Job, title, body string) (refused, stop error) {
 	err := d.herdr.Notify(ctx, title, body)
-	if d.final(ctx, j, "notification.show", err) {
+	if err == nil {
+		return nil, nil
+	}
+	if d.final(ctx, j, "notification.show "+title, err) {
 		return err, nil
 	}
 	return nil, err
