@@ -211,12 +211,11 @@ type document struct {
 	Folder    string    `json:"folder"`
 	Kept      bool      `json:"kept"`
 	Reviewed  bool      `json:"reviewed"`
-	Handed    bool      `json:"handed"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func documentOf(d store.Document) document {
-	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, Kept: d.Kept, Reviewed: d.Reviewed, Handed: d.Handed, CreatedAt: d.CreatedAt}
+	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, Kept: d.Kept, Reviewed: d.Reviewed, CreatedAt: d.CreatedAt}
 }
 
 func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {

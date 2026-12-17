@@ -35,6 +35,7 @@ type progress struct {
 	Drafts    int    `json:"drafts"`    // comments the person has not sent
 	Waiting   int    `json:"waiting"`   // comments sent that nothing was done about yet
 	Questions int    `json:"questions"` // what the person is asked and has sent no answer to
+	Handed    bool   `json:"handed"`    // its slicing is handed to herdr and not done yet
 }
 
 type pageItem struct {
@@ -101,7 +102,7 @@ func titleOf(text string) string {
 
 // standing reads what WORK holds of each page, and where the whole stands.
 func standing(doc store.Document) ([]pageItem, progress, error) {
-	out, p := []pageItem{}, progress{State: stateNone}
+	out, p := []pageItem{}, progress{State: stateNone, Handed: doc.Handed}
 	root, err := os.OpenRoot(doc.Work)
 	if err != nil {
 		return nil, p, err

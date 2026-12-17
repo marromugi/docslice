@@ -222,7 +222,7 @@ func TestJobsTableKeepsItsConstraints(t *testing.T) {
 	}
 }
 
-func TestADocumentIsHandedWhileAJobOfItIsQueuedStartingOrPrompted(t *testing.T) {
+func TestADocumentIsHandedWhileASliceJobOfItIsQueuedStartingOrPrompted(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "app.db"))
 	for _, c := range []struct {
@@ -268,5 +268,10 @@ func TestADocumentIsHandedWhileAJobOfItIsQueuedStartingOrPrompted(t *testing.T) 
 	}
 	if doc := addNamed(t, s, "none.xlsx")[0]; doc.Handed {
 		t.Errorf("a document with no job is handed")
+	}
+	replies := addNamed(t, s, "replies.xlsx")[0]
+	queue(t, s, replies.ID, JobReplies, jobTime)
+	if d, err := s.Document(ctx, replies.ID); err != nil || d.Handed {
+		t.Errorf("a document with only a replies job queued: Handed %v, %v; want false", d.Handed, err)
 	}
 }
