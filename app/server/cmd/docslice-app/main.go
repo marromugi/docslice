@@ -79,6 +79,17 @@ type options struct {
 	herdrSession string        // herdr's named session the panes open in
 }
 
+// check says what is wrong with o, as a flag the person can fix.
+func (o options) check() error {
+	switch {
+	case o.panes < 1:
+		return fmt.Errorf("-panes %d leaves no room for a pane; give 1 or more", o.panes)
+	case o.closeAfter < 0:
+		return fmt.Errorf("-close-after %v is before a pane finishes; give 0 or more", o.closeAfter)
+	}
+	return nil
+}
+
 // defineFlags defines the app's flags on fs and returns where their values go.
 func defineFlags(fs *flag.FlagSet) (dbPath *string, o *options) {
 	o = &options{}
@@ -180,6 +191,9 @@ func recordedPath(ctx context.Context, st *store.Store, work string) (string, er
 
 // run serves until ctx ends, after writing the URL to open on out.
 func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.Writer) error {
+	if err := opts.check(); err != nil {
+		return err
+	}
 	st, dbPath, err := openStore(ctx, dbPath)
 	if err != nil {
 		return err
@@ -191,6 +205,9 @@ func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.W
 		return err
 	}
 	defer stopDispatch()
+	if ctx.Err() != nil { // stopped while the dispatcher started
+		return nil
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

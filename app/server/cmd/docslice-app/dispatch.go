@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +25,13 @@ var _ server.Deliveries = (*dispatch.Dispatcher)(nil)
 // already does this for the database, or the lock that says so can't be made, it returns no Deliveries, and the app
 // runs as it did before there was a dispatcher.
 func startDispatcher(ctx context.Context, dbPath string, opts options, st *store.Store) (server.Deliveries, func(), error) {
-	lock, err := lockFile(dbPath + ".dispatch.lock")
+	// The lock goes beside the file the path leads to, so two paths to one database take one lock.
+	file, err := filepath.EvalSymlinks(dbPath)
+	if err != nil {
+		log.Printf("work is not handed to herdr: %v", err)
+		return nil, func() {}, nil
+	}
+	lock, err := lockFile(file + ".dispatch.lock")
 	if errors.Is(err, errLocked) {
 		log.Print("another docslice-app hands this database's work to herdr; this one leaves it to you")
 		return nil, func() {}, nil
@@ -42,18 +47,7 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 		return nil, func() {}, nil
 	}
 	cwd := filepath.Dir(dbPath)
-	mode := permissionMode(ctx, cwd)
-	d, err := dispatch.New(herdr.New(socket), st, dispatch.Config{
-		Panes:      opts.panes,
-		CloseAfter: opts.closeAfter,
-		Cwd:        cwd,
-		Args:       []string{"--permission-mode", mode},
-		Unanswered: func(work string) (int, error) {
-			_, n, err := review.Work(work).Unanswered()
-			return n, err
-		},
-		Now: time.Now,
-	})
+	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, permissionMode(ctx, cwd)))
 	if err != nil {
 		lock.Close()
 		return nil, nil, err
@@ -71,11 +65,28 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 	}, nil
 }
 
+// dispatchConfig is how the dispatcher runs its panes: in cwd, as opts say, with Claude Code in the permission mode.
+// Args is the same for every job; every document the dispatcher takes keeps its WORK in the documents folder under cwd,
+// so none needs --add-dir.
+func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
+	return dispatch.Config{
+		Panes:      opts.panes,
+		CloseAfter: opts.closeAfter,
+		Cwd:        cwd,
+		Args:       []string{"--permission-mode", mode},
+		Unanswered: func(work string) (int, error) {
+			_, n, err := review.Work(work).Unanswered()
+			return n, err
+		},
+		Now: time.Now,
+	}
+}
+
 // probeModel is a model no Claude Code knows, so the probe ends before it asks for anything that costs.
 const probeModel = "docslice-probe-no-such-model"
 
-// permissionMode is the permission mode Claude Code's panes start in: auto, or acceptEdits where Claude Code in cwd
-// doesn't take auto, or where that can't be told.
+// permissionMode is the permission mode Claude Code's panes start in: acceptEdits when Claude Code, asked for auto in
+// cwd, writes a line whose permissionMode is not auto, and auto otherwise.
 func permissionMode(ctx context.Context, cwd string) string {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -84,41 +95,28 @@ func permissionMode(ctx context.Context, cwd string) string {
 	cmd.WaitDelay = time.Second // a child left holding its output would otherwise keep the probe waiting past ctx
 	out, err := cmd.Output()
 	var exit *exec.ExitError
-	if ctx.Err() != nil || err != nil && !errors.As(err, &exit) {
-		err = cmp.Or(ctx.Err(), err)
-		log.Printf("Claude Code's panes start in acceptEdits: running claude to see whether it takes auto: %v", err)
-		return "acceptEdits"
+	if err != nil && !errors.As(err, &exit) { // the probe exits 1 on the model it doesn't know
+		log.Printf("running claude to see whether it takes auto: %v", err)
 	}
-	mode, told := modeFrom(out)
-	switch {
-	case !told:
-		log.Print("Claude Code's panes start in acceptEdits: claude said nothing of its permission mode")
-	case mode != "auto":
+	mode := modeFrom(out)
+	if mode != "auto" {
 		log.Print("Claude Code's panes start in acceptEdits: claude doesn't take auto here")
 	}
 	return mode
 }
 
-// modeFrom reads the permission mode from the stream-json lines of a Claude Code run asked for auto: auto when a
-// system line says auto and none says another, else acceptEdits. told is false when no system line said one.
-func modeFrom(out []byte) (mode string, told bool) {
+// modeFrom reads the permission mode from the stream-json lines of a Claude Code run asked for auto: acceptEdits when
+// a line carries a permissionMode that is not auto, else auto.
+func modeFrom(out []byte) string {
 	for line := range bytes.Lines(out) {
 		var l struct {
-			Type           string  `json:"type"`
 			PermissionMode *string `json:"permissionMode"`
 		}
-		if json.Unmarshal(line, &l) != nil || l.Type != "system" || l.PermissionMode == nil {
-			continue
+		if json.Unmarshal(line, &l) == nil && l.PermissionMode != nil && *l.PermissionMode != "auto" {
+			return "acceptEdits"
 		}
-		if *l.PermissionMode != "auto" {
-			return "acceptEdits", true
-		}
-		told = true
 	}
-	if told {
-		return "auto", true
-	}
-	return "acceptEdits", false
+	return "auto"
 }
 
 // errLocked is the error lockFile returns when another holds the lock.
