@@ -13,9 +13,12 @@ import { sliceCommand } from "@/lib/documents/sliceCommand";
 import { type Status, statuses, statusOf } from "@/lib/documents/statusOf";
 import type { DocumentTableProps } from "./type";
 
+const onlyWhenAny: ReadonlySet<Status> = new Set(["checking", "unknown"]);
+
 /** One row per document: its name, where it stands, the line that slices it, the folder it is filed in, and its deletion.
- * A tab for each status any document has, with how many have it, shows those documents alone. While the status chosen
- * has none, the first tab is shown. */
+ * A tab for each status, with how many documents have it, shows those documents alone. The tabs for a document whose
+ * progress is being read or could not be read appear only while one has it. Until a tab is chosen, the first with a
+ * document is shown. */
 export function DocumentTable({ documents, folders, onChanged }: DocumentTableProps) {
   const { link } = useRoute();
   const progresses = useProgresses(documents.map((d) => d.id));
@@ -23,9 +26,11 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
     const state = progresses.get(d.id) ?? { status: "loading" };
     return { document: d, state, status: statusOf(d.reviewed, state) };
   });
-  const sections = statuses.map((s) => ({ ...s, rows: rows.filter((r) => r.status === s.status) })).filter((s) => s.rows.length > 0);
+  const sections = statuses
+    .map((s) => ({ ...s, rows: rows.filter((r) => r.status === s.status) }))
+    .filter((s) => s.rows.length > 0 || !onlyWhenAny.has(s.status));
   const [chosen, setChosen] = useState<Status | null>(null);
-  const shown = sections.find((s) => s.status === chosen) ?? sections[0];
+  const shown = sections.find((s) => s.status === chosen) ?? sections.find((s) => s.rows.length > 0) ?? sections[0];
   const id = useId();
   const tabId = (status: Status) => `${id}-${status}`;
   return (
@@ -63,6 +68,13 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
             </tr>
           </thead>
           <tbody>
+            {shown?.rows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="text-sm text-muted">
+                  No documents here.
+                </td>
+              </tr>
+            ) : null}
             {shown?.rows.map(({ document: d, state }) => (
                 <tr key={d.id}>
                   <td>
