@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Crumb } from "@/components/ui/Breadcrumbs";
 import type { ProgressState } from "@/hooks/documents/useProgresses";
 import type { ReviewedMark } from "../useReviewedMark";
@@ -13,4 +14,6 @@ export type DocumentHeaderProps = {
   sending: Sending;
   /** The line to paste into Claude Code when nothing there waits for comments; null until the document is read. */
   command: string | null;
+  /** Where the document stands with herdr, shown beside its state. */
+  pane?: ReactNode;
 };

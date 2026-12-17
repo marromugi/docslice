@@ -37,6 +37,7 @@ type Jobs interface {
 	Queue(ctx context.Context, docID int64, kind store.JobKind, at time.Time) error
 	Live(ctx context.Context) ([]store.Job, error)
 	Queued(ctx context.Context) ([]store.Job, error)
+	Current(ctx context.Context, docID int64) (store.Job, bool, error)
 	SetJob(ctx context.Context, j store.Job) error
 	Document(ctx context.Context, id int64) (store.Document, error)
 }

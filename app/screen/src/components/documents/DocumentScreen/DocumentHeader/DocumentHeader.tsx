@@ -7,7 +7,7 @@ import type { DocumentHeaderProps } from "./type";
 
 /** The detail screen's top bar: the trail back to the list through the document's folder, the document's name, where
  * it stands, the person's mark that it is reviewed, and sending the comments written, with what came of that below. */
-export function DocumentHeader({ name, progress, trail, reviewed, sending, command }: DocumentHeaderProps) {
+export function DocumentHeader({ name, progress, trail, reviewed, sending, command, pane }: DocumentHeaderProps) {
   const drafts = progress.status === "loaded" ? progress.progress.drafts : 0;
   return (
     <header
@@ -22,6 +22,7 @@ export function DocumentHeader({ name, progress, trail, reviewed, sending, comma
     >
       <Breadcrumbs trail={trail} current={name} heading className="shrink" />
       <StateBadge progress={progress} />
+      {pane}
       {reviewed.problem === null ? null : (
         <span role="alert" className="ml-auto text-xs text-error">
           {reviewed.problem}

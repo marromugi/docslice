@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Handoff } from "@/lib/documents/handoff";
+import { PaneStatus } from "./PaneStatus";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function app(held: Handoff, refusal?: string) {
+  const posted: string[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posted.push(url);
+      return Promise.resolve(refusal === undefined ? Response.json({ queued: true }) : new Response(refusal, { status: 409 }));
+    }
+    return Promise.resolve(Response.json(held));
+  });
+  render(<PaneStatus id={7} />);
+  return posted;
+}
+
+it("says a pane is at work, with no way to send again", async () => {
+  app({ state: "working", note: "", left: true, again: false });
+  expect(await screen.findByText("Pane working")).toBeDefined();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("sends the document to herdr again when its pane was lost", async () => {
+  const posted = app({ state: "lost", note: "its pane went away before it finished", left: true, again: true });
+  expect((await screen.findByText("Pane lost")).title).toBe("its pane went away before it finished");
+  fireEvent.click(screen.getByRole("button", { name: "Send to herdr again" }));
+  expect(await screen.findByText("Queued for a pane")).toBeDefined();
+  expect(posted).toEqual(["api/documents/7/handoff"]);
+});
+
+it("says why sending again didn't work", async () => {
+  app({ state: "ended", note: "", left: true, again: true }, "herdr did not take the document");
+  fireEvent.click(await screen.findByRole("button", { name: "Send to herdr again" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("herdr did not take the document");
+});
+
+it("shows nothing once nothing is left", async () => {
+  const fetch = vi.fn(() => Promise.resolve(Response.json({ state: "ended", note: "", left: false, again: false })));
+  vi.stubGlobal("fetch", fetch);
+  const { container } = render(<PaneStatus id={7} />);
+  await vi.waitFor(() => {
+    expect(fetch).toHaveBeenCalled();
+  });
+  await new Promise((done) => setTimeout(done, 20));
+  expect(container.textContent).toBe("");
+});
