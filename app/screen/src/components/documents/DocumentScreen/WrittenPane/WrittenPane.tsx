@@ -50,7 +50,7 @@ export function WrittenPane({ files, children }: WrittenPaneProps) {
           {review.problem}
         </Note>
       )}
-      <article ref={article} onContextMenu={onContextMenu} className={clsx("min-h-0 flex-1 overflow-auto", "pt-6 pr-5 pb-[40vh] pl-8", "*:max-w-[46em]", prose)}>
+      <article ref={article} onContextMenu={onContextMenu} className={clsx("min-h-0 flex-1 overflow-auto", "pt-6 pr-5 pb-[40vh] pl-8", prose)}>
         {failure !== null && view === undefined ? <Note tone="error">{readFailureMessage(failure, "page")}</Note> : null}
         {failure === null && view === undefined ? <Note>Loading…</Note> : null}
         {view === null ? children : null}
