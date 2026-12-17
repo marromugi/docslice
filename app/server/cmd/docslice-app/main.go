@@ -69,7 +69,7 @@ func main() {
 }
 
 // openStore opens the database at dbPath, or at ~/.docslice/app.db when it is empty, making its folder when missing.
-// It returns the folder too, as an absolute path.
+// It returns the database's absolute path too.
 func openStore(ctx context.Context, dbPath string) (*store.Store, string, error) {
 	byDefault := dbPath == ""
 	if byDefault {
@@ -96,7 +96,7 @@ func openStore(ctx context.Context, dbPath string) (*store.Store, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	return st, folder, nil
+	return st, dbPath, nil
 }
 
 // add records file and the WORK folder its documents are written in, making the folder when missing, and says on out what it did.
@@ -159,11 +159,12 @@ func recordedPath(ctx context.Context, st *store.Store, work string) (string, er
 
 // run serves until ctx ends, after writing the URL to open on out.
 func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
-	st, folder, err := openStore(ctx, dbPath)
+	st, dbPath, err := openStore(ctx, dbPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	folder := filepath.Dir(dbPath)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
