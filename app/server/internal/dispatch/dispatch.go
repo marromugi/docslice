@@ -373,9 +373,9 @@ func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (st
 	return j, err
 }
 
-// final reports whether err, the answer to method asked for job j, is final. herdr away or the step stopping is not.
-// A refusal is. An answer not read is final the second time for that job: the request may have gone through, and asking
-// again for good would hold the job for good.
+// final reports whether err, a failed answer to method asked for job j, is final; err is not nil. herdr away or the
+// step stopping is not. A refusal is. An answer not read is final the second time for that job and method: the
+// request may have gone through, and asking again for good would hold the job for good.
 func (d *Dispatcher) final(ctx context.Context, j store.Job, method string, err error) bool {
 	c := call{j.ID, j.QueuedAt, method}
 	var refusal *herdr.Error
