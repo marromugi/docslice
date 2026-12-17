@@ -1,0 +1,145 @@
+package document
+
+import (
+	"regexp"
+	"strings"
+)
+
+var (
+	tableOpen  = regexp.MustCompile(`(?i)<table\b`)
+	tableClose = regexp.MustCompile(`(?i)</table\s*>`)
+	preOpen    = regexp.MustCompile(`(?i)<pre\b`)
+	preClose   = regexp.MustCompile(`(?i)</pre\s*>`)
+	codeSpan   = regexp.MustCompile("`[^`]*`")
+	delimiter  = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	pipeRow    = regexp.MustCompile(`^ {0,3}\|`)
+)
+
+// Tidied is a document with the empty lines inside its tables taken out. Lines are counted from 1 in the text given.
+type Tidied struct {
+	Text    string
+	Removed []int
+	// Left are rows after an empty line in a Markdown table that hold another number of cells than the table: the table
+	// ends at the empty line, and the row is read as words.
+	Left []int
+}
+
+// Tidy takes out the empty lines that end a table for a viewer of Markdown: between two rows of a Markdown table of as
+// many cells, and between <table> and its </table>, outside <pre>. Code is left as it is, and so is a <table> without its
+// </table>.
+func Tidy(text string) Tidied {
+	lines := strings.Split(text, "\n")
+	code := make([]bool, len(lines))
+	fenced := false
+	for i, l := range lines {
+		if Fence.MatchString(l) {
+			fenced, code[i] = !fenced, true
+			continue
+		}
+		code[i] = fenced
+	}
+	blank := func(i int) bool { return strings.TrimSpace(lines[i]) == "" }
+	drop := make([]bool, len(lines))
+	var t Tidied
+	for _, r := range closed(lines, code, tableOpen, tableClose, false) {
+		kept := closed(lines[r[0]:r[1]+1], code[r[0]:r[1]+1], preOpen, preClose, true)
+		for i := r[0] + 1; i < r[1]; i++ {
+			if blank(i) && !within(kept, i-r[0]) {
+				drop[i] = true
+			}
+		}
+	}
+	cells := 0 // of the Markdown table the last line is in, or 0 out of one
+	for i := 0; i < len(lines); i++ {
+		switch {
+		case code[i] || drop[i]:
+			cells = 0
+		case cells == 0 && pipeRow.MatchString(lines[i]) && i+1 < len(lines) && delimiter.MatchString(lines[i+1]) && count(lines[i]) == count(lines[i+1]):
+			cells = count(lines[i])
+			i++
+		case cells > 0 && blank(i):
+			next := i
+			for next < len(lines) && blank(next) {
+				next++
+			}
+			switch {
+			case next == len(lines) || code[next] || drop[next] || !pipeRow.MatchString(lines[next]):
+				cells = 0
+			case next+1 < len(lines) && delimiter.MatchString(lines[next+1]):
+				cells = 0
+			case count(lines[next]) != cells:
+				t.Left = append(t.Left, next+1)
+				cells = 0
+			default:
+				for j := i; j < next; j++ {
+					drop[j] = true
+				}
+			}
+			i = next - 1
+		case cells > 0 && !pipeRow.MatchString(lines[i]):
+			cells = 0
+		}
+	}
+	var out []string
+	for i, l := range lines {
+		if drop[i] {
+			t.Removed = append(t.Removed, i+1)
+			continue
+		}
+		out = append(out, l)
+	}
+	t.Text = strings.Join(out, "\n")
+	return t
+}
+
+// closed are the outermost spans of lines from a line that opens to the line that closes it, outside code. One left
+// open runs to the end when open is true, and is not a span when it is false.
+func closed(lines []string, code []bool, opens, closes *regexp.Regexp, open bool) (spans [][2]int) {
+	depth, from := 0, 0
+	for i, l := range lines {
+		if code[i] {
+			continue
+		}
+		l = codeSpan.ReplaceAllString(l, "")
+		if depth == 0 && opens.MatchString(l) {
+			from = i
+		}
+		depth += len(opens.FindAllString(l, -1)) - len(closes.FindAllString(l, -1))
+		if depth <= 0 {
+			if depth == 0 && (opens.MatchString(l) || closes.MatchString(l)) {
+				spans = append(spans, [2]int{from, i})
+			}
+			depth = 0
+		}
+	}
+	if depth > 0 && open {
+		spans = append(spans, [2]int{from, len(lines) - 1})
+	}
+	return spans
+}
+
+func within(spans [][2]int, i int) bool {
+	for _, s := range spans {
+		if s[0] <= i && i <= s[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// count is the number of cells in a row of a Markdown table.
+func count(row string) int {
+	row = strings.TrimPrefix(strings.TrimSpace(row), "|")
+	n, escaped := 1, false
+	for i, r := range row {
+		switch {
+		case escaped:
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == '|' && i < len(row)-1:
+			n++
+		}
+	}
+	return n
+}
