@@ -26,6 +26,7 @@ var commands = []command{
 	{"extract", "", []string{"FILE", "PAGE"}, "[RANGE] [--filled SHEET] [-o OUT]", "the lines there, with what the file leaves open; with it filled in, all that is known", "extract book.xlsx 4 -o WORK/p4/work/sheet.txt"},
 	{"find", "", []string{"FILE", "TEXT"}, "", "where a text is, in the whole file", "find book.xlsx 合計"},
 	{"check", "[FILE]", []string{"DOC.md"}, "[--pages 1-3] [--filled SHEET]", "where the document and the file differ; FILE and --pages come from the WORK folder DOC.md is in", "check WORK/p4/document.md"},
+	{"format", "", []string{"DOC.md"}, "", "takes out the empty lines inside the document's tables, which cut them; check does it too", "format WORK/p4/document.md"},
 	{"render", "", []string{"DOC.md"}, "[-o DIR]", "the document, or a part of one, and each of its Mermaid charts as a PNG; without -o, into the render folder of its page", "render WORK/p4/document.md"},
 	{"join", "", []string{"WORK"}, "", "the documents of the pages as one, WORK/document.md, notes numbered anew, with their pictures", "join WORK"},
 	{"ask", "", []string{"DOC.md", "LINES", "QUESTION"}, "[--option X]...", "ask the person of lines 4 or 4-6 of the document, or of all of it (0)", "ask WORK/document.md 4-6 'QUESTION' --option A --option B"},
