@@ -1,8 +1,10 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/marromugi/docslice/internal/review"
@@ -11,6 +13,9 @@ import (
 func TestAWorkFolderTellsTheFileAndThePage(t *testing.T) {
 	work := t.TempDir()
 	file := filepath.Join(t.TempDir(), "book.xlsx")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := review.Work(work).KeepSource(file); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +56,11 @@ func TestAWorkFolderTellsTheFileAndThePage(t *testing.T) {
 
 func TestTheRecordOfTheFileIsReadInAContainerToo(t *testing.T) {
 	work := t.TempDir()
-	if err := review.Work(work).KeepSource("book.xlsx"); err != nil {
+	file := filepath.Join(work, "book.xlsx")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := review.Work(work).KeepSource(file); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"check", "render"} {
@@ -62,5 +71,17 @@ func TestTheRecordOfTheFileIsReadInAContainerToo(t *testing.T) {
 		if !slices.Contains(s.reads(), review.Work(work).SourceRecord()) {
 			t.Errorf("%s: source.json is not mounted: %v", name, s.reads())
 		}
+	}
+}
+
+func TestAFileThatMovedIsNamed(t *testing.T) {
+	work := t.TempDir()
+	gone := filepath.Join(work, "gone.xlsx")
+	if err := review.Work(work).KeepSource(gone); err != nil {
+		t.Fatal(err)
+	}
+	s := parse([]string{filepath.Join(work, "p1", "document.md")})
+	if err := complete("check", &s); err == nil || !strings.Contains(err.Error(), gone) {
+		t.Errorf("want the missing file named, got %v", err)
 	}
 }

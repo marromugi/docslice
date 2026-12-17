@@ -17,13 +17,14 @@ import (
 )
 
 type said struct {
-	places  []string
-	flags   map[string]bool
-	values  map[string]string
-	options []string
-	filled  []string
-	unknown []string
-	also    []string // read besides what the line names
+	places    []string
+	flags     map[string]bool
+	values    map[string]string
+	options   []string
+	filled    []string
+	unknown   []string
+	also      []string // read besides what the line names
+	valueless string   // an option that came last, with no value
 }
 
 func parse(argv []string) said {
@@ -36,7 +37,8 @@ func parse(argv []string) said {
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
 			if i++; i >= len(argv) {
-				fail(fmt.Errorf("%s needs a value", a))
+				s.valueless = a
+				break
 			}
 			if a == "--option" {
 				s.options = append(s.options, argv[i])
@@ -87,6 +89,8 @@ func main() {
 	case known && s.flags["--help"]:
 		fmt.Println(c.help())
 		return
+	case known && s.valueless != "":
+		fail(c.lacking("a value after " + s.valueless))
 	case known && len(s.unknown) > 0:
 		fail(fmt.Errorf("%s takes no %s\n%s", c.name, s.unknown[0], c.help()))
 	case known && len(s.places) < len(c.places):

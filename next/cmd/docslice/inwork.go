@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -46,6 +48,10 @@ func complete(name string, s *said) error {
 		work, page, file, err := placeOf(doc)
 		if err != nil || file == "" {
 			return err
+		}
+		if _, err := os.Stat(file); err != nil {
+			c, _ := commandNamed(name)
+			return c.lacking(fmt.Sprintf("FILE: %s, which WORK was opened from, is not there", file))
 		}
 		s.places = []string{file, doc}
 		s.also = append(s.also, work.SourceRecord())
