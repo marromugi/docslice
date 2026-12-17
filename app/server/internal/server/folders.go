@@ -36,7 +36,7 @@ func folderName(s string) (string, bool) {
 }
 
 // readFolderBody reads the JSON object in the request's body into v. On false it has answered the request.
-func readFolderBody(w http.ResponseWriter, r *http.Request, v any) bool {
+func readJSONBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFolderBody))
 	if err == nil {
 		err = json.Unmarshal(body, v)
@@ -75,7 +75,7 @@ func setFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 	var in struct {
 		Folder *string `json:"folder"`
 	}
-	if !readFolderBody(w, r, &in) {
+	if !readJSONBody(w, r, &in) {
 		return
 	}
 	if in.Folder == nil {
@@ -112,7 +112,7 @@ func renameFolder(w http.ResponseWriter, r *http.Request, to Folders) {
 		From *string `json:"from"`
 		To   *string `json:"to"`
 	}
-	if !readFolderBody(w, r, &in) {
+	if !readJSONBody(w, r, &in) {
 		return
 	}
 	if in.From == nil || in.To == nil {

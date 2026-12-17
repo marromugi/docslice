@@ -3,7 +3,7 @@ import { type CSSProperties, useCallback } from "react";
 import { Note } from "@/components/ui/Note";
 import { useRoute } from "@/hooks/common/useRoute";
 import { usePolled } from "@/hooks/documents/usePolled";
-import type { ProgressState } from "@/hooks/documents/useProgress";
+import type { ProgressState } from "@/hooks/documents/useProgresses";
 import { pageTitle } from "@/lib/documents/pageTitle";
 import { pageFileUrl, pictureUrl } from "@/lib/documents/pictureUrl";
 import { readDocument } from "@/lib/documents/readDocument";
@@ -17,6 +17,7 @@ import { pageItems } from "./pageItems";
 import type { DocumentScreenProps } from "./type";
 import { useDocumentWidth } from "./useDocumentWidth";
 import { ReviewContext, useReview } from "./useReview";
+import { useReviewedMark } from "./useReviewedMark";
 import { useSending } from "./useSending";
 import { WidthHandle } from "./WidthHandle";
 import { WrittenPane } from "./WrittenPane";
@@ -26,9 +27,10 @@ import { WrittenPane } from "./WrittenPane";
 export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const { link } = useRoute();
   const read = useCallback((signal: AbortSignal) => readDocument(id, signal), [id]);
-  const { value: shown, failure } = usePolled(read);
+  const { value: shown, failure, change } = usePolled(read);
   const review = useReview(id, page);
   const sending = useSending(id, review.unfinished);
+  const reviewed = useReviewedMark(shown, change);
   const width = useDocumentWidth();
   const files = useCallback((path: string) => pageFileUrl(id, page, path), [id, page]);
 
@@ -66,6 +68,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           name={shown?.document.name ?? null}
           progress={progress}
           trail={[{ label: "Documents", link: link({ screen: "documents" }) }, ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }])]}
+          reviewed={reviewed}
           sending={sending}
           command={shown === undefined || shown.document.file === "" ? null : sliceCommand(shown.document.file, shown.document.work)}
         />

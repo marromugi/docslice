@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+
+/** The table's rows of documents, leaving out its header. */
+const documentRows = () => screen.getAllByRole("row").filter((r) => r.querySelector("td") !== null);
 
 afterEach(() => {
   cleanup();
@@ -46,8 +49,8 @@ it("lists each document with the line that slices it in Claude Code", async () =
   serve(
     JSON.stringify({
       documents: [
-        { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" },
-        { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, createdAt: "2026-12-10T08:00:00Z" },
+        { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" },
+        { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" },
       ],
     }),
   );
@@ -62,7 +65,7 @@ it("lists each document with the line that slices it in Claude Code", async () =
   expect(screen.getByText("book.xlsx")).toBeDefined();
   expect(screen.getAllByText(/^Added /)).toHaveLength(2);
   expect(screen.queryByRole("columnheader", { name: "Added" })).toBeNull();
-  expect(screen.getAllByRole("row")).toHaveLength(3);
+  expect(documentRows()).toHaveLength(2);
   expect(screen.queryByText("No documents yet.")).toBeNull();
 });
 
@@ -70,15 +73,15 @@ it("starts each name with the picture of its kind, read from the file or, with n
   serve(
     JSON.stringify({
       documents: [
-        { id: 3, name: "deck.xlsx", file: "/d/3/deck.pptx", work: "/d/3/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" },
-        { id: 2, name: "old.xlsx", file: "", work: "/w/old", folder: "", kept: true, createdAt: "2026-12-10T08:00:00Z" },
-        { id: 1, name: "notes.txt", file: "", work: "/w/notes", folder: "", kept: true, createdAt: "2026-12-09T08:00:00Z" },
+        { id: 3, name: "deck.xlsx", file: "/d/3/deck.pptx", work: "/d/3/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" },
+        { id: 2, name: "old.xlsx", file: "", work: "/w/old", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" },
+        { id: 1, name: "notes.txt", file: "", work: "/w/notes", folder: "", kept: true, reviewed: false, createdAt: "2026-12-09T08:00:00Z" },
       ],
     }),
   );
   renderApp();
   await screen.findByText("deck.xlsx");
-  const firstCells = screen.getAllByRole("row").slice(1).map((row) => row.querySelector("td"));
+  const firstCells = documentRows().map((row) => row.querySelector("td"));
   const label = (node: ChildNode | null | undefined) => (node instanceof Element ? node.getAttribute("aria-label") : null);
   expect(firstCells.map((cell) => [label(cell?.firstElementChild?.firstChild), cell?.querySelector("a")?.textContent])).toEqual([
     ["Slides (.pptx)", "deck.xlsx"],
@@ -94,14 +97,14 @@ it("tells the person what to do when the app refuses the page", async () => {
 });
 
 it("says to add again a document the app holds no copy of", async () => {
-  serve(JSON.stringify({ documents: [{ id: 1, name: "old.xlsx", file: "", work: "/w/old", folder: "", kept: true, createdAt: "2026-12-10T08:00:00Z" }] }));
+  serve(JSON.stringify({ documents: [{ id: 1, name: "old.xlsx", file: "", work: "/w/old", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" }] }));
   renderApp();
   expect(await screen.findByText("No copy of the file: add it again.")).toBeDefined();
   expect(screen.queryByText(/docslice:slice/)).toBeNull();
 });
 
 it("lists the document added once the upload is done", async () => {
-  const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
+  const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
   let listed: unknown[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
@@ -123,7 +126,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   const answers: ((r: Response) => void)[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
-      const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
+      const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
       return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
@@ -136,7 +139,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   const reloaded = answers.at(-1);
   const first = answers.at(-2);
   if (reloaded === undefined || first === undefined) throw new Error(`expected two list requests, got ${String(answers.length)}`);
-  reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" }] })));
+  reloaded(new Response(JSON.stringify({ documents: [{ id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" }] })));
   expect(await screen.findByTitle("/docslice:slice /d/1/book.xlsx /d/1/work")).toBeDefined();
   first(new Response('{"documents":[]}'));
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -150,8 +153,8 @@ it("shows each document's progress in its row", async () => {
         new Response(
           JSON.stringify({
             documents: [
-              { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" },
-              { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, createdAt: "2026-12-10T08:00:00Z" },
+              { id: 2, name: "deck.pptx", file: "/d/2/deck.pptx", work: "/d/2/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" },
+              { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" },
             ],
           }),
         ),
@@ -161,8 +164,39 @@ it("shows each document's progress in its row", async () => {
   });
   renderApp();
   expect(await screen.findByText("Written 1/3")).toBeDefined();
-  const [, deck, book] = screen.getAllByRole("row");
-  expect(deck?.textContent).toContain("Not started");
-  expect(book?.textContent).toContain("Written 1/3");
+  expect(screen.getByRole("link", { name: "book.xlsx" }).closest("tr")?.textContent).toContain("Written 1/3");
+  fireEvent.click(screen.getByRole("tab", { name: /^Not started/ }));
+  expect(screen.getByRole("link", { name: "deck.pptx" }).closest("tr")?.textContent).toContain("Not started");
   expect(screen.getByRole("columnheader", { name: "Progress" })).toBeDefined();
+});
+
+it("puts the documents under a tab for each status they have, what waits for the person first, each with how many it holds", async () => {
+  const progress = (p: object) => JSON.stringify({ ...JSON.parse(notStarted), state: "written", pages: 1, written: 1, ...p });
+  const docs = [
+    { id: 6, name: "new.xlsx", reviewed: false, progress: notStarted },
+    { id: 5, name: "done.xlsx", reviewed: true, progress: progress({}) },
+    { id: 4, name: "fresh.xlsx", reviewed: false, progress: progress({}) },
+    { id: 3, name: "asked.xlsx", reviewed: false, progress: progress({ questions: 1 }) },
+    { id: 2, name: "sent.xlsx", reviewed: true, progress: progress({ waiting: 1 }) },
+    { id: 1, name: "drafted.xlsx", reviewed: false, progress: progress({ drafts: 1 }) },
+  ];
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url === "api/documents") {
+      return Promise.resolve(
+        Response.json({ documents: docs.map(({ id, name, reviewed }) => ({ id, name, file: `/d/${name}`, work: `/w/${name}`, folder: "", kept: true, reviewed, createdAt: "2026-12-10T08:00:00Z" })) }),
+      );
+    }
+    return Promise.resolve(new Response(docs.find((d) => url === `api/documents/${String(d.id)}/progress`)?.progress ?? "", { status: 200 }));
+  });
+  renderApp();
+  await screen.findByRole("tab", { name: /^Questions for you/ });
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Questions for you1", "To review2", "With Claude1", "Not started1", "Reviewed1"]);
+  const names = () => documentRows().map((r) => within(r).getAllByRole("link")[0]?.textContent);
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Questions for you1");
+  expect(names()).toEqual(["asked.xlsx"]);
+  fireEvent.click(screen.getByRole("tab", { name: /^To review/ }));
+  expect(names()).toEqual(["fresh.xlsx", "drafted.xlsx"]);
+  expect(screen.getByRole("tabpanel", { name: /^To review/ })).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: /^Reviewed/ }));
+  expect(names()).toEqual(["done.xlsx"]);
 });

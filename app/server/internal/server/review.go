@@ -315,7 +315,8 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 }
 
 // sendComments closes the comments written of the document, for the agent to act on, and answers how many there were.
-func sendComments(w http.ResponseWriter, r *http.Request, from Documents) {
+// Comments sent take off the document's reviewed mark: what they ask for is yet to be reviewed.
+func sendComments(w http.ResponseWriter, r *http.Request, from Documents, reviews Reviews) {
 	doc, ok := documentNamed(w, r, from)
 	if !ok {
 		return
@@ -327,6 +328,13 @@ func sendComments(w http.ResponseWriter, r *http.Request, from Documents) {
 		log.Printf("send comments on document %d: %v", doc.ID, err)
 		http.Error(w, "the comments could not be written into the WORK folder", http.StatusInternalServerError)
 		return
+	}
+	if n > 0 && doc.Reviewed {
+		if _, err := reviews.SetReviewed(r.Context(), doc.ID, false); err != nil {
+			log.Printf("document %d: take off the reviewed mark: %v", doc.ID, err)
+			http.Error(w, "the comments were sent, but the document is still marked reviewed: take the mark off", http.StatusInternalServerError)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Sent int `json:"sent"`
@@ -375,4 +383,37 @@ func pageFile(w http.ResponseWriter, r *http.Request, from Documents) {
 	// keeps this origin.
 	w.Header().Set("Content-Security-Policy", "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	http.ServeContent(w, r, path.Base(name), info.ModTime(), f)
+}
+
+// setReviewed marks the document reviewed, or takes the mark off, the body being {"reviewed": true} or false, and
+// answers with the document.
+func setReviewed(w http.ResponseWriter, r *http.Request, to Reviews) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "there is no such document", http.StatusNotFound)
+		return
+	}
+	var in struct {
+		Reviewed *bool `json:"reviewed"`
+	}
+	if !readJSONBody(w, r, &in) {
+		return
+	}
+	if in.Reviewed == nil {
+		http.Error(w, `say {"reviewed": true} or false`, http.StatusBadRequest)
+		return
+	}
+	doc, err := to.SetReviewed(r.Context(), id, *in.Reviewed)
+	if errors.Is(err, store.ErrNoDocument) {
+		http.Error(w, "there is no such document", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("document %d: mark reviewed %t: %v", id, *in.Reviewed, err)
+		http.Error(w, "the reviewed mark could not be saved in the database", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Document document `json:"document"`
+	}{documentOf(doc)}, "the document marked")
 }

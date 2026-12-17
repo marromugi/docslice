@@ -1,4 +1,5 @@
+import type { ProgressState } from "@/hooks/documents/useProgresses";
+
 export type DocumentProgressProps = {
-  /** The document whose progress is shown. */
-  id: number;
+  state: ProgressState;
 };
