@@ -9,7 +9,7 @@ const spot = { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.25 };
 const body = "# 受付\n\n申込書を出す<sup>[1]</sup>\n\n<table><tr><td>窓口</td></tr></table>\n";
 
 /** What the app holds, as its own server answers it. */
-let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean };
+let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean; hidden: boolean };
 let sent: { url: string; body: unknown }[];
 
 function view() {
@@ -22,7 +22,7 @@ function answer(url: string, init: RequestInit): Response {
   if (init.method === undefined) {
     if (url === "api/documents/7/pages/1") return Response.json({ view: held.written ? view() : null });
     const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, createdAt: "2026-12-11T08:00:00Z" };
-    return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: true, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
+    return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: held.hidden, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
   }
   const said: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
   sent.push({ url, body: said });
@@ -38,7 +38,7 @@ function answer(url: string, init: RequestInit): Response {
 }
 
 beforeEach(() => {
-  held = { mark: "a", body, comments: [], questions: [], written: true };
+  held = { mark: "a", body, comments: [], questions: [], written: true, hidden: false };
   sent = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => Promise.resolve().then(() => answer(url, init)));
@@ -72,7 +72,6 @@ it("shows the page's document beside its picture, with its footnotes", async () 
   expect(screen.getByText("原本")).toBeDefined();
   expect(screen.getByText("[1]", { selector: "sup" }).title).toBe("原本");
   expect(screen.getByRole("img", { name: "Page 1 of the file" }).getAttribute("src")).toBe("api/documents/7/pages/1/picture");
-  expect(screen.getByRole("navigation", { name: "Pages" }).textContent).toContain("Hidden sheet");
 });
 
 it("lights on the picture where a block comes from", async () => {
@@ -164,6 +163,21 @@ it("does not leave a comment half written for another", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Comment on this table" }));
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" }).value).toBe("日付");
   expect(screen.getByRole("alert").textContent).toBe("Finish the comment you are writing first.");
+});
+
+it("sets a hidden page that is left out apart, and says why it is not written", async () => {
+  held = { ...held, hidden: true, written: false };
+  await show();
+  expect(within(await screen.findByRole("region", { name: "Hidden in the file, left out" })).getByRole("link").textContent).toContain("受付");
+  expect(await screen.findByText(/hidden in the file, so it is left out/)).toBeDefined();
+  expect(screen.queryByText("/docslice:slice /d/book.xlsx /d/work")).toBeNull();
+});
+
+it("lists a hidden page that was written with the others", async () => {
+  held.hidden = true;
+  await show();
+  expect(screen.getByRole("navigation", { name: "Pages" }).textContent).toContain("Hidden in the file");
+  expect(screen.queryByRole("region", { name: "Hidden in the file, left out" })).toBeNull();
 });
 
 it("says how to begin when nothing is written", async () => {
