@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Document } from "@/lib/documents/parseDocument";
 import { groupByFolder } from "./groupByFolder";
 
-const doc = (id: number, folder: string): Document => ({ id, name: `${String(id)}.xlsx`, file: "", work: "/w", folder, kept: true, createdAt: new Date(0) });
+const doc = (id: number, folder: string): Document => ({ id, name: `${String(id)}.xlsx`, file: "", work: "/w", folder, kept: true, reviewed: false, createdAt: new Date(0) });
 
 it("puts the named folders in name order, then the documents in none, each in the order given", () => {
   const groups = groupByFolder([doc(6, ""), doc(5, "b"), doc(4, "a"), doc(3, ""), doc(2, "b"), doc(1, "B")]);

@@ -33,6 +33,11 @@ type Uploads interface {
 	Delete(ctx context.Context, id int64) error
 }
 
+// Reviews is where the server keeps a person's mark that a document is reviewed.
+type Reviews interface {
+	SetReviewed(ctx context.Context, id int64, reviewed bool) (store.Document, error)
+}
+
 // Config is what a Handler needs.
 type Config struct {
 	// Host is the exact Host header a request must carry: the address the app listens on, such as 127.0.0.1:52817.
@@ -43,6 +48,7 @@ type Config struct {
 	Documents Documents
 	Uploads   Uploads
 	Folders   Folders
+	Reviews   Reviews
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -67,7 +73,10 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/comments", func(w http.ResponseWriter, r *http.Request) {
 		putComments(w, r, c.Documents)
 	})
-	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents) })
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/send", func(w http.ResponseWriter, r *http.Request) { sendComments(w, r, c.Documents, c.Reviews) })
+	routes.HandleFunc("POST "+prefix+"/api/documents/{id}/reviewed", func(w http.ResponseWriter, r *http.Request) {
+		setReviewed(w, r, c.Reviews)
+	})
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/picture", func(w http.ResponseWriter, r *http.Request) {
 		pageFile(w, r, c.Documents)
 	})
@@ -178,11 +187,12 @@ type document struct {
 	Work      string    `json:"work"`
 	Folder    string    `json:"folder"`
 	Kept      bool      `json:"kept"`
+	Reviewed  bool      `json:"reviewed"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func documentOf(d store.Document) document {
-	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, Kept: d.Kept, CreatedAt: d.CreatedAt}
+	return document{ID: d.ID, Name: d.Name, File: d.File, Work: d.Work, Folder: d.Folder, Kept: d.Kept, Reviewed: d.Reviewed, CreatedAt: d.CreatedAt}
 }
 
 func listDocuments(w http.ResponseWriter, r *http.Request, from Documents) {

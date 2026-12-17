@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { App } from "@/App";
 
+/** The table's rows of documents, leaving out its header. */
+const documentRows = () => screen.getAllByRole("row").filter((r) => r.querySelector("td") !== null);
+
 // jsdom has no modal dialogs: these open and close one as a browser does, by its open attribute.
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -36,7 +39,7 @@ const notStarted = JSON.stringify({ state: "none", running: 0, done: 0, failed: 
 type Doc = { id: number; name: string; folder: string };
 
 const listed = (docs: Doc[]) =>
-  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, kept: true, createdAt: "2026-12-15T08:00:00Z" })) });
+  JSON.stringify({ documents: docs.map((d) => ({ ...d, file: `/d/${d.name}`, work: `/w/${String(d.id)}`, kept: true, reviewed: false, createdAt: "2026-12-15T08:00:00Z" })) });
 
 /** Serves the list from docs, and the folder routes by changing docs as the app would; answers what writes says
  * instead when it gives a response for the url. */
@@ -105,7 +108,7 @@ it("shows the folders in name order with their counts, then the documents in non
     ["見積1", "/TOKEN/folder?name=%E8%A6%8B%E7%A9%8D"],
     ["請求2", "/TOKEN/folder?name=%E8%AB%8B%E6%B1%82"],
   ]);
-  expect(screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("link")[0]?.textContent)).toEqual(["d.pptx"]);
+  expect(documentRows().map((r) => within(r).getAllByRole("link")[0]?.textContent)).toEqual(["d.pptx"]);
   expect(within(screen.getByRole("combobox", { name: "Folder" })).getAllByRole("option").map((o) => o.textContent)).toEqual([
     "No folder",
     "見積",
@@ -135,7 +138,7 @@ it("opens a folder on its own page, and goes back up the breadcrumbs", async () 
   const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
   expect(within(trail).getByRole("heading", { level: 1 }).textContent).toBe("請求");
   expect(await screen.findByText("c.xlsx")).toBeDefined();
-  expect(screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("link")[0]?.textContent)).toEqual(["c.xlsx", "a.xlsx"]);
+  expect(documentRows().map((r) => within(r).getAllByRole("link")[0]?.textContent)).toEqual(["c.xlsx", "a.xlsx"]);
   expect(screen.queryByText("b.xlsx")).toBeNull();
 
   fireEvent.click(within(trail).getByRole("link", { name: "Documents" }));

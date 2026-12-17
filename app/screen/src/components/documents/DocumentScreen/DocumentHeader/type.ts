@@ -1,5 +1,6 @@
 import type { Crumb } from "@/components/ui/Breadcrumbs";
-import type { ProgressState } from "@/hooks/documents/useProgress";
+import type { ProgressState } from "@/hooks/documents/useProgresses";
+import type { ReviewedMark } from "../useReviewedMark";
 import type { Sending } from "../useSending";
 
 export type DocumentHeaderProps = {
@@ -8,6 +9,7 @@ export type DocumentHeaderProps = {
   progress: ProgressState;
   /** The views above the document: the list, then its folder when it is in one. */
   trail: Crumb[];
+  reviewed: ReviewedMark;
   sending: Sending;
   /** The line to paste into Claude Code when nothing there waits for comments; null until the document is read. */
   command: string | null;
