@@ -6,9 +6,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -222,14 +225,43 @@ func TestRunRefusesBadFlags(t *testing.T) {
 		if err := run(ctx, dbPath, o, fstest.MapFS{}, io.Discard); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want an error naming %s", c.name, err, c.want)
 		}
+		fresh := filepath.Join(t.TempDir(), "new", "app.db")
+		if err := run(ctx, fresh, o, fstest.MapFS{}, io.Discard); err == nil {
+			t.Errorf("%s on a new database: no error", c.name)
+		}
+		if _, err := os.Stat(filepath.Dir(fresh)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: the database's folder was made (%v), want nothing made", c.name, err)
+		}
 	}
 }
 
 func TestDispatchConfig(t *testing.T) {
 	o := options{panes: 3, closeAfter: 2 * time.Minute, herdrSession: "s"}
-	c := dispatchConfig("/db", o, "acceptEdits")
-	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, []string{"--permission-mode", "acceptEdits"}) || c.Unanswered == nil || c.Now == nil {
-		t.Errorf("dispatchConfig: %+v", c)
+	docs := []store.Document{
+		{Work: "/db/documents/a/work", Kept: true},
+		{Work: "/elsewhere/b/work", Kept: true},  // uploaded while the database sat in another folder
+		{Work: "/db-other/c/work", Kept: true},   // a folder that only starts like cwd
+		{Work: "/persons/own/work", Kept: false}, // added with add, which the dispatcher never takes
+	}
+	c := dispatchConfig("/db", o, "acceptEdits", docs)
+	want := []string{"--permission-mode", "acceptEdits", "--add-dir", "/elsewhere/b/work", "--add-dir", "/db-other/c/work"}
+	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Now == nil {
+		t.Errorf("dispatchConfig: %+v; want Args %q", c, want)
+	}
+}
+
+func TestOptionsCheck(t *testing.T) {
+	for _, c := range []struct {
+		o  options
+		ok bool
+	}{
+		{options{panes: 1, closeAfter: 0}, true},
+		{options{panes: 0, closeAfter: 0}, false},
+		{options{panes: 1, closeAfter: -time.Nanosecond}, false},
+	} {
+		if err := c.o.check(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v, want ok %v", c.o, err, c.ok)
+		}
 	}
 }
 
@@ -307,6 +339,22 @@ func TestPermissionMode(t *testing.T) {
 		}
 		if took := time.Since(began); took > 5*time.Second {
 			t.Errorf("took %v, want it to stop when ctx ends", took)
+		}
+	})
+	t.Run("a claude that hangs is told of", func(t *testing.T) {
+		bin := t.TempDir()
+		if err := writeClaude(bin, `exec /bin/sleep 60`); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+		defer log.SetOutput(os.Stderr)
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		permissionMode(ctx, t.TempDir())
+		if !strings.Contains(logged.String(), "deadline exceeded") {
+			t.Errorf("logged %q, want the timeout", logged.String())
 		}
 	})
 }
@@ -412,5 +460,31 @@ func TestRunHandsAnUploadToHerdr(t *testing.T) {
 	start := h.params(t, "agent.start")
 	if args := fmt.Sprint(start["args"]); args != "[--permission-mode auto]" || start["kind"] != "claude" {
 		t.Errorf("agent.start %v, want claude with [--permission-mode auto]", start)
+	}
+}
+
+// A document whose WORK is outside the folder the panes start in, as one uploaded while the database was reached
+// through another folder, is reachable from every pane through --add-dir.
+func TestRunAddsWorkOutsideThePanesFolder(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	dbPath := filepath.Join(first, "app.db")
+	u, stop := startRunWith(t, dbPath, defaults(t))
+	_, work := uploadBook(t, u)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dbPath, filepath.Join(second, "app.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	h := newHerdrAt(t, "s")
+	o := defaults(t)
+	o.herdrSession = "s"
+	u, stop = startRunWith(t, filepath.Join(second, "app.db"), o)
+	defer stop()
+	uploadBook(t, u)
+	start := h.params(t, "agent.start")
+	if args, want := fmt.Sprint(start["args"]), "[--permission-mode auto --add-dir "+work+"]"; args != want {
+		t.Errorf("agent.start args %s, want %s", args, want)
 	}
 }

@@ -84,7 +84,7 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 ## 画面のアプリ
 
-`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx、.pptx、.docx）を一覧にし、ページごとに元の絵と文書を並べて見せる。コメントは作業フォルダに書かれる。アプリ自身は外と通信しない（herdr に渡す時は Claude Code を起動する。下を見る）。CLI とは別のプログラムで、プラグインには両方入る。
+`docslice-app` は、手元のブラウザで使う画面。資料（.xlsx、.pptx、.docx）を一覧にし、ページごとに元の絵と文書を並べて見せる。コメントは作業フォルダに書かれる。アプリ自身は外と通信しないが、起動時に `claude` を 1 度動かし、herdr に渡す時は Claude Code を起動する（下を見る）。CLI とは別のプログラムで、プラグインには両方入る。
 
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
@@ -94,7 +94,7 @@ docslice-app
 
 起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で `~/.docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。前の版はユーザーの設定フォルダの `docslice`（macOS では `~/Library/Application Support/docslice`）に置いていた。そこにあるものを使い続けるなら、`-db` でそこの `app.db` を渡す（資料の場所を絶対パスで覚えているので、フォルダは移さない）。
 
-herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒かかることがある）。同時に開くペインは `-panes`（既定 10）まで、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
+herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes`（既定 10）まで、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
 
 画面から同じ名前のファイルを取り込めるのは、1 つのフォルダに 1 つだけ（`docslice-app add` は同じ名前があっても登録する）。フォルダが違えば、同じ名前でも、同じ中身でも取り込める。一覧の Delete は、アプリが持つファイルの写しと作業フォルダを消し、元には戻せない。その写しや隣の作業フォルダを使う別の資料が一覧にある間は、消せない。`docslice-app add` で登録した資料は、一覧から外すだけで、ファイルと作業フォルダは残す。
 

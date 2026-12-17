@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -216,6 +218,8 @@ func TestRunKeepsUploadsInTheDocumentsFolderBesideTheDatabase(t *testing.T) {
 	}
 }
 
+var books atomic.Int64
+
 // uploadBook uploads a workbook to the app at u and returns the file and WORK folder it recorded.
 func uploadBook(t *testing.T, u *url.URL) (file, work string) {
 	t.Helper()
@@ -227,7 +231,7 @@ func uploadBook(t *testing.T, u *url.URL) (file, work string) {
 	z.Close()
 	var body bytes.Buffer
 	m := multipart.NewWriter(&body)
-	p, _ := m.CreateFormFile("file", "book.xlsx")
+	p, _ := m.CreateFormFile("file", fmt.Sprintf("book%d.xlsx", books.Add(1))) // a name not taken yet
 	p.Write(zipped.Bytes())
 	m.Close()
 	res, err := http.Post(u.String()+"api/documents", m.FormDataContentType(), &body)
