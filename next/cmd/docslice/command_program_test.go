@@ -23,6 +23,8 @@ func TestAWrongLineTellsOfItsCommandAlone(t *testing.T) {
 		{[]string{"render", "doc.md"}, "render needs -o DIR"},
 		{[]string{"check", "doc.md"}, "check needs FILE: DOC.md is in no WORK folder"},
 		{[]string{"check", "book.xlsx"}, "check needs DOC.md"},
+		{[]string{"check", "book.xlsx", "1"}, "check needs DOC.md, not the page 1; a page goes after --pages"},
+		{[]string{"check", "book.xlsx", "p4"}, "check needs DOC.md, not the page p4"},
 	} {
 		r := run(t, c.argv...)
 		form, _ := commandNamed(c.argv[0])

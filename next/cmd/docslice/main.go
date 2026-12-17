@@ -208,6 +208,9 @@ func main() {
 			}
 			fail(c.lacking("FILE: DOC.md is in no WORK folder that records it"))
 		}
+		if _, err := strconv.Atoi(strings.TrimPrefix(s.places[1], "p")); err == nil {
+			fail(c.lacking("DOC.md, not the page " + s.places[1] + "; a page goes after --pages"))
+		}
 		check(s.places[0], s.places[1], s.values["--pages"], s.filled)
 	case "render":
 		render(s.places[0], s.values["-o"])
