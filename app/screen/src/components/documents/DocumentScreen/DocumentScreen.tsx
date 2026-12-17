@@ -71,7 +71,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           trail={[{ label: "Documents", link: link({ screen: "documents" }) }, ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }])]}
           reviewed={reviewed}
           sending={sending}
-          pane={<PaneStatus id={id} />}
+          pane={<PaneStatus id={id} onSentAgain={sending.close} />}
           command={shown === undefined || shown.document.file === "" ? null : sliceCommand(shown.document.file, shown.document.work)}
         />
       </div>

@@ -39,8 +39,13 @@ type Handoff struct {
 	Note  string
 }
 
-// Handoff reads where doc's work stands with herdr. It moves no job.
+// Handoff reads where doc's work stands with herdr. It moves no job. The job is read before the agents: one seen as
+// started has its agent listed by then. A finished job whose open pane works or asks again reads as that.
 func (d *Dispatcher) Handoff(ctx context.Context, doc store.Document) (Handoff, error) {
+	j, ok, err := d.jobs.Current(ctx, doc.ID)
+	if err != nil {
+		return Handoff{}, err
+	}
 	agents, err := d.herdr.Agents(ctx)
 	if errors.Is(err, herdr.ErrUnavailable) {
 		return Handoff{State: PaneAway}, nil
@@ -48,18 +53,18 @@ func (d *Dispatcher) Handoff(ctx context.Context, doc store.Document) (Handoff, 
 	if err != nil {
 		return Handoff{}, err
 	}
-	j, ok, err := d.jobs.Current(ctx, doc.ID)
-	if err != nil || !ok {
-		return Handoff{State: PaneNone}, err
+	if !ok {
+		return Handoff{State: PaneNone}, nil
 	}
 	switch j.State {
 	case store.JobQueued:
 		return Handoff{State: PaneQueued}, nil
 	case store.JobLost:
 		return Handoff{State: PaneLost, Note: j.Note}, nil
-	case store.JobFinished, store.JobClosed, store.JobSkipped:
+	case store.JobSkipped:
 		return Handoff{State: PaneEnded, Note: j.Note}, nil
 	}
+	over := j.State == store.JobFinished || j.State == store.JobClosed
 	for _, a := range agents {
 		if a.Name != Name(j.ID) {
 			continue
@@ -67,6 +72,8 @@ func (d *Dispatcher) Handoff(ctx context.Context, doc store.Document) (Handoff, 
 		switch {
 		case a.Status == herdr.Blocked:
 			return Handoff{State: PaneBlocked}, nil
+		case over && a.Status != herdr.Working:
+			return Handoff{State: PaneEnded, Note: j.Note}, nil
 		case j.State == store.JobStarting:
 			return Handoff{State: PaneStarting}, nil
 		case a.Status == herdr.Working:
@@ -75,6 +82,9 @@ func (d *Dispatcher) Handoff(ctx context.Context, doc store.Document) (Handoff, 
 			return Handoff{State: PaneIdle}, nil
 		}
 		return Handoff{State: PaneUnknown}, nil
+	}
+	if over {
+		return Handoff{State: PaneEnded, Note: j.Note}, nil
 	}
 	return Handoff{State: PaneLost, Note: "herdr has no pane for its job"}, nil
 }

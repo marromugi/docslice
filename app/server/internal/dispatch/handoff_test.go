@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"context"
 	"testing"
 
 	"github.com/marromugi/docslice/app/internal/herdr"
@@ -58,5 +59,40 @@ func TestHandoffOfAFinishedJobIsEnded(t *testing.T) {
 	got, err := r.d.Handoff(r.ctx, doc)
 	if err != nil || got.State != PaneEnded {
 		t.Errorf("Handoff is %q, %v, want %q", got.State, err, PaneEnded)
+	}
+	for status, want := range map[herdr.Status]PaneState{herdr.Working: PaneWorking, herdr.Blocked: PaneBlocked} {
+		r.herdr.set(t, 1, status, 9)
+		if got, err := r.d.Handoff(r.ctx, doc); err != nil || got.State != want {
+			t.Errorf("with its pane %s again, Handoff is %q, %v, want %q", status, got.State, err, want)
+		}
+	}
+}
+
+// stepsBetween runs a Step right after the agents are listed, as the dispatcher's own loop may.
+type stepsBetween struct {
+	Herdr
+	after func()
+}
+
+func (s *stepsBetween) Agents(ctx context.Context) ([]herdr.Agent, error) {
+	agents, err := s.Herdr.Agents(ctx)
+	if after := s.after; after != nil {
+		s.after = nil
+		after()
+	}
+	return agents, err
+}
+
+func TestHandoffOfAJobStartedWhileReadIsNotLost(t *testing.T) {
+	r := newRig(t, 1)
+	doc := r.upload("a.xlsx")
+	h := &stepsBetween{Herdr: r.herdr}
+	d, err := New(h, r.store, r.cfg)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	h.after = r.step
+	if got, err := d.Handoff(r.ctx, doc); err != nil || got.State != PaneQueued {
+		t.Errorf("Handoff is %q, %v, want %q", got.State, err, PaneQueued)
 	}
 }
