@@ -311,7 +311,7 @@ func newRig(t *testing.T, panes int) *rig {
 	r.cfg = Config{
 		Panes:      panes,
 		CloseAfter: 10 * time.Minute,
-		Cwd:        "/home/me/.docslice",
+		Cwd:        "/w",
 		Args:       []string{"--permission-mode", "auto"},
 		Unanswered: func(work string) (int, error) {
 			mu.Lock()
@@ -457,7 +457,7 @@ func TestTwoUploadsStartTwoPanesAndAreSentTheirLineOnlyWhenReallyWaiting(t *test
 	r.upload("b b.xlsx")
 	r.step()
 
-	want(t, "workspaces", r.herdr.workspaces, []string{"/home/me/.docslice|a.xlsx", "/home/me/.docslice|b b.xlsx"})
+	want(t, "workspaces", r.herdr.workspaces, []string{"/w|a.xlsx", "/w|b b.xlsx"})
 	want(t, "agents started", r.herdr.started, []string{"docslice-1 --permission-mode auto", "docslice-2 --permission-mode auto"})
 	want(t, "jobs", r.jobs(), []string{"1 slice starting", "2 slice starting"})
 	if j := r.job(1); j.QueuedAt != r.clock.Now() {
@@ -485,7 +485,7 @@ func TestAWorkspaceIsLabelledWithItsDocumentAndKind(t *testing.T) {
 	r.finished(1)
 	r.send(doc, 1)
 	r.step()
-	want(t, "workspaces", r.herdr.workspaces, []string{"/home/me/.docslice|売上 表.xlsx", "/home/me/.docslice|売上 表.xlsx（指摘）"})
+	want(t, "workspaces", r.herdr.workspaces, []string{"/w|売上 表.xlsx", "/w|売上 表.xlsx（指摘）"})
 }
 
 func TestAnIdleHerdrOnlyGuessedIsNotSentTheLine(t *testing.T) {
@@ -1501,5 +1501,31 @@ func TestLineQuotesAsTheScreensSliceCommand(t *testing.T) {
 		if got, w := Line(c.path, "/d/doc-1/work"), "/docslice:slice "+c.quoted+" /d/doc-1/work"; got != w {
 			t.Errorf("a path with %s: %s, want %s", c.what, got, w)
 		}
+	}
+}
+
+// A job on a document whose WORK is outside Cwd gives Claude Code that folder with --add-dir; one inside Cwd, or in a
+// folder whose name only starts like Cwd's, is told as it is.
+func TestAJobAddsWorkOutsideCwd(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	for i, work := range []string{"/elsewhere/b/work", "/w-other/c/work"} {
+		name := fmt.Sprintf("%c.xlsx", 'b'+i)
+		doc, _, err := r.store.Add(r.ctx, store.NewDocument{Name: name, File: "/d/" + name, Work: work, SHA256: name, CreatedAt: r.clock.Now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.d.Uploaded(r.ctx, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.step()
+	want(t, "agents started", r.herdr.started, []string{
+		"docslice-1 --permission-mode auto",
+		"docslice-2 --permission-mode auto --add-dir /elsewhere/b/work",
+		"docslice-3 --permission-mode auto --add-dir /w-other/c/work",
+	})
+	if !slices.Equal(r.cfg.Args, []string{"--permission-mode", "auto"}) {
+		t.Errorf("Config.Args became %q", r.cfg.Args)
 	}
 }
