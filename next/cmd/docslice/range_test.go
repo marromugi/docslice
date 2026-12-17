@@ -129,3 +129,25 @@ func TestMarkdownTellsTheColorsItLoses(t *testing.T) {
 		t.Errorf("colors are told of a table without any:\n%s", plain)
 	}
 }
+
+// A range of a sheet tells where the rows it cuts hold text outside it, so a table cut from its row names can be seen as cut.
+func TestARangeTellsTheTextBesideItsRows(t *testing.T) {
+	v := sheetWithBoxes()
+	if err := v.narrow("B3:B3"); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{"table": v.inDocument(shape{whole: true, bare: true}), "md": v.markdown()} {
+		if !strings.Contains(got, "この範囲の外にも文字のあるセルがある: 左 A3 -->") {
+			t.Errorf("%s:\n%s", name, got)
+		}
+	}
+	if err := v.narrow("A3:D3"); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.inDocument(shape{whole: true}); strings.Contains(got, "範囲の外にも") {
+		t.Errorf("a range with nothing beside it tells of some:\n%s", got)
+	}
+	if got := sheetWithBoxes().inDocument(shape{whole: true}); strings.Contains(got, "範囲の外にも") {
+		t.Errorf("a whole sheet tells of text beside it:\n%s", got)
+	}
+}

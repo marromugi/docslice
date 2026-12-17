@@ -25,12 +25,12 @@
     docslice extract FILE PAGE [RANGE] -o SHEET               その範囲のつながりの一覧を書き出す。決まっていない所が ?
     docslice extract FILE PAGE [RANGE] --filled SHEET -o OUT  埋めた一覧を確かめ、通れば抽出を書き出す
     docslice check FILE DOC --pages PAGE [--filled SHEET]       文書を資料、抽出と比べる。一覧が何枚もあれば --filled を並べる
-    docslice render FILE.md -o DIR                            文書や、html の出したものを絵にする（DIR/page.png。長ければ page_1.png、page_2.png … に分かれる）。Mermaid は 1 つずつの絵も出る（chart_1.png）
+    docslice render FILE.md -o DIR                            文書や、html の出したものを絵にする。DIR は文書のあるフォルダでない所（DIR/page.png。長ければ page_1.png、page_2.png … に分かれる）。Mermaid は 1 つずつの絵も出る（chart_1.png）
 
     docslice find FILE 文字                                   資料のどこにその文字があるか
     docslice pages FILE                                      ページの一覧と、それぞれにあるもの
 
-RANGE を書かなければページ全体。シートは番地（`B2:H9`）、スライドと Word のページは横 12 列のマス（`--grid` の絵で見える）。`html` が写すのは、シートとスライド。セルに付いたコメントは写さず、番号を出す。出したものの 1 行目が出どころなので、そのまま文書に貼れる。
+RANGE を書かなければページ全体。シートは番地（`B2:H9`）、スライドと Word のページは横 12 列のマス（`--grid` の絵で見える）。`html` が写すのは、シートとスライド。隠れた行と列は、範囲の中にあっても写さない（`--hidden` の時だけ写す）。セルに付いたコメントは写さず、番号を出す。出したものの 1 行目が出どころなので、そのまま文書に貼れる。
 
 `inspect` と `html` が出すのは、ファイルに記録のあることと、測った距離だけ。どこが記入欄か、どれが見出しか、どの図形がひとまとまりかは言わない。記号の意味は、出力の中に書いてある。吹き出しの `tip` は、先がある位置（x,y）。太い矢印は、線（L）でなく `rightArrow` などの形の図形（s）として出ることがある。`<b>` `<u>` `<sup>` `<sub>` `~~` は資料の文字飾り。「〔□ 塗#FFFF00〕」のような説明は道具の言葉で、資料の文字ではない。
 
