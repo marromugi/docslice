@@ -26,11 +26,19 @@ type joiner struct {
 	taken  map[string]string // the file each of those names holds
 }
 
-// joinPages joins the documents of a work folder's pages, in the file's order, and returns where the whole is.
+// joinPages joins the documents of a work folder's pages, in the file's order, and returns where the whole is. It joins
+// nothing while a comment sent has no answer: the whole is written only once every comment is settled.
 func joinPages(w review.Work) (string, error) {
 	pages, err := w.Pages()
 	if err != nil {
 		return "", err
+	}
+	said, n, err := w.Unanswered()
+	if err != nil {
+		return "", err
+	}
+	if n > 0 {
+		return "", fmt.Errorf("返事をしていないコメントが %d 件あるので、つながない。どれにも docslice answer で返事を残してから、もう一度つなぐ\n\n%s", n, said)
 	}
 	var docs []string
 	for _, p := range pages {

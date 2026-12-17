@@ -198,7 +198,7 @@ docslice html FILE PAGE [RANGE] -o X.html     # 範囲を、見た目ごと HTML
 docslice extract FILE PAGE -o SHEET           # 図形と線のつながり。記録で決まらない所は ? になる
 docslice check FILE DOC.md                    # 文書と資料の違い
 docslice render DOC.md -o DIR                 # 文書と、その中の Mermaid の図を絵にする
-docslice join WORK                            # ページの文書を 1 つにつなぐ
+docslice join WORK                            # ページの文書を 1 つにつなぐ（返事の無いコメントが残っていれば、つながない）
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
 docslice answer DOC.md N done|kept|asked TEXT # コメント N をどうしたか

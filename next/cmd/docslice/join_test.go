@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/marromugi/docslice/internal/review"
 )
 
 func TestPagesAreJoinedWithTheirNotesAndFiles(t *testing.T) {
@@ -48,5 +50,33 @@ func TestPagesAreJoinedWithTheirNotesAndFiles(t *testing.T) {
 	}
 	if err := join(one, []string{one, two}); err == nil {
 		t.Error("a page's own document is written over")
+	}
+}
+
+// join joins nothing while a comment sent has no answer, and says which comments those are.
+func TestJoinWaitsForEveryCommentToBeAnswered(t *testing.T) {
+	work := review.Work(t.TempDir())
+	if err := work.Keep([]review.Page{{N: 1}, {N: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work.Document(1), "# 受付\n")
+	write(t, work.Document(2), "# 検品\n")
+	if _, err := review.Take(work.Document(2), "", []review.Comment{{Said: "短くして"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := work.Send(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joinPages(work); err == nil || !strings.Contains(err.Error(), "1 件") || !strings.Contains(err.Error(), "短くして") {
+		t.Fatalf("joined with a comment unanswered: %v", err)
+	}
+	if _, err := os.Stat(work.Whole()); !os.IsNotExist(err) {
+		t.Fatalf("the whole was written: %v", err)
+	}
+	if err := review.Answer(work.Document(2), "1", "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joinPages(work); err != nil {
+		t.Fatal(err)
 	}
 }
