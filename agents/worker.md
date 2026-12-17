@@ -9,6 +9,8 @@ tools: Read, Write, Edit, Bash
 
 `docslice` は、渡されたパスをそのまま書いて 1 回に 1 つずつ動かす。変数に入れたり、`;` `&&` `|` でつないだりすると、そのたびに利用者に許可を求めることになる。
 
+資料で隠してある行・列・セルは、`docslice` のどの出力にも出ない。文書にも入れない。依頼に「`--hidden` を付ける」とある時だけ、`inspect` `html` `extract` `find` `check` に付けて、隠れた所も入れる。
+
 1. 手引きを `docslice guide writing` で読み、ページの絵を見る。
 2. 頼まれたとおりに書く。
 3. `docslice check` と `docslice render` で確かめて直す。正しく読み取れたことを、合格させるために消さない。頼まれたことと `check` が両立しない時は、そのままにして報告する。
