@@ -392,6 +392,46 @@ func (v *view) left() string {
 	return strings.Join(append(out, v.remarks()...), "。")
 }
 
+// beside tells where, in the rows of a range of a sheet, cells with text lie left and right of it.
+func (v *view) beside() string {
+	c := v.page.Cells
+	if c == nil || v.span == nil {
+		return ""
+	}
+	all := v.area()
+	var sides [2]*model.Span // left, right
+	for _, at := range c.Text.Keys() {
+		if s, _ := c.Text.Get(at); strings.TrimSpace(s) == "" {
+			continue
+		}
+		e := c.Extent(at)
+		if e.R2 < all.R1 || e.R1 > all.R2 || (e.C2 >= all.C1 && e.C1 <= all.C2) {
+			continue
+		}
+		side := &sides[0]
+		if e.C1 > all.C2 {
+			side = &sides[1]
+		}
+		e = model.Span{R1: max(e.R1, all.R1), C1: e.C1, R2: min(e.R2, all.R2), C2: e.C2}
+		if *side == nil {
+			*side = &e
+			continue
+		}
+		s := *side
+		*s = model.Span{R1: min(s.R1, e.R1), C1: min(s.C1, e.C1), R2: max(s.R2, e.R2), C2: max(s.C2, e.C2)}
+	}
+	var out []string
+	for i, name := range []string{"左", "右"} {
+		if s := sides[i]; s != nil {
+			out = append(out, name+" "+sheetfacts.RangeName(*s))
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "同じ行の、この範囲の外にも文字のあるセルがある: " + strings.Join(out, "、")
+}
+
 // grids are the tables in the range looked at: the cells of a sheet, or each table of a slide.
 func (v *view) grids() (out [][][]td) {
 	if v.page.Cells != nil {
@@ -442,6 +482,9 @@ func (v *view) inDocument(f shape) string {
 		notes = append(notes, "四方を罫線で囲まれ、中に罫線の無い枠は、ファイルで結合されていなくても 1 つのマスにした"+v.joined())
 	}
 	if l := v.left(); l != "" && sheet {
+		notes = append(notes, l)
+	}
+	if l := v.beside(); l != "" {
 		notes = append(notes, l)
 	}
 	b.WriteString("<!-- from: " + v.mark() + " -->\n")
@@ -507,6 +550,9 @@ func (v *view) over(at bool) string {
 func (v *view) markdown() string {
 	var b strings.Builder
 	b.WriteString("<!-- from: " + v.mark() + " -->\n")
+	if l := v.beside(); l != "" {
+		b.WriteString("<!-- " + l + " -->\n")
+	}
 	for _, grid := range v.grids() {
 		texts := make([]map[int]string, len(grid))
 		taken := make([]map[int]bool, len(grid))
@@ -515,6 +561,7 @@ func (v *view) markdown() string {
 			texts[i], taken[i] = map[int]string{}, map[int]bool{}
 		}
 		width, merged := 0, []string{}
+		looks, painted := []string{}, map[string][]string{}
 		for i, row := range grid {
 			k := 0
 			for _, t := range row {
@@ -525,6 +572,16 @@ func (v *view) markdown() string {
 					for c := k; c < k+t.cols; c++ {
 						taken[r][c] = true
 					}
+				}
+				if look := colored(t.look.Fill, t.look.Color); look != "" {
+					at := "「" + strings.ReplaceAll(strings.TrimSpace(t.text), "\n", "") + "」"
+					if v.page.Cells != nil {
+						at = sheetfacts.RangeName(t.at)
+					}
+					if painted[look] == nil {
+						looks = append(looks, look)
+					}
+					painted[look] = append(painted[look], at)
 				}
 				if said := strings.TrimSpace(t.html()); said != "" {
 					texts[i][k], used[k] = strings.ReplaceAll(said, "|", `\|`), true
@@ -542,6 +599,13 @@ func (v *view) markdown() string {
 		}
 		if len(merged) > 0 {
 			fmt.Fprintf(&b, "<!-- Markdown の表では結合が消える。文字が左上だけに入り、掛かる範囲が分からなくなったセル: %s -->\n", strings.Join(merged, ", "))
+		}
+		if len(looks) > 0 {
+			said := make([]string, len(looks))
+			for i, look := range looks {
+				said[i] = look + " " + strings.Join(painted[look], ", ")
+			}
+			fmt.Fprintf(&b, "<!-- Markdown の表では色が消える。色の付いていたセル: %s -->\n", strings.Join(said, " / "))
 		}
 		b.WriteString("\n")
 		n := 0

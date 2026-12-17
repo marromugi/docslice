@@ -523,7 +523,7 @@ func check(file, doc, only string, filled []string) {
 	if len(noted.Missing)+len(noted.Idle)+len(noted.Stray) > 0 {
 		section("注釈の番号だけあって、言葉が無い", noted.Missing)
 		section("注釈の言葉だけあって、本文に番号が無い（表示されない）", noted.Idle)
-		section("HTML の中か、Mermaid の \"…\" の外にあって、注釈にならない番号", noted.Stray)
+		section("コードの中か、Mermaid の \"…\" の外にあって、注釈にならない番号", noted.Stray)
 	}
 	section("文書に置かれていない、資料に貼られた画像", unplaced(text+shownIn(doc, text), b, asked))
 	if len(unread) > 0 {
@@ -536,6 +536,7 @@ func check(file, doc, only string, filled []string) {
 	section("ファイルに両端の記録があって、図にも、両方の番号を付けた行にも無い線（意味のあるものなら足す）", r.left)
 	section("画像から読んだ文字（絵で確かめる）", r.pictures)
 	section("文書にあって、資料の文字には無い記号（丸や塗りを表したものか、絵で確かめる）", r.signs)
+	section("資料の同じ行が、文書では別々の表に書かれている所", splitRows(text, b))
 	section("書き落とし: 資料のその場所の文字が、その場所を示した所に無い（位置と内容。意味のあるものなら足す）", r.none)
 	section("示した場所が広く、どれが抜けたか決まらないもの（出てくる数が資料より少ない）", r.fewer)
 	if r.failed() > 0 {
@@ -550,6 +551,9 @@ var drawnSize = regexp.MustCompile(`<svg[^>]*viewBox="\S+ \S+ (\S+) (\S+)"`)
 func render(doc, out string) {
 	if out == "" {
 		fail(fmt.Errorf("render needs -o OUTDIR"))
+	}
+	if err := besideDocument(doc, out); err != nil {
+		fail(err)
 	}
 	js, marked, err := scripts()
 	if err != nil {
@@ -586,6 +590,23 @@ mermaid.render('x',%s).then(r=>{c.innerHTML=r.svg;document.title='ok'}).catch(x=
 		}
 		fmt.Println(base + ".png")
 	}
+}
+
+// besideDocument refuses to draw into the folder the document is in: page.png there is the picture of its page, and
+// render writes its own page.png and takes it apart.
+func besideDocument(doc, out string) error {
+	d, err := filepath.Abs(filepath.Dir(doc))
+	if err != nil {
+		return err
+	}
+	o, err := filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	if d == o {
+		return fmt.Errorf("render の -o には、文書のあるフォルダ（%s）でない所を渡す。そこの page.png を書き換えて消してしまう", out)
+	}
+	return nil
 }
 
 // sizeOf is the width and height a page says it took, in its title.
