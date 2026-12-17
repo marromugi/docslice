@@ -102,6 +102,9 @@ func TestWhereAWorkFolderIsAndWhatIsLeftAlone(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := review.Work(work).KeepSource(file); err != nil {
 		t.Fatal(err)
 	}
