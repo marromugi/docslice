@@ -104,6 +104,9 @@ func TestPagesAreKeptInAWorkFolder(t *testing.T) {
 
 // pages with -o tells the comments that wait, so that a document they are about is not written anew.
 func TestPagesTellsTheCommentsThatWait(t *testing.T) {
+	if run(t, "doctor").code != 0 {
+		t.Skip("docslice doctor does not find every program")
+	}
 	work := review.Work(t.TempDir())
 	again := func() ran { return run(t, "pages", testFile(t, "book.xlsx"), "-o", string(work)) }
 	if r := again(); r.code != 0 || strings.Contains(r.stdout, "コメント") {
