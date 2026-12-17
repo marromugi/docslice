@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 
 `docslice-app` は、手元のブラウザで使う画面。これまでの資料の一覧と、資料ごとの元の絵と文書を並べて見せ、利用者のコメントを作業フォルダに残す。アプリ自身は外と通信しないが、herdr に渡すアプリは起動時に `claude` を 1 度動かして権限モードを確かめる。herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と送ったコメントを、そこに開く Claude Code に渡す。同時に開くペインは既定で 10 まで。変えるには、この Claude Code を起動する環境の `DOCSLICE_PANES` に 1 以上の整数を入れておく。
 
-1. 引数に FILE と WORK がある時は、先に一覧へ足す。どちらも絶対パスで渡す。もう一覧にあれば `already added` と出るだけで、何も変わらない。画面から取り込んだ資料なら、行の終わりに `, uploaded on the screen` と付く。
+1. 引数に FILE と WORK がある時は、先に一覧へ足す。どちらも絶対パスで渡す。もう一覧にあれば `already added` と出るだけで、何も変わらない。画面から取り込んだ資料なら、行の終わりに `, uploaded on the screen` と付く。引数が無くても、資料の FILE と WORK が分かれば、同じコマンドでそれを確かめられる。
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" add FILE WORK
@@ -21,7 +21,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
    "${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"
    ```
 
-3. 出力の、`http://127.0.0.1:` で始まる行が開く URL（`http://127.0.0.1:…/…/`）。出るまで数秒、長くて 30 秒ほどかかることがある。そのまま利用者に渡す。URL は書き換えない。出ていなければ、出力のエラーを伝える。出力には、このアプリが herdr に渡すかどうかも、URL より前に出る。渡すアプリは `hands documents uploaded on the screen, and the comments sent on them, to herdr's session docslice whenever herdr answers` と出す。渡さないアプリは `work is not handed to herdr` か `this one leaves it to you` と出す。
+3. 出力の、`http://127.0.0.1:` で始まる行が開く URL（`http://127.0.0.1:…/…/`）。出るまで数秒、長くて 30 秒ほどかかることがある。そのまま利用者に渡す。URL は書き換えない。出ていなければ、出力のエラーを伝える。出力には、このアプリが herdr に渡すかどうかも、URL より前に出る。渡すアプリは `hands documents uploaded on the screen, and the comments sent on them, to herdr's session docslice whenever herdr answers` と出す。この行は、herdr が今動いているかどうかに関わらず出る。渡すかどうかは、コメントを送るたびに、その時 herdr が答えるかで決まる。渡さないアプリは `work is not handed to herdr` か `another docslice-app hands this database's work to herdr; this one leaves it to you` と出す。後の方は、同じデータベースの別のアプリが herdr に渡しているという意味で、そのアプリの画面から送ったコメントは herdr に渡りうる。このアプリの画面から送ったコメントは渡らない。
 4. どの資料を見てもらうか分かっていれば、その WORK のコメントを、バックグラウンドで待つ。
 
    ```bash
@@ -30,7 +30,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 
    届いたら、`${CLAUDE_PLUGIN_ROOT}/skills/slice/SKILL.md` の「コメントに応える」を行う。FILE は、`WORK` を作った資料。
 
-   同じコメントに答えるのは 1 か所だけ。2 か所で答えると、費用が 2 倍かかる。このアプリが herdr に渡す時、画面から取り込んだ資料に送ったコメントは、herdr の Claude Code に渡る。その時、画面には herdr に送ったと出る。herdr が答えなかった時だけ、画面に貼る 1 行が出る。`docslice-app add` で足した資料のコメントは、どのアプリも herdr に渡さない。
+   同じコメントに答えるのは 1 か所だけ。2 か所で答えると、費用が 2 倍かかる。このアプリが herdr に渡す時、画面から取り込んだ資料に送ったコメントは、herdr の Claude Code に渡る。その時、画面には herdr に送ったと出る。herdr が答えなかった時だけ、画面に貼る 1 行が出る。`docslice-app add` で足した資料のコメントは、どのアプリも herdr に渡さない。コメントに応えた後にまた待つ時も、同じことが言える。
 
 この会話で前に起動したものがまだ動いていれば、起動し直さず、その URL を渡す。
 
