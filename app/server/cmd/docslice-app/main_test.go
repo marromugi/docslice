@@ -40,7 +40,7 @@ func startRun(t *testing.T, dbPath string) (*url.URL, func() error) {
 	r, w := io.Pipe()
 	done := make(chan error, 1)
 	files := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><head><title>docslice</title>")}}
-	go func() { done <- run(ctx, dbPath, files, w) }()
+	go func() { done <- run(ctx, dbPath, defaults(t), files, w) }()
 	stop := func() error {
 		cancel()
 		return <-done
@@ -73,7 +73,7 @@ func TestRunKeepsTheDatabaseInHomeByDefault(t *testing.T) {
 	}
 	t.Setenv("HOME", "")
 	files := fstest.MapFS{}
-	if err := run(context.Background(), "", files, io.Discard); err == nil || !strings.Contains(err.Error(), "-db") {
+	if err := run(context.Background(), "", defaults(t), files, io.Discard); err == nil || !strings.Contains(err.Error(), "-db") {
 		t.Errorf("no home: %v", err)
 	}
 }
@@ -175,7 +175,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 func TestRunStopsWhenItCannotPrintTheURL(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), fstest.MapFS{}, failingWriter{})
+	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), defaults(t), fstest.MapFS{}, failingWriter{})
 	if err == nil || !strings.Contains(err.Error(), "print the URL") {
 		t.Errorf("run with an output that fails: err = %v, want one about printing the URL", err)
 	}

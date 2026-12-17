@@ -4,10 +4,14 @@
 // carries a token made anew on every run. Uploaded files and their WORK folders are kept in the folder documents beside
 // the database.
 //
+// A document uploaded on the screen, and the comments sent on one, are handed to fresh Claude Code panes in herdr's named
+// session given by -herdr-session, at most -panes at once, each closed -close-after after it finishes. Only one app per
+// database does this; another one on the same database, and any while herdr is not running, leaves it to the person.
+//
 // With add it only records FILE and the WORK folder its documents are written in, both left where they are, whether or not the app
 // is running.
 //
-//	docslice-app [-db PATH]
+//	docslice-app [-db PATH] [-panes N] [-close-after D] [-herdr-session NAME]
 //	docslice-app [-db PATH] add FILE WORK
 package main
 
@@ -37,9 +41,9 @@ import (
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("docslice-app: ")
-	dbFlag := flag.String("db", "", "the database file (default: ~/.docslice/app.db)")
+	dbFlag, opts := defineFlags(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH]\n       docslice-app [-db PATH] add FILE WORK\n")
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -62,10 +66,27 @@ func main() {
 		log.Print(err)
 		os.Exit(1)
 	}
-	if err := run(ctx, *dbFlag, files, os.Stdout); err != nil {
+	if err := run(ctx, *dbFlag, *opts, files, os.Stdout); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// options are how the app hands work to herdr.
+type options struct {
+	panes        int           // the most panes open at once
+	closeAfter   time.Duration // how long a finished pane waits before it is closed
+	herdrSession string        // herdr's named session the panes open in
+}
+
+// defineFlags defines the app's flags on fs and returns where their values go.
+func defineFlags(fs *flag.FlagSet) (dbPath *string, o *options) {
+	o = &options{}
+	dbPath = fs.String("db", "", "the database file (default: ~/.docslice/app.db)")
+	fs.IntVar(&o.panes, "panes", 10, "the most Claude Code panes open in herdr at once")
+	fs.DurationVar(&o.closeAfter, "close-after", 10*time.Minute, "how long a finished pane waits before it is closed")
+	fs.StringVar(&o.herdrSession, "herdr-session", "docslice", "herdr's named session the panes open in")
+	return dbPath, o
 }
 
 // openStore opens the database at dbPath, or at ~/.docslice/app.db when it is empty, making its folder when missing.
@@ -158,13 +179,18 @@ func recordedPath(ctx context.Context, st *store.Store, work string) (string, er
 }
 
 // run serves until ctx ends, after writing the URL to open on out.
-func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
+func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.Writer) error {
 	st, dbPath, err := openStore(ctx, dbPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 	folder := filepath.Dir(dbPath)
+	deliveries, stopDispatch, err := startDispatcher(ctx, dbPath, opts, st)
+	if err != nil {
+		return err
+	}
+	defer stopDispatch()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -173,7 +199,7 @@ func run(ctx context.Context, dbPath string, files fs.FS, out io.Writer) error {
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Deliveries: deliveries, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,
