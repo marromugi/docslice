@@ -94,11 +94,45 @@ docslice-app
 
 起動すると、開く URL を 1 行出す。ブラウザでその URL を開く。URL は起動ごとに変わる。止める時は Ctrl+C。データベースは既定で `~/.docslice/app.db` に置き、取り込んだ資料はその隣の `documents` に置く。別の所に置くなら `-db PATH`。前の版はユーザーの設定フォルダの `docslice`（macOS では `~/Library/Application Support/docslice`）に置いていた。そこにあるものを使い続けるなら、`-db` でそこの `app.db` を渡す（資料の場所を絶対パスで覚えているので、フォルダは移さない）。
 
-herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
-
 画面から同じ名前のファイルを取り込めるのは、1 つのフォルダに 1 つだけ（`docslice-app add` は同じ名前があっても登録する）。フォルダが違えば、同じ名前でも、同じ中身でも取り込める。一覧の Delete は、アプリが持つファイルの写しと作業フォルダを消し、元には戻せない。その写しや隣の作業フォルダを使う別の資料が一覧にある間は、消せない。`docslice-app add` で登録した資料は、一覧から外すだけで、ファイルと作業フォルダは残す。
 
+## herdr と使う
+
+[herdr](https://herdr.dev) の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。
+
+```bash
+herdr --session docslice
+```
+
+で、セッション `docslice` を起こして（無ければ作る）、開く。動いているセッションを別のターミナルから見るには `herdr session attach docslice`。止める時は `herdr session stop docslice`。
+
+ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、終わったペインは `-close-after`（既定 10m）待って閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。
+
 画面から取り込んだ資料や、送ったコメントを herdr に渡せた時、画面には貼る 1 行の代わりに herdr に送ったと出る。渡せなかった時と、`docslice-app add` で登録した資料には、今までどおり貼る 1 行が出る。
+
+### ペインが止まった時
+
+ペインが許可の確認などで人の答えを待つと、アプリは herdr の通知で「docslice is waiting on you」と知らせる。知らせるのは 1 つの仕事につき 1 度だけで、アプリは代わりに答えない。そのペインに人が答えれば、続きが動く。答えを待っている間も、そのペインは同時に開くペインの数に入る。
+
+ペインが終わる前に消えた時（ペインを閉じた時や、herdr を起動し直した時）は「docslice lost a pane」、Claude Code を起動できなかった時は「docslice could not start Claude Code」と知らせる。どちらも、その仕事はもう始めない。
+
+### コンテナで動かす
+
+ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こした時のもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、`DOCSLICE_IMAGE` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。podman なら `"DOCSLICE_CONTAINER": "podman"` も足す。
+
+```json
+{
+  "env": {
+    "DOCSLICE_IMAGE": "docslice"
+  }
+}
+```
+
+Claude Code はこの `env` を、そのフォルダを信頼してから使う。
+
+### `DOCSLICE.md` の置き場所
+
+ペインはデータベースのフォルダで動くので、`DOCSLICE.md` はそこ（既定で `~/.docslice/DOCSLICE.md`）か、その上のフォルダに置く。そこから上へ探して、いちばん近い 1 つだけが読まれる。いちばん近いものが空なら、決まりは無いことになり、その上のものも読まれない。
 
 ## Claude Code のプラグインとして使う
 
