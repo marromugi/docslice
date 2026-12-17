@@ -1515,7 +1515,7 @@ func TestAJobAddsWorkOutsideCwd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := r.d.Uploaded(r.ctx, doc); err != nil {
+		if _, err := r.d.Uploaded(r.ctx, doc); err != nil {
 			t.Fatal(err)
 		}
 	}
