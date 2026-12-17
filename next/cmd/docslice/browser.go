@@ -43,7 +43,11 @@ func scripts() (mermaid, marked string, err error) {
 // openFile opens a file with its reader. A Word file has no pages of its own: it is read on those its drawer lays out.
 func openFile(file string) (read.Reader, error) {
 	if !read.IsDocument(file) {
-		return read.Open(file)
+		r, err := read.Open(file)
+		if err != nil {
+			return nil, err
+		}
+		return asShown{r}, nil
 	}
 	d, err := draw.New("", file)
 	if err != nil {

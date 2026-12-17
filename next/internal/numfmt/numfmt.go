@@ -76,6 +76,17 @@ func Shown(value string, id int, codes map[int]string) (text string, ok bool) {
 	return sign + s.write(math.Abs(f)), true
 }
 
+var inSection = regexp.MustCompile(`"[^"]*"|\[[^\]]*\]|\\.|_.|\*.`)
+
+// Hides reports whether format id, which codes may define, shows nothing of a text, or of any number: ";;;" for both.
+func Hides(id int, codes map[int]string, text bool) bool {
+	sections := strings.Split(inSection.ReplaceAllStringFunc(codes[id], func(s string) string { return strings.Repeat("x", len(s)) }), ";")
+	if text {
+		return len(sections) == 4 && sections[3] == ""
+	}
+	return len(sections) >= 3 && sections[0]+sections[1]+sections[2] == ""
+}
+
 var clockPart = regexp.MustCompile(`(?i)\[h+\]|AM/PM|h+|m+|s+|"[^"]*"|\\.|_.|[:\s時分秒]|;@$`)
 
 // clock returns a part of a day as the time a code of hours, minutes and seconds alone shows. An m with neither an hour nor a second is a month.

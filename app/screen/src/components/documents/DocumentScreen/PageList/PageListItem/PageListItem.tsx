@@ -24,6 +24,7 @@ export function PageListItem({ item }: PageListItemProps) {
             "h-9 w-12 shrink-0 overflow-hidden",
             // shape and color
             "rounded-sm border border-line bg-white",
+            item.left && "opacity-50",
           )}
         >
           {/* A background, not an <img>: a page whose picture is missing shows nothing rather than a broken image. */}
@@ -32,7 +33,7 @@ export function PageListItem({ item }: PageListItemProps) {
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1.5">
             <span className="text-[11px] text-faint tabular-nums">{item.n}</span>
-            <span className={clsx("truncate text-[13px]", item.current ? "font-semibold text-ink" : "text-ink")}>{item.title}</span>
+            <span className={clsx("truncate text-[13px]", item.current ? "font-semibold text-ink" : item.left ? "text-faint" : "text-ink")}>{item.title}</span>
           </span>
           {item.note === null ? null : <span className="block truncate text-[11px] text-faint">{item.note}</span>}
         </span>

@@ -33,6 +33,9 @@ func newView(p *model.Page) *view {
 	v := &view{page: p, shapes: append([]model.Shape(nil), p.Shapes...), number: map[string]int{}}
 	sort.SliceStable(v.shapes, func(i, j int) bool {
 		a, b := v.shapes[i].Box, v.shapes[j].Box
+		if c := p.Cells; c != nil && foldedAway(c, a) != foldedAway(c, b) { // last, so that --hidden leaves the others their numbers
+			return foldedAway(c, b)
+		}
 		return a.Y < b.Y || a.Y == b.Y && a.X < b.X
 	})
 	for i, s := range v.shapes {
@@ -94,6 +97,15 @@ func (v *view) in(b model.Box) bool {
 	}
 	b.W, b.H = math.Max(b.W, 1), math.Max(b.H, 1)
 	return v.box.Meets(b)
+}
+
+// holds reports whether cells are in the range looked at, by their rows and columns: a hidden one has no size to go by.
+func (v *view) holds(e model.Span) bool {
+	if v.span == nil {
+		return v.in(v.page.Cells.Box(e))
+	}
+	s := *v.span
+	return s.R1 <= e.R2 && e.R1 <= s.R2 && s.C1 <= e.C2 && e.C1 <= s.C2
 }
 
 // at names where a box lies: cells of a sheet, squares of a slide.
@@ -315,7 +327,11 @@ func outline(p *model.Page, hidden bool) string {
 	if hidden {
 		mark = "（非表示）"
 	}
-	return fmt.Sprintf("p%d %s%s%s 文字 %d、表 %d、図形 %d、画像 %d、線 %d | %s", p.Number, p.Name, mark, size, texts, len(p.Tables), len(p.Shapes)-pictures, pictures, len(p.Lines), strings.Join(first, " / "))
+	apart := ""
+	if said := unseen(p.Cells); said != "" {
+		apart = "\n   隠れた所（文書に入れない）: " + said
+	}
+	return fmt.Sprintf("p%d %s%s%s 文字 %d、表 %d、図形 %d、画像 %d、線 %d | %s%s", p.Number, p.Name, mark, size, texts, len(p.Tables), len(p.Shapes)-pictures, pictures, len(p.Lines), strings.Join(first, " / "), apart)
 }
 
 func find(p *model.Page, word string) {

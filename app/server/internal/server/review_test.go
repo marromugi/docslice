@@ -68,7 +68,7 @@ func TestADocumentListsItsPagesAndWhereItStands(t *testing.T) {
 	if code := ask(t, h, "GET", "/api/documents/7", "", &got); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	if want := (progress{State: "writing", Pages: 2, Written: 1, Questions: 1}); got.Progress != want {
+	if want := (progress{State: "written", Pages: 1, Written: 1, Questions: 1}); got.Progress != want {
 		t.Errorf("progress %+v, want %+v", got.Progress, want)
 	}
 	want := []pageItem{{N: 1, Title: "受付", Ratio: 2, Written: true, Questions: 1}, {N: 2, Name: "控え", Hidden: true, Ratio: 1}}

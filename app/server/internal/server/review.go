@@ -153,8 +153,14 @@ func standing(doc store.Document) ([]pageItem, progress, error) {
 		p.Questions += item.Questions
 		out = append(out, item)
 	}
-	p.Pages, p.State = len(pages), stateWriting
-	if p.Written == p.Pages {
+	left := 0 // hidden pages are left out, and nothing waits for them
+	for _, item := range out {
+		if item.Hidden && !item.Written {
+			left++
+		}
+	}
+	p.Pages, p.State = len(pages)-left, stateWriting
+	if p.Written == p.Pages && p.Written > 0 {
 		p.State = stateWritten
 	}
 	return out, p, nil

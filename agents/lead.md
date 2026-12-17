@@ -9,6 +9,8 @@ tools: Read, Bash, Agent
 
 `docslice` は、渡されたパスをそのまま書いて 1 回に 1 つずつ動かす。変数に入れたり、`;` `&&` `|` でつないだりすると、そのたびに利用者に許可を求めることになる。
 
+資料で隠してある行・列・セルは、`docslice` のどの出力にも出ない。文書にも入れない。依頼に「`--hidden` を付ける」とある時だけ、`inspect` `html` `extract` `find` `check` に付けて、隠れた所も入れる。作業役にもそう伝える。
+
 1. 手引きを `docslice guide deciding` で読み、`docslice rules` を動かす。利用者の決まりが出たら守る。
 2. ページの絵 `WORK/pN/page.png` と `docslice inspect FILE N` を見て、どこが何で、どの形にするかを決める。`docslice pages FILE` で、資料の中での位置が分かる。記号や色の意味が別のページにありそうなら、そのページも見る。
 3. 作業役を 1 つ起こす（Agent ツール、`subagent_type` は `docslice:worker`）。決めたこと、このページで大事なこと、docslice のコマンド、FILE、N、ページの絵、書く場所（`WORK/pN/document.md`。文書から使う絵や HTML は `WORK/pN/` の中、試したものは `WORK/pN/work/`）を、全部絶対パスで伝える。文書も一覧も作業役が書く。あなたは書かない。

@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,17 @@ func TestPptxCountTitlesHidden(t *testing.T) {
 	}
 	if hidden, err := r.Hidden(); err != nil || len(hidden) != 0 {
 		t.Errorf("Hidden() = %v, %v; want none", hidden, err)
+	}
+}
+
+func TestPptxHiddenSlide(t *testing.T) {
+	slide, err := os.ReadFile("testdata/slides/ppt/slides/slide2.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := openSlides(t, map[string]string{"ppt/slides/slide2.xml": strings.Replace(string(slide), "<p:sld ", `<p:sld show="0" `, 1)})
+	if hidden, err := r.Hidden(); err != nil || !slices.Equal(hidden, []int{2}) {
+		t.Errorf("Hidden() = %v, %v; want [2]", hidden, err)
 	}
 }
 

@@ -86,7 +86,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           <div className="relative min-h-0 min-w-0">
             <WidthHandle width={width.width} {...width.handle} />
             <WrittenPane key={page} files={files}>
-              <NotWritten document={shown.document} progress={shown.progress} />
+              <NotWritten document={shown.document} progress={shown.progress} left={summary?.hidden === true && !summary.written} />
             </WrittenPane>
           </div>
         </ReviewContext>

@@ -20,11 +20,24 @@ func openPptx(file string) (Reader, error) {
 
 func (p *pptx) Close() error              { return p.z.Close() }
 func (p *pptx) Titles() ([]string, error) { return nil, nil }
-func (p *pptx) Hidden() ([]int, error)    { return nil, nil }
 
 func (p *pptx) Count() (n int, err error) {
 	defer ooxml.Caught(&err)
 	return len(p.z.Tree("ppt/presentation.xml").Child("sldIdLst").Kids()), nil
+}
+
+func (p *pptx) Hidden() (out []int, err error) {
+	defer ooxml.Caught(&err)
+	rels := p.z.RelsOf("ppt/presentation.xml")
+	for i, id := range p.z.Tree("ppt/presentation.xml").Child("sldIdLst").Kids() {
+		rid, _ := id.AttrNS(ooxml.R, "id")
+		if rel, ok := rels.ByID(rid); ok {
+			if show, _ := p.z.Tree(rel.Target).Attr("show"); show == "0" || show == "false" {
+				out = append(out, i+1)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (p *pptx) Image(name string) ([]byte, bool, error) { return media(p.z, "ppt/media/", name) }

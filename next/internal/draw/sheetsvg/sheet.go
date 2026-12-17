@@ -240,6 +240,9 @@ func readSheet(z *ooxml.Zip, part, drawingPart string, maxRows, maxCols int) *sh
 				parts = nil
 			}
 			holds := val != "" || number && v != nil && v.Text != "" || k.Find(ooxml.X, "f") != nil
+			if numfmt.Hides(ooxml.Int(s.format(style).AttrOr("numFmtId", "0")), formats, !number) {
+				val, parts = "", nil
+			}
 			image := images[k.AttrOr("vm", "")]
 			if image != "" {
 				val = ""
