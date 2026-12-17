@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { Menu } from "@/components/ui/Menu";
 import { Note } from "@/components/ui/Note";
@@ -18,18 +18,17 @@ import { useHighlights } from "./useHighlights";
 import { MenuContext } from "./useMenu";
 import { prose, WrittenMarkdown } from "./WrittenMarkdown";
 import { PageFilesContext } from "./WrittenMarkdown/pageFiles";
-import type { WrittenPaneProps } from "./type";
+import type { Shown, WrittenPaneProps } from "./type";
 
 const wholePage = { from: 0, to: 0, what: "", quote: "", nth: 0 };
 
-type Shown = "markdown" | "preview" | "comments";
 const panel = "written-panel";
 const tabId = (key: Shown) => `written-tab-${key}`;
 
 /** What was written of the page, as its text or as it reads, with what is said of it in its place: comments under what
  * they are about, the agent's questions first, and the threads of what was sent before last; or all that is said of it
  * in one list. */
-export function WrittenPane({ files, children }: WrittenPaneProps) {
+export function WrittenPane({ files, shown, onShow, children }: WrittenPaneProps) {
   const review = useReviewed();
   const { view, failure, writing } = review;
   const article = useRef<HTMLElement>(null);
@@ -37,14 +36,13 @@ export function WrittenPane({ files, children }: WrittenPaneProps) {
   const { menu, onContextMenu, openAt } = useDocumentMenu(article, review);
   useHighlights(article, view, review.strong, writing?.place ?? null);
   const opener = useMemo(() => ({ openAt }), [openAt]);
-  const [shown, setShown] = useState<Shown>("preview");
   const scrolled = useRef<Partial<Record<Shown, number>>>({});
   useLayoutEffect(() => {
     if (article.current !== null) article.current.scrollTop = scrolled.current[shown] ?? 0;
   }, [shown]);
   const show = (next: Shown) => {
     if (article.current !== null) scrolled.current[shown] = article.current.scrollTop;
-    setShown(next);
+    onShow(next);
   };
   return (
     <section aria-label="Document" className="flex h-full min-h-0 flex-col border-t border-line lg:border-t-0 lg:border-l">

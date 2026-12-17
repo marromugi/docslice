@@ -141,6 +141,21 @@ it("comments on a line of the Markdown, and lists every comment in the Comments 
   expect(screen.getByText("注の書き方が違う", { selector: "p" })).toBeDefined();
 });
 
+it("keeps the tab chosen when another page is shown", async () => {
+  const at = (page: number) => (
+    <StrictMode>
+      <DocumentScreen id={7} page={page} />
+    </StrictMode>
+  );
+  const { rerender } = render(at(1));
+  fireEvent.click(await screen.findByRole("tab", { name: "Markdown" }));
+  rerender(at(2));
+  expect(screen.getByRole("tab", { name: "Markdown" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("tab", { name: /^Comments/ }));
+  rerender(at(1));
+  expect(screen.getByRole("tab", { name: /^Comments/ }).getAttribute("aria-selected")).toBe("true");
+});
+
 it("answers the agent's question with one of its options, or in the person's words", async () => {
   held.questions = [{ id: 1, from: 3, to: 3, marks: ["p1s1"], text: "いつの費用?", options: ["今年", "来年"] }];
   await show();
