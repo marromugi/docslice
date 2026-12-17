@@ -30,7 +30,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 
    届いたら、`${CLAUDE_PLUGIN_ROOT}/skills/slice/SKILL.md` の「コメントに応える」を行う。FILE は、`WORK` を作った資料。
 
-   同じコメントに答えるのは 1 か所だけ。2 か所で答えると、費用が 2 倍かかる。このアプリが herdr に渡す時、画面から取り込んだ資料に送ったコメントは、herdr の Claude Code に渡る。その時、画面には herdr に送ったと出る。herdr が答えなかった時だけ、画面に貼る 1 行が出る。`docslice-app add` で足した資料のコメントは、どのアプリも herdr に渡さない。コメントに応えた後にまた待つ時も、同じことが言える。
+   同じコメントに答えるのは 1 か所だけ。2 か所で答えると、費用が 2 倍かかる。画面から取り込んだ資料のコメントは、このデータベースに herdr に渡すアプリがある間（このアプリでも、別のアプリでも）、herdr の Claude Code が答えうる。このアプリが herdr に渡す時、そうした資料に送ったコメントは herdr の Claude Code に渡り、画面には herdr に送ったと出る。herdr が答えなかった時だけ、画面に貼る 1 行が出る。`docslice-app add` で足した資料のコメントは、どのアプリも herdr に渡さない。コメントに応えた後にまた待つ時も、同じことが言える。
 
 この会話で前に起動したものがまだ動いていれば、起動し直さず、その URL を渡す。
 
