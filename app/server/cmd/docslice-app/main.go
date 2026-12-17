@@ -152,7 +152,8 @@ func openStore(ctx context.Context, dbPath string) (*store.Store, string, error)
 	return st, dbPath, nil
 }
 
-// add records file and the WORK folder its documents are written in, making the folder when missing, and says on out what it did.
+// add records file and the WORK folder its documents are written in, making the folder when missing, and says on out what it did,
+// and whether the document was uploaded on the screen.
 func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
 	file, err := filepath.Abs(file)
 	if err != nil {
@@ -187,7 +188,11 @@ func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
 	if !added {
 		said = "already added"
 	}
-	_, err = fmt.Fprintf(out, "%s %s\n", said, doc.Name)
+	said += " " + doc.Name
+	if doc.Kept { // its comments may go to herdr, not to whoever added it
+		said += ", uploaded on the screen"
+	}
+	_, err = fmt.Fprintln(out, said)
 	return err
 }
 
