@@ -10,7 +10,7 @@ import (
 var guides embed.FS
 
 // decidingCommands are the commands the ones who read the deciding guide run.
-var decidingCommands = []string{"pages", "inspect", "screenshot", "html", "find", "check", "render", "rules", "comments", "ask", "answer"}
+var decidingCommands = []string{"pages", "inspect", "screenshot", "picture", "html", "extract", "find", "check", "render", "rules", "comments", "ask", "answer"}
 
 // guide returns a guide for the agents that make the documents. It comes from the program, so that reading it asks
 // for no permission but the program's own.

@@ -17,6 +17,8 @@ func TestAWorkFolderTellsTheFileAndThePage(t *testing.T) {
 	doc := filepath.Join(work, "p4", "document.md")
 	draft := filepath.Join(work, "p4", "draft.md")
 	whole := filepath.Join(work, "document.md")
+	tried := filepath.Join(work, "p4", "work", "try.md")
+	outside := filepath.Join(t.TempDir(), "p4", "document.md")
 
 	for _, c := range []struct {
 		name        string
@@ -27,6 +29,10 @@ func TestAWorkFolderTellsTheFileAndThePage(t *testing.T) {
 		{"check", []string{doc}, []string{file, doc}, "4", ""},
 		{"check", []string{draft}, []string{file, draft}, "", ""},
 		{"check", []string{whole}, []string{file, whole}, "", ""},
+		{"check", []string{tried}, []string{file, tried}, "", ""},
+		{"check", []string{outside}, []string{outside}, "", ""},
+		{"render", []string{tried}, []string{tried}, "", filepath.Join(work, "p4", "render")},
+		{"render", []string{outside}, []string{outside}, "", ""},
 		{"check", []string{doc, "--pages", "2"}, []string{file, doc}, "2", ""},
 		{"check", []string{doc, "other.xlsx"}, []string{"other.xlsx", doc}, "", ""},
 		{"render", []string{doc}, []string{doc}, "", filepath.Join(work, "p4", "render")},
@@ -48,11 +54,13 @@ func TestTheRecordOfTheFileIsReadInAContainerToo(t *testing.T) {
 	if err := review.Work(work).KeepSource("book.xlsx"); err != nil {
 		t.Fatal(err)
 	}
-	s := parse([]string{filepath.Join(work, "p1", "document.md")})
-	if err := complete("check", &s); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(s.reads(), review.Work(work).SourceRecord()) {
-		t.Errorf("source.json is not mounted: %v", s.reads())
+	for _, name := range []string{"check", "render"} {
+		s := parse([]string{filepath.Join(work, "p1", "document.md")})
+		if err := complete(name, &s); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(s.reads(), review.Work(work).SourceRecord()) {
+			t.Errorf("%s: source.json is not mounted: %v", name, s.reads())
+		}
 	}
 }

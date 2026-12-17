@@ -30,6 +30,8 @@ func parse(argv []string) said {
 	s := said{flags: map[string]bool{}, values: map[string]string{}}
 	for i := 0; i < len(argv); i++ {
 		switch a := argv[i]; a {
+		case "-h":
+			s.flags["--help"] = true
 		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden":
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
@@ -196,6 +198,12 @@ func main() {
 			find(must(r.Page(n)), s.places[1])
 		}
 	case "check":
+		if len(s.places) < 2 { // DOC.md alone, and no work folder to tell the file
+			if len(s.places) == 1 && !isDocument(s.places[0]) {
+				fail(c.lacking("DOC.md"))
+			}
+			fail(c.lacking("FILE: DOC.md is in no WORK folder that records it"))
+		}
 		check(s.places[0], s.places[1], s.values["--pages"], s.filled)
 	case "render":
 		render(s.places[0], s.values["-o"])

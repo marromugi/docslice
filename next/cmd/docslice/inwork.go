@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/marromugi/docslice/internal/review"
@@ -13,17 +14,24 @@ import (
 
 var pageFolder = regexp.MustCompile(`^p([1-9]\d*)$`)
 
-// placeOf is the work folder a document lies in, and its page's number; "" for the whole document.
-func placeOf(doc string) (review.Work, string, error) {
+// placeOf is the work folder a document lies in, the number of the page whose folder it is under ("" for none) and
+// the file the folder was opened from; all empty for a document in no work folder.
+func placeOf(doc string) (work review.Work, page, file string, err error) {
 	abs, err := filepath.Abs(doc)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	folder := filepath.Dir(abs)
-	if m := pageFolder.FindStringSubmatch(filepath.Base(folder)); m != nil {
-		return review.Work(filepath.Dir(folder)), m[1], nil
+	for folder := filepath.Dir(abs); ; folder = filepath.Dir(folder) {
+		if file, err = review.Work(folder).Source(); err != nil || file != "" {
+			return review.Work(folder), page, file, err
+		}
+		if m := pageFolder.FindStringSubmatch(filepath.Base(folder)); m != nil {
+			page = m[1]
+		}
+		if filepath.Dir(folder) == folder {
+			return "", "", "", nil
+		}
 	}
-	return review.Work(folder), "", nil
 }
 
 func isDocument(path string) bool { return strings.EqualFold(filepath.Ext(path), ".md") }
@@ -35,29 +43,28 @@ func complete(name string, s *said) error {
 		s.places[0], s.places[1] = s.places[1], s.places[0]
 	case name == "check" && len(s.places) == 1 && isDocument(s.places[0]):
 		doc := s.places[0]
-		work, page, err := placeOf(doc)
-		if err != nil {
-			return err
-		}
-		file, err := work.Source()
+		work, page, file, err := placeOf(doc)
 		if err != nil || file == "" {
 			return err
 		}
 		s.places = []string{file, doc}
 		s.also = append(s.also, work.SourceRecord())
-		if page != "" && filepath.Base(doc) == "document.md" && s.values["--pages"] == "" {
+		if page != "" && s.values["--pages"] == "" && isPageDocument(work, page, doc) {
 			s.values["--pages"] = page
 		}
 	case name == "render" && len(s.places) > 0 && s.values["-o"] == "":
-		work, page, err := placeOf(s.places[0])
-		if err != nil {
-			return err
-		}
-		file, err := work.Source()
+		work, page, file, err := placeOf(s.places[0])
 		if err != nil || file == "" || page == "" {
 			return err
 		}
-		s.values["-o"] = filepath.Join(filepath.Dir(s.places[0]), "render")
+		s.values["-o"] = filepath.Join(work.Dir(must(strconv.Atoi(page))), "render")
+		s.also = append(s.also, work.SourceRecord())
 	}
 	return nil
+}
+
+// isPageDocument says whether doc is what was written of the page, and not a part tried out beside it.
+func isPageDocument(work review.Work, page, doc string) bool {
+	abs, err := filepath.Abs(doc)
+	return err == nil && abs == work.Document(must(strconv.Atoi(page)))
 }
