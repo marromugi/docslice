@@ -574,10 +574,47 @@ func TestAReplyDuringARunWaitsAndThenRuns(t *testing.T) {
 
 	r.herdr.set(t, 1, herdr.Done, 7)
 	r.step()
-	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies starting"})
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies starting"})
 	r.prompted(2)
-	p, _, _ := r.herdr.seen()
+	p, closed, _ := r.herdr.seen()
 	want(t, "lines sent", p, []string{"w1:p1 /docslice:slice /d/a.xlsx /w/a.xlsx", "w2:p1 /docslice:slice /d/a.xlsx /w/a.xlsx"})
+	want(t, "panes closed", closed, []string{"w1:p1"})
+	if agents, _ := r.herdr.Agents(r.ctx); len(agents) != 1 || agents[0].PaneID != "w2:p1" {
+		t.Errorf("agents = %+v, want only the replies job's pane", agents)
+	}
+}
+
+func TestAReplySkippedAfterARunLeavesTheRunsPaneOpen(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.send(doc, 1)
+	r.unanswered[doc.Work] = 0 // answered by the slicing, which waits for comments
+	r.finished(1)
+	want(t, "jobs", r.jobs(), []string{"1 slice finished", "2 replies skipped"})
+	if _, closed, _ := r.herdr.seen(); len(closed) != 0 {
+		t.Errorf("panes closed = %q, want none", closed)
+	}
+}
+
+func TestADocumentsOwnFinishedPaneMakesRoomBeforeTheOldestFinished(t *testing.T) {
+	r := newRig(t, 3)
+	a := r.upload("a.xlsx")
+	r.upload("b.xlsx")
+	r.upload("c.xlsx")
+	r.step()
+	for id := int64(1); id <= 3; id++ {
+		r.prompted(id)
+	}
+	r.finished(2)
+	r.send(a, 1)
+	r.clock.pass(time.Minute)
+	r.herdr.set(t, 1, herdr.Done, 7)
+	r.step()
+	_, closed, _ := r.herdr.seen()
+	want(t, "panes closed", closed, []string{"w1:p1"})
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 slice finished", "3 slice prompted", "4 replies starting"})
 }
 
 func TestAReplyWithNothingUnansweredIsSkipped(t *testing.T) {
