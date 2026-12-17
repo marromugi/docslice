@@ -96,3 +96,14 @@ func TestHandoffOfAJobStartedWhileReadIsNotLost(t *testing.T) {
 		t.Errorf("Handoff is %q, %v, want %q", got.State, err, PaneQueued)
 	}
 }
+
+func TestOnlyAJobOnItsWayIsBusy(t *testing.T) {
+	for state, want := range map[PaneState]bool{
+		PaneQueued: true, PaneStarting: true, PaneWorking: true, PaneBlocked: true, PaneIdle: true, PaneUnknown: true,
+		PaneAway: false, PaneNone: false, PaneEnded: false, PaneLost: false,
+	} {
+		if got := state.Busy(); got != want {
+			t.Errorf("%q.Busy() is %v, want %v", state, got, want)
+		}
+	}
+}

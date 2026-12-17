@@ -73,3 +73,22 @@ it("drops why it didn't work once what is read has changed", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
   vi.useRealTimers();
 });
+
+it.each([
+  ["off", "Not handing to herdr"],
+  ["away", "herdr isn't answering"],
+  ["none", "No pane"],
+  ["starting", "Pane starting"],
+  ["blocked", "Pane waits on you in herdr"],
+  ["idle", "Pane idle"],
+  ["unknown", "Pane open"],
+  ["ended", "No pane"],
+] as const)("names the state %s", async (state, text) => {
+  app({ state, note: "", left: true, again: false });
+  expect(await screen.findByText(text)).toBeDefined();
+});
+
+it("shows a job on its way though nothing is left", async () => {
+  app({ state: "working", note: "", left: false, again: false });
+  expect(await screen.findByText("Pane working")).toBeDefined();
+});
