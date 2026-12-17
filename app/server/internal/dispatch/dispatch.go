@@ -69,8 +69,16 @@ type Dispatcher struct {
 	// waitingSince is when a finished job's pane was last seen to start waiting, for one the person used after it
 	// finished; a job not in it has waited since its EndedAt.
 	waitingSince map[int64]time.Time
-	// unread holds the queued jobs whose last agent.start got no answer that could be read.
-	unread map[int64]bool
+	// unread holds the calls whose answer could not be read, until their job is neither queued nor live.
+	unread map[call]bool
+}
+
+// A call is one kind of request made for one job. A job is known by its number and when it was queued, as a number
+// is taken again once its document is deleted.
+type call struct {
+	id     int64
+	queued time.Time
+	method string
 }
 
 // New returns a Dispatcher for cfg, which needs Panes of 1 or more and Unanswered and Now set.
@@ -83,7 +91,7 @@ func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
 	case cfg.Unanswered == nil || cfg.Now == nil:
 		return nil, errors.New("dispatch: Config needs Unanswered and Now")
 	}
-	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}, unread: map[int64]bool{}}, nil
+	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}, unread: map[call]bool{}}, nil
 }
 
 // Name is the agent name of job id's pane, which ties the two together.
@@ -98,7 +106,7 @@ func jobName(name string) bool {
 		return false
 	}
 	id, err := strconv.ParseInt(rest, 10, 64)
-	return err == nil && Name(id) == name
+	return err == nil && id > 0 && Name(id) == name
 }
 
 // Label is the label of a job's workspace, which tells a person in herdr which document it works on and how.
@@ -261,9 +269,9 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 	if err != nil {
 		return err
 	}
-	for id := range d.unread {
-		if !slices.ContainsFunc(queued, func(j store.Job) bool { return j.ID == id }) {
-			delete(d.unread, id)
+	for c := range d.unread {
+		if !slices.ContainsFunc(slices.Concat(live, queued), func(j store.Job) bool { return c.id == j.ID && c.queued.Equal(j.QueuedAt) }) {
+			delete(d.unread, c)
 		}
 	}
 	for _, j := range queued {
@@ -365,12 +373,27 @@ func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (st
 	return j, err
 }
 
-// tell notifies the person. A notice herdr refused is not asked again: it comes back as refused, and the caller goes
-// on. Any other error, herdr away or no answer read, comes back as stop, and the caller asks again next step.
-func (d *Dispatcher) tell(ctx context.Context, title, body string) (refused, stop error) {
-	err := d.herdr.Notify(ctx, title, body)
+// final reports whether err, the answer to method asked for job j, is final. herdr away or the step stopping is not.
+// A refusal is. An answer not read is final the second time for that job: the request may have gone through, and asking
+// again for good would hold the job for good.
+func (d *Dispatcher) final(ctx context.Context, j store.Job, method string, err error) bool {
+	c := call{j.ID, j.QueuedAt, method}
 	var refusal *herdr.Error
-	if errors.As(err, &refusal) {
+	switch {
+	case errors.Is(err, herdr.ErrUnavailable) || ctx.Err() != nil:
+		return false
+	case err == nil || errors.As(err, &refusal) || d.unread[c]:
+		return true
+	}
+	d.unread[c] = true
+	return false
+}
+
+// tell notifies the person of job j. A notice whose failure is final, as final says, comes back as refused, and the
+// caller goes on; any other comes back as stop, and the caller asks again next step.
+func (d *Dispatcher) tell(ctx context.Context, j store.Job, title, body string) (refused, stop error) {
+	err := d.herdr.Notify(ctx, title, body)
+	if d.final(ctx, j, "notification.show", err) {
 		return err, nil
 	}
 	return nil, err
@@ -400,7 +423,7 @@ func (d *Dispatcher) gone(ctx context.Context, j store.Job) (store.Job, error) {
 		return j, d.jobs.SetJob(ctx, j)
 	}
 	name := d.documentName(ctx, j.DocumentID)
-	refused, stop := d.tell(ctx, "docslice lost a pane",
+	refused, stop := d.tell(ctx, j, "docslice lost a pane",
 		fmt.Sprintf("The Claude Code pane %s working on %s went away before it finished. It is not started again.", Name(j.ID), name))
 	if stop != nil {
 		return j, stop
@@ -464,12 +487,12 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	}
 	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
 		closeErr := d.herdr.ClosePane(ctx, pane.ID)
-		why, lose := d.startFailed(ctx, j.ID, err)
-		if !lose {
+		if !d.final(ctx, j, "agent.start", err) {
 			return open, false, errors.Join(err, closeErr)
 		}
-		refused, stop := d.tell(ctx, "docslice could not start Claude Code",
-			fmt.Sprintf("Claude Code could not be started for %s: %s", doc.Name, why))
+		why := startFailure(err)
+		refused, stop := d.tell(ctx, j, "docslice could not start Claude Code",
+			fmt.Sprintf("Claude Code could not be started for %s, so it is not worked on: %s.", doc.Name, why))
 		if stop != nil {
 			return open, false, errors.Join(err, closeErr, stop)
 		}
@@ -483,21 +506,16 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	return append(open, j), false, nil
 }
 
-// startFailed says whether a job whose agent.start failed with err is lost, and why, for the person. Trying again
-// each step would open and close a pane every Poll, so a refusal loses it at once. herdr away or the step stopping
-// is not counted. No answer read may mean the agent started, so the job is tried once more, and lost the second time.
-func (d *Dispatcher) startFailed(ctx context.Context, id int64, err error) (why string, lose bool) {
+// startFailure says for the person why agent.start failed for good.
+func startFailure(err error) string {
 	var refusal *herdr.Error
-	switch {
-	case errors.As(err, &refusal):
-		return refusal.Message, true
-	case errors.Is(err, herdr.ErrUnavailable) || ctx.Err() != nil:
-		return "", false
-	case d.unread[id]:
-		return "herdr's answer could not be read twice in a row", true
+	if !errors.As(err, &refusal) {
+		return "herdr's answer could not be read, twice; check that herdr is running and up to date"
 	}
-	d.unread[id] = true
-	return "", false
+	if refusal.Message == "" {
+		return "herdr refused it (" + refusal.Code + ")"
+	}
+	return "herdr refused it: " + refusal.Message
 }
 
 // oldestFinished is the index in open of the job that finished first, or -1 when none has.

@@ -687,6 +687,39 @@ func TestARefusedLostNoticeIsNotAskedAgainAndTheJobGoesOn(t *testing.T) {
 	}
 }
 
+var unreadNotice = errors.New(`herdr notification.show: the result is "x", not "notification_show"`)
+
+func TestALostNoticeWithNoAnswerReadTwiceIsGivenUp(t *testing.T) {
+	r := newRig(t, 1)
+	r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.herdr.vanish(1)
+	r.herdr.failing("Notify", unreadNotice)
+	r.upload("b.xlsx")
+	r.d.Step(r.ctx)
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted", "2 slice queued"})
+	r.d.Step(r.ctx)
+	want(t, "jobs", r.jobs(), []string{"1 slice lost", "2 slice starting"})
+}
+
+func TestARefusedStartWhoseNoticeIsNotReadTwiceLosesItsJob(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.herdr.failing("StartAgent", &herdr.Error{Method: "agent.start", Code: "invalid_params"})
+	r.herdr.failing("Notify", unreadNotice)
+	for range 3 {
+		r.d.Step(r.ctx)
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice lost"})
+	if n := len(r.herdr.workspaces); n != 2 {
+		t.Errorf("%d workspaces opened, want two", n)
+	}
+	if j := r.stored[1]; !strings.Contains(j.Note, "(invalid_params)") || j.EndedAt != r.clock.Now() {
+		t.Errorf("the lost job's note %q, ended %v; want herdr's code, and now", j.Note, j.EndedAt)
+	}
+}
+
 func TestALostNoticeWithNoAnswerReadIsAskedAgain(t *testing.T) {
 	r := newRig(t, 10)
 	r.upload("a.xlsx")
@@ -986,14 +1019,19 @@ func TestAStartWithNoAnswerReadTwiceLosesItsJob(t *testing.T) {
 	if got := len(r.herdr.workspaces); got != 2 {
 		t.Errorf("%d workspaces opened, want two", got)
 	}
-	if _, _, notes := r.herdr.seen(); len(notes) != 1 || !strings.Contains(notes[0], "a.xlsx") || strings.Contains(notes[0], "EOF") {
+	if _, _, notes := r.herdr.seen(); len(notes) != 1 || !strings.Contains(notes[0], "a.xlsx") || !strings.Contains(notes[0], "herdr is running") || strings.Contains(notes[0], "EOF") {
 		t.Errorf("notifications = %q, want one naming the document in words for a person", notes)
+	}
+	if j := r.stored[1]; j.EndedAt != r.clock.Now() || !strings.Contains(j.Note, "herdr is running") {
+		t.Errorf("the lost job ended at %v with note %q, want %v and the reason", j.EndedAt, j.Note, r.clock.Now())
 	}
 }
 
 func TestAStartFailingWhileHerdrIsAwayOrTheStepStopsIsNotCounted(t *testing.T) {
 	r := newRig(t, 10)
 	r.upload("a.xlsx")
+	r.herdr.failing("StartAgent", unreadStart)
+	r.d.Step(r.ctx)
 	r.herdr.failing("StartAgent", fmt.Errorf("%w: dial", herdr.ErrUnavailable))
 	r.d.Step(r.ctx)
 	r.herdr.failing("StartAgent", nil)
@@ -1001,9 +1039,8 @@ func TestAStartFailingWhileHerdrIsAwayOrTheStepStopsIsNotCounted(t *testing.T) {
 	r.d.herdr = &cancelOnStart{fakeHerdr: r.herdr, cancel: cancel}
 	r.d.Step(ctx)
 	r.d.herdr = r.herdr
-	r.herdr.failing("StartAgent", unreadStart)
-	r.d.Step(r.ctx)
 	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
+	r.herdr.failing("StartAgent", unreadStart)
 	r.d.Step(r.ctx)
 	want(t, "jobs", r.jobs(), []string{"1 slice lost"})
 }
@@ -1027,8 +1064,8 @@ func TestAStartFailureOfADeletedJobIsNotCountedForTheJobTakingItsNumber(t *testi
 	if err := r.store.Delete(r.ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	r.d.Step(r.ctx)
-	r.upload("b.xlsx") // its job takes number 1 again
+	r.clock.pass(time.Second)
+	r.upload("b.xlsx") // its job takes number 1 again, before any step
 	r.d.Step(r.ctx)
 	want(t, "jobs", r.jobs(), []string{"1 slice queued"})
 }
@@ -1117,13 +1154,13 @@ func TestOnlyPanesNamedAsAJobsAreClosedWhenNoJobHoldsThem(t *testing.T) {
 	r := newRig(t, 10)
 	r.herdr.mu.Lock()
 	for i, name := range []string{"docslice-notes", "docslice-", "docslice-01", "my-docslice-3", "docslice-7-notes",
-		"docslice-12x", "docslice-99999999999999999999", "docslice-+5", "docslice-7"} {
+		"docslice-12x", "docslice-99999999999999999999", "docslice-+5", "docslice--5", "docslice-0", "docslice-7", "docslice-3000000000"} {
 		r.herdr.agents = append(r.herdr.agents, herdr.Agent{PaneID: fmt.Sprintf("w%d:p1", 10+i), Name: name, Status: herdr.Idle})
 	}
 	r.herdr.mu.Unlock()
 	r.step()
 	_, closed, _ := r.herdr.seen()
-	want(t, "panes closed", closed, []string{"w18:p1"})
+	want(t, "panes closed", closed, []string{"w20:p1", "w21:p1"})
 }
 
 func TestAPaneNoJobHoldsIsClosedAfterOneThatCouldNotBe(t *testing.T) {
