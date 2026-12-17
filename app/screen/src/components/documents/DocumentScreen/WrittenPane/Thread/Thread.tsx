@@ -15,13 +15,13 @@ const results: Record<Exclude<Comment["result"], "">, { tone: PillProps["tone"];
 
 function Turn({ who, state, children }: { who: "You" | "Claude"; state: ReactNode; children: ReactNode }) {
   return (
-    <li className="not-first:mt-2.5 not-first:border-t not-first:border-ground not-first:pt-2.5">
+    <div role="listitem" className="not-first:mt-2.5 not-first:border-t not-first:border-ground not-first:pt-2.5">
       <div className="flex items-center gap-2">
         <span className="text-xs font-semibold text-muted">{who}</span>
         {state}
       </div>
-      {children}
-    </li>
+      <div>{children}</div>
+    </div>
   );
 }
 
@@ -38,7 +38,8 @@ export function Thread({ conversation }: ThreadProps) {
   const replying = review.writing?.was === null && turns.some(({ comment }) => comment.id === review.writing?.reply);
   return (
     <Card about={question === undefined ? first : { ...first, from: question.from, to: question.to, marks: question.marks }}>
-      <ol aria-label="Thread">
+      {/* Not an <ol>: the pane draws those as the document's own lists. */}
+      <div role="list" aria-label="Thread">
         {question === undefined ? null : (
           <Turn who="Claude" state={<Pill tone={results.asked.tone}>{results.asked.label}</Pill>}>
             <Words>{question.text}</Words>
@@ -60,7 +61,7 @@ export function Thread({ conversation }: ThreadProps) {
             </Turn>
           );
         })}
-      </ol>
+      </div>
       {replying ? (
         <Composer />
       ) : draft !== undefined ? null : (
