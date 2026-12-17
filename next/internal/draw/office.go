@@ -71,7 +71,7 @@ func CacheDir() (string, error) {
 }
 
 // drawing is raised when the same file comes to be drawn otherwise, so pictures kept by an earlier version are not used.
-const drawing = 5
+const drawing = 6
 
 // fileCache returns a folder for what is made from the file as it is now with the office programs named, made if it
 // is not there.

@@ -34,18 +34,20 @@ func (p Printed) pdf(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if strings.ToLower(filepath.Ext(path)) == ".docx" {
-			dir := filepath.Join(folder, "dates") // always the same: a FILENAME field can show it
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return "", err
-			}
-			defer os.RemoveAll(dir)
-			copied := filepath.Join(dir, filepath.Base(path)) // of the same name, for the PDF's and for a FILENAME field
-			if dated, err := withDatesKept(path, copied); err != nil {
-				return "", err
-			} else if dated {
-				abs = copied
-			}
+		rewrite := withDatesKept
+		if strings.ToLower(filepath.Ext(path)) == ".pptx" {
+			rewrite = withEverySlideShown
+		}
+		dir := filepath.Join(folder, "dates") // always the same: a FILENAME field can show it
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(dir)
+		copied := filepath.Join(dir, filepath.Base(path)) // of the same name, for the PDF's and for a FILENAME field
+		if other, err := rewrite(path, copied); err != nil {
+			return "", err
+		} else if other {
+			abs = copied
 		}
 		if err := p.maker.PDF(abs, out); errors.Is(err, ErrNoPDF) {
 			return "", fmt.Errorf("%w of %s; `docslice doctor` says what can be drawn here", err, path)

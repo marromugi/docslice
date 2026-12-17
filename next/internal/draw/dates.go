@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -19,9 +20,21 @@ import (
 // reports whether there was one; with none, no copy is written. LibreOffice draws such a field as of the moment it
 // draws, so the pages would be others each time they are drawn, and say what the file does not.
 func withDatesKept(path, copied string) (bool, error) {
+	return rewritten(path, copied, func(name string, part []byte) ([]byte, error) {
+		now, err := datesKept(part)
+		if err != nil {
+			return nil, fmt.Errorf("looking for dates in %s of %s: %w", name, path, err)
+		}
+		return now, nil
+	})
+}
+
+// rewritten writes a copy of an Office file with its XML parts as change gives them, and reports whether any is other
+// than it was; with none, no copy is written.
+func rewritten(path, copied string, change func(name string, part []byte) ([]byte, error)) (bool, error) {
 	in, err := zip.OpenReader(path)
 	if err != nil {
-		return false, fmt.Errorf("%s cannot be read as a .docx: %w", path, err)
+		return false, fmt.Errorf("%s cannot be read as a %s: %w", path, strings.ToLower(filepath.Ext(path)), err)
 	}
 	defer in.Close()
 	changed := map[*zip.File][]byte{}
@@ -33,11 +46,11 @@ func withDatesKept(path, copied string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		now, err := datesKept(was)
+		now, err := change(part.Name, was)
 		if err != nil {
-			return false, fmt.Errorf("looking for dates in %s of %s: %w", part.Name, path, err)
+			return false, err
 		}
-		if len(now) != len(was) {
+		if !bytes.Equal(now, was) {
 			changed[part] = now
 		}
 	}
