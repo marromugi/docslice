@@ -399,7 +399,7 @@ func (r *report) chart(text string, b book, pages []int) {
 }
 
 func check(file, doc, only string, filled []string) {
-	text := string(must(os.ReadFile(doc)))
+	text := format(doc)
 	noted := document.ReadNotes(text)
 	text = document.WithoutNames(text)
 	f := must(openFile(file))

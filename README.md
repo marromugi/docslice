@@ -196,7 +196,8 @@ docslice picture FILE PAGE [RANGE] -o DIR     # 貼られた画像を、ファ�
 docslice html FILE PAGE [RANGE] --table       # 範囲を表にする（ほかに --boxed、--short、--md）
 docslice html FILE PAGE [RANGE] -o X.html     # 範囲を、見た目ごと HTML に写す
 docslice extract FILE PAGE -o SHEET           # 図形と線のつながり。記録で決まらない所は ? になる
-docslice check FILE DOC.md                    # 文書と資料の違い
+docslice check FILE DOC.md                    # 文書と資料の違い。先に format と同じことをする
+docslice format DOC.md                        # 表を切ってしまう、表の途中の何も無い行を消す
 docslice render DOC.md -o DIR                 # 文書と、その中の Mermaid の図を絵にする
 docslice join WORK                            # ページの文書を 1 つにつなぐ
 docslice ask DOC.md LINES QUESTION            # 人に聞く

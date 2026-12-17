@@ -15,12 +15,12 @@ var (
 	pipeRow    = regexp.MustCompile(`^ {0,3}\|`)
 )
 
-// Tidied is a document with the empty lines inside its tables taken out. Lines are counted from 1 in the text given.
+// Tidied is a document with the empty lines inside its tables taken out. Lines are counted from 1.
 type Tidied struct {
 	Text    string
-	Removed []int
-	// Left are rows after an empty line in a Markdown table that hold another number of cells than the table: the table
-	// ends at the empty line, and the row is read as words.
+	Removed []int // in the text given
+	// Left are rows after an empty line in a Markdown table that hold another number of cells than the table, in Text:
+	// the table ends at the empty line, and the row is read as words.
 	Left []int
 }
 
@@ -81,12 +81,17 @@ func Tidy(text string) Tidied {
 		}
 	}
 	var out []string
+	moved := make([]int, len(lines)) // where each line kept is in out, from 1
 	for i, l := range lines {
 		if drop[i] {
 			t.Removed = append(t.Removed, i+1)
 			continue
 		}
 		out = append(out, l)
+		moved[i] = len(out)
+	}
+	for k, n := range t.Left {
+		t.Left[k] = moved[n-1]
 	}
 	t.Text = strings.Join(out, "\n")
 	return t

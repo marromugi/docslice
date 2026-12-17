@@ -24,6 +24,7 @@ docslice html FILE PAGE [RANGE] [--table | --short | --md] [--boxed] [--bare] [-
 docslice extract FILE PAGE [RANGE] [--filled SHEET] [-o OUT]        the lines there, with what the file leaves open; with it filled in, all that is known
 docslice find FILE TEXT                         where a text is, in the whole file
 docslice check FILE DOC.md [--pages 1-3] [--filled SHEET]           where the document and the file differ
+docslice format DOC.md                          takes out the empty lines inside the document's tables, which cut them; check does it too
 docslice render DOC.md -o DIR                   the document, or a part of one, and each of its Mermaid charts as a PNG
 docslice join WORK                              the documents of the pages as one, WORK/document.md, notes numbered anew, with their pictures
 docslice ask DOC.md LINES QUESTION [--option X]...   ask the person of lines 4 or 4-6 of the document, or of all of it (0)
@@ -212,6 +213,9 @@ func main() {
 	case "check":
 		need(2)
 		check(s.places[0], s.places[1], s.values["--pages"], s.filled)
+	case "format":
+		need(1)
+		format(s.places[0])
 	case "render":
 		need(1)
 		render(s.places[0], s.values["-o"])

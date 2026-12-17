@@ -14,6 +14,7 @@ func TestTidyJoinsWhatAnEmptyLineCutsOutOfATable(t *testing.T) {
 		{"an empty line between rows", head + "\n| 3 | 4 |\n", head + "| 3 | 4 |\n", []int{4}, nil},
 		{"spaces only, twice", head + "  \n\t\n| 3 | 4 |\n", head + "| 3 | 4 |\n", []int{4, 5}, nil},
 		{"after the delimiter", "| a | b |\n|---|---|\n\n| 1 | 2 |\n", "| a | b |\n|---|---|\n| 1 | 2 |\n", []int{3}, nil},
+		{"another number of cells after a joined row", head + "\n| 3 | 4 |\n\n| 5 |\n", head + "| 3 | 4 |\n\n| 5 |\n", []int{4}, []int{6}},
 		{"a row of empty cells stays", head + "|   |   |\n| 3 | 4 |\n", head + "|   |   |\n| 3 | 4 |\n", nil, nil},
 		{"a second table", head + "\n| c | d |\n|---|---|\n| 5 | 6 |\n", head + "\n| c | d |\n|---|---|\n| 5 | 6 |\n", nil, nil},
 		{"another number of cells", head + "\n| 3 | 4 | 5 |\n", head + "\n| 3 | 4 | 5 |\n", nil, []int{5}},
