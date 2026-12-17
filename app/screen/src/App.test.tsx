@@ -109,7 +109,7 @@ it("lists the document added once the upload is done", async () => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       listed = [added];
-      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+      return Promise.resolve(new Response(JSON.stringify({ document: added, queued: false }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return Promise.resolve(new Response(JSON.stringify({ documents: listed })));
@@ -127,7 +127,7 @@ it("shows the answer to the last list asked, not an earlier one that arrives lat
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       const added = { id: 1, name: "book.xlsx", file: "/d/1/book.xlsx", work: "/d/1/work", folder: "", kept: true, reviewed: false, createdAt: "2026-12-11T08:00:00Z" };
-      return Promise.resolve(new Response(JSON.stringify({ document: added }), { status: 201 }));
+      return Promise.resolve(new Response(JSON.stringify({ document: added, queued: false }), { status: 201 }));
     }
     if (url !== "api/documents") return Promise.resolve(new Response(notStarted));
     return new Promise<Response>((resolve) => answers.push(resolve));

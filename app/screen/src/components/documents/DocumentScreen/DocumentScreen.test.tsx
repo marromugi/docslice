@@ -3,13 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Comment, Question } from "@/lib/documents/readView";
+import { rememberSentToHerdr } from "@/lib/documents/sentToHerdr";
 import { DocumentScreen } from "./DocumentScreen";
 
 const spot = { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.25 };
 const body = "# 受付\n\n申込書を出す<sup>[1]</sup>\n\n<table><tr><td>窓口</td></tr></table>\n";
 
 /** What the app holds, as its own server answers it. */
-let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean; hidden: boolean; reviewed: boolean };
+let held: { mark: string; body: string; comments: Comment[]; questions: Question[]; written: boolean; hidden: boolean; reviewed: boolean; queued: boolean };
 let sent: { url: string; body: unknown }[];
 
 function view() {
@@ -33,7 +34,7 @@ function answer(url: string, init: RequestInit): Response {
   if (url.endsWith("/send")) {
     if (drafts > 0) held.reviewed = false;
     held.comments = held.comments.map((c) => ({ ...c, sent: true }));
-    return Response.json({ sent: drafts });
+    return Response.json({ sent: drafts, queued: held.queued && drafts > 0 });
   }
   const { mark, comments } = said as { mark: string; comments: Comment[] };
   if (mark !== held.mark && comments.some((c) => c.id === 0 && c.from > 0)) return new Response("the document was rewritten meanwhile", { status: 409 });
@@ -43,7 +44,7 @@ function answer(url: string, init: RequestInit): Response {
 }
 
 beforeEach(() => {
-  held = { mark: "a", body, comments: [], questions: [], written: true, hidden: false, reviewed: false };
+  held = { mark: "a", body, comments: [], questions: [], written: true, hidden: false, reviewed: false, queued: false };
   sent = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => Promise.resolve().then(() => answer(url, init)));
@@ -53,6 +54,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
 async function show() {
@@ -96,8 +98,20 @@ it("keeps a comment on a block under it, and sends it", async () => {
   expect(screen.getByText("The whole table").closest("[data-added]")?.previousElementSibling?.querySelector("table")).not.toBeNull();
   const send = await screen.findByRole("button", { name: "Send feedback (1)" }, { timeout: 3000 });
   fireEvent.click(send);
-  expect((await screen.findByRole("region", { name: "Sent feedback" })).textContent).toContain("Sent 1 comment to Claude");
+  const line = await screen.findByRole("region", { name: "Sent feedback" });
+  expect(line.textContent).toContain("Sent 1 comment to Claude. What was done about each shows here. If nothing happens, paste this line into Claude Code:");
+  expect(within(line).getByText("/docslice:slice /d/book.xlsx /d/work")).toBeDefined();
   expect(await screen.findByText("Waiting", {}, { timeout: 3000 })).toBeDefined();
+});
+
+it("says comments sent went to herdr, with no line to paste, when the app queued their answering", async () => {
+  held.queued = true;
+  await show();
+  await comment("Comment on this table", "列が足りない");
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback (1)" }, { timeout: 3000 }));
+  const line = await screen.findByRole("region", { name: "Sent feedback" });
+  expect(line.textContent).toContain("Sent 1 comment to herdr, where Claude Code answers them. What was done about each shows here.");
+  expect(within(line).queryByText("/docslice:slice /d/book.xlsx /d/work")).toBeNull();
 });
 
 it("comments on a right-clicked block from the menu, reached by key", async () => {
@@ -218,6 +232,14 @@ it("says how to begin when nothing is written", async () => {
   await show();
   expect(await screen.findByText(/Paste this line into Claude Code to begin/)).toBeDefined();
   expect(screen.getByText("/docslice:slice /d/book.xlsx /d/work")).toBeDefined();
+});
+
+it("says a document whose upload was queued for herdr was sent there, with no line to paste, when nothing is written", async () => {
+  held.written = false;
+  rememberSentToHerdr({ id: 7, createdAt: new Date("2026-12-11T08:00:00Z") });
+  await show();
+  expect(await screen.findByText("Nothing is written yet. It was sent to herdr, where Claude Code slices it; its pages show here as they are written.")).toBeDefined();
+  expect(screen.queryByText("/docslice:slice /d/book.xlsx /d/work")).toBeNull();
 });
 
 it("marks a written document reviewed, and takes the mark off", async () => {

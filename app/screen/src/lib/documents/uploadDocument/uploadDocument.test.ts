@@ -18,8 +18,8 @@ const sent = { id: 4, name: "book.xlsx", file: "/d/doc-1/book.xlsx", work: "/d/d
 const parsed = { ...sent, kept: true, reviewed: false, createdAt: new Date(Date.UTC(2026, 11, 11, 8)) };
 
 it("posts the folder and the file's name, then the file, as form data to the relative URL api/documents", async () => {
-  const fetch = answer(new Response(JSON.stringify({ document: sent }), { status: 201 }));
-  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: true });
+  const fetch = answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 201 }));
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: true, queued: false });
   const [url, init] = fetch.mock.calls[0] ?? [];
   expect(url).toBe("api/documents");
   expect(init?.method).toBe("POST");
@@ -32,8 +32,13 @@ it("posts the folder and the file's name, then the file, as form data to the rel
 });
 
 it("returns the document already in the list, not created, on 200", async () => {
-  answer(new Response(JSON.stringify({ document: sent }), { status: 200 }));
-  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: false });
+  answer(new Response(JSON.stringify({ document: sent, queued: false }), { status: 200 }));
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: false, queued: false });
+});
+
+it("returns whether the app queued the document's slicing for herdr", async () => {
+  answer(new Response(JSON.stringify({ document: sent, queued: true }), { status: 201 }));
+  expect(await uploadDocument(book, "見積")).toEqual({ ok: true, document: parsed, created: true, queued: true });
 });
 
 it.each([
@@ -46,6 +51,8 @@ it.each([
   ["malformed", new Response("not json", { status: 201 })],
   ["malformed", new Response('{"document":{"id":1}}', { status: 201 })],
   ["malformed", new Response("[]", { status: 201 })],
+  ["malformed", new Response(JSON.stringify({ document: sent }), { status: 201 })],
+  ["malformed", new Response(JSON.stringify({ document: sent, queued: "yes" }), { status: 201 })],
 ] as const)("returns %s", async (failure, response) => {
   answer(response);
   expect(await uploadDocument(book, "見積")).toEqual({ ok: false, failure });
