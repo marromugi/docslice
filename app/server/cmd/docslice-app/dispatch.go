@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -78,7 +80,8 @@ func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
 			_, n, err := review.Work(work).Unanswered()
 			return n, err
 		},
-		Now: time.Now,
+		Ended: ended,
+		Now:   time.Now,
 	}
 }
 
@@ -125,4 +128,17 @@ var errLocked = errors.New("locked by another")
 // lockError wraps an error from making or taking a lock.
 func lockError(path string, err error) error {
 	return fmt.Errorf("take the lock %s: %w", path, err)
+}
+
+// ended reports whether a run that started at since or later in the WORK folder work has ended: its last step,
+// `docslice join`, writes WORK/document.md.
+func ended(work string, since time.Time) (bool, error) {
+	info, err := os.Stat(review.Work(work).Whole())
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !info.ModTime().Before(since), nil
 }

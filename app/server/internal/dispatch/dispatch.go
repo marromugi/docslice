@@ -1,6 +1,7 @@
 // Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
-// line when the pane is really waiting, and closed a while after it finishes, or sooner when its document or the pane
-// limit needs it closed.
+// line when the pane is really waiting, finished once the pane waits again and the run the line started has written
+// its end in the document's WORK folder, or has waited EndWait with none, and closed a while after it finishes, or
+// sooner when its document or the pane limit needs it closed.
 package dispatch
 
 import (
@@ -54,8 +55,14 @@ type Config struct {
 	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet, as
 	// review.Work(work).Unanswered does.
 	Unanswered func(work string) (int, error)
-	Now        func() time.Time
+	// Ended reports whether a run that started at since or later in the WORK folder work has written its end there.
+	Ended func(work string, since time.Time) (bool, error)
+	Now   func() time.Time
 }
+
+// EndWait is how long a prompted job's pane may wait, with no new completion and no end written by its run, before the
+// job is finished anyway: a run stopped or failed before its end writes none, and its pane would hold a slot for good.
+const EndWait = 10 * time.Minute
 
 // Poll is how often the dispatcher looks at herdr's agents.
 const Poll = 2 * time.Second
@@ -73,7 +80,17 @@ type Dispatcher struct {
 	waitingSince map[int64]time.Time
 	// unread holds the calls whose answer could not be read, until their job is neither queued nor live.
 	unread map[call]bool
+	// quiet is, for a prompted job whose pane waits past its line with no end written, the completion it waits after
+	// and since when it has waited; until the pane stops waiting or the job is no longer prompted.
+	quiet map[call]quietSince
 }
+
+type quietSince struct {
+	completion int64
+	since      time.Time
+}
+
+func quietOf(j store.Job) call { return call{j.ID, j.QueuedAt, "finish"} }
 
 // A call is one kind of request made for one job. A job is known by its number and when it was queued, as a number
 // is taken again once its document is deleted.
@@ -83,17 +100,18 @@ type call struct {
 	method string
 }
 
-// New returns a Dispatcher for cfg, which needs Panes of 1 or more and Unanswered and Now set.
+// New returns a Dispatcher for cfg, which needs Panes of 1 or more and Unanswered, Ended and Now set.
 func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
 	switch {
 	case cfg.Panes < 1:
 		return nil, fmt.Errorf("dispatch: %d panes leaves no room for a job", cfg.Panes)
 	case cfg.CloseAfter < 0:
 		return nil, fmt.Errorf("dispatch: a finished pane can't close %v before it finished", -cfg.CloseAfter)
-	case cfg.Unanswered == nil || cfg.Now == nil:
-		return nil, errors.New("dispatch: Config needs Unanswered and Now")
+	case cfg.Unanswered == nil || cfg.Ended == nil || cfg.Now == nil:
+		return nil, errors.New("dispatch: Config needs Unanswered, Ended and Now")
 	}
-	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}, unread: map[call]bool{}}, nil
+	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{},
+		unread: map[call]bool{}, quiet: map[call]quietSince{}}, nil
 }
 
 // Name is the agent name of job id's pane, which ties the two together.
@@ -276,6 +294,13 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 			delete(d.unread, c)
 		}
 	}
+	for c := range d.quiet {
+		if !slices.ContainsFunc(open, func(j store.Job) bool {
+			return c.id == j.ID && c.queued.Equal(j.QueuedAt) && j.State == store.JobPrompted
+		}) {
+			delete(d.quiet, c)
+		}
+	}
 	for _, j := range queued {
 		var full bool
 		open, full, err = d.begin(ctx, j, open, byName)
@@ -299,10 +324,11 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 
 	switch j.State {
 	case store.JobStarting, store.JobPrompted:
-		if a.Status == herdr.Blocked {
-			return d.blocked(ctx, j)
-		}
 		if !waiting {
+			delete(d.quiet, quietOf(j))
+			if a.Status == herdr.Blocked {
+				return d.blocked(ctx, j)
+			}
 			return j, nil
 		}
 		if j.State == store.JobPrompted && (a.CompletionSeq == nil || int64(*a.CompletionSeq) <= j.PromptSeq) {
@@ -315,8 +341,7 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 		if j.State == store.JobStarting {
 			return d.prompt(ctx, j, a)
 		}
-		j.State, j.EndedAt = store.JobFinished, d.cfg.Now()
-		return j, d.jobs.SetJob(ctx, j)
+		return d.finish(ctx, j, a)
 
 	case store.JobFinished:
 		now := d.cfg.Now()
@@ -339,6 +364,34 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 	return j, nil
 }
 
+// finish finishes a prompted job whose agent a waits past its line, once the run the line started has written its end,
+// or once a has waited EndWait after the same completion and no end came. An end that can't be read is none.
+func (d *Dispatcher) finish(ctx context.Context, j store.Job, a herdr.Agent) (store.Job, error) {
+	doc, err := d.jobs.Document(ctx, j.DocumentID)
+	if err != nil {
+		return j, err
+	}
+	ended, unread := d.cfg.Ended(doc.Work, j.PromptedAt)
+	if unread != nil {
+		ended, unread = false, fmt.Errorf("read whether the run in %s ended: %w", doc.Work, unread)
+	}
+	now := d.cfg.Now()
+	if !ended {
+		c, completion := quietOf(j), int64(*a.CompletionSeq)
+		q, ok := d.quiet[c]
+		if !ok || q.completion != completion {
+			d.quiet[c] = quietSince{completion, now}
+			return j, unread
+		}
+		if now.Sub(q.since) < EndWait {
+			return j, unread
+		}
+		j.Note = fmt.Sprintf("its run wrote no end; finished after its pane waited %v", EndWait)
+	}
+	j.State, j.EndedAt = store.JobFinished, now
+	return j, errors.Join(unread, d.jobs.SetJob(ctx, j))
+}
+
 // real reports whether herdr read the pane's status off a prompt box on its screen, and not by a fallback that may
 // call a pane with a dialog open idle.
 func (d *Dispatcher) real(ctx context.Context, pane string) (bool, error) {
@@ -357,7 +410,7 @@ func (d *Dispatcher) real(ctx context.Context, pane string) (bool, error) {
 // herdr says it did not.
 func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (store.Job, error) {
 	starting := j
-	j.State, j.PromptSeq = store.JobPrompted, 0
+	j.State, j.PromptSeq, j.PromptedAt = store.JobPrompted, 0, d.cfg.Now()
 	if a.CompletionSeq != nil {
 		j.PromptSeq = int64(*a.CompletionSeq)
 	}

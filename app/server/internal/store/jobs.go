@@ -40,6 +40,7 @@ type Job struct {
 	Pane       string
 	Line       string
 	PromptSeq  int64
+	PromptedAt time.Time
 	BlockedAt  time.Time
 	EndedAt    time.Time
 	ClosedAt   time.Time
@@ -50,7 +51,7 @@ type Job struct {
 var ErrNoJob = errors.New("no such job")
 
 const jobColumns = "id, document_id, kind, state, queued_at, coalesce(pane, ''), coalesce(line, ''), coalesce(prompt_seq, 0), " +
-	"coalesce(blocked_at, ''), coalesce(ended_at, ''), coalesce(closed_at, ''), coalesce(note, '')"
+	"coalesce(prompted_at, ''), coalesce(blocked_at, ''), coalesce(ended_at, ''), coalesce(closed_at, ''), coalesce(note, '')"
 
 // Queue queues a job of kind for document docID, unless one of that kind is queued for it already.
 func (s *Store) Queue(ctx context.Context, docID int64, kind JobKind, at time.Time) error {
@@ -102,8 +103,8 @@ func (s *Store) jobs(ctx context.Context, what string, states ...JobState) ([]Jo
 func (s *Store) SetJob(ctx context.Context, j Job) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE jobs SET state = ?, pane = nullif(?, ''), line = nullif(?, ''), prompt_seq = nullif(?, 0),
-		blocked_at = nullif(?, ''), ended_at = nullif(?, ''), closed_at = nullif(?, ''), note = nullif(?, '') WHERE id = ?`,
-		j.State, j.Pane, j.Line, j.PromptSeq, optionalTime(j.BlockedAt), optionalTime(j.EndedAt), optionalTime(j.ClosedAt), j.Note, j.ID)
+		prompted_at = nullif(?, ''), blocked_at = nullif(?, ''), ended_at = nullif(?, ''), closed_at = nullif(?, ''), note = nullif(?, '') WHERE id = ?`,
+		j.State, j.Pane, j.Line, j.PromptSeq, optionalTime(j.PromptedAt), optionalTime(j.BlockedAt), optionalTime(j.EndedAt), optionalTime(j.ClosedAt), j.Note, j.ID)
 	if err != nil {
 		return fmt.Errorf("set job %d %s: %w", j.ID, j.State, err)
 	}
@@ -131,9 +132,9 @@ func optionalTime(t time.Time) string {
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
-	var queued, blocked, ended, closed string
+	var queued, prompted, blocked, ended, closed string
 	if err := row.Scan(&j.ID, &j.DocumentID, &j.Kind, &j.State, &queued, &j.Pane, &j.Line, &j.PromptSeq,
-		&blocked, &ended, &closed, &j.Note); err != nil {
+		&prompted, &blocked, &ended, &closed, &j.Note); err != nil {
 		return Job{}, fmt.Errorf("read a job row: %w", err)
 	}
 	var err error
@@ -144,7 +145,7 @@ func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 		name string
 		text string
 		to   *time.Time
-	}{{"blocked_at", blocked, &j.BlockedAt}, {"ended_at", ended, &j.EndedAt}, {"closed_at", closed, &j.ClosedAt}} {
+	}{{"prompted_at", prompted, &j.PromptedAt}, {"blocked_at", blocked, &j.BlockedAt}, {"ended_at", ended, &j.EndedAt}, {"closed_at", closed, &j.ClosedAt}} {
 		if f.text == "" {
 			continue
 		}

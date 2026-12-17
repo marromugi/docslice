@@ -311,8 +311,48 @@ func TestDispatchConfig(t *testing.T) {
 	o := options{panes: 3, closeAfter: 2 * time.Minute, herdrSession: "s"}
 	c := dispatchConfig("/db", o, "acceptEdits")
 	want := []string{"--permission-mode", "acceptEdits"}
-	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Now == nil {
+	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Ended == nil || c.Now == nil {
 		t.Errorf("dispatchConfig: %+v; want Args %q", c, want)
+	}
+	work := t.TempDir()
+	if got, err := c.Ended(work, time.Now().Add(-time.Hour)); got || err != nil {
+		t.Errorf("Ended with no document.md = %v, %v; want false, nil", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "document.md"), []byte("# a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Ended(work, time.Now().Add(-time.Hour)); !got || err != nil {
+		t.Errorf("Ended with document.md joined since = %v, %v; want true, nil", got, err)
+	}
+}
+
+func TestARunHasEndedOnceItJoinsTheDocumentAfterItStarted(t *testing.T) {
+	work := t.TempDir()
+	start := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	if got, err := ended(work, start); got || err != nil {
+		t.Errorf("ended with no document.md = %v, %v; want false, nil", got, err)
+	}
+	whole := filepath.Join(work, "document.md")
+	if err := os.WriteFile(whole, []byte("# a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		joined time.Time
+		want   bool
+	}{
+		{start.Add(-time.Nanosecond), false}, // joined by an earlier run
+		{start, true},
+		{start.Add(20 * time.Second), true},
+	} {
+		if err := os.Chtimes(whole, c.joined, c.joined); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ended(work, start); got != c.want || err != nil {
+			t.Errorf("ended with document.md joined at %v = %v, %v; want %v, nil", c.joined, got, err, c.want)
+		}
+	}
+	if _, err := ended(whole, start); err == nil {
+		t.Error("ended with a WORK folder that is a file: no error")
 	}
 }
 

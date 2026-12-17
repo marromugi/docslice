@@ -289,10 +289,14 @@ type rig struct {
 	herdr      *fakeHerdr
 	clock      *clock
 	unanswered map[string]int
-	cfg        Config
-	d          *Dispatcher
-	stored     map[int64]store.Job // each job as last stored
-	afterSet   func(store.Job)     // called after a job is stored
+	// unended holds the WORK folders whose run has written no end; Ended reports every other run ended.
+	unended  map[string]bool
+	asked    []string // Ended's questions: "WORK since"
+	unread   error    // Ended's error, when not nil
+	cfg      Config
+	d        *Dispatcher
+	stored   map[int64]store.Job // each job as last stored
+	afterSet func(store.Job)     // called after a job is stored
 }
 
 func newRig(t *testing.T, panes int) *rig {
@@ -306,7 +310,7 @@ func newRig(t *testing.T, panes int) *rig {
 	t.Cleanup(func() { s.Close() })
 	r := &rig{t: t, ctx: ctx, path: path, store: s, jobsFail: map[string]error{}, herdr: &fakeHerdr{},
 		clock: &clock{now: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}, unanswered: map[string]int{},
-		stored: map[int64]store.Job{}}
+		unended: map[string]bool{}, stored: map[int64]store.Job{}}
 	var mu sync.Mutex
 	r.cfg = Config{
 		Panes:      panes,
@@ -317,6 +321,15 @@ func newRig(t *testing.T, panes int) *rig {
 			mu.Lock()
 			defer mu.Unlock()
 			return r.unanswered[work], nil
+		},
+		Ended: func(work string, since time.Time) (bool, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			r.asked = append(r.asked, work+" "+since.Format(time.TimeOnly))
+			if r.unread != nil {
+				return true, r.unread
+			}
+			return !r.unended[work], nil
 		},
 		Now: r.clock.Now,
 	}
@@ -838,6 +851,139 @@ func TestAJobFinishesOnlyOnACompletionAfterItsLine(t *testing.T) {
 	if got := r.job(1).EndedAt; got != r.clock.Now() {
 		t.Errorf("job 1 ended at %v, want %v", got, r.clock.Now())
 	}
+}
+
+func TestAJobStaysPromptedUntilItsRunWritesItsEnd(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.clock.pass(time.Minute)
+	r.prompted(1)
+	if got := r.job(1).PromptedAt; !got.Equal(r.clock.Now()) {
+		t.Errorf("job 1 was prompted at %v, want %v", got, r.clock.Now())
+	}
+	r.unended[doc.Work] = true // its reviewers and join still run in the background
+
+	r.herdr.set(t, 1, herdr.Done, 7)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+	want(t, "Ended asked", r.asked, []string{"/w/a.xlsx 09:01:00"})
+
+	r.send(doc, 1)
+	r.step()
+	r.clock.pass(EndWait - time.Second)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted", "2 replies queued"})
+	if _, closed, _ := r.herdr.seen(); len(closed) != 0 {
+		t.Errorf("panes closed = %q, want none while its run has not ended", closed)
+	}
+
+	r.unended[doc.Work] = false
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 replies starting"})
+	if j := r.stored[1]; !j.EndedAt.Equal(r.clock.Now()) || j.Note != "" {
+		t.Errorf("job 1 ended at %v with note %q, want now and no note", j.EndedAt, j.Note)
+	}
+}
+
+func TestAPaneAtTheLimitIsNotClosedBeforeItsRunWritesItsEnd(t *testing.T) {
+	r := newRig(t, 1)
+	a := r.upload("a.xlsx")
+	r.upload("b.xlsx")
+	r.step()
+	r.prompted(1)
+	r.unended[a.Work] = true
+	r.herdr.set(t, 1, herdr.Idle, 7)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted", "2 slice queued"})
+	if _, closed, _ := r.herdr.seen(); len(closed) != 0 {
+		t.Errorf("panes closed = %q, want none while its run has not ended", closed)
+	}
+
+	r.unended[a.Work] = false
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice closed", "2 slice starting"})
+}
+
+func TestARunThatWritesNoEndFinishesAfterItsPaneWaitsEndWait(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.unended[doc.Work] = true
+
+	r.herdr.set(t, 1, herdr.Idle, 7)
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.herdr.set(t, 1, herdr.Done, 8) // a background reviewer ended, and the pane took it up
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.herdr.set(t, 1, herdr.Working, 8) // the pane took up the next one, and has not completed it yet
+	r.step()
+	r.herdr.set(t, 1, herdr.Idle, 8)
+	r.step()
+	r.clock.pass(EndWait - time.Second)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+
+	r.clock.pass(time.Second)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice finished"})
+	j := r.job(1)
+	if !j.EndedAt.Equal(r.clock.Now()) || j.Note != "its run wrote no end; finished after its pane waited 10m0s" {
+		t.Errorf("job 1 ended at %v with note %q, want now and a note that its run wrote no end", j.EndedAt, j.Note)
+	}
+}
+
+func TestAnEndThatCannotBeReadIsNoneAndIsPassedOn(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.unread = errors.New("permission denied")
+	r.herdr.set(t, 1, herdr.Done, 7)
+	for _, wait := range []time.Duration{0, EndWait - time.Second, time.Second} {
+		r.clock.pass(wait)
+		if err := r.d.Step(r.ctx); !errors.Is(err, r.unread) {
+			t.Errorf("Step = %v, want Ended's error", err)
+		}
+		if wait != time.Second {
+			want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+		}
+	}
+	want(t, "jobs", r.jobs(), []string{"1 slice finished"})
+}
+
+func TestANewCompletionAloneStartsTheWaitForAnEndAgain(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.unended[doc.Work] = true
+	r.herdr.set(t, 1, herdr.Idle, 7)
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.herdr.set(t, 1, herdr.Done, 8) // a turn went by between two looks
+	r.step()
+	r.clock.pass(EndWait / 2)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
+}
+
+func TestAStoreErrorWhileFinishingAsksNoEnd(t *testing.T) {
+	r := newRig(t, 10)
+	r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.asked = nil
+	failed := errors.New("database is locked")
+	r.jobsFail["Document"] = failed
+	r.herdr.set(t, 1, herdr.Done, 7)
+	if err := r.d.Step(r.ctx); !errors.Is(err, failed) {
+		t.Errorf("Step = %v, want the store's error", err)
+	}
+	want(t, "Ended asked", r.asked, nil)
+	want(t, "jobs", r.jobs(), []string{"1 slice prompted"})
 }
 
 func TestAFinishedPaneClosesAfterWaitingCloseAfter(t *testing.T) {
@@ -1515,10 +1661,11 @@ func TestNewTakesAZeroCloseAfterAndRefusesAConfigWithNoRoom(t *testing.T) {
 		t.Errorf("New with CloseAfter 0: %v", err)
 	}
 	for _, c := range []Config{
-		{Panes: 0, Unanswered: r.cfg.Unanswered, Now: r.cfg.Now},
-		{Panes: 1, CloseAfter: -time.Second, Unanswered: r.cfg.Unanswered, Now: r.cfg.Now},
-		{Panes: 1, Now: r.cfg.Now},
-		{Panes: 1, Unanswered: r.cfg.Unanswered},
+		{Panes: 0, Unanswered: r.cfg.Unanswered, Ended: r.cfg.Ended, Now: r.cfg.Now},
+		{Panes: 1, CloseAfter: -time.Second, Unanswered: r.cfg.Unanswered, Ended: r.cfg.Ended, Now: r.cfg.Now},
+		{Panes: 1, Ended: r.cfg.Ended, Now: r.cfg.Now},
+		{Panes: 1, Unanswered: r.cfg.Unanswered, Now: r.cfg.Now},
+		{Panes: 1, Unanswered: r.cfg.Unanswered, Ended: r.cfg.Ended},
 	} {
 		if _, err := New(r.herdr, r.store, c); err == nil {
 			t.Errorf("New(%+v) took it", c)
