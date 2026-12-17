@@ -178,9 +178,10 @@ func count(said []review.Comment, is func(review.Comment) bool) int {
 
 // open is how many of the agent's questions, asked on its own or back on a comment, have no answer sent.
 func open(said []review.Comment, asked []review.Question) int {
-	n := count(said, func(c review.Comment) bool {
-		return c.Result == "asked" && !slices.ContainsFunc(said, func(a review.Comment) bool { return a.Sent && a.Reply == c.ID })
-	})
+	n := 0
+	for _, thread := range review.Threads(said) {
+		n += len(review.Open(thread))
+	}
 	for _, q := range asked {
 		if !slices.ContainsFunc(said, func(a review.Comment) bool { return a.Sent && a.Ask == q.ID }) {
 			n++
@@ -298,6 +299,9 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 	switch {
 	case errors.Is(err, review.ErrRewritten), errors.Is(err, review.ErrNoLine):
 		http.Error(w, "the document was rewritten meanwhile. Your comment is now about the whole page: save it again, or cancel and choose its place anew", http.StatusConflict)
+		return
+	case errors.Is(err, review.ErrNotSent):
+		http.Error(w, "the comment this replies to is not there any more", http.StatusConflict)
 		return
 	case errors.Is(err, review.ErrNotAsked):
 		http.Error(w, "the question is no longer asked", http.StatusConflict)
