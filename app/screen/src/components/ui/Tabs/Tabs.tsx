@@ -52,7 +52,22 @@ export function Tabs<K extends string>({ label, tabs, selected, onSelect, panel,
             )}
           >
             {t.label}
-            {t.count === undefined ? null : <span className={clsx("ml-1.5", "font-normal", on ? "text-accent" : "text-faint")}>{t.count}</span>}
+            {t.count === undefined ? null : (
+              <span
+                className={clsx(
+                  // spacing
+                  "ml-1.5 px-1.5 py-px",
+                  // shape
+                  "rounded-full",
+                  // typography
+                  "text-xs font-semibold tabular-nums",
+                  // color
+                  on ? "bg-selected text-accent" : "bg-ground text-muted",
+                )}
+              >
+                {t.count}
+              </span>
+            )}
           </button>
         );
       })}

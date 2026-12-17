@@ -170,7 +170,7 @@ it("shows each document's progress in its row", async () => {
   expect(screen.getByRole("columnheader", { name: "Progress" })).toBeDefined();
 });
 
-it("puts the documents under a tab for each status they have, what waits for the person first, each with how many it holds", async () => {
+it("puts the documents under a tab for each status, what waits for the person first, each with how many it holds", async () => {
   const progress = (p: object) => JSON.stringify({ ...JSON.parse(notStarted), state: "written", pages: 1, written: 1, ...p });
   const docs = [
     { id: 6, name: "new.xlsx", reviewed: false, progress: notStarted },
@@ -189,7 +189,7 @@ it("puts the documents under a tab for each status they have, what waits for the
     return Promise.resolve(new Response(docs.find((d) => url === `api/documents/${String(d.id)}/progress`)?.progress ?? "", { status: 200 }));
   });
   renderApp();
-  await screen.findByRole("tab", { name: /^Questions for you/ });
+  await screen.findByRole("tab", { name: "Questions for you1" });
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Questions for you1", "To review2", "With Claude1", "Not started1", "Reviewed1"]);
   const names = () => documentRows().map((r) => within(r).getAllByRole("link")[0]?.textContent);
   expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Questions for you1");
@@ -199,4 +199,21 @@ it("puts the documents under a tab for each status they have, what waits for the
   expect(screen.getByRole("tabpanel", { name: /^To review/ })).toBeDefined();
   fireEvent.click(screen.getByRole("tab", { name: /^Reviewed/ }));
   expect(names()).toEqual(["done.xlsx"]);
+});
+
+it("keeps a tab for a status no document has, and starts on the first tab with one", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url === "api/documents") {
+      return Promise.resolve(
+        Response.json({ documents: [{ id: 1, name: "new.xlsx", file: "/d/new.xlsx", work: "/w/new.xlsx", folder: "", kept: true, reviewed: false, createdAt: "2026-12-10T08:00:00Z" }] }),
+      );
+    }
+    return Promise.resolve(new Response(notStarted));
+  });
+  renderApp();
+  await screen.findByRole("tab", { name: "Not started1" });
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Questions for you0", "To review0", "With Claude0", "Not started1", "Reviewed0"]);
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Not started1");
+  fireEvent.click(screen.getByRole("tab", { name: "Reviewed0" }));
+  expect(screen.getByRole("tabpanel").textContent).toContain("No documents here.");
 });
