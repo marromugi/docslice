@@ -16,7 +16,6 @@ import (
 
 	"github.com/marromugi/docslice/app/internal/herdr"
 	"github.com/marromugi/docslice/app/internal/store"
-	"github.com/marromugi/docslice/internal/review"
 )
 
 // Herdr is what the dispatcher asks of herdr.
@@ -50,15 +49,10 @@ type Config struct {
 	CloseAfter time.Duration // how long a finished pane stays waiting before it is closed
 	Cwd        string        // the folder every pane starts in
 	Args       []string      // Claude Code's command line, as the permission mode and --add-dir
-	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet.
+	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet, as
+	// review.Work(work).Unanswered does.
 	Unanswered func(work string) (int, error)
 	Now        func() time.Time
-}
-
-// Unanswered counts the comments sent in the WORK folder work that nothing was done about yet.
-func Unanswered(work string) (int, error) {
-	_, n, err := review.Work(work).Unanswered()
-	return n, err
 }
 
 // Poll is how often the dispatcher looks at herdr's agents.
@@ -90,9 +84,19 @@ func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
 	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{}}, nil
 }
 
-// Name is the agent name of job id's pane, which ties the two together across herdr's restarts.
+const namePrefix = "docslice-"
+
+// Name is the agent name of job id's pane, which ties the two together.
 func Name(id int64) string {
-	return "docslice-" + strconv.FormatInt(id, 10)
+	return namePrefix + strconv.FormatInt(id, 10)
+}
+
+// Label is the label of a job's workspace, which tells a person in herdr which document it works on and how.
+func Label(doc store.Document, kind store.JobKind) string {
+	if kind == store.JobReplies {
+		return doc.Name + "（指摘）"
+	}
+	return doc.Name
 }
 
 var plainPath = regexp.MustCompile(`^[\w./-]+$`)
@@ -179,61 +183,83 @@ func (d *Dispatcher) Run(ctx context.Context) {
 }
 
 // Step looks at herdr's agents once and moves every job as far as it goes: a live job by what its pane shows, then
-// the queued ones, oldest first, into panes while there is room. It does nothing while herdr does not answer.
+// the queued ones, oldest first, into panes while there is room. It does nothing more once herdr does not answer.
+// One job's error does not stop the others; they come back joined.
 func (d *Dispatcher) Step(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	agents, err := d.herdr.Agents(ctx)
-	if errors.Is(err, herdr.ErrUnavailable) {
-		return nil
+	var errs []error
+	if err := d.step(ctx, &errs); err != nil && !errors.Is(err, herdr.ErrUnavailable) {
+		errs = append(errs, err)
 	}
+	return errors.Join(errs...)
+}
+
+// step is Step's work. A job's error goes in errs; the error it returns ended the step.
+func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
+	agents, err := d.herdr.Agents(ctx)
 	if err != nil {
 		return err
 	}
 	byName := map[string]herdr.Agent{}
 	for _, a := range agents {
-		if a.Name != "" {
-			byName[a.Name] = a
+		byName[a.Name] = a
+	}
+	keep := func(id int64, err error) error {
+		if errors.Is(err, herdr.ErrUnavailable) {
+			return err
 		}
+		if err != nil {
+			*errs = append(*errs, fmt.Errorf("job %d: %w", id, err))
+		}
+		return nil
 	}
 
 	live, err := d.jobs.Live(ctx)
 	if err != nil {
 		return err
 	}
-	var errs []error
 	open := []store.Job{}
+	held := map[string]bool{}
 	for _, j := range live {
+		held[Name(j.ID)] = true
 		j, err := d.follow(ctx, j, byName)
-		if err != nil {
-			if errors.Is(err, herdr.ErrUnavailable) {
-				return nil
-			}
-			errs = append(errs, fmt.Errorf("job %d: %w", j.ID, err))
+		if err := keep(j.ID, err); err != nil {
+			return err
 		}
 		if j.State == store.JobStarting || j.State == store.JobPrompted || j.State == store.JobFinished {
 			open = append(open, j)
 		}
 	}
 
+	// A pane named for a job that holds none was left by a document deleted under it, or by a start cut short before
+	// it was recorded. It is closed before a job that may take its name again starts.
+	for _, a := range agents {
+		if strings.HasPrefix(a.Name, namePrefix) && !held[a.Name] {
+			if err := d.herdr.ClosePane(ctx, a.PaneID); err != nil {
+				if errors.Is(err, herdr.ErrUnavailable) {
+					return err
+				}
+				*errs = append(*errs, fmt.Errorf("close the pane of %s, which no job holds: %w", a.Name, err))
+			}
+		}
+	}
+
 	queued, err := d.jobs.Queued(ctx)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return err
 	}
 	for _, j := range queued {
 		var full bool
-		open, full, err = d.begin(ctx, j, open, byName)
-		if err != nil {
-			if errors.Is(err, herdr.ErrUnavailable) {
-				return nil
-			}
-			errs = append(errs, fmt.Errorf("job %d: %w", j.ID, err))
+		open, full, err = d.begin(ctx, j, open)
+		if err := keep(j.ID, err); err != nil {
+			return err
 		}
 		if full {
 			break
 		}
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // follow moves a live job by what its pane shows, and returns it as it now stands.
@@ -241,12 +267,6 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 	a, ok := byName[Name(j.ID)]
 	if !ok {
 		return d.gone(ctx, j)
-	}
-	if a.PaneID != j.Pane {
-		j.Pane = a.PaneID
-		if err := d.jobs.SetJob(ctx, j); err != nil {
-			return j, err
-		}
 	}
 	waiting := a.Status == herdr.Idle || a.Status == herdr.Done
 
@@ -266,7 +286,7 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 			return j, err
 		}
 		if j.State == store.JobStarting {
-			return d.prompt(ctx, j)
+			return d.prompt(ctx, j, a)
 		}
 		j.State, j.EndedAt = store.JobFinished, d.cfg.Now()
 		return j, d.jobs.SetJob(ctx, j)
@@ -305,17 +325,24 @@ func (d *Dispatcher) real(ctx context.Context, pane string) (bool, error) {
 	return e.Real(), nil
 }
 
-// prompt sends a starting job's line and records the completion it has to go past to be finished.
-func (d *Dispatcher) prompt(ctx context.Context, j store.Job) (store.Job, error) {
-	a, err := d.herdr.Prompt(ctx, j.Pane, j.Line)
-	if err != nil {
-		return j, err
-	}
+// prompt sends a starting job's line to its agent a, recording first that it went and the completion it has to go
+// past to be finished. A line that may have reached the pane is never sent again: the job stays prompted unless
+// herdr says it did not.
+func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (store.Job, error) {
+	starting := j
 	j.State, j.PromptSeq = store.JobPrompted, 0
 	if a.CompletionSeq != nil {
 		j.PromptSeq = int64(*a.CompletionSeq)
 	}
-	return j, d.jobs.SetJob(ctx, j)
+	if err := d.jobs.SetJob(ctx, j); err != nil {
+		return starting, err
+	}
+	_, err := d.herdr.Prompt(ctx, j.Pane, j.Line)
+	var refused *herdr.Error
+	if errors.Is(err, herdr.ErrUnavailable) || errors.Is(err, herdr.ErrNoAgent) || errors.As(err, &refused) {
+		return starting, errors.Join(err, d.jobs.SetJob(ctx, starting))
+	}
+	return j, err
 }
 
 // blocked tells the person, once for the job, that its pane waits on them. Nothing is answered for them: the
@@ -333,22 +360,21 @@ func (d *Dispatcher) blocked(ctx context.Context, j store.Job) (store.Job, error
 	return j, d.jobs.SetJob(ctx, j)
 }
 
-// gone settles a live job whose pane went away. A job at work is lost, and the person told; it is not started again,
-// as it may have done part of its work. A finished one is closed.
+// gone settles a live job whose pane went away. A job at work is lost, once the person is told; it is not started
+// again, as it may have done part of its work. A finished one is closed.
 func (d *Dispatcher) gone(ctx context.Context, j store.Job) (store.Job, error) {
-	now := d.cfg.Now()
 	delete(d.waitingSince, j.ID)
 	if j.State == store.JobFinished {
-		j.State, j.ClosedAt = store.JobClosed, now
+		j.State, j.ClosedAt = store.JobClosed, d.cfg.Now()
 		return j, d.jobs.SetJob(ctx, j)
 	}
-	j.State, j.EndedAt, j.Note = store.JobLost, now, "its pane went away before it finished"
-	if err := d.jobs.SetJob(ctx, j); err != nil {
+	name := d.documentName(ctx, j.DocumentID)
+	if err := d.herdr.Notify(ctx, "docslice lost a pane",
+		fmt.Sprintf("The Claude Code pane %s working on %s went away before it finished. It is not started again.", Name(j.ID), name)); err != nil {
 		return j, err
 	}
-	name := d.documentName(ctx, j.DocumentID)
-	return j, d.herdr.Notify(ctx, "docslice lost a pane",
-		fmt.Sprintf("The Claude Code pane %s working on %s went away before it finished. It is not started again.", Name(j.ID), name))
+	j.State, j.EndedAt, j.Note = store.JobLost, d.cfg.Now(), "its pane went away before it finished"
+	return j, d.jobs.SetJob(ctx, j)
 }
 
 // close closes a finished job's pane.
@@ -364,7 +390,7 @@ func (d *Dispatcher) close(ctx context.Context, j store.Job) error {
 // begin starts a queued job in a pane of its own, unless its document has a job at work, or skips it when it has
 // nothing to do. open is the jobs holding a pane; it comes back with the job added when it started. full is true
 // when no pane is free and none finished could be closed for it.
-func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
+func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job) ([]store.Job, bool, error) {
 	for _, o := range open {
 		if o.DocumentID == j.DocumentID && o.State != store.JobFinished {
 			return open, false, nil
@@ -385,17 +411,10 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		}
 	}
 
-	// One pane per document: its own finished pane is closed first, then the oldest finished while there is no room.
-	for {
-		i := slices.IndexFunc(open, func(o store.Job) bool { return o.DocumentID == j.DocumentID })
-		if i < 0 && len(open) >= d.cfg.Panes {
-			i = oldestFinished(open)
-			if i < 0 {
-				return open, true, nil
-			}
-		}
+	for len(open) >= d.cfg.Panes {
+		i := oldestFinished(open)
 		if i < 0 {
-			break
+			return open, true, nil
 		}
 		if err := d.close(ctx, open[i]); err != nil {
 			return open, false, err
@@ -403,20 +422,24 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		open = slices.Delete(slices.Clone(open), i, i+1)
 	}
 
-	j.Line = Line(doc.File, doc.Work)
-	if a, ok := byName[Name(j.ID)]; ok {
-		j.Pane = a.PaneID // started before a restart cut it short of being recorded
-	} else {
-		pane, err := d.herdr.CreateWorkspace(ctx, d.cfg.Cwd, doc.Name)
-		if err != nil {
+	pane, err := d.herdr.CreateWorkspace(ctx, d.cfg.Cwd, Label(doc, j.Kind))
+	if err != nil {
+		return open, false, err
+	}
+	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
+		err = errors.Join(err, d.herdr.ClosePane(ctx, pane.ID))
+		if errors.Is(err, herdr.ErrUnavailable) {
 			return open, false, err
 		}
-		if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.cfg.Args); err != nil {
-			return open, false, errors.Join(err, d.herdr.ClosePane(ctx, pane.ID))
+		// Refused, as for arguments it can't take: trying again each step would only open and close panes.
+		if nerr := d.herdr.Notify(ctx, "docslice could not start Claude Code",
+			fmt.Sprintf("Claude Code could not be started for %s: %v", doc.Name, err)); nerr != nil {
+			return open, false, errors.Join(err, nerr)
 		}
-		j.Pane = pane.ID
+		j.State, j.EndedAt, j.Note = store.JobLost, d.cfg.Now(), "Claude Code could not be started: "+err.Error()
+		return open, false, errors.Join(err, d.jobs.SetJob(ctx, j))
 	}
-	j.State = store.JobStarting
+	j.State, j.Pane, j.Line = store.JobStarting, pane.ID, Line(doc.File, doc.Work)
 	if err := d.jobs.SetJob(ctx, j); err != nil {
 		return open, false, err
 	}
