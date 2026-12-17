@@ -23,6 +23,7 @@ type said struct {
 	options []string
 	filled  []string
 	unknown []string
+	also    []string // read besides what the line names
 }
 
 func parse(argv []string) said {
@@ -77,6 +78,9 @@ func main() {
 	pytext.Emphasis = true
 	s := parse(os.Args[2:])
 	c, known := commandNamed(os.Args[1])
+	if err := complete(os.Args[1], &s); err != nil {
+		fail(err)
+	}
 	switch {
 	case known && s.flags["--help"]:
 		fmt.Println(c.help())
@@ -295,6 +299,13 @@ func openWork(w review.Work, file string, pages []*model.Page, hidden map[int]bo
 		}
 	}
 	if err := w.Keep(kept); err != nil {
+		return err
+	}
+	source, err := filepath.Abs(file)
+	if err != nil {
+		return err
+	}
+	if err := w.KeepSource(source); err != nil {
 		return err
 	}
 	d, err := draw.New("", file)

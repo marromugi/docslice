@@ -1,0 +1,58 @@
+package main
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/marromugi/docslice/internal/review"
+)
+
+func TestAWorkFolderTellsTheFileAndThePage(t *testing.T) {
+	work := t.TempDir()
+	file := filepath.Join(t.TempDir(), "book.xlsx")
+	if err := review.Work(work).KeepSource(file); err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(work, "p4", "document.md")
+	draft := filepath.Join(work, "p4", "draft.md")
+	whole := filepath.Join(work, "document.md")
+
+	for _, c := range []struct {
+		name        string
+		line        []string
+		places      []string
+		pages, outs string
+	}{
+		{"check", []string{doc}, []string{file, doc}, "4", ""},
+		{"check", []string{draft}, []string{file, draft}, "", ""},
+		{"check", []string{whole}, []string{file, whole}, "", ""},
+		{"check", []string{doc, "--pages", "2"}, []string{file, doc}, "2", ""},
+		{"check", []string{doc, "other.xlsx"}, []string{"other.xlsx", doc}, "", ""},
+		{"render", []string{doc}, []string{doc}, "", filepath.Join(work, "p4", "render")},
+		{"render", []string{doc, "-o", "out"}, []string{doc}, "", "out"},
+		{"render", []string{whole}, []string{whole}, "", ""},
+	} {
+		s := parse(c.line)
+		if err := complete(c.name, &s); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(s.places, c.places) || s.values["--pages"] != c.pages || s.values["-o"] != c.outs {
+			t.Errorf("%s %v: got %v --pages %q -o %q", c.name, c.line, s.places, s.values["--pages"], s.values["-o"])
+		}
+	}
+}
+
+func TestTheRecordOfTheFileIsReadInAContainerToo(t *testing.T) {
+	work := t.TempDir()
+	if err := review.Work(work).KeepSource("book.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	s := parse([]string{filepath.Join(work, "p1", "document.md")})
+	if err := complete("check", &s); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.reads(), review.Work(work).SourceRecord()) {
+		t.Errorf("source.json is not mounted: %v", s.reads())
+	}
+}

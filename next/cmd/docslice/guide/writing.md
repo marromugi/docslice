@@ -24,8 +24,8 @@
     docslice html … --without s3,L1,B2:C4                     どの形でも、挙げたものを除いて写す（図形、線、セルの文字）。番号は --ids の絵や inspect のもの。図形は s、線は L を付ける。線 L1 と同じ名前のセルは L1:L1 と書く
     docslice extract FILE PAGE [RANGE] -o SHEET               その範囲のつながりの一覧を書き出す。決まっていない所が ?
     docslice extract FILE PAGE [RANGE] --filled SHEET -o OUT  埋めた一覧を確かめ、通れば抽出を書き出す
-    docslice check FILE DOC --pages PAGE [--filled SHEET]       文書を資料、抽出と比べる。一覧が何枚もあれば --filled を並べる
-    docslice render FILE.md -o DIR                            文書や、html の出したものを絵にする。DIR は文書のあるフォルダでない所（DIR/page.png。長ければ page_1.png、page_2.png … に分かれる）。Mermaid は 1 つずつの絵も出る（chart_1.png）
+    docslice check DOC [--filled SHEET]                       文書を資料、抽出と比べる。一覧が何枚もあれば --filled を並べる。資料とページは WORK の記録から分かる（WORK の外の文書は check FILE DOC --pages PAGE）
+    docslice render FILE.md [-o DIR]                          文書や、html の出したものを絵にする。-o が無ければ、WORK/pN の文書は WORK/pN/render に出る。DIR は文書のあるフォルダでない所（DIR/page.png。長ければ page_1.png、page_2.png … に分かれる）。Mermaid は 1 つずつの絵も出る（chart_1.png）
 
     docslice find FILE 文字                                   資料のどこにその文字があるか
     docslice pages FILE                                      ページの一覧と、それぞれにあるもの

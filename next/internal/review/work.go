@@ -154,3 +154,15 @@ func keep(path string, v any) error {
 	}
 	return os.Rename(f.Name(), path)
 }
+
+// SourceRecord is where the file the folder was opened from is recorded.
+func (w Work) SourceRecord() string { return filepath.Join(string(w), "source.json") }
+
+// KeepSource records the file whose pages are in this folder.
+func (w Work) KeepSource(file string) error { return keep(w.SourceRecord(), file) }
+
+// Source is that file, and "" when none is recorded.
+func (w Work) Source() (string, error) {
+	file := ""
+	return file, read(w.SourceRecord(), &file)
+}
