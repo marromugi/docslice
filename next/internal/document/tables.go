@@ -6,11 +6,14 @@ import (
 )
 
 var (
+	tableStart = regexp.MustCompile(`(?i)^ {0,3}<table\b`)
 	tableOpen  = regexp.MustCompile(`(?i)<table\b`)
 	tableClose = regexp.MustCompile(`(?i)</table\s*>`)
 	preOpen    = regexp.MustCompile(`(?i)<pre\b`)
 	preClose   = regexp.MustCompile(`(?i)</pre\s*>`)
 	codeSpan   = regexp.MustCompile("`[^`]*`")
+	unread     = regexp.MustCompile(`<!--.*?-->|\\<`) // a comment, and an escaped <, hold no tag
+	fence      = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
 	delimiter  = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 	pipeRow    = regexp.MustCompile(`^ {0,3}\|`)
 )
@@ -25,28 +28,30 @@ type Tidied struct {
 }
 
 // Tidy takes out the empty lines that end a table for a viewer of Markdown: between two rows of a Markdown table of as
-// many cells, and between <table> and its </table>, outside <pre>. Code is left as it is, and so is a <table> without its
-// </table>.
+// many cells, and between two tags inside a <table> that begins a line and its </table>, outside <pre>. An empty line
+// next to words in a cell stays, for Markdown there is read as Markdown. Fenced code is left as it is, and so is a
+// <table> without its </table>.
 func Tidy(text string) Tidied {
 	lines := strings.Split(text, "\n")
-	code := make([]bool, len(lines))
-	fenced := false
-	for i, l := range lines {
-		if Fence.MatchString(l) {
-			fenced, code[i] = !fenced, true
-			continue
-		}
-		code[i] = fenced
-	}
+	code := fenced(lines)
 	blank := func(i int) bool { return strings.TrimSpace(lines[i]) == "" }
+	tag := func(i int) bool { return strings.HasPrefix(strings.TrimSpace(lines[i]), "<") }
 	drop := make([]bool, len(lines))
 	var t Tidied
-	for _, r := range closed(lines, code, tableOpen, tableClose, false) {
-		kept := closed(lines[r[0]:r[1]+1], code[r[0]:r[1]+1], preOpen, preClose, true)
+	for _, r := range closed(lines, code, tableStart, tableOpen, tableClose, false) {
+		kept := closed(lines[r[0]:r[1]+1], code[r[0]:r[1]+1], preOpen, preOpen, preClose, true)
 		for i := r[0] + 1; i < r[1]; i++ {
-			if blank(i) && !within(kept, i-r[0]) {
-				drop[i] = true
+			if !blank(i) || within(kept, i-r[0]) {
+				continue
 			}
+			prev, next := i, i
+			for blank(prev) {
+				prev--
+			}
+			for blank(next) {
+				next++
+			}
+			drop[i] = tag(prev) && tag(next)
 		}
 	}
 	cells := 0 // of the Markdown table the last line is in, or 0 out of one
@@ -97,16 +102,37 @@ func Tidy(text string) Tidied {
 	return t
 }
 
-// closed are the outermost spans of lines from a line that opens to the line that closes it, outside code. One left
+// fenced are the lines of fenced code, its fences with it. A fence is closed by one of its own mark, as long or longer.
+func fenced(lines []string) []bool {
+	code := make([]bool, len(lines))
+	mark := ""
+	for i, l := range lines {
+		m := fence.FindStringSubmatch(l)
+		switch {
+		case mark == "" && m != nil:
+			mark = m[1]
+		case mark != "" && m != nil && m[1][0] == mark[0] && len(m[1]) >= len(mark) && strings.TrimSpace(m[2]) == "":
+			code[i], mark = true, ""
+			continue
+		}
+		code[i] = mark != ""
+	}
+	return code
+}
+
+// closed are the outermost spans of lines from a line that starts one to the line that closes it, outside code. One left
 // open runs to the end when open is true, and is not a span when it is false.
-func closed(lines []string, code []bool, opens, closes *regexp.Regexp, open bool) (spans [][2]int) {
+func closed(lines []string, code []bool, starts, opens, closes *regexp.Regexp, open bool) (spans [][2]int) {
 	depth, from := 0, 0
 	for i, l := range lines {
 		if code[i] {
 			continue
 		}
-		l = codeSpan.ReplaceAllString(l, "")
-		if depth == 0 && opens.MatchString(l) {
+		l = unread.ReplaceAllString(codeSpan.ReplaceAllString(l, ""), "")
+		if depth == 0 {
+			if !starts.MatchString(l) {
+				continue
+			}
 			from = i
 		}
 		depth += len(opens.FindAllString(l, -1)) - len(closes.FindAllString(l, -1))
