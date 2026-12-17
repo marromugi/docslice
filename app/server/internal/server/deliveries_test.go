@@ -212,3 +212,31 @@ func TestCommentsSentAreHandedOnWhenTheReviewedMarkStays(t *testing.T) {
 		t.Errorf("calls %q, want %q", got, want)
 	}
 }
+
+func TestADocumentSaysWhetherItsWorkIsHanded(t *testing.T) {
+	_, w := withWork(t)
+	h := handler(documents{docs: []store.Document{{ID: 7, Name: "book.xlsx", Work: string(w), Handed: true}, {ID: 8, Name: "other.xlsx", Work: string(w)}}})
+	var list struct {
+		Documents []struct {
+			ID     int64
+			Handed *bool
+		}
+	}
+	if code := ask(t, h, "GET", "/api/documents", "", &list); code != http.StatusOK {
+		t.Fatalf("list: status %d", code)
+	}
+	got := map[int64]bool{}
+	for _, d := range list.Documents {
+		if d.Handed == nil {
+			t.Fatalf("document %d has no handed", d.ID)
+		}
+		got[d.ID] = *d.Handed
+	}
+	if !got[7] || got[8] {
+		t.Errorf("list: handed %v, want 7 handed and 8 not", got)
+	}
+	var one struct{ Document struct{ Handed bool } }
+	if code := ask(t, h, "GET", "/api/documents/7", "", &one); code != http.StatusOK || !one.Document.Handed {
+		t.Errorf("document 7: status %d, handed %v; want 200, true", code, one.Document.Handed)
+	}
+}

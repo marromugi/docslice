@@ -36,6 +36,7 @@ type Document struct {
 	Folder    string // the folder the person filed it in on the screen; empty for none. Nothing on disk moves with it.
 	Kept      bool   // the app keeps its own copy of the file, in one folder with WORK; false when both are the person's own
 	Reviewed  bool   // a person marked it reviewed on the screen, and has sent no comments on it since
+	Handed    bool   // a job of it is in hand: queued, starting, or prompted
 	CreatedAt time.Time
 }
 
@@ -94,7 +95,9 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-const documentColumns = "id, name, coalesce(file, ''), work, folder, sha256 IS NOT NULL, reviewed, created_at"
+const documentColumns = "id, name, coalesce(file, ''), work, folder, sha256 IS NOT NULL, reviewed, " +
+	"EXISTS (SELECT 1 FROM jobs WHERE jobs.document_id = documents.id AND jobs.state IN ('" +
+	string(JobQueued) + "', '" + string(JobStarting) + "', '" + string(JobPrompted) + "')), created_at"
 
 // newID is the id a new document takes: past every one there is, and every one there was.
 const newID = "(SELECT max(last_id, coalesce((SELECT max(id) FROM documents), 0)) + 1 FROM deleted_documents)"
@@ -304,7 +307,7 @@ func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error
 func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var d Document
 	var created string
-	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &d.Kept, &d.Reviewed, &created); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.File, &d.Work, &d.Folder, &d.Kept, &d.Reviewed, &d.Handed, &created); err != nil {
 		return Document{}, fmt.Errorf("read a document row: %w", err)
 	}
 	var err error
