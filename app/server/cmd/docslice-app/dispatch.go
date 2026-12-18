@@ -50,7 +50,7 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 		return nil, func() {}, nil
 	}
 	cwd := filepath.Dir(dbPath)
-	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, permissionMode(ctx, cwd)))
+	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, panesMode(ctx, cwd, opts)))
 	if err != nil {
 		lock.Close()
 		return nil, nil, err
@@ -82,6 +82,14 @@ func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
 		Ended: ended,
 		Now:   time.Now,
 	}
+}
+
+// panesMode is the permission mode Claude Code's panes start in: the one opts names, else the one permissionMode finds.
+func panesMode(ctx context.Context, cwd string, opts options) string {
+	if opts.permissionMode != "" {
+		return opts.permissionMode
+	}
+	return permissionMode(ctx, cwd)
 }
 
 // probeModel is a model no Claude Code knows, so the probe ends before it asks for anything that costs.

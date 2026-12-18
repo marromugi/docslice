@@ -82,10 +82,10 @@ func TestFlagDefaults(t *testing.T) {
 	if *db != "" || *o != want {
 		t.Errorf("defaults: -db %q, %+v; want -db \"\", %+v", *db, *o, want)
 	}
-	if err := fs.Parse([]string{"-panes", "3", "-close-after", "90s", "-herdr-session", "other"}); err != nil {
+	if err := fs.Parse([]string{"-panes", "3", "-permission-mode", "plan", "-close-after", "90s", "-herdr-session", "other"}); err != nil {
 		t.Fatal(err)
 	}
-	want = options{panes: 3, closeAfter: 90 * time.Second, herdrSession: "other"}
+	want = options{panes: 3, permissionMode: "plan", closeAfter: 90 * time.Second, herdrSession: "other"}
 	if *o != want {
 		t.Errorf("set: %+v, want %+v", *o, want)
 	}
@@ -129,6 +129,52 @@ func TestPanesFromEnv(t *testing.T) {
 		if o.panes != c.panes {
 			t.Errorf("DOCSLICE_PANES=%q %q: %d panes, want %d", c.env, c.args, o.panes, c.panes)
 		}
+	}
+}
+
+func TestPermissionModeFromEnv(t *testing.T) {
+	for _, c := range []struct {
+		env  string
+		args []string
+		want string
+	}{
+		{"", nil, ""},
+		{"acceptEdits", nil, "acceptEdits"},
+		{"acceptEdits", []string{"-permission-mode", "plan"}, "plan"},
+		{"acceptEdits", []string{"-permission-mode", ""}, ""},
+	} {
+		t.Setenv("DOCSLICE_PERMISSION_MODE", c.env)
+		fs := flag.NewFlagSet("docslice-app", flag.ContinueOnError)
+		_, o := defineFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		o.permissionModeFromEnv(fs)
+		if o.permissionMode != c.want {
+			t.Errorf("DOCSLICE_PERMISSION_MODE=%q %q: mode %q, want %q", c.env, c.args, o.permissionMode, c.want)
+		}
+	}
+}
+
+// A permission mode the person names is the panes' mode, and claude is not run to ask; with none named, claude is asked.
+func TestPanesMode(t *testing.T) {
+	bin := t.TempDir()
+	seen := filepath.Join(bin, "seen")
+	if err := writeClaude(bin, `echo ran > '`+seen+`'; echo '{"type":"system","permissionMode":"default"}'`); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if got := panesMode(context.Background(), t.TempDir(), options{permissionMode: "plan"}); got != "plan" {
+		t.Errorf("named plan: mode %q, want plan", got)
+	}
+	if _, err := os.Stat(seen); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("named plan: claude was run (%v), want it left alone", err)
+	}
+	if got := panesMode(context.Background(), t.TempDir(), options{}); got != "acceptEdits" {
+		t.Errorf("none named: mode %q, want acceptEdits", got)
+	}
+	if _, err := os.Stat(seen); err != nil {
+		t.Errorf("none named: claude was not run: %v", err)
 	}
 }
 
