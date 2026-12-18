@@ -98,8 +98,10 @@ func main() {
 		fail(c.lacking(fmt.Sprintf("%s; it was given %d of %d", strings.Join(c.places, " "), len(s.places), len(c.places))))
 	}
 	withHidden = s.flags["--hidden"]
-	if os.Getenv(imageSaid) != "" && os.Args[1] != "rules" && os.Args[1] != "guide" {
-		os.Exit(inContainer(os.Args[1], os.Args[1:], s))
+	if os.Args[1] != "rules" && os.Args[1] != "guide" {
+		if in := must(containerSaid()); in.image != "" {
+			os.Exit(inContainer(in, os.Args[1], os.Args[1:], s))
+		}
 	}
 	switch os.Args[1] {
 	case "pages":

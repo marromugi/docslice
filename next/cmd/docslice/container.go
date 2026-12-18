@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,11 @@ import (
 	"github.com/marromugi/docslice/internal/draw"
 )
 
-// With DOCSLICE_IMAGE set, a command runs inside a container of that image, with no network. The folders the command
-// reads and writes are mounted at the paths they have outside, so every path means the same thing on both sides:
-// those it reads (read only), those it writes, the cache and the current folder.
+// With an image named (containerSaid), a command runs inside a container of that image, with no network, and never
+// outside it: a container that does not start ends the command. The folders the command reads and writes are mounted
+// at the paths they have outside, so every path means the same thing on both sides: those it reads (read only), those
+// it writes, the cache and the current folder. The home folder inside is the image's own, so the command inside reads
+// no config file and starts no container.
 
 const (
 	imageSaid   = "DOCSLICE_IMAGE"
@@ -74,12 +77,30 @@ func folderOf(file string) string {
 	return filepath.Dir(abs)
 }
 
-// inContainer runs the command line inside the image and returns what it exited with.
-func inContainer(command string, argv []string, a said) int {
+// notStarted are what docker and podman exit with when they could not start the container or the command in it:
+// 125 for the container, 126 and 127 for a command that cannot be run or is not in the image.
+func notStarted(code int) bool { return code >= 125 && code <= 127 }
+
+// notThere says whether starting program failed with err because no such program is there: a name not found where
+// programs are looked for, or a path nothing is at. One that is there and cannot be run is not.
+func notThere(program string, err error) bool {
+	if !strings.ContainsRune(program, filepath.Separator) {
+		return errors.Is(err, exec.ErrNotFound)
+	}
+	_, err = os.Stat(program)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// inContainer runs the command line inside the image and returns what it exited with. Whatever keeps the container
+// from running the command ends it here, with why a container is needed.
+func inContainer(in container, command string, argv []string, a said) int {
+	stop := func(code int, what any) int {
+		fmt.Fprintf(os.Stderr, "docslice: %v; %s\n", what, in.why())
+		return code
+	}
 	here, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	here = realPath(here)
 	mounts := map[string]string{here: readWrite}
@@ -97,19 +118,16 @@ func inContainer(command string, argv []string, a said) int {
 	}
 	for _, folder := range a.writes(command) {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
+			return stop(1, err)
 		}
 		mount(folder, readWrite)
 	}
 	cache, err := draw.CacheDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	if err := os.MkdirAll(cache, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	cache = realPath(cache) // as mount names it inside
 	mount(cache, readWrite)
@@ -124,21 +142,23 @@ func inContainer(command string, argv []string, a said) int {
 		}
 	}
 	line = append(line, volumes(mounts)...)
-	run := exec.Command(program, append(append(line, os.Getenv(imageSaid)), argv...)...)
+	run := exec.Command(program, append(append(line, in.image), argv...)...)
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = run.Run()
 	var exited *exec.ExitError
 	switch {
 	case err == nil:
 		return 0
+	case errors.As(err, &exited) && exited.ExitCode() < 0:
+		return stop(1, fmt.Sprintf("%s ended without an exit code (%v)", program, err))
+	case errors.As(err, &exited) && notStarted(exited.ExitCode()):
+		return stop(exited.ExitCode(), program+" did not start the command in a container")
 	case errors.As(err, &exited):
 		return exited.ExitCode()
-	case errors.Is(err, exec.ErrNotFound):
-		fmt.Fprintf(os.Stderr, "%s was not found; it is needed because %s is set\n", program, imageSaid)
-		return 127
+	case notThere(program, err):
+		return stop(127, program+" was not found")
 	}
-	fmt.Fprintln(os.Stderr, err)
-	return 1
+	return stop(1, err)
 }
 
 // reads are the files and folders a command line names to read.
