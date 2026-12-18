@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,15 +77,20 @@ func folderOf(file string) string {
 	return filepath.Dir(abs)
 }
 
-// notStarted is what docker and podman exit with when they could not start the container.
-const notStarted = 125
+// notStarted are what docker and podman exit with when they could not start the container or the command in it:
+// 125 for the container, 126 and 127 for a command that cannot be run or is not in the image.
+func notStarted(code int) bool { return code >= 125 && code <= 127 }
 
-// inContainer runs the command line inside the image and returns what it exited with.
+// inContainer runs the command line inside the image and returns what it exited with. Whatever keeps the container
+// from running the command ends it here, with why a container is needed.
 func inContainer(in container, command string, argv []string, a said) int {
+	stop := func(code int, what any) int {
+		fmt.Fprintf(os.Stderr, "docslice: %v; %s\n", what, in.why())
+		return code
+	}
 	here, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	here = realPath(here)
 	mounts := map[string]string{here: readWrite}
@@ -102,19 +108,16 @@ func inContainer(in container, command string, argv []string, a said) int {
 	}
 	for _, folder := range a.writes(command) {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
+			return stop(1, err)
 		}
 		mount(folder, readWrite)
 	}
 	cache, err := draw.CacheDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	if err := os.MkdirAll(cache, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return stop(1, err)
 	}
 	cache = realPath(cache) // as mount names it inside
 	mount(cache, readWrite)
@@ -136,17 +139,16 @@ func inContainer(in container, command string, argv []string, a said) int {
 	switch {
 	case err == nil:
 		return 0
+	case errors.As(err, &exited) && exited.ExitCode() < 0:
+		return stop(1, fmt.Sprintf("%s ended without an exit code (%v)", program, err))
+	case errors.As(err, &exited) && notStarted(exited.ExitCode()):
+		return stop(exited.ExitCode(), program+" did not start the command in a container")
 	case errors.As(err, &exited):
-		if exited.ExitCode() == notStarted {
-			fmt.Fprintf(os.Stderr, "docslice: %s did not start the container; %s\n", program, in.why())
-		}
 		return exited.ExitCode()
-	case errors.Is(err, exec.ErrNotFound):
-		fmt.Fprintf(os.Stderr, "docslice: %s was not found; %s\n", program, in.why())
-		return 127
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
+		return stop(127, program+" was not found")
 	}
-	fmt.Fprintf(os.Stderr, "docslice: %v; %s\n", err, in.why())
-	return 1
+	return stop(1, err)
 }
 
 // reads are the files and folders a command line names to read.

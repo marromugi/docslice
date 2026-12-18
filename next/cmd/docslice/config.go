@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // configFile returns ~/.docslice/config.json, the file that says how docslice runs on this machine, or "" when the
@@ -29,23 +30,33 @@ type container struct {
 // why says what makes the command run in a container, for a message about one that did not start.
 func (c container) why() string {
 	if c.file == "" {
-		return imageSaid + " is set"
+		return "it is needed because " + imageSaid + " is set"
 	}
 	return fmt.Sprintf("%s names the image %q, so docslice runs only in a container and never as the program outside it", c.file, c.image)
 }
 
+// mostQuoted is how much of a wrong value a message quotes.
+const mostQuoted = 60
+
 // containerSaid returns the image of the config file's "image", else of DOCSLICE_IMAGE; no image means no container.
-// The file's image holds whatever DOCSLICE_IMAGE says. A file that cannot be read as that is an error.
+// The file's image holds whatever DOCSLICE_IMAGE says. Anything at the file's path that is not a file holding a JSON
+// object with no key but "image" is an error, so a misspelt key or a link to nothing does not pass for no image.
 func containerSaid() (container, error) {
 	fromEnv := container{image: os.Getenv(imageSaid)}
 	path := configFile()
 	if path == "" {
 		return fromEnv, nil
 	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return fromEnv, nil
 	}
+	// Stat, not Lstat: a link to a file is that file, and one to nothing fails here.
+	if info, err := os.Stat(path); err != nil {
+		return container{}, fmt.Errorf("read the config file: %w; docslice does not run without reading it", err)
+	} else if !info.Mode().IsRegular() {
+		return container{}, fmt.Errorf("%s is not a file; docslice does not run until it is one, or is gone", path)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return container{}, fmt.Errorf("read the config file: %w; docslice does not run without reading it", err)
 	}
@@ -53,13 +64,23 @@ func containerSaid() (container, error) {
 	if err := json.Unmarshal(data, &said); err != nil || said == nil {
 		return container{}, fmt.Errorf("%s is not a JSON object like {\"image\": \"docslice\"}; docslice does not run until it is", path)
 	}
+	for key := range said {
+		if key != "image" {
+			return container{}, fmt.Errorf("%s: %.*q is not a key docslice knows (it knows \"image\"); docslice does not run until it is gone", path, mostQuoted, key)
+		}
+	}
 	raw, ok := said["image"]
 	if !ok {
 		return fromEnv, nil
 	}
 	var image string
-	if err := json.Unmarshal(raw, &image); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || image == "" {
-		return container{}, fmt.Errorf("%s: \"image\" is %s, not the name of an image; docslice does not run until it is", path, bytes.TrimSpace(raw))
+	// An image that starts with - would be read by the container program as one of its own options.
+	if err := json.Unmarshal(raw, &image); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) ||
+		strings.TrimSpace(image) == "" || strings.HasPrefix(image, "-") {
+		if raw = bytes.TrimSpace(raw); len(raw) > mostQuoted {
+			raw = append(raw[:mostQuoted:mostQuoted], "..."...)
+		}
+		return container{}, fmt.Errorf("%s: \"image\" is %s, not the name of an image; docslice does not run until it is", path, raw)
 	}
 	return container{image: image, file: path}, nil
 }
