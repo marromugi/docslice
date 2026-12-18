@@ -311,6 +311,17 @@ func TestNoHomeMeansNoConfigFile(t *testing.T) {
 	}
 }
 
+// A command's own help, and its word on a command line that is not whole, come before the config file is read.
+func TestHelpComesBeforeTheConfigFile(t *testing.T) {
+	env := []string{"HOME=" + homeWith(t, `{"image": `), "DOCSLICE_CONTAINER=" + started(t)}
+	if r := runWith(t, env, "pages", "--help"); r.code != 0 || !strings.Contains(r.stdout, "pages") || r.stderr != "" {
+		t.Errorf("pages --help: exit %d, said %q and %q", r.code, r.stdout, r.stderr)
+	}
+	if r := runWith(t, env, "pages"); r.code != 1 || strings.Contains(r.stderr, "config.json") {
+		t.Errorf("pages: exit %d, said %q; want exit 1 and what pages needs", r.code, r.stderr)
+	}
+}
+
 // rules and guide run outside whatever the config file says, also one that is broken.
 func TestRulesAndGuideStayOutside(t *testing.T) {
 	fake := started(t)
@@ -368,6 +379,18 @@ func TestNoContainerMeansNoRun(t *testing.T) {
 	}
 	if r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + noInterpreter}, "comments", here); r.code != 1 || strings.Contains(r.stderr, "was not found") || !strings.Contains(r.stderr, path) {
 		t.Errorf("a container program that is there and cannot be run: exit %d, said %q; want exit 1 and not that it was not found", r.code, r.stderr)
+	}
+	// One found by its name that cannot be run, and a path that goes through a file, are not "not found" either.
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "docslice-not-a-program"), "not a program")
+	if err := os.Chmod(filepath.Join(bin, "docslice-not-a-program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, program := range []string{"docslice-not-a-program", filepath.Join(notAProgram, "under")} {
+		r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + program, "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, "comments", here)
+		if r.code != 1 || strings.Contains(r.stderr, "was not found") || !strings.Contains(r.stderr, path) {
+			t.Errorf("%s: exit %d, said %q; want exit 1 and not that it was not found", program, r.code, r.stderr)
+		}
 	}
 	// What the command inside exits with is passed on, with nothing added.
 	for _, code := range []int{1, 2, 124, 128} {

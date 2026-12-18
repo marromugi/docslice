@@ -81,9 +81,13 @@ func folderOf(file string) string {
 // 125 for the container, 126 and 127 for a command that cannot be run or is not in the image.
 func notStarted(code int) bool { return code >= 125 && code <= 127 }
 
-// nothingAt says whether nothing is at path.
-func nothingAt(path string) bool {
-	_, err := os.Stat(path)
+// notThere says whether starting program failed with err because no such program is there: a name not found where
+// programs are looked for, or a path nothing is at. One that is there and cannot be run is not.
+func notThere(program string, err error) bool {
+	if !strings.ContainsRune(program, filepath.Separator) {
+		return errors.Is(err, exec.ErrNotFound)
+	}
+	_, err = os.Stat(program)
 	return errors.Is(err, fs.ErrNotExist)
 }
 
@@ -151,7 +155,7 @@ func inContainer(in container, command string, argv []string, a said) int {
 		return stop(exited.ExitCode(), program+" did not start the command in a container")
 	case errors.As(err, &exited):
 		return exited.ExitCode()
-	case errors.Is(err, exec.ErrNotFound), nothingAt(program):
+	case notThere(program, err):
 		return stop(127, program+" was not found")
 	}
 	return stop(1, err)
