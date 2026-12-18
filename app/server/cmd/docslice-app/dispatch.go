@@ -76,9 +76,8 @@ func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
 		CloseAfter: opts.closeAfter,
 		Cwd:        cwd,
 		Args:       []string{"--permission-mode", mode},
-		Unanswered: func(work string) (int, error) {
-			_, n, err := review.Work(work).Unanswered()
-			return n, err
+		Unanswered: func(work string) (string, int, error) {
+			return review.Work(work).Unanswered()
 		},
 		Ended: ended,
 		Now:   time.Now,

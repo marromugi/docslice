@@ -106,7 +106,7 @@ herdr --session docslice
 
 で、セッション `docslice` を起こして（無ければ作る）、開く。動いているセッションを別のターミナルから見るには `herdr session attach docslice`。止める時は `herdr session stop docslice`。
 
-ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、ペインの仕事が終わるのは、ペインが待機中になり、その実行が `docslice join` で `WORK/document.md` を書いた後（裏で見直し役が動いている間は終わらない）。書かないまま、新しい番も無く 10 分待機していれば、終わったものとする。終わったペインは `-close-after`（既定 10m）待って閉じる。その資料にコメントを送った時と、その資料の次の仕事を始める時は、待たずに閉じる。ほかの仕事がペインの上限で始められない時も、終わったものから古い順に、空きができるまで閉じる。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。herdr に渡すアプリは、起動時に `hands documents uploaded on the screen, … to herdr's session docslice whenever herdr answers` と出す。herdr が動いていなくても出し、渡すのは、送った時に herdr が答えた時だけ。`docslice-app add` は、画面から取り込んだ資料には `already added NAME, uploaded on the screen` と答える。
+ペインはデータベースのフォルダ（既定で `~/.docslice`）で動くので、そこを 1 度信頼しておく。権限モードは auto で、auto が使えない環境では acceptEdits（起動時に `claude` を 1 度動かして確かめる。URL が出るまで数秒、長くて 30 秒ほどかかることがある）。同時に開くペインは `-panes` まで（付けない時は `DOCSLICE_PANES`、それも無ければ 10。1 以上の整数でなければ起動時に止まる）、ペインの仕事が終わるのは、ペインが待機中になり、その実行が `docslice join` で `WORK/document.md` を書いた後（裏で見直し役が動いている間は終わらない）。書かないまま、新しい番も無く 10 分待機していれば、終わったものとする。終わったペインは `-close-after`（既定 10m）待って閉じる。その資料にコメントを送った時と、その資料の次の仕事を始める時は、待たずに閉じる。ほかの仕事がペインの上限で始められない時も、終わったものから古い順に、空きができるまで閉じる。返事の無いコメントが残り、その資料に待っている仕事も開いたペインも無ければ、30 秒ごとの見回りで herdr に渡し直す（送った時に herdr が受け取れなかった時も同じ）。同じコメントを自動で渡し直すのは 2 回までで、アプリを起動し直すと数え直す。セッションの名前は `-herdr-session` で変えられる。herdr に渡すのは、1 つのデータベースにつき 1 つのアプリだけ。herdr が動いていない時と、2 つ目のアプリは、herdr に何も渡さない。herdr に渡すアプリは、起動時に `hands documents uploaded on the screen, … to herdr's session docslice whenever herdr answers` と出す。herdr が動いていなくても出し、渡すのは、送った時に herdr が答えた時だけ。`docslice-app add` は、画面から取り込んだ資料には `already added NAME, uploaded on the screen` と答える。
 
 画面から取り込んだ資料や、送ったコメントを herdr に渡せた時、画面には貼る 1 行の代わりに herdr に送ったと出る。渡せなかった時と、`docslice-app add` で登録した資料には、今までどおり貼る 1 行が出る。資料の画面の上には、書き残しか未対応のコメントがある間、その資料のペインが動いているかが出る。動いているペインも順番待ちも無く、herdr が答えていて、アプリがファイルの写しを持つ時は、`Send to herdr again` でコメントを書き直さずにもう一度渡せる（`docslice-app add` で登録した資料と、2 つ目のアプリには出ない）。`/docslice:ui` は、herdr の Claude Code が答えうるコメントを待たない（同じコメントに 2 か所で答えないため）。待つのは、それ以外の資料のコメント。
 
@@ -199,7 +199,7 @@ docslice extract FILE PAGE -o SHEET           # 図形と線のつながり。�
 docslice check [FILE] DOC.md                  # 文書と資料の違い。WORK の文書なら FILE は要らない。先に format と同じことをする
 docslice format DOC.md                        # 表を切ってしまう、表の途中の何も無い行を消す
 docslice render DOC.md [-o DIR]               # 文書と、その中の Mermaid の図を絵にする。WORK/pN の下の文書は -o が無ければ WORK/pN/render へ
-docslice join WORK                            # ページの文書を 1 つにつなぐ
+docslice join WORK                            # ページの文書を 1 つにつなぐ（返事の無いコメントが残っていれば、つながない）
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
 docslice answer DOC.md N done|kept|asked TEXT # コメント N をどうしたか

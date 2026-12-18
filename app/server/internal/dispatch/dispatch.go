@@ -40,6 +40,7 @@ type Jobs interface {
 	Current(ctx context.Context, docID int64) (store.Job, bool, error)
 	SetJob(ctx context.Context, j store.Job) error
 	Document(ctx context.Context, id int64) (store.Document, error)
+	Documents(ctx context.Context) ([]store.Document, error)
 }
 
 var (
@@ -53,9 +54,9 @@ type Config struct {
 	CloseAfter time.Duration // how long a finished pane stays waiting before it is closed
 	Cwd        string        // the folder every pane starts in
 	Args       []string      // Claude Code's command line, as the permission mode; a job adds --add-dir as args says
-	// Unanswered counts the comments sent on the document with WORK folder work that nothing was done about yet, as
-	// review.Work(work).Unanswered does.
-	Unanswered func(work string) (int, error)
+	// Unanswered says the comments sent on the document with WORK folder work that nothing was done about yet, and
+	// counts them, as review.Work(work).Unanswered does. The same comments are said the same way.
+	Unanswered func(work string) (said string, n int, err error)
 	// Ended reports whether a run that started at since or later in the WORK folder work has written its end there.
 	Ended func(work string, since time.Time) (bool, error)
 	Now   func() time.Time
@@ -67,6 +68,12 @@ const EndWait = 10 * time.Minute
 
 // Poll is how often the dispatcher looks at herdr's agents.
 const Poll = 2 * time.Second
+
+// SweepEvery is how often the dispatcher looks for documents with comments left unanswered and nothing at work on them.
+const SweepEvery = 30 * time.Second
+
+// AutoTries is how many times the same comments left unanswered are handed on again with nobody sending anything.
+const AutoTries = 2
 
 // A Dispatcher moves the jobs in the store through herdr's panes.
 type Dispatcher struct {
@@ -84,6 +91,15 @@ type Dispatcher struct {
 	// quiet is, for a prompted job whose pane waits past its line with no end written, the completion it waits after
 	// and since when it has waited; until the pane stops waiting or the job is no longer prompted.
 	quiet map[call]quietSince
+	// swept is when the last sweep ran; tries holds, by document, the comments a sweep last handed on and how many
+	// times. Both start anew with the app.
+	swept time.Time
+	tries map[int64]tried
+}
+
+type tried struct {
+	said  string
+	count int
 }
 
 type quietSince struct {
@@ -112,7 +128,7 @@ func New(h Herdr, jobs Jobs, cfg Config) (*Dispatcher, error) {
 		return nil, errors.New("dispatch: Config needs Unanswered, Ended and Now")
 	}
 	return &Dispatcher{herdr: h, jobs: jobs, cfg: cfg, wake: make(chan struct{}, 1), waitingSince: map[int64]time.Time{},
-		unread: map[call]bool{}, quiet: map[call]quietSince{}}, nil
+		unread: map[call]bool{}, quiet: map[call]quietSince{}, tries: map[int64]tried{}}, nil
 }
 
 // Name is the agent name of job id's pane, which ties the two together.
@@ -289,6 +305,14 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 	queued, err := d.jobs.Queued(ctx)
 	if err != nil {
 		return err
+	}
+	if now := d.cfg.Now(); now.Sub(d.swept) >= SweepEvery {
+		d.swept = now
+		more, err := d.sweep(ctx, slices.Concat(live, queued))
+		if err != nil {
+			*errs = append(*errs, err)
+		}
+		queued = append(queued, more...)
 	}
 	for c := range d.unread {
 		if !slices.ContainsFunc(slices.Concat(live, queued), func(j store.Job) bool { return c.id == j.ID && c.queued.Equal(j.QueuedAt) }) {
@@ -520,7 +544,7 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		return open, false, err
 	}
 	if j.Kind == store.JobReplies {
-		n, err := d.cfg.Unanswered(doc.Work)
+		_, n, err := d.cfg.Unanswered(doc.Work)
 		if err != nil {
 			return open, false, err
 		}
@@ -573,6 +597,49 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		return open, false, err
 	}
 	return append(open, j), false, nil
+}
+
+// sweep queues the answering of the comments left unanswered on each document the app keeps a copy of that has no job
+// queued or holding a pane, those of jobs: a run cut short leaves them, as does a send herdr did not take. The same
+// comments are handed on AutoTries times at most; after that they wait for the person, who can hand them on again. It
+// returns the jobs queued.
+func (d *Dispatcher) sweep(ctx context.Context, jobs []store.Job) ([]store.Job, error) {
+	docs, err := d.jobs.Documents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var errs []error
+	for _, doc := range docs {
+		if !doc.Kept || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.DocumentID == doc.ID }) {
+			continue
+		}
+		said, n, err := d.cfg.Unanswered(doc.Work)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("document %d: read its comments: %w", doc.ID, err))
+			continue
+		}
+		t := d.tries[doc.ID]
+		switch {
+		case n == 0:
+			delete(d.tries, doc.ID)
+			continue
+		case t.said != said:
+			t = tried{said, 0}
+		case t.count >= AutoTries:
+			continue
+		}
+		if err := d.jobs.Queue(ctx, doc.ID, store.JobReplies, d.cfg.Now()); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		t.count++
+		d.tries[doc.ID] = t
+		log.Printf("dispatch: %s has %d comments unanswered and nothing at work on it; handed on again (%d of %d)", doc.Name, n, t.count, AutoTries)
+	}
+	queued, err := d.jobs.Queued(ctx)
+	return slices.DeleteFunc(queued, func(j store.Job) bool {
+		return slices.ContainsFunc(jobs, func(o store.Job) bool { return o.ID == j.ID })
+	}), errors.Join(append(errs, err)...)
 }
 
 // startFailure says for the person why agent.start failed for good.

@@ -289,6 +289,7 @@ type rig struct {
 	herdr      *fakeHerdr
 	clock      *clock
 	unanswered map[string]int
+	said       map[string]string // what Unanswered says of a WORK folder's comments besides their count
 	// unended holds the WORK folders whose run has written no end; Ended reports every other run ended.
 	unended  map[string]bool
 	asked    []string // Ended's questions: "WORK since"
@@ -309,7 +310,7 @@ func newRig(t *testing.T, panes int) *rig {
 	}
 	t.Cleanup(func() { s.Close() })
 	r := &rig{t: t, ctx: ctx, path: path, store: s, jobsFail: map[string]error{}, herdr: &fakeHerdr{},
-		clock: &clock{now: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}, unanswered: map[string]int{},
+		clock: &clock{now: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}, unanswered: map[string]int{}, said: map[string]string{},
 		unended: map[string]bool{}, stored: map[int64]store.Job{}}
 	var mu sync.Mutex
 	r.cfg = Config{
@@ -317,10 +318,11 @@ func newRig(t *testing.T, panes int) *rig {
 		CloseAfter: 10 * time.Minute,
 		Cwd:        "/w",
 		Args:       []string{"--permission-mode", "auto"},
-		Unanswered: func(work string) (int, error) {
+		Unanswered: func(work string) (string, int, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			return r.unanswered[work], nil
+			n := r.unanswered[work]
+			return fmt.Sprintf("%s: %d %s", work, n, r.said[work]), n, nil
 		},
 		Ended: func(work string, since time.Time) (bool, error) {
 			mu.Lock()
@@ -1749,4 +1751,91 @@ func TestAJobAddsWorkOutsideCwd(t *testing.T) {
 	if !slices.Equal(r.cfg.Args, []string{"--permission-mode", "auto"}) {
 		t.Errorf("Config.Args became %q", r.cfg.Args)
 	}
+}
+
+// leftAfterReplies runs a slicing and a replies job on a document to their end with n comments still unanswered, and
+// leaves the replies job's pane open.
+func (r *rig) leftAfterReplies(n int) store.Document {
+	r.t.Helper()
+	doc := r.upload("a.xlsx")
+	r.step()
+	r.prompted(1)
+	r.finished(1)
+	r.send(doc, n)
+	r.step()
+	r.prompted(2)
+	r.finished(2)
+	return doc
+}
+
+func TestCommentsLeftAreHandedOnOnceTheirPaneIsClosed(t *testing.T) {
+	r := newRig(t, 10)
+	r.leftAfterReplies(2)
+	r.clock.pass(SweepEvery)
+	r.step()
+	want(t, "jobs while the pane is open", r.jobs(), []string{"1 slice closed", "2 replies finished"})
+	r.clock.pass(10 * time.Minute)
+	r.step()
+	want(t, "jobs once the pane closed", r.jobs(), []string{"1 slice closed", "2 replies closed"})
+	r.clock.pass(SweepEvery)
+	r.step()
+	want(t, "jobs a sweep later", r.jobs(), []string{"1 slice closed", "2 replies closed", "3 replies starting"})
+}
+
+func TestASendHerdrDidNotTakeIsHandedOnOnceHerdrAnswers(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.add("a.xlsx")
+	r.herdr.away(true)
+	r.send(doc, 1)
+	r.step()
+	want(t, "jobs while herdr is away", r.jobs(), []string{})
+	r.herdr.away(false)
+	r.step()
+	want(t, "jobs once herdr answers", r.jobs(), []string{"1 replies starting"})
+}
+
+func TestTheSameCommentsAreHandedOnAutoTriesTimesUntilOthersAreSent(t *testing.T) {
+	r := newRig(t, 10)
+	doc := r.add("a.xlsx")
+	r.unanswered[doc.Work] = 1
+	end := func(id int64) {
+		r.t.Helper()
+		r.prompted(id)
+		r.finished(id)
+		r.clock.pass(10 * time.Minute)
+		r.step() // closes its pane
+		r.clock.pass(SweepEvery)
+	}
+	r.step()
+	for id := int64(1); id <= AutoTries; id++ {
+		end(id)
+		r.step()
+	}
+	want(t, "jobs after the tries", r.jobs(), []string{"1 replies closed", "2 replies closed"})
+	r.clock.pass(SweepEvery)
+	r.step()
+	want(t, "jobs a sweep after the tries", r.jobs(), []string{"1 replies closed", "2 replies closed"})
+	r.said[doc.Work] = "a reply"
+	r.clock.pass(SweepEvery)
+	r.step()
+	want(t, "jobs once a reply is sent", r.jobs(), []string{"1 replies closed", "2 replies closed", "3 replies starting"})
+}
+
+func TestASweepLeavesDocumentsWithNothingLeftOrNoCopyAndWaitsSweepEvery(t *testing.T) {
+	r := newRig(t, 10)
+	none := r.add("a.xlsx")
+	mine, _, err := r.store.Register(r.ctx, "/mine/b.xlsx", "/mine/work", r.clock.Now())
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	r.unanswered[mine.Work] = 1
+	r.step()
+	want(t, "jobs", r.jobs(), []string{})
+	r.unanswered[none.Work] = 1
+	r.clock.pass(SweepEvery - time.Second)
+	r.step()
+	want(t, "jobs before SweepEvery", r.jobs(), []string{})
+	r.clock.pass(time.Second)
+	r.step()
+	want(t, "jobs at SweepEvery", r.jobs(), []string{"1 replies starting"})
 }
