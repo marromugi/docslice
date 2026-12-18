@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/marromugi/docslice/internal/review"
 )
@@ -222,16 +223,26 @@ func TestTheConfigFilesImageHolds(t *testing.T) {
 func TestABrokenConfigFileStopsTheCommand(t *testing.T) {
 	fake := started(t)
 	for _, config := range []string{`{"image": `, `["docslice"]`, `null`, `{"image": 1}`, `{"image": null}`, `{"image": ""}`, `{"image": " "}`,
-		`{"image": ["a"]}`, `{"image": "--privileged"}`, `{"Image": "filed"}`, `{"image": "filed", "other": 1}`, `{"other": 1}`} {
+		`{"image": ["a"]}`, `{"image": "--privileged"}`, `{"image": "-v"}`, `{"Image": "filed"}`, `{"image": "filed", "other": 1}`, `{"other": 1}`} {
 		home := homeWith(t, config)
 		r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + fake, "DOCSLICE_IMAGE="}, "comments", here)
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, filepath.Join(home, ".docslice", "config.json")) {
 			t.Errorf("%s: exit %d, said %q and %q; want exit 1 and the file named", config, r.code, r.stdout, r.stderr)
 		}
 	}
-	long := `{"image": ["` + strings.Repeat("a", 500) + `"]}`
-	if r := runWith(t, []string{"HOME=" + homeWith(t, long), "DOCSLICE_CONTAINER=" + fake}, "comments", here); r.code != 1 || len(r.stderr) > 400 {
-		t.Errorf("a long wrong image: exit %d, said %d bytes; want exit 1 and the value cut short", r.code, len(r.stderr))
+	// A wrong value is quoted up to 60 bytes, and a key up to 60 characters.
+	for config, want := range map[string]string{
+		`{"image": ["` + strings.Repeat("a", 500) + `"]}`: `"image" is ["` + strings.Repeat("a", 58) + `..., not`,
+		`{"image": ["` + strings.Repeat("a", 56) + `"]}`:  `"image" is ["` + strings.Repeat("a", 56) + `"], not`,
+		`{"` + strings.Repeat("k", 500) + `": 1}`:         `: "` + strings.Repeat("k", 60) + `" is not a key`,
+	} {
+		if r := runWith(t, []string{"HOME=" + homeWith(t, config), "DOCSLICE_CONTAINER=" + fake}, "comments", here); r.code != 1 || !strings.Contains(r.stderr, want) {
+			t.Errorf("%.30s: exit %d, said %q; want exit 1 and %q", config, r.code, r.stderr, want)
+		}
+	}
+	long := `{"image": "-` + strings.Repeat("あ", 200) + `"}`
+	if r := runWith(t, []string{"HOME=" + homeWith(t, long), "DOCSLICE_CONTAINER=" + fake}, "comments", here); r.code != 1 || len(r.stderr) > 400 || !utf8.ValidString(r.stderr) {
+		t.Errorf("a long wrong image: exit %d, said %q; want exit 1 and the value cut short between characters", r.code, r.stderr)
 	}
 }
 
@@ -260,6 +271,21 @@ func TestWhatIsNotAFileAtTheConfigFilesPathStopsTheCommand(t *testing.T) {
 		if name == "a file not to be read" && !strings.Contains(r.stderr, "permission denied") {
 			t.Errorf("%s: said %q; want what went wrong", name, r.stderr)
 		}
+		if name == "a folder" && !strings.Contains(r.stderr, "is not a file") {
+			t.Errorf("%s: said %q; want that it is not a file", name, r.stderr)
+		}
+	}
+	plain := homeWith(t, "")
+	write(t, filepath.Join(plain, ".docslice"), "")
+	if r := runWith(t, []string{"HOME=" + plain, "DOCSLICE_CACHE=" + t.TempDir(), "DOCSLICE_CONTAINER=" + fake, "DOCSLICE_IMAGE="}, "comments", here); r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, filepath.Join(plain, ".docslice")) {
+		t.Errorf("a file where the folder is: exit %d, said %q and %q; want exit 1 and the path named", r.code, r.stdout, r.stderr)
+	}
+	nowhere := homeWith(t, "")
+	if err := os.Symlink(filepath.Join(nowhere, "none"), filepath.Join(nowhere, ".docslice")); err != nil {
+		t.Fatal(err)
+	}
+	if r := runWith(t, []string{"HOME=" + nowhere, "DOCSLICE_CONTAINER=" + fake, "DOCSLICE_IMAGE="}, "comments", here); r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, filepath.Join(nowhere, ".docslice")) {
+		t.Errorf("a folder that is a link to nothing: exit %d, said %q and %q; want exit 1 and the folder named", r.code, r.stdout, r.stderr)
 	}
 	home := homeWith(t, "")
 	write(t, filepath.Join(home, "kept.json"), `{"image": "filed"}`)
@@ -316,10 +342,15 @@ func TestNoContainerMeansNoRun(t *testing.T) {
 	write(t, notAProgram, "")
 	home := homeWith(t, `{"image": "filed"}`)
 	path := filepath.Join(home, ".docslice", "config.json")
-	for program, code := range map[string]int{"docslice-no-such-program": 127, "/no/such/docslice-program": 127, notAProgram: 1,
-		script(t, "exit 125"): 125, script(t, "exit 126"): 126, script(t, "exit 127"): 127, script(t, "kill -KILL $$"): 1} {
+	refused, killed := "did not start the command in a container", "ended without an exit code (signal: killed)"
+	for program, c := range map[string]struct {
+		code int
+		said string
+	}{"docslice-no-such-program": {127, "was not found"}, "/no/such/docslice-program": {127, "was not found"}, notAProgram: {1, "permission denied"},
+		script(t, "exit 125"): {125, refused}, script(t, "exit 126"): {126, refused}, script(t, "exit 127"): {127, refused}, script(t, "kill -KILL $$"): {1, killed}} {
+		code := c.code
 		r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + program, "DOCSLICE_IMAGE="}, "comments", here)
-		for _, want := range []string{"docslice: ", path, `names the image "filed"`, "only in a container", "never as the program outside"} {
+		for _, want := range []string{"docslice: ", c.said, path, `names the image "filed"`, "only in a container", "never as the program outside"} {
 			if r.code != code || r.stdout != "" || !strings.Contains(r.stderr, want) {
 				t.Errorf("%s: exit %d, said %q and %q; want exit %d and %q", program, r.code, r.stdout, r.stderr, code, want)
 			}
@@ -327,6 +358,16 @@ func TestNoContainerMeansNoRun(t *testing.T) {
 	}
 	if r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + notAProgram}, "comments", here); !strings.Contains(r.stderr, "permission denied") {
 		t.Errorf("a container program that cannot be run: said %q; want what went wrong", r.stderr)
+	}
+	if r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + filepath.Join(home, "none")}, "comments", here); !strings.Contains(r.stderr, "none was not found") {
+		t.Errorf("a container program that is not there: said %q", r.stderr)
+	}
+	noInterpreter := filepath.Join(t.TempDir(), "script")
+	if err := os.WriteFile(noInterpreter, []byte("#!/no/such/docslice-interpreter\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + noInterpreter}, "comments", here); r.code != 1 || strings.Contains(r.stderr, "was not found") || !strings.Contains(r.stderr, path) {
+		t.Errorf("a container program that is there and cannot be run: exit %d, said %q; want exit 1 and not that it was not found", r.code, r.stderr)
 	}
 	// What the command inside exits with is passed on, with nothing added.
 	for _, code := range []int{1, 2, 124, 128} {
@@ -341,6 +382,10 @@ func TestNoContainerMeansNoRun(t *testing.T) {
 	r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + started(t)}, "pages", testFile(t, "slides.pptx"), "-o", filepath.Join(blocked, "work"))
 	if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, path) {
 		t.Errorf("a folder that cannot be made: exit %d, said %q and %q; want exit 1 and the config file named", r.code, r.stdout, r.stderr)
+	}
+	r = runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + started(t), "DOCSLICE_CACHE=" + filepath.Join(blocked, "cache")}, "comments", here)
+	if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, path) {
+		t.Errorf("a cache that cannot be made: exit %d, said %q and %q; want exit 1 and the config file named", r.code, r.stdout, r.stderr)
 	}
 	r = runWith(t, []string{"HOME=" + homeWith(t, ""), "DOCSLICE_CONTAINER=docslice-no-such-program", "DOCSLICE_IMAGE=image"}, "comments", here)
 	if r.code != 127 || !strings.Contains(r.stderr, "docslice-no-such-program was not found; it is needed because DOCSLICE_IMAGE is set") {

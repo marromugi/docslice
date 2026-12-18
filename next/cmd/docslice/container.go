@@ -81,6 +81,12 @@ func folderOf(file string) string {
 // 125 for the container, 126 and 127 for a command that cannot be run or is not in the image.
 func notStarted(code int) bool { return code >= 125 && code <= 127 }
 
+// nothingAt says whether nothing is at path.
+func nothingAt(path string) bool {
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // inContainer runs the command line inside the image and returns what it exited with. Whatever keeps the container
 // from running the command ends it here, with why a container is needed.
 func inContainer(in container, command string, argv []string, a said) int {
@@ -145,7 +151,7 @@ func inContainer(in container, command string, argv []string, a said) int {
 		return stop(exited.ExitCode(), program+" did not start the command in a container")
 	case errors.As(err, &exited):
 		return exited.ExitCode()
-	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, exec.ErrNotFound), nothingAt(program):
 		return stop(127, program+" was not found")
 	}
 	return stop(1, err)

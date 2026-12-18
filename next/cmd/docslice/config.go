@@ -48,6 +48,12 @@ func containerSaid() (container, error) {
 		return fromEnv, nil
 	}
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		// A folder that is a link to nothing may hold a config file where it leads.
+		if _, err := os.Lstat(filepath.Dir(path)); err == nil {
+			if _, err := os.Stat(filepath.Dir(path)); err != nil {
+				return container{}, fmt.Errorf("read the config file: %w; docslice does not run without reading it", err)
+			}
+		}
 		return fromEnv, nil
 	}
 	// Stat, not Lstat: a link to a file is that file, and one to nothing fails here.
@@ -78,7 +84,7 @@ func containerSaid() (container, error) {
 	if err := json.Unmarshal(raw, &image); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) ||
 		strings.TrimSpace(image) == "" || strings.HasPrefix(image, "-") {
 		if raw = bytes.TrimSpace(raw); len(raw) > mostQuoted {
-			raw = append(raw[:mostQuoted:mostQuoted], "..."...)
+			raw = append(bytes.ToValidUTF8(raw[:mostQuoted], nil), "..."...)
 		}
 		return container{}, fmt.Errorf("%s: \"image\" is %s, not the name of an image; docslice does not run until it is", path, raw)
 	}
