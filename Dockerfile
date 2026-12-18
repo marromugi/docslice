@@ -1,6 +1,7 @@
 # docslice with what it draws with, to run where no network is allowed:
 #   docker build -t docslice .
-#   DOCSLICE_IMAGE=docslice docslice pages FILE -o WORK     (the CLI outside starts each command in a container with --network none)
+#   echo '{"image": "docslice"}' > ~/.docslice/config.json
+#   docslice pages FILE -o WORK     (the CLI outside starts each command in a container with --network none)
 FROM golang:1.27-bookworm AS build
 WORKDIR /src
 COPY next ./
@@ -13,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /docslice /usr/local/bin/docslice
 # the container has no network and runs as the caller, so the browser's own sandbox cannot be set up: it is off
+# HOME is not the caller's: the docslice inside reads no ~/.docslice/config.json and starts no container of its own
 ENV DOCSLICE_BROWSER=chromium \
     DOCSLICE_BROWSER_ARGS="--no-sandbox --disable-dev-shm-usage" \
     HOME=/tmp

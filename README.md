@@ -69,10 +69,21 @@ Word のファイルには、ページの区切りが書かれていない。doc
 
 ```bash
 docker build -t docslice .
-export DOCSLICE_IMAGE=docslice
 ```
 
-`DOCSLICE_IMAGE` を立てておくと、`docslice` のコマンドは（`rules` と `guide` のほかは）どれも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
+イメージの名前を、設定ファイル `~/.docslice/config.json` の `image` に書く。
+
+```json
+{
+  "image": "docslice"
+}
+```
+
+`image` が書いてあると、`docslice` のコマンドは（`rules` と `guide` のほかは）どれも `--network none` のコンテナを起こして、その中で動く。資料のフォルダ（読み取り専用）、作業フォルダ、キャッシュは、外と同じパスで中に見える。コマンドの書き方も、プラグインのスキルも変わらない。podman を使う時は `DOCSLICE_CONTAINER=podman`。
+
+設定ファイルに `image` がある間は、コンテナの外では動かない。`DOCSLICE_IMAGE` を空にしても、別の名前にしても、設定ファイルのイメージで動く。docker が見つからない時、コンテナを起こせない時は、そこで止まり、設定ファイルのパスを出す。設定ファイルが JSON として読めない時、`image` がイメージの名前でない時も、止まる。
+
+設定ファイルが無い時と、`image` が書かれていない時は、`DOCSLICE_IMAGE=docslice` のように環境変数でイメージを言える。この時は、変数を消せば外で動く。
 
 コンテナの中に Microsoft Office は無い。`DOCSLICE_OFFICE=microsoft` も `DOCSLICE_DRAW=microsoft` も中へ渡り、中で Mac でしか使えないと断られる。
 
@@ -118,12 +129,14 @@ herdr --session docslice
 
 ### コンテナで動かす
 
-ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こしたシェルのもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、`DOCSLICE_IMAGE` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。podman なら `"DOCSLICE_CONTAINER": "podman"` も足す。
+ペインは herdr が開くので、ペインの Claude Code に渡る環境変数は、herdr のセッションを起こしたシェルのもの。`docslice-app` を起動したシェルの環境変数は渡らない。CLI をコンテナで動かすなら（[通信を切ったコンテナで動かす](#通信を切ったコンテナで動かす)）、イメージの名前を `~/.docslice/config.json` の `image` に書く。ペインの `docslice` もこのファイルを読むので、環境変数を渡さなくてもコンテナで動く。このファイルの場所は、`-db` でデータベースを別の所に置いても変わらない。
+
+podman を使う時は、`DOCSLICE_CONTAINER` を、データベースのフォルダの `.claude/settings.json`（既定で `~/.docslice/.claude/settings.json`）の `env` に書く。
 
 ```json
 {
   "env": {
-    "DOCSLICE_IMAGE": "docslice"
+    "DOCSLICE_CONTAINER": "podman"
   }
 }
 ```

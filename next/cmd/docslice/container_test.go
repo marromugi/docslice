@@ -152,3 +152,129 @@ func withAChart(t *testing.T) string {
 	}
 	return path
 }
+
+// homeWith is a home folder whose config file says config; "" leaves the file out.
+func homeWith(t *testing.T, config string) string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config != "" {
+		write(t, filepath.Join(home, ".docslice", "config.json"), config)
+	}
+	return home
+}
+
+// started is a stand-in for docker that prints the arguments it was given.
+func started(t *testing.T) string {
+	t.Helper()
+	fake := filepath.Join(t.TempDir(), "fake")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return fake
+}
+
+func runWith(t *testing.T, env []string, argv ...string) ran {
+	t.Helper()
+	cmd := exec.Command(program, argv...)
+	cmd.Env, cmd.Dir = append(os.Environ(), env...), here
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
+		t.Fatal(err)
+	}
+	return ran{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()}
+}
+
+// The config file's image is the one a command runs in, whatever DOCSLICE_IMAGE says; with no image in the file,
+// DOCSLICE_IMAGE names it, and with neither the command runs outside.
+func TestTheConfigFilesImageHolds(t *testing.T) {
+	fake := started(t)
+	for _, c := range []struct{ name, config, env, image string }{
+		{"the file alone", `{"image": "filed"}`, "", "filed"},
+		{"the file over an emptied variable", `{"image": "filed"}`, "DOCSLICE_IMAGE=", "filed"},
+		{"the file over another image", `{"image": "filed"}`, "DOCSLICE_IMAGE=other", "filed"},
+		{"no file", "", "DOCSLICE_IMAGE=other", "other"},
+		{"a file with no image", `{"other": 1}`, "DOCSLICE_IMAGE=other", "other"},
+		{"neither", "", "DOCSLICE_IMAGE=", ""},
+	} {
+		env := []string{"HOME=" + homeWith(t, c.config), "DOCSLICE_CONTAINER=" + fake}
+		if c.env != "" {
+			env = append(env, c.env)
+		}
+		r := runWith(t, env, "comments", here)
+		if in := strings.Contains(r.stdout, "\n"+c.image+"\ncomments\n"); c.image != "" && (!in || r.code != 0) {
+			t.Errorf("%s: not started in %s: exit %d\n%s%s", c.name, c.image, r.code, r.stdout, r.stderr)
+		}
+		if c.image == "" && strings.Contains(r.stdout, "--network") {
+			t.Errorf("%s: started a container:\n%s", c.name, r.stdout)
+		}
+	}
+}
+
+// A config file that does not say what it should stops the command, outside and in no container.
+func TestABrokenConfigFileStopsTheCommand(t *testing.T) {
+	fake := started(t)
+	for _, config := range []string{`{"image": `, `["docslice"]`, `null`, `{"image": 1}`, `{"image": null}`, `{"image": ""}`, `{"image": ["a"]}`} {
+		home := homeWith(t, config)
+		r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + fake, "DOCSLICE_IMAGE="}, "comments", here)
+		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, filepath.Join(home, ".docslice", "config.json")) {
+			t.Errorf("%s: exit %d, said %q and %q; want exit 1 and the file named", config, r.code, r.stdout, r.stderr)
+		}
+	}
+}
+
+// rules and guide run outside whatever the config file says, also one that is broken.
+func TestRulesAndGuideStayOutside(t *testing.T) {
+	fake := started(t)
+	for _, config := range []string{`{"image": "filed"}`, `{"image": `} {
+		env := []string{"HOME=" + homeWith(t, config), "DOCSLICE_CONTAINER=" + fake}
+		for _, argv := range [][]string{{"rules"}, {"guide", "writing"}} {
+			if r := runWith(t, env, argv...); r.code != 0 || strings.Contains(r.stdout, "--network") {
+				t.Errorf("%v with %s: exit %d\n%s%s", argv, config, r.code, r.stdout, r.stderr)
+			}
+		}
+	}
+}
+
+// A container that cannot be started ends the command, and the message says the config file is why and that the
+// program does not run outside.
+func TestNoContainerMeansNoRun(t *testing.T) {
+	refusing := filepath.Join(t.TempDir(), "refusing")
+	if err := os.WriteFile(refusing, []byte("#!/bin/sh\nexit 125\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	notAProgram := filepath.Join(t.TempDir(), "plain")
+	write(t, notAProgram, "")
+	home := homeWith(t, `{"image": "filed"}`)
+	for program, code := range map[string]int{"docslice-no-such-program": 127, refusing: 125, notAProgram: 1} {
+		r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + program, "DOCSLICE_IMAGE="}, "comments", here)
+		for _, want := range []string{filepath.Join(home, ".docslice", "config.json"), "only in a container", "never as the program outside"} {
+			if r.code != code || r.stdout != "" || !strings.Contains(r.stderr, want) {
+				t.Errorf("%s: exit %d, said %q and %q; want exit %d and %q", program, r.code, r.stdout, r.stderr, code, want)
+			}
+		}
+	}
+	r := runWith(t, []string{"HOME=" + homeWith(t, ""), "DOCSLICE_CONTAINER=docslice-no-such-program", "DOCSLICE_IMAGE=image"}, "comments", here)
+	if r.code != 127 || !strings.Contains(r.stderr, "DOCSLICE_IMAGE is set") {
+		t.Errorf("exit %d, said %q; want exit 127 and DOCSLICE_IMAGE named", r.code, r.stderr)
+	}
+}
+
+// The command inside has the image's home, not the one outside: the container is given no HOME and, unless the
+// command line names it, no folder the config file is in. So the command inside finds no config file and starts no
+// container of its own.
+func TestTheContainerIsNotGivenTheConfigFile(t *testing.T) {
+	home := homeWith(t, `{"image": "filed"}`)
+	r := runWith(t, []string{"HOME=" + home, "DOCSLICE_CONTAINER=" + started(t)}, "comments", here)
+	if r.code != 0 || !strings.Contains(r.stdout, "\nfiled\n") {
+		t.Fatalf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	for _, line := range strings.Split(r.stdout, "\n") {
+		if strings.HasPrefix(line, "HOME=") || strings.HasPrefix(line, imageSaid+"=") || strings.HasPrefix(line, home) {
+			t.Errorf("the container is given %q", line)
+		}
+	}
+}

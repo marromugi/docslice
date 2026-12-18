@@ -13,9 +13,11 @@ import (
 	"github.com/marromugi/docslice/internal/draw"
 )
 
-// With DOCSLICE_IMAGE set, a command runs inside a container of that image, with no network. The folders the command
-// reads and writes are mounted at the paths they have outside, so every path means the same thing on both sides:
-// those it reads (read only), those it writes, the cache and the current folder.
+// With an image named (containerSaid), a command runs inside a container of that image, with no network, and never
+// outside it: a container that does not start ends the command. The folders the command reads and writes are mounted
+// at the paths they have outside, so every path means the same thing on both sides: those it reads (read only), those
+// it writes, the cache and the current folder. The home folder inside is the image's own, so the command inside reads
+// no config file and starts no container.
 
 const (
 	imageSaid   = "DOCSLICE_IMAGE"
@@ -74,8 +76,11 @@ func folderOf(file string) string {
 	return filepath.Dir(abs)
 }
 
+// notStarted is what docker and podman exit with when they could not start the container.
+const notStarted = 125
+
 // inContainer runs the command line inside the image and returns what it exited with.
-func inContainer(command string, argv []string, a said) int {
+func inContainer(in container, command string, argv []string, a said) int {
 	here, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -124,7 +129,7 @@ func inContainer(command string, argv []string, a said) int {
 		}
 	}
 	line = append(line, volumes(mounts)...)
-	run := exec.Command(program, append(append(line, os.Getenv(imageSaid)), argv...)...)
+	run := exec.Command(program, append(append(line, in.image), argv...)...)
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = run.Run()
 	var exited *exec.ExitError
@@ -132,12 +137,15 @@ func inContainer(command string, argv []string, a said) int {
 	case err == nil:
 		return 0
 	case errors.As(err, &exited):
+		if exited.ExitCode() == notStarted {
+			fmt.Fprintf(os.Stderr, "docslice: %s did not start the container; %s\n", program, in.why())
+		}
 		return exited.ExitCode()
 	case errors.Is(err, exec.ErrNotFound):
-		fmt.Fprintf(os.Stderr, "%s was not found; it is needed because %s is set\n", program, imageSaid)
+		fmt.Fprintf(os.Stderr, "docslice: %s was not found; %s\n", program, in.why())
 		return 127
 	}
-	fmt.Fprintln(os.Stderr, err)
+	fmt.Fprintf(os.Stderr, "docslice: %v; %s\n", err, in.why())
 	return 1
 }
 
