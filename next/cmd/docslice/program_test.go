@@ -12,7 +12,7 @@ import (
 	"github.com/marromugi/docslice/internal/review"
 )
 
-// The tests that run the whole program run it in an empty folder, with a cache of their own.
+// The tests that run the whole program run it in an empty folder, with a cache and a home of their own.
 var program, here string
 
 func TestMain(m *testing.M) {
@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
 		panic(string(out))
 	}
+	os.Setenv("HOME", filepath.Join(dir, "home")) // no config file of the machine's reaches a test
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
