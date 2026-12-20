@@ -85,7 +85,7 @@ func main() {
 // options are how the app hands work to herdr.
 type options struct {
 	panes          int           // the most panes open at once
-	permissionMode string        // the permission mode Claude Code's panes start in; when empty, the one claude takes
+	permissionMode string        // the permission mode Claude Code's panes start in; when empty, the one permissionMode finds
 	closeAfter     time.Duration // how long a finished pane waits before it is closed
 	herdrSession   string        // herdr's named session the panes open in
 }

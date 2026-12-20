@@ -29,7 +29,7 @@ import (
 )
 
 // TestMain keeps every test away from a real claude, which costs money, and from the person's own herdr: claude on
-// PATH is a stand-in that says auto, and herdr's sockets are looked for in a folder of the tests' own.
+// PATH is a stand-in that says it runs in the mode asked for, and herdr's sockets are looked for in a folder of the tests' own.
 func TestMain(m *testing.M) {
 	if runtime.GOOS == "windows" { // the stand-in is a shell script, which windows would pass over for a real claude
 		fmt.Println("skipped: the tests need a shell script for claude")
@@ -45,7 +45,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := writeClaude(bin, `echo '{"type":"system","subtype":"init","permissionMode":"auto"}'`); err != nil {
+	if err := writeClaude(bin, `echo "{\"type\":\"system\",\"subtype\":\"init\",\"permissionMode\":\"$2\"}"`); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -102,6 +102,7 @@ func TestPanesFromEnv(t *testing.T) {
 		{"4", nil, 4, true},
 		{"4", []string{"-panes", "2"}, 2, true},
 		{"x", []string{"-panes", "2"}, 2, true},
+		{"4", []string{"-panes", "2", "-permission-mode", "plan"}, 2, true},
 		{"1", nil, 1, true},
 		{"0", nil, 0, false},
 		{"-3", nil, 0, false},
@@ -156,25 +157,47 @@ func TestPermissionModeFromEnv(t *testing.T) {
 	}
 }
 
-// A permission mode the person names is the panes' mode, and claude is not run to ask; with none named, claude is asked.
+// A permission mode the person names is the panes' mode once claude takes it, and an error when claude refuses it;
+// with none named, the probe for auto decides.
 func TestPanesMode(t *testing.T) {
-	bin := t.TempDir()
-	seen := filepath.Join(bin, "seen")
-	if err := writeClaude(bin, `echo ran > '`+seen+`'; echo '{"type":"system","permissionMode":"default"}'`); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	if got := panesMode(context.Background(), t.TempDir(), options{permissionMode: "plan"}); got != "plan" {
-		t.Errorf("named plan: mode %q, want plan", got)
-	}
-	if _, err := os.Stat(seen); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("named plan: claude was run (%v), want it left alone", err)
-	}
-	if got := panesMode(context.Background(), t.TempDir(), options{}); got != "acceptEdits" {
-		t.Errorf("none named: mode %q, want acceptEdits", got)
-	}
-	if _, err := os.Stat(seen); err != nil {
-		t.Errorf("none named: claude was not run: %v", err)
+	takesAll := `echo "$@" >> SEEN; echo "{\"type\":\"system\",\"subtype\":\"init\",\"permissionMode\":\"$2\"}"; exit 1`
+	refuses := `echo "$@" >> SEEN; echo "error: option '--permission-mode <mode>' argument '$2' is invalid." >&2; exit 1`
+	for _, c := range []struct {
+		name, claude, named, want, wantErr string
+		probed                             string // the mode claude is asked for, or "" for none
+	}{
+		{"named and taken", takesAll, "plan", "plan", "", "plan"},
+		{"named and refused", refuses, "acceptedits", "acceptedits", "'acceptedits' is invalid", "acceptedits"},
+		{"named, claude says another", `echo '{"type":"system","subtype":"init","permissionMode":"default"}'; exit 1`, "plan", "plan", "doesn't take the permission mode 'plan'", ""},
+		{"named, no claude", "", "plan", "plan", "", ""},
+		{"none named", takesAll, "", "auto", "", "auto"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := t.TempDir()
+			if c.claude != "" {
+				if err := writeClaude(bin, strings.ReplaceAll(c.claude, "SEEN", "'"+filepath.Join(bin, "seen")+"'")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("PATH", bin)
+			got, err := panesMode(context.Background(), t.TempDir(), options{permissionMode: c.named})
+			if got != c.want {
+				t.Errorf("mode %q, want %q", got, c.want)
+			}
+			if c.wantErr == "" && err != nil || c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Errorf("error %v, want one holding %q", err, c.wantErr)
+			}
+			if c.probed == "" {
+				return
+			}
+			b, err := os.ReadFile(filepath.Join(bin, "seen"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "--permission-mode " + c.probed + " -p x --model " + probeModel + " --output-format stream-json --verbose\n"; string(b) != want {
+				t.Errorf("claude ran as %q, want %q", b, want)
+			}
+		})
 	}
 }
 
@@ -612,6 +635,57 @@ func TestRunHandsAnUploadToHerdr(t *testing.T) {
 	start := h.params(t, "agent.start")
 	if args := fmt.Sprint(start["args"]); args != "[--permission-mode auto]" || start["kind"] != "claude" {
 		t.Errorf("agent.start %v, want claude with [--permission-mode auto]", start)
+	}
+}
+
+// With a permission mode named, the panes start in it, and claude is asked at startup only whether it takes that mode.
+func TestRunHandsAnUploadToHerdrInTheNamedMode(t *testing.T) {
+	bin := t.TempDir()
+	seen := filepath.Join(bin, "seen")
+	if err := writeClaude(bin, `echo "$@" >> '`+seen+`'; echo "{\"type\":\"system\",\"permissionMode\":\"$2\"}"`); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h := newHerdrAt(t, "s")
+	o := defaults(t)
+	o.herdrSession = "s"
+	o.permissionMode = "plan"
+	u, stop := startRunWith(t, filepath.Join(t.TempDir(), "app.db"), o)
+	defer stop()
+	uploadBook(t, u)
+
+	if args := fmt.Sprint(h.params(t, "agent.start")["args"]); args != "[--permission-mode plan]" {
+		t.Errorf("agent.start args %s, want [--permission-mode plan]", args)
+	}
+	b, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(b), "--permission-mode plan -p x ") || strings.Count(string(b), "\n") != 1 {
+		t.Errorf("claude ran at startup as %q, want once, asked for plan", b)
+	}
+}
+
+// A permission mode claude refuses stops the app at startup, naming the mode, before it prints its URL.
+func TestRunStopsOnAModeClaudeRefuses(t *testing.T) {
+	bin := t.TempDir()
+	if err := writeClaude(bin, `echo "error: option '--permission-mode <mode>' argument '$2' is invalid." >&2; exit 1`); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	newHerdrAt(t, "s")
+	o := defaults(t)
+	o.herdrSession = "s"
+	o.permissionMode = "acceptedits"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	err := run(ctx, filepath.Join(t.TempDir(), "app.db"), o, fstest.MapFS{}, &out)
+	if err == nil || !strings.Contains(err.Error(), "'acceptedits'") || !strings.Contains(err.Error(), "is invalid") {
+		t.Errorf("run: %v, want an error naming the mode and claude's answer", err)
+	}
+	if out.Len() > 0 {
+		t.Errorf("printed %q, want nothing", out.String())
 	}
 }
 
