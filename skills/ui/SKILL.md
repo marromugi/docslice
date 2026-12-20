@@ -7,7 +7,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app"), Bash("${CLAUDE_PL
 
 # 画面を開く
 
-`docslice-app` は、手元のブラウザで使う画面。これまでの資料の一覧と、資料ごとの元の絵と文書を並べて見せ、利用者のコメントを作業フォルダに残す。アプリ自身は外と通信しないが、herdr に渡すアプリは起動時に `claude` を 1 度動かして権限モードを確かめる。herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と送ったコメントを、そこに開く Claude Code に渡す。同時に開くペインは既定で 10 まで。変えるには、この Claude Code を起動する環境の `DOCSLICE_PANES` に 1 以上の整数を入れておく。
+`docslice-app` は、手元のブラウザで使う画面。これまでの資料の一覧と、資料ごとの元の絵と文書を並べて見せ、利用者のコメントを作業フォルダに残す。アプリ自身は外と通信しないが、herdr に渡すアプリは起動時に `claude` を 1 度動かし、ペインの権限モードを確かめる（決めていなければ auto、使えない環境では acceptEdits）。herdr の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と送ったコメントを、そこに開く Claude Code に渡す。同時に開くペインは既定で 10 まで。変えるには、この Claude Code を起動する環境の `DOCSLICE_PANES` に 1 以上の整数を入れておく。ペインの権限モードを決めるには、同じ環境の `DOCSLICE_PERMISSION_MODE` に `claude --permission-mode` が受け取る名前（`acceptEdits` など）を入れておく。`claude` が受け取らない名前なら、アプリは起動時に止まる。
 
 1. 引数に FILE と WORK がある時は、先に一覧へ足す。どちらも絶対パスで渡す。もう一覧にあれば `already added` と出るだけで、何も変わらない。画面から取り込んだ資料なら、行の終わりに `, uploaded on the screen` と付く。引数が無くても、資料の FILE と WORK が分かれば、同じコマンドでそれを確かめられる（一覧に無ければ足される）。
 
