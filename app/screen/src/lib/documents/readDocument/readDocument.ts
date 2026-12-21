@@ -8,11 +8,11 @@ import type { DocumentPages, PageSummary } from "./type";
 
 function parsePageSummary(item: unknown): PageSummary | undefined {
   if (!isRecord(item)) return undefined;
-  const { n, name, title, hidden, ratio, written, drafts, questions } = item;
-  if (!isWholeNumber(n, 1) || typeof name !== "string" || typeof title !== "string" || typeof hidden !== "boolean") return undefined;
+  const { n, name, title, hidden, left, ratio, written, drafts, questions } = item;
+  if (!isWholeNumber(n, 1) || typeof name !== "string" || typeof title !== "string" || typeof hidden !== "boolean" || typeof left !== "boolean") return undefined;
   if (typeof ratio !== "number" || !(ratio > 0) || typeof written !== "boolean") return undefined;
   if (!isWholeNumber(drafts, 0) || !isWholeNumber(questions, 0)) return undefined;
-  return { n, name, title, hidden, ratio, written, drafts, questions };
+  return { n, name, title, hidden, left, ratio, written, drafts, questions };
 }
 
 /** Turns the body of GET api/documents/{id} into the document and its pages, or undefined when it isn't that shape. */

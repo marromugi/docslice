@@ -224,6 +224,14 @@ func main() {
 			fail(err)
 		}
 		fmt.Println(out)
+	case "leave":
+		n, err := strconv.Atoi(s.places[1])
+		if err != nil {
+			fail(c.lacking("PAGE as a number, not " + s.places[1]))
+		}
+		if err := review.Work(s.places[0]).Leave(n); err != nil {
+			fail(err)
+		}
 	case "ask":
 		n, err := review.Ask(s.places[0], s.places[1], strings.Join(s.places[2:], " "), s.options)
 		if err != nil {

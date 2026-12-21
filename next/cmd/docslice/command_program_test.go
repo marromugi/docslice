@@ -47,7 +47,7 @@ func TestAWrongLineTellsOfItsCommandAlone(t *testing.T) {
 // Each command takes exactly the places its line names before the options.
 func TestThePlacesACommandCannotRunWithout(t *testing.T) {
 	want := map[string]int{"pages": 1, "inspect": 2, "screenshot": 2, "picture": 2, "html": 2, "extract": 2, "find": 2,
-		"check": 1, "format": 1, "render": 1, "join": 1, "ask": 3, "comments": 1, "answer": 3, "guide": 1, "rules": 0, "doctor": 0}
+		"check": 1, "format": 1, "render": 1, "join": 1, "leave": 2, "ask": 3, "comments": 1, "answer": 3, "guide": 1, "rules": 0, "doctor": 0}
 	for _, c := range commands {
 		if len(c.places) != want[c.name] {
 			t.Errorf("%s: %d places", c.name, len(c.places))

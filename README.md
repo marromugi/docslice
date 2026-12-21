@@ -217,6 +217,7 @@ docslice check [FILE] DOC.md                  # 文書と資料の違い。WORK 
 docslice format DOC.md                        # 表を切ってしまう、表の途中の何も無い行を消す
 docslice render DOC.md [-o DIR]               # 文書と、その中の Mermaid の図を絵にする。WORK/pN の下の文書は -o が無ければ WORK/pN/render へ
 docslice join WORK                            # ページの文書を 1 つにつなぐ（返事の無いコメントが残っていれば、つながない）
+docslice leave WORK PAGE                      # 書くことの無いページを、文書から外したと残す。画面はそれを待たない
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
 docslice answer DOC.md N done|kept|asked TEXT # コメント N をどうしたか
