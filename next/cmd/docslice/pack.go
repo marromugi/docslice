@@ -140,6 +140,28 @@ func pack(w review.Work, out string, pictures, source bool, now time.Time) error
 	return packFolder(out, files)
 }
 
+// unwrittenPages say, for each page with no document, what join put in its place, without the comment's marks.
+func unwrittenPages(w review.Work) ([]string, error) {
+	pages, err := w.Pages()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range pages {
+		if _, err := os.Stat(w.Document(p.N)); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		mark, err := unwritten(w, p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, strings.TrimSuffix(strings.TrimPrefix(mark, "<!-- "), " -->"))
+	}
+	return out, nil
+}
+
 // named reads the files a text names, and those an HTML file among them names, from where the text lies.
 func named(dir, text string, files map[string][]byte) error {
 	for _, m := range fileLink.FindAllStringSubmatch(text, -1) {

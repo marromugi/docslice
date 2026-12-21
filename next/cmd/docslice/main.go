@@ -232,6 +232,13 @@ func main() {
 			fail(err)
 		}
 		fmt.Println(s.values["-o"])
+		unwritten, err := unwrittenPages(review.Work(s.places[0]))
+		if err != nil {
+			fail(err)
+		}
+		for _, page := range unwritten {
+			fmt.Println(page)
+		}
 	case "leave":
 		n, err := strconv.Atoi(s.places[1])
 		if err != nil {
