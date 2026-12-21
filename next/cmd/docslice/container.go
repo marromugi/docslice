@@ -180,7 +180,7 @@ func (s said) writes(command string) []string {
 		return []string{to}
 	case to != "":
 		return []string{folderOf(to)}
-	case command == "join" && len(s.places) > 0:
+	case (command == "join" || command == "leave") && len(s.places) > 0:
 		return []string{s.places[0]}
 	case (command == "answer" || command == "ask" || command == "format") && len(s.places) > 0:
 		return []string{folderOf(s.places[0])}

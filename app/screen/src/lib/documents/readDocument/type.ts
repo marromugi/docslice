@@ -11,6 +11,8 @@ export type PageSummary = {
   title: string;
   /** The workbook does not show the sheet. */
   hidden: boolean;
+  /** Claude left it out of the document: nothing on it to write. */
+  left: boolean;
   /** The page's width over its height. */
   ratio: number;
   written: boolean;

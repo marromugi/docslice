@@ -289,3 +289,24 @@ func TestARecordWithoutTheOrderOfAnswersIsRead(t *testing.T) {
 		t.Errorf("threads %q, %d open", got, open)
 	}
 }
+
+func TestOnlyAPageThereAndUnwrittenIsLeftOut(t *testing.T) {
+	w, _ := workOf(t)
+	if err := w.Keep([]Page{{N: 1}, {N: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Leave(2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.Left(2)); err != nil {
+		t.Errorf("page 2 is not marked left: %v", err)
+	}
+	for _, n := range []int{1, 3} {
+		if err := w.Leave(n); err == nil {
+			t.Errorf("page %d was left out", n)
+		}
+		if _, err := os.Stat(w.Left(n)); err == nil {
+			t.Errorf("page %d is marked left", n)
+		}
+	}
+}

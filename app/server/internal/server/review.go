@@ -43,6 +43,7 @@ type pageItem struct {
 	Name      string  `json:"name"`  // a sheet's
 	Title     string  `json:"title"` // the first heading of its document
 	Hidden    bool    `json:"hidden"`
+	Left      bool    `json:"left"`  // the agent left it out: nothing on it to write
 	Ratio     float64 `json:"ratio"` // width over height
 	Written   bool    `json:"written"`
 	Drafts    int     `json:"drafts"`
@@ -131,6 +132,9 @@ func standing(doc store.Document) ([]pageItem, progress, error) {
 		if item.Written, err = held(root, page.N, "document.md"); err != nil {
 			return nil, p, err
 		}
+		if item.Left, err = held(root, page.N, "left"); err != nil {
+			return nil, p, err
+		}
 		if item.Written {
 			text, err := os.ReadFile(work.Document(page.N))
 			if err != nil {
@@ -154,9 +158,9 @@ func standing(doc store.Document) ([]pageItem, progress, error) {
 		p.Questions += item.Questions
 		out = append(out, item)
 	}
-	left := 0 // hidden pages are left out, and nothing waits for them
+	left := 0 // hidden pages and those the agent left out are not in the document, and nothing waits for them
 	for _, item := range out {
-		if item.Hidden && !item.Written {
+		if (item.Hidden || item.Left) && !item.Written {
 			left++
 		}
 	}

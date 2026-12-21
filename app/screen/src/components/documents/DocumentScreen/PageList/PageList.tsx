@@ -29,7 +29,7 @@ export function PageList({ pages }: PageListProps) {
       {left.length === 0 ? null : (
         <section aria-labelledby={heading} className="mt-2 border-t border-line pt-3">
           <h2 id={heading} className="px-3 pb-1 text-[11px] font-semibold text-faint">
-            Hidden in the file, left out
+            Left out
           </h2>
           <ol>
             {left.map((item) => (

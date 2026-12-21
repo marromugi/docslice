@@ -4,6 +4,7 @@
 //	WORK/document.md               the pages' documents as one
 //	WORK/pN/page.png                how page N looks
 //	WORK/pN/document.md             what the agent wrote of it
+//	WORK/pN/left                    there when the agent left the page out: nothing on it to write
 //	WORK/pN/document.comments.json  what the person said of that; only the screen writes it
 //	WORK/pN/document.questions.json what the agent asks the person; only the CLI writes it
 //	WORK/pN/document.answers.json  what was done about each comment; only the CLI writes it
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/marromugi/docslice/internal/model"
@@ -51,6 +53,29 @@ func (w Work) Picture(page int) string { return filepath.Join(w.Dir(page), "page
 
 // Document is what was written of a page.
 func (w Work) Document(page int) string { return filepath.Join(w.Dir(page), "document.md") }
+
+// Left is there when the page was left out of the document, for nothing on it is to be written.
+func (w Work) Left(page int) string { return filepath.Join(w.Dir(page), "left") }
+
+// Leave marks page n left out. A page with a document is not left out.
+func (w Work) Leave(n int) error {
+	pages, err := w.Pages()
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(pages, func(p Page) bool { return p.N == n }) {
+		return fmt.Errorf("WORK にページ %d が無い", n)
+	}
+	if _, err := os.Stat(w.Document(n)); err == nil {
+		return fmt.Errorf("ページ %d はもう書かれている: %s", n, w.Document(n))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(w.Dir(n), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(w.Left(n), nil, 0o644)
+}
 
 // Whole is the documents of all pages as one.
 func (w Work) Whole() string { return filepath.Join(string(w), "document.md") }

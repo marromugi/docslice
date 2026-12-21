@@ -12,7 +12,7 @@ export type PageItem = {
   note: string | null;
   /** Questions with no answer sent. */
   questions: number;
-  /** Hidden in the file, and so left out of the document. */
+  /** Left out of the document: hidden in the file, or Claude found nothing on it to write. */
   left: boolean;
 };
 

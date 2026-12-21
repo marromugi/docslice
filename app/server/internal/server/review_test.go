@@ -81,6 +81,35 @@ func TestADocumentListsItsPagesAndWhereItStands(t *testing.T) {
 	}
 }
 
+func TestAPageLeftOutIsNotWaitedFor(t *testing.T) {
+	h, w := withWork(t)
+	pages, err := w.Pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Keep(append(pages, review.Page{N: 3, Width: 100, Height: 100})); err != nil {
+		t.Fatal(err)
+	}
+	var p progress
+	if ask(t, h, "GET", "/api/documents/7/progress", "", &p); p.State != "writing" || p.Pages != 2 {
+		t.Errorf("before page 3 is left out %+v", p)
+	}
+	if err := w.Leave(3); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Progress progress
+		Pages    []pageItem
+	}
+	ask(t, h, "GET", "/api/documents/7", "", &got)
+	if got.Progress.State != "written" || got.Progress.Pages != 1 {
+		t.Errorf("after %+v", got.Progress)
+	}
+	if len(got.Pages) != 3 || !got.Pages[2].Left || got.Pages[0].Left {
+		t.Errorf("pages %+v", got.Pages)
+	}
+}
+
 func TestAFolderNothingWasOpenedInto(t *testing.T) {
 	for state, name := range map[string]string{"none": "", "older": "p1/doubts.json"} {
 		dir := t.TempDir()
