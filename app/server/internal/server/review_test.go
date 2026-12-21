@@ -178,8 +178,33 @@ func TestCommentsAreKeptSentAndAnswered(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", body, code, want)
 		}
 	}
-	if code := ask(t, h, "PUT", "/api/documents/7/pages/2/comments", said("[]"), nil); code != http.StatusConflict {
-		t.Errorf("on a page not written: status %d", code)
+	if code := ask(t, h, "PUT", "/api/documents/7/pages/2/comments", `{"mark":"","comments":[{"from":1,"to":1,"said":"x"}]}`, nil); code != http.StatusConflict {
+		t.Errorf("on a line of a page not written: status %d", code)
+	}
+	var unwritten struct{ View *review.View }
+	if code := ask(t, h, "PUT", "/api/documents/7/pages/2/comments", `{"mark":"","comments":[{"said":"これも書いて"}]}`, &unwritten); code != http.StatusOK {
+		t.Fatalf("on a page not written: status %d", code)
+	}
+	if v := unwritten.View; v == nil || v.Written || len(v.Comments) != 1 || v.Comments[0].Said != "これも書いて" {
+		t.Errorf("a page not written shows %+v", v)
+	}
+	p = progress{}
+	if ask(t, h, "GET", "/api/documents/7/progress", "", &p); p.Drafts != 1 || p.Waiting != 0 {
+		t.Errorf("a comment on a page not written is not counted as a draft: %+v", p)
+	}
+	for _, name := range []string{"comments", "questions"} {
+		bad := filepath.Join(string(w), "p2", "document."+name+".json")
+		if err := os.WriteFile(bad, []byte("{"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/api/documents/7/progress", "/api/documents/7/pages/2"} {
+			if code := ask(t, h, "GET", path, "", nil); code != http.StatusInternalServerError {
+				t.Errorf("%s of a page whose %s cannot be read: status %d", path, name, code)
+			}
+		}
+		if err := os.Remove(bad); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

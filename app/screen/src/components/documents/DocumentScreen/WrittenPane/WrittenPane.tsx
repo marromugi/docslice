@@ -52,7 +52,7 @@ export function WrittenPane({ files, shown, onShow, children }: WrittenPaneProps
         <Button
           type="button"
           tone="outline"
-          disabled={view == null}
+          disabled={view === undefined}
           onClick={() => {
             review.write(wholePage);
           }}
@@ -65,7 +65,7 @@ export function WrittenPane({ files, shown, onShow, children }: WrittenPaneProps
         tabs={[
           { key: "markdown", label: "Markdown" },
           { key: "preview", label: "Preview" },
-          { key: "comments", label: "Comments", ...(view == null ? {} : { count: countOf(view) }) },
+          { key: "comments", label: "Comments", ...(view === undefined ? {} : { count: countOf(view) }) },
         ]}
         selected={shown}
         onSelect={show}
@@ -87,16 +87,16 @@ export function WrittenPane({ files, shown, onShow, children }: WrittenPaneProps
       >
         {failure !== null && view === undefined ? <Note tone="error">{readFailureMessage(failure, "page")}</Note> : null}
         {failure === null && view === undefined ? <Note>Loading…</Note> : null}
-        {view === null ? children : null}
-        {view == null ? null : (
+        {view === undefined ? null : (
           <MenuContext value={opener}>
             <PageFilesContext value={files}>
-              {shown === "markdown" ? <Source markdown={view.body} /> : null}
+              {shown === "markdown" ? view.written ? <Source markdown={view.body} /> : children : null}
               {shown === "preview" ? (
                 <>
+                  {view.written ? null : children}
                   <Questions />
                   <Threads from={0} to={0} />
-                  <WrittenMarkdown markdown={view.body} />
+                  {view.written ? <WrittenMarkdown markdown={view.body} /> : null}
                   <Notes />
                   <Sent />
                 </>

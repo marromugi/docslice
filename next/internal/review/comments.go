@@ -3,6 +3,7 @@ package review
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,16 +55,16 @@ func Questions(doc string) ([]Question, error) {
 	return all, read(beside(doc, "questions"), &all)
 }
 
-// Ask keeps a question of lines of a document, written 4 or 4-6, or 0 for all of it, and returns its number.
+// Ask keeps a question of lines of a document, written 4 or 4-6, or 0 for all of it, and returns its number. Of a page
+// not written, only 0.
 func Ask(doc, lines, text string, options []string) (int, error) {
 	if strings.TrimSpace(text) == "" {
 		return 0, errors.New("質問が空")
 	}
-	data, err := os.ReadFile(doc)
+	_, sources, err := linesOf(doc)
 	if err != nil {
 		return 0, err
 	}
-	sources := document.Sources(strings.ReplaceAll(string(data), "\r\n", "\n"))
 	first, last, ranged := strings.Cut(lines, "-")
 	if !ranged {
 		last = first
@@ -97,6 +98,18 @@ func marksOf(sources [][]string, from, to int) []string {
 	return marks
 }
 
+// linesOf reads a page's document and the marks of each of its lines: none, and no text, when it was not written.
+func linesOf(doc string) ([]byte, [][]string, error) {
+	data, err := os.ReadFile(doc)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return data, document.Sources(strings.ReplaceAll(string(data), "\r\n", "\n")), nil
+}
+
 func beside(doc, what string) string {
 	return strings.TrimSuffix(doc, filepath.Ext(doc)) + "." + what + ".json"
 }
@@ -116,9 +129,9 @@ func Comments(doc string) ([]Comment, error) {
 
 // Take puts what a person has written so far in place of what they had not sent. mark is the Mark of the document they
 // had before them: a new comment on a document rewritten since is refused, for its lines name something else there.
-// One kept before stays as it is.
+// One kept before stays as it is. A page not written takes comments of the whole of it.
 func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
-	data, err := os.ReadFile(doc)
+	data, sources, err := linesOf(doc)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +154,6 @@ func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 	for _, m := range all {
 		last = max(last, m.ID)
 	}
-	sources := document.Sources(strings.ReplaceAll(string(data), "\r\n", "\n"))
 	for _, m := range drafts {
 		if strings.TrimSpace(m.Said) == "" {
 			continue
@@ -150,7 +162,7 @@ func Take(doc, mark string, drafts []Comment) ([]Comment, error) {
 		if again {
 			before.Said = m.Said
 			m = before
-		} else if markOf(data) != mark && m.From > 0 {
+		} else if data != nil && markOf(data) != mark && m.From > 0 {
 			return nil, ErrRewritten
 		} else if m.From < 0 || m.To < m.From || m.To > len(sources) {
 			return nil, fmt.Errorf("%w: %d-%d", ErrNoLine, m.From, m.To)
@@ -232,13 +244,34 @@ func (w Work) Unanswered() (said string, count int, err error) {
 			if err != nil {
 				return "", 0, err
 			}
-			out, n = out+told(doc, now, all, asked), n+len(now)
+			where, err := w.unwritten(p)
+			if err != nil {
+				return "", 0, err
+			}
+			out, n = out+told(doc+where, now, all, asked), n+len(now)
 		}
 	}
 	if n == 0 {
 		return "# 返事をしていないコメントは無い\n", 0, nil
 	}
 	return fmt.Sprintf("# コメント %d 件\n%s", n, out), n, nil
+}
+
+// unwritten says what stands in place of a page's document when it has none, and nothing when it has one.
+func (w Work) unwritten(p Page) (string, error) {
+	for _, at := range []struct{ path, said string }{{w.Document(p.N), ""}, {w.Left(p.N), "（文書なし: 外したページ）"}} {
+		_, err := os.Stat(at.path)
+		if err == nil {
+			return at.said, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+	}
+	if p.Hidden {
+		return "（文書なし: 資料で隠してあるページ）", nil
+	}
+	return "（文書なし: まだ書かれていない）", nil
 }
 
 // Answer keeps what was done about a comment, for the person who wrote it. An answer somebody replied to since stays as

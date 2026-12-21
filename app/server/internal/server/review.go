@@ -141,19 +141,19 @@ func standing(doc store.Document) ([]pageItem, progress, error) {
 				return nil, p, err
 			}
 			item.Title = titleOf(string(text))
-			said, err := review.Comments(work.Document(page.N))
-			if err != nil {
-				return nil, p, err
-			}
-			asked, err := review.Questions(work.Document(page.N))
-			if err != nil {
-				return nil, p, err
-			}
 			p.Written++
-			p.Waiting += count(said, func(c review.Comment) bool { return c.Sent && c.Result == "" })
-			item.Drafts = count(said, func(c review.Comment) bool { return !c.Sent })
-			item.Questions = open(said, asked)
 		}
+		said, err := review.Comments(work.Document(page.N))
+		if err != nil {
+			return nil, p, err
+		}
+		asked, err := review.Questions(work.Document(page.N))
+		if err != nil {
+			return nil, p, err
+		}
+		p.Waiting += count(said, func(c review.Comment) bool { return c.Sent && c.Result == "" })
+		item.Drafts = count(said, func(c review.Comment) bool { return !c.Sent })
+		item.Questions = open(said, asked)
 		p.Drafts += item.Drafts
 		p.Questions += item.Questions
 		out = append(out, item)
@@ -227,53 +227,49 @@ func documentProgress(w http.ResponseWriter, r *http.Request, from Documents) {
 	writeJSON(w, http.StatusOK, p, "a document's progress")
 }
 
-// pageNamed finds the document and the page the request names, and whether its document is written. On false it has
-// answered the request.
-func pageNamed(w http.ResponseWriter, r *http.Request, from Documents) (doc store.Document, n int, written, ok bool) {
+// pageNamed finds the document and the page the request names, whose document, if written, lies in WORK. On false it
+// has answered the request.
+func pageNamed(w http.ResponseWriter, r *http.Request, from Documents) (doc store.Document, n int, ok bool) {
 	doc, ok = documentNamed(w, r, from)
 	if !ok {
-		return doc, 0, false, false
+		return doc, 0, false
 	}
 	n, err := strconv.Atoi(r.PathValue("n"))
 	pages, perr := review.Work(doc.Work).Pages()
 	if perr != nil {
 		unread(w, doc, perr)
-		return doc, 0, false, false
+		return doc, 0, false
 	}
 	if err != nil || n < 1 || n > len(pages) {
 		http.Error(w, "there is no such page", http.StatusNotFound)
-		return doc, 0, false, false
+		return doc, 0, false
 	}
 	root, err := os.OpenRoot(doc.Work)
 	if err == nil {
 		defer root.Close()
-		written, err = held(root, n, "document.md")
+		_, err = held(root, n, "document.md")
 	}
 	if err != nil {
 		unread(w, doc, err)
-		return doc, 0, false, false
+		return doc, 0, false
 	}
-	return doc, n, written, true
+	return doc, n, true
 }
 
-// onePage answers with what was written of a page and what was said of that, null before anything was written.
+// onePage answers with what was written of a page, if anything, and what was said of it.
 func onePage(w http.ResponseWriter, r *http.Request, from Documents) {
-	doc, n, written, ok := pageNamed(w, r, from)
+	doc, n, ok := pageNamed(w, r, from)
 	if !ok {
 		return
 	}
-	out := struct {
-		View *review.View `json:"view"`
-	}{}
-	if written {
-		v, err := review.Work(doc.Work).View(n)
-		if err != nil {
-			unread(w, doc, err)
-			return
-		}
-		out.View = &v
+	v, err := review.Work(doc.Work).View(n)
+	if err != nil {
+		unread(w, doc, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, out, "a page")
+	writeJSON(w, http.StatusOK, struct {
+		View review.View `json:"view"`
+	}{v}, "a page")
 }
 
 // maxComments is the largest list of comments taken, in bytes.
@@ -290,12 +286,8 @@ func putComments(w http.ResponseWriter, r *http.Request, from Documents) {
 		http.Error(w, "send the comments as JSON of at most 4 MiB", http.StatusBadRequest)
 		return
 	}
-	doc, n, written, ok := pageNamed(w, r, from)
+	doc, n, ok := pageNamed(w, r, from)
 	if !ok {
-		return
-	}
-	if !written {
-		http.Error(w, "nothing is written of this page yet", http.StatusConflict)
 		return
 	}
 	saying.Lock()
@@ -363,7 +355,7 @@ var fileKinds = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg
 
 // pageFile answers with a file of the page's folder: the one at {path}, or the page's picture.
 func pageFile(w http.ResponseWriter, r *http.Request, from Documents) {
-	doc, n, _, ok := pageNamed(w, r, from)
+	doc, n, ok := pageNamed(w, r, from)
 	if !ok {
 		return
 	}

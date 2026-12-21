@@ -6,8 +6,8 @@ import type { NotWrittenProps } from "./type";
 /** What to do about a document, or a page of it, that is not written yet. */
 export function NotWritten({ document, progress, left }: NotWrittenProps) {
   if (document.file === "") return <Note>The app has no copy of this file. Add it again from the list.</Note>;
-  if (left === "blank") return <Note>Claude found nothing on this page to write, so it is left out of the document. To have it written anyway, ask for it in Claude Code by its number.</Note>;
-  if (left === "hidden") return <Note>This page is hidden in the file, so it is left out of the document. To have it written too, ask for it in Claude Code by its name or number.</Note>;
+  if (left === "blank") return <Note>Claude found nothing on this page to write, so it is left out of the document. To have it written anyway, comment on the page and send it.</Note>;
+  if (left === "hidden") return <Note>This page is hidden in the file, so it is left out of the document. To have it written too, comment on the page and send it.</Note>;
   if (progress.handed && progress.state !== "older") {
     return (
       <Note>
