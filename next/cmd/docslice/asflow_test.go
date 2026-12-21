@@ -23,7 +23,7 @@ func TestANameInASequenceIsHeldAgainstItsShape(t *testing.T) {
 		return "<!-- from: p1 -->\n```mermaid\nsequenceDiagram\n  participant p1s1 as 印影審査\n  participant p1s2 as " + name + "\n  p1s1->>p1s2: No\n```\n"
 	}
 	for name, copied := range map[string]int{"受理": 0, "受付": 2} {
-		if r := judge(doc(name), doc(name), slide(), []int{1}, []int{1}); len(r.places)+len(r.lines) != 0 || len(r.copied) != copied {
+		if r := judge(doc(name), doc(name), slide(), []int{1}, []int{1}, nil); len(r.places)+len(r.lines) != 0 || len(r.copied) != copied {
 			t.Errorf("%s: places %v, lines %v, copied %v", name, r.places, r.lines, r.copied)
 		}
 	}

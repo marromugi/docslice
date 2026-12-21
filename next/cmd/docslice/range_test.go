@@ -71,7 +71,7 @@ func TestLinesOfARange(t *testing.T) {
 // The first row of a table read from a picture is read from it too.
 func TestATableReadFromAPicture(t *testing.T) {
 	v := newView(&model.Page{Number: 1, Width: 960, Height: 540, Shapes: []model.Shape{{Kind: model.KindPicture, Box: model.Box{X: 0, Y: 0, W: 900, H: 500}}}})
-	r := judge("<!-- read-from-picture: p1 -->\n| 職員数 | 出勤 |\n|---|---|\n| 業務 | 休止 |\n", "", book{1, func(int) *model.Page { return v.page }}, []int{1}, []int{1})
+	r := judge("<!-- read-from-picture: p1 -->\n| 職員数 | 出勤 |\n|---|---|\n| 業務 | 休止 |\n", "", book{1, func(int) *model.Page { return v.page }}, []int{1}, []int{1}, nil)
 	if len(r.places) > 0 || len(r.copied) > 0 || len(r.pictures) != 4 {
 		t.Errorf("places %q, copied %q, pictures %q", r.places, r.copied, r.pictures)
 	}

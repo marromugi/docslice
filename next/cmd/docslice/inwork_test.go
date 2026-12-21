@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +139,45 @@ func TestWhereAWorkFolderIsAndWhatIsLeftAlone(t *testing.T) {
 	}
 	if s := parse([]string{"--filled", file}); !slices.Contains(s.reads(), file) {
 		t.Errorf("a filled sheet is not mounted: %v", s.reads())
+	}
+}
+
+func TestTheCommentsSentAreReadFromTheWorkFolder(t *testing.T) {
+	work := review.Work(t.TempDir())
+	file := filepath.Join(t.TempDir(), "book.xlsx")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := work.KeepSource(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := work.Keep([]review.Page{{N: 1}, {N: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{1, 2} {
+		if err := os.MkdirAll(work.Dir(n), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(work.Document(n), []byte("# 題 <!-- from: p1 -->\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := review.Take(work.Document(2), "", []review.Comment{{Said: "見出しを付けて"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := work.Send(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := review.Take(work.Document(2), "", []review.Comment{{Said: "まだ送っていない"}}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"p2 comment 1": true}
+	for _, doc := range []string{work.Document(1), work.Whole(), filepath.Join(work.Dir(2), "work", "try.md")} {
+		if got := sentIn(doc); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", doc, got)
+		}
+	}
+	if got := sentIn(filepath.Join(t.TempDir(), "p2", "document.md")); len(got) != 0 {
+		t.Errorf("outside a work folder: %v", got)
 	}
 }

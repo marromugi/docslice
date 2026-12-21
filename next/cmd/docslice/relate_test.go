@@ -191,7 +191,7 @@ func TestEachChartNamesItsOwnBoxes(t *testing.T) {
 	first := "```mermaid\nflowchart TD\n  p1s1[入力] --> p1s2[記録]\n```\n"
 	for second, want := range map[string]int{"p1s1 --> p1s2[記録]": 1, "p1s1[入力] --> p1s2[記録]": 0} {
 		doc := first + "```mermaid\nflowchart TD\n  " + second + "\n```\n"
-		r := judge(doc, doc, b, []int{1}, []int{1})
+		r := judge(doc, doc, b, []int{1}, []int{1}, nil)
 		if len(r.places) != want {
 			t.Errorf("%s: %q", second, r.places)
 		}
