@@ -26,7 +26,8 @@ type joiner struct {
 	taken  map[string]string // the file each of those names holds
 }
 
-// joinPages joins the documents of a work folder's pages, in the file's order, and returns where the whole is. It joins
+// joinPages joins the documents of a work folder's pages, in the file's order, and returns where the whole is. A page
+// with no document is not skipped: a hidden comment stands in its place and says what the folder records of it. It joins
 // nothing while a comment sent has no answer: the whole is written only once every comment is settled.
 func joinPages(w review.Work) (string, error) {
 	pages, err := w.Pages()
@@ -40,24 +41,72 @@ func joinPages(w review.Work) (string, error) {
 	if n > 0 {
 		return "", fmt.Errorf("返事をしていないコメントが %d 件あるので、つながない。どれにも docslice answer で返事を残してから、もう一度つなぐ\n\n%s", n, said)
 	}
-	var docs []string
+	var parts []part
+	written := 0
 	for _, p := range pages {
 		if _, err := os.Stat(w.Document(p.N)); err == nil {
-			docs = append(docs, w.Document(p.N))
+			parts = append(parts, part{doc: w.Document(p.N)})
+			written++
+			continue
+		} else if !os.IsNotExist(err) {
+			return "", err
 		}
+		mark, err := unwritten(w, p)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, part{mark: mark})
 	}
-	if len(docs) == 0 {
+	if written == 0 {
 		return "", fmt.Errorf("%s に、ページの文書が無い", w)
 	}
-	return w.Whole(), join(w.Whole(), docs)
+	return w.Whole(), join(w.Whole(), parts)
+}
+
+// part is one page of the whole: its document, or the mark standing where a page has none.
+type part struct {
+	doc  string
+	mark string
+}
+
+// unwritten is the hidden comment for a page with no document: what the work folder records of it, and nothing more.
+func unwritten(w review.Work, p review.Page) (string, error) {
+	at := fmt.Sprintf("p%d", p.N)
+	if p.Name != "" {
+		at += " 「" + p.Name + "」"
+	}
+	why, err := absence(w, p)
+	if err != nil {
+		return "", err
+	}
+	if why != "" {
+		why = "（" + why + "）"
+	}
+	return "<!-- " + at + ": 文書なし" + why + " -->", nil
+}
+
+// absence is why a page has no document, as the work folder records it: "" when it records nothing.
+func absence(w review.Work, p review.Page) (string, error) {
+	if _, err := os.Stat(w.Left(p.N)); err == nil {
+		return "書くことが無いとして外した", nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	if p.Hidden {
+		return "非表示", nil
+	}
+	return "", nil
 }
 
 // join puts documents one after another. Notes are numbered anew through all of them, and a file whose name another has
 // taken gets one of its own.
-func join(out string, docs []string) error {
+func join(out string, parts []part) error {
 	j := joiner{dir: filepath.Dir(out), copied: map[string]string{}, taken: map[string]string{}}
-	for _, d := range docs {
-		a, err := filepath.Abs(d)
+	for _, p := range parts {
+		if p.doc == "" {
+			continue
+		}
+		a, err := filepath.Abs(p.doc)
 		if err != nil {
 			return err
 		}
@@ -65,26 +114,30 @@ func join(out string, docs []string) error {
 			return fmt.Errorf("%s は、つなぐ文書の 1 つになっている。-o は別の場所にする", out)
 		}
 	}
-	var parts []string
-	for i, d := range docs {
-		data, err := os.ReadFile(d)
+	var texts []string
+	for i, p := range parts {
+		if p.doc == "" {
+			texts = append(texts, p.mark)
+			continue
+		}
+		data, err := os.ReadFile(p.doc)
 		if err != nil {
 			return err
 		}
 		text := strings.TrimSpace(strings.ReplaceAll(string(data), "\r\n", "\n"))
 		if text == "" {
-			return fmt.Errorf("%s は空", d)
+			return fmt.Errorf("%s は空", p.doc)
 		}
-		text, err = j.files(j.renumbered(text), filepath.Dir(d), i+1)
+		text, err = j.files(j.renumbered(text), filepath.Dir(p.doc), i+1)
 		if err != nil {
 			return err
 		}
-		parts = append(parts, text)
+		texts = append(texts, text)
 	}
 	if err := os.MkdirAll(j.dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(out, []byte(strings.Join(parts, "\n\n")+"\n"), 0o644)
+	return os.WriteFile(out, []byte(strings.Join(texts, "\n\n")+"\n"), 0o644)
 }
 
 // renumbered gives the notes of one document the numbers after those of the documents before it.

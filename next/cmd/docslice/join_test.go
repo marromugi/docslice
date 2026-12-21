@@ -29,7 +29,7 @@ func TestPagesAreJoinedWithTheirNotesAndFiles(t *testing.T) {
 	one := put("p1/document.md", "# 一\n\n受付[^2] と 検品[^1]\n\n![a](images/a.png) ![l](images/logo.png)\n\n[^1]: 外部\n[^2]: 窓口\n")
 	two := put("p2/document.md", "# 二\n\n```mermaid\nflowchart TD\n  p2s1[\"受付[^1]\"]\n```\n\n![a](images/a.png) ![l](images/logo.png) [様式](form.html)\n\n[^1]: 二階\n")
 	out := filepath.Join(dir, "all", "document.md")
-	if err := join(out, []string{one, two}); err != nil {
+	if err := join(out, []part{{doc: one}, {doc: two}}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -48,7 +48,7 @@ func TestPagesAreJoinedWithTheirNotesAndFiles(t *testing.T) {
 	if read("images/a.png") != "one" || read("images/2_a.png") != "two" || read("form.html") != `<img src="images/2_a.png"><a href="https://example.com/x">x</a>` {
 		t.Errorf("files are mixed up: %s", read("form.html"))
 	}
-	if err := join(one, []string{one, two}); err == nil {
+	if err := join(one, []part{{doc: one}, {doc: two}}); err == nil {
 		t.Error("a page's own document is written over")
 	}
 }
@@ -78,5 +78,33 @@ func TestJoinWaitsForEveryCommentToBeAnswered(t *testing.T) {
 	}
 	if _, err := joinPages(work); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A page with no document keeps its place in the whole, as a hidden comment that says only what the folder records.
+func TestPagesWithNoDocumentAreMarkedWhereTheyStood(t *testing.T) {
+	work := review.Work(t.TempDir())
+	if err := work.Keep([]review.Page{{N: 1, Name: "表紙"}, {N: 2, Name: "メモ"}, {N: 3, Name: "裏", Hidden: true}, {N: 4, Name: "集計"}, {N: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work.Document(1), "# 表紙\n")
+	if err := work.Leave(2); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work.Document(5), "# 終わり\n")
+	if _, err := joinPages(work); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(work.Whole())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# 表紙\n\n" +
+		"<!-- p2 「メモ」: 文書なし（書くことが無いとして外した） -->\n\n" +
+		"<!-- p3 「裏」: 文書なし（非表示） -->\n\n" +
+		"<!-- p4 「集計」: 文書なし -->\n\n" +
+		"# 終わり\n"
+	if string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

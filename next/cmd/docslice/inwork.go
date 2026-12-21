@@ -58,6 +58,11 @@ func complete(name string, s *said) error {
 		if page != "" && s.values["--pages"] == "" && isPageDocument(work, page, doc) {
 			s.values["--pages"] = page
 		}
+	case name == "pack" && len(s.places) > 0:
+		s.also = append(s.also, review.Work(s.places[0]).SourceRecord())
+		if file, err := review.Work(s.places[0]).Source(); err == nil && file != "" && s.flags["--source"] {
+			s.also = append(s.also, file)
+		}
 	case name == "render" && len(s.places) > 0 && s.values["-o"] == "":
 		work, page, file, err := placeOf(s.places[0])
 		if err != nil || file == "" || page == "" {

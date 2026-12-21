@@ -217,6 +217,7 @@ docslice check [FILE] DOC.md                  # 文書と資料の違い。WORK 
 docslice format DOC.md                        # 表を切ってしまう、表の途中の何も無い行を消す
 docslice render DOC.md [-o DIR]               # 文書と、その中の Mermaid の図を絵にする。WORK/pN の下の文書は -o が無ければ WORK/pN/render へ
 docslice join WORK                            # ページの文書を 1 つにつなぐ（返事の無いコメントが残っていれば、つながない）
+docslice pack WORK -o OUT.zip [--pictures] [--source]  # 渡すものだけをまとめる。.zip で終わらなければフォルダ
 docslice leave WORK PAGE                      # 書くことの無いページを、文書から外したと残す。画面はそれを待たない
 docslice ask DOC.md LINES QUESTION            # 人に聞く
 docslice comments WORK [--wait]               # 人が書いたことのうち、返事をしていないもの
@@ -234,12 +235,14 @@ docslice guide deciding|writing               # 形の決め方と書き方の�
 
 | ファイル | 中身 |
 |---|---|
-| `document.md` | 全部のページをつないだ文書 |
+| `document.md` | 全部のページをつないだ文書。文書の無いページは、その位置に表示に出ないコメントで残る（`<!-- p3 「集計」: 文書なし（非表示） -->`） |
 | `pN/document.md` | ページ（シート）ごとの文書 |
 | `images/`、`pN/images/` | 文書に置いた画像 |
 | `pN/page.png`、`pages.json` | 元のページの絵と、ページの一覧 |
 | `source.json` | 元の資料の場所 |
 | `pN/document.comments.json`、`.answers.json`、`.questions.json` | コメント、その返事、エージェントからの質問 |
+
+人に渡す時は `docslice pack` でまとめる。入るのは `document.md`、そこから示す画像や HTML、`about.md`（元の資料の名前・大きさ・SHA-256、まとめた日時、ページごとに文書があるか、無ければ記録にある理由）と、同じ中身の `docslice.json`。`--pictures` で元のページの絵（`pages/pN.png`）を、`--source` で元の資料（`source/`）を足す。作業用のファイルとコメントのやりとりは入れない。返事の無いコメントがある時と、つないだ後にページの文書が変わった時は、まとめずに止まる。
 
 文書には、どこから取った言葉かが、表示に出ないコメントで付く（`<!-- from: p1 B3:F4 -->`）。`check` はこれを使って資料と比べ、画面はこれを使って元の絵の場所を示す。
 
