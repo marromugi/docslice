@@ -179,11 +179,11 @@ claude plugin update docslice@docslice
 | スキル `docslice:slice` | 資料を文書にし、コメントに応えて直す。`/docslice:slice FILE` と打った時だけ動く（Claude が自分から始めることはない） |
 | スキル `docslice:pack` | 直し終わった文書を、人に渡す 1 つの zip にまとめる。`/docslice:pack` と打つか、まとめたいと言う |
 | スキル `docslice:ui` | 画面を起動して、開く URL を渡す。`/docslice:ui` と打つか、画面を開きたいと言う。Claude Code を閉じると止まる |
-| サブエージェント `docslice:lead` | 1 ページの指示役。絵と記録を見て、どこを何の形にするかを決める |
-| サブエージェント `docslice:worker` | 作業役。指示役に言われたとおりに書く |
-| サブエージェント `docslice:reviewer` | 見直し役。書いた経緯を知らないまま、文書を資料と見比べて直す |
+| サブエージェント `docslice:writer` | 1 ページの書き手。絵と記録を見て、どこを何の形にするかを決め、自分で書く |
+| サブエージェント `docslice:reviewer` | 見直し役。書いた経緯を知らないまま、文書を資料と見比べ、直す所を作業役に直させる |
+| サブエージェント `docslice:worker` | 作業役。見直し役に言われたとおりに直す |
 
-サブエージェントは、どれも安いモデル（Haiku）で動く。手引きは `docslice guide deciding` と `docslice guide writing` で出るので、CLI を自分のエージェントから使う時も、そのまま使える。
+サブエージェントは、どれも安いモデル（Haiku）で動く。手引きは、それぞれのエージェントの定義の終わりに入れてある。同じものが `docslice guide deciding` と `docslice guide writing` で出るので、CLI を自分のエージェントから使う時も、そのまま使える。
 
 ### 毎回守らせたい決まり
 
