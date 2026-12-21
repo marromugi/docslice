@@ -13,7 +13,8 @@ let held: { mark: string; body: string; comments: Comment[]; questions: Question
 let sent: { url: string; body: unknown }[];
 
 function view() {
-  return { mark: held.mark, body: held.body, notes: [{ line: 7, text: "原本" }], spots: [[], [], [spot], [], [], [], []], places: { p1s1: spot }, comments: held.comments, questions: held.questions };
+  if (!held.written) return { written: false, mark: "", body: "", notes: [], spots: [], places: {}, comments: held.comments, questions: held.questions };
+  return { written: true, mark: held.mark, body: held.body, notes: [{ line: 7, text: "原本" }], spots: [[], [], [spot], [], [], [], []], places: { p1s1: spot }, comments: held.comments, questions: held.questions };
 }
 
 function answer(url: string, init: RequestInit): Response {
@@ -22,7 +23,7 @@ function answer(url: string, init: RequestInit): Response {
   const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length, handed: held.handed };
   const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, createdAt: "2026-12-11T08:00:00Z" };
   if (init.method === undefined) {
-    if (url === "api/documents/7/pages/1") return Response.json({ view: held.written ? view() : null });
+    if (url === "api/documents/7/pages/1") return Response.json({ view: view() });
     return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: held.hidden, left: held.left, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
   }
   const said: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
@@ -78,6 +79,13 @@ it("shows the page's document beside its picture, with its footnotes", async () 
   expect(screen.getByText("原本")).toBeDefined();
   expect(screen.getByText("[1]", { selector: "sup" }).title).toBe("原本");
   expect(screen.getByRole("img", { name: "Page 1 of the file" }).getAttribute("src")).toBe("api/documents/7/pages/1/picture");
+  expect(screen.queryByText(/isn't written yet/)).toBeNull();
+});
+
+it("takes no comment before the page is read", async () => {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => (url === "api/documents/7/pages/1" ? new Promise(() => undefined) : Promise.resolve().then(() => answer(url, init))));
+  await show();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Comment on the page" }).disabled).toBe(true);
 });
 
 it("says in the header what the document's pane is doing", async () => {
@@ -262,6 +270,16 @@ it("sets a page Claude left out apart, and says why it is not written", async ()
   expect(within(await screen.findByRole("region", { name: "Left out" })).getByRole("link").textContent).toContain("Nothing on it to write");
   expect(await screen.findByText(/found nothing on this page to write/)).toBeDefined();
   expect(screen.queryByText("/docslice:slice /d/book.xlsx /d/work")).toBeNull();
+});
+
+it("takes a comment on a page that is not written, and sends it", async () => {
+  held = { ...held, left: true, written: false };
+  await show();
+  expect(await screen.findByText(/comment on the page and send it/)).toBeDefined();
+  await comment("Comment on the page", "これも書いて");
+  expect(await screen.findByText("これも書いて", { selector: "p" })).toBeDefined();
+  expect(sent[0]).toMatchObject({ url: "api/documents/7/pages/1/comments", body: { mark: "", comments: [{ id: 0, from: 0, to: 0, said: "これも書いて" }] } });
+  expect(await screen.findByRole("button", { name: "Send feedback (1)" }, { timeout: 3000 })).toBeDefined();
 });
 
 it("lists a hidden page that was written with the others", async () => {

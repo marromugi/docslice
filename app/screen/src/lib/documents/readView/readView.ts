@@ -42,13 +42,12 @@ function parseNote(item: unknown): View["notes"][number] | undefined {
   return isRecord(item) && isWholeNumber(item.line, 1) && typeof item.text === "string" ? { line: item.line, text: item.text } : undefined;
 }
 
-/** Turns the body of GET api/documents/{id}/pages/{n} into what was written of the page, null before anything was, or
- * undefined when it isn't that shape. */
-export function parseView(body: unknown): View | null | undefined {
+/** Turns the body of GET api/documents/{id}/pages/{n} into what was written of the page and said of it, or undefined
+ * when it isn't that shape. */
+export function parseView(body: unknown): View | undefined {
   if (!isRecord(body)) return undefined;
   const { view } = body;
-  if (view === null) return null;
-  if (!isRecord(view) || typeof view.mark !== "string" || typeof view.body !== "string" || !isRecord(view.places)) return undefined;
+  if (!isRecord(view) || typeof view.written !== "boolean" || typeof view.mark !== "string" || typeof view.body !== "string" || !isRecord(view.places)) return undefined;
   const notes = parseList(view.notes, parseNote);
   const spots = parseList(view.spots, (line) => parseList(line, parseSpot));
   const comments = parseList(view.comments, parseComment);
@@ -60,10 +59,10 @@ export function parseView(body: unknown): View | null | undefined {
     places.set(mark, spot);
   }
   if (notes === undefined || spots === undefined || comments === undefined || questions === undefined) return undefined;
-  return { mark: view.mark, body: view.body, notes, spots, places, comments, questions };
+  return { written: view.written, mark: view.mark, body: view.body, notes, spots, places, comments, questions };
 }
 
-/** Reads what was written of page n of the document with id. */
-export function readView(id: number, n: number, signal: AbortSignal): Promise<Read<View | null>> {
+/** Reads what was written of page n of the document with id, and what was said of it. */
+export function readView(id: number, n: number, signal: AbortSignal): Promise<Read<View>> {
   return getJson(`api/documents/${String(id)}/pages/${String(n)}`, signal, parseView);
 }

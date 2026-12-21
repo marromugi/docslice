@@ -37,7 +37,10 @@ export type Question = { id: number; from: number; to: number; marks: string[]; 
 
 /** A page's document, and what was said of it. */
 export type View = {
-  /** Tells this document from one written since. */
+  /** Whether the page has a document. A page without one has comments and questions of the whole of it, and nothing
+   * else. */
+  written: boolean;
+  /** Tells this document from one written since; empty without one. */
   mark: string;
   /** The document with its footnotes taken out, each line staying where it is. */
   body: string;

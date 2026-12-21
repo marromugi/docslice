@@ -19,8 +19,8 @@ export type Writing = {
 export type Light = { spots: Spot[]; bring: boolean };
 
 export type Review = {
-  /** What was written of the page; null before anything is, undefined until it is read. */
-  view: View | null | undefined;
+  /** What was written of the page and said of it; undefined until it is read. */
+  view: View | undefined;
   failure: ReadFailure | null;
   writing: Writing | null;
   saving: boolean;
