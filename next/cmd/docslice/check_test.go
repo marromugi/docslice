@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -156,6 +157,10 @@ func TestWordsAPersonAskedForAreToldOfNotFailed(t *testing.T) {
 		{"two parts a comment asked for, then one it did not", "# 概要 <!-- from: p1 comment 2 -->\n\n# 補足 <!-- from: p1 comment 2 -->\n\n審査のあと <!-- from: p1s2 -->\n", 0, 1, 2},
 		{"one comment not sent, named twice", "# 概要 <!-- from: p1 comment 3 -->\n\n# 補足 <!-- from: p1 comment 3 -->\n", 1, 2, 0},
 		{"two comments not sent, and a shape not there", "# 概要 <!-- from: p1 comment 3, comment 4, s9 -->\n", 3, 1, 0},
+		{"a box of a chart renamed as a comment asked", "<!-- from: p1, comment 2 -->\n```mermaid\nflowchart LR\n  p1s2[\"受付\"]\n```\n", 0, 0, 2},
+		{"a box with no text named as a comment asked", "<!-- from: p1, comment 2 -->\n```mermaid\nflowchart LR\n  p1s5[\"終わり\"]\n```\n", 0, 0, 1},
+		{"a box renamed, with the comment on the words after the chart", "<!-- from: p1 -->\n```mermaid\nflowchart LR\n  p1s2[\"受付\"]\n```\n<!-- from: p1 comment 2 -->\n# 補足\n", 0, 2, 1},
+		{"a box renamed, with the comment on the words before the chart", "# 補足 <!-- from: p1 comment 2 -->\n<!-- from: p1 -->\n```mermaid\nflowchart LR\n  p1s2[\"受付\"]\n```\n", 0, 2, 1},
 	} {
 		r := judge(c.doc, c.doc, slide(), []int{1}, []int{1}, sent)
 		got := [3]int{len(r.places), len(r.copied), len(r.asked)}
@@ -169,5 +174,14 @@ func TestOnlyAWholeMarkNamesAComment(t *testing.T) {
 	r := judge("# 概要 <!-- from: xp1 comment 2 -->\n", "", slide(), []int{1}, []int{1}, map[string]bool{"xp1 comment 2": true})
 	if len(r.places) != 1 || !strings.HasPrefix(r.places[0], "読めない書き方") {
 		t.Errorf("places %q", r.places)
+	}
+}
+
+func TestARenamedBoxNamesEachCommentOnce(t *testing.T) {
+	doc := "<!-- from: p1, comment 2, comment 3 -->\n```mermaid\nflowchart LR\n  p1s2[\"受付\"] --> p1s3[\"返却\"]\n```\n"
+	r := judge(doc, doc, slide(), []int{1}, []int{1}, map[string]bool{"p1 comment 2": true, "p1 comment 3": true})
+	want := "図の p1s2「受付」 → その図形の文字は「受理」（p1 comment 2, p1 comment 3）"
+	if !slices.Contains(r.asked, want) || len(r.copied) > 0 {
+		t.Errorf("asked %q, copied %q", r.asked, r.copied)
 	}
 }

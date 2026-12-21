@@ -294,7 +294,7 @@ func judge(text, plain string, b book, pages, asked []int, sent map[string]bool)
 		r.copied = append(r.copied, fmt.Sprintf("%s → 「%s」が%s", at, strings.Join(away, "」「"), why))
 	}
 	if plain != "" {
-		r.chart(barred(plain), b, pages)
+		r.chart(barred(plain), b, pages, sent)
 	}
 	for _, n := range asked {
 		none, fewer := unused(newView(b.page(n)), parts, b)
@@ -304,7 +304,9 @@ func judge(text, plain string, b book, pages, asked []int, sent map[string]bool)
 }
 
 // chart holds the numbered boxes and lines of the document's charts against the shapes and the lines the file ties at both ends.
-func (r *report) chart(text string, b book, pages []int) {
+// A box of a chart marked with a comment sent may be named as the comment asked.
+func (r *report) chart(text string, b book, pages []int, sent map[string]bool) {
+	parts := passagesOf(text)
 	joined := map[[2]string]bool{}
 	key := func(id string) string { // the number inspect gives the shape
 		v, k, err := b.place(id)
@@ -318,7 +320,17 @@ func (r *report) chart(text string, b book, pages []int) {
 	}
 	charted := map[int]bool{}
 	boxes := map[string]bool{} // the shapes the charts hold
-	for _, m := range mermaid.FindAllStringSubmatch(text, -1) {
+	for _, at := range mermaid.FindAllStringSubmatchIndex(text, -1) {
+		m := []string{text[at[0]:at[1]], text[at[2]:at[3]]}
+		first, last := strings.Count(text[:at[0]], "\n")+1, strings.Count(text[:at[1]], "\n")+1
+		var by []string
+		for _, p := range parts {
+			for _, mark := range p.marks {
+				if p.line > first && p.line < last && sent[mark] && !slices.Contains(by, mark) {
+					by = append(by, mark)
+				}
+			}
+		}
 		named := map[string]bool{} // each chart is drawn alone: a name given in one does not show in the next
 		for _, l := range labelled.FindAllStringSubmatch(m[1], -1) {
 			id := l[1]
@@ -338,7 +350,12 @@ func (r *report) chart(text string, b book, pages []int) {
 				}
 			}
 			if len(own) > 0 && !same && !b.worn(id, string(says.runes)) {
-				r.copied = append(r.copied, fmt.Sprintf("図の %s「%s」 → その図形の文字は「%s」", id, l[2]+l[3], strings.Join(own, "」「")))
+				said := fmt.Sprintf("図の %s「%s」 → その図形の文字は「%s」", id, l[2]+l[3], strings.Join(own, "」「"))
+				if len(by) > 0 {
+					r.asked = append(r.asked, said+"（"+strings.Join(by, ", ")+"）")
+				} else {
+					r.copied = append(r.copied, said)
+				}
 			}
 		}
 		told := map[string]bool{}
