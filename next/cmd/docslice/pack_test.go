@@ -110,6 +110,9 @@ func TestAPackageHoldsTheDocumentItsFilesAndTheRecord(t *testing.T) {
 	if !strings.Contains(got["book/document.md"], "<!-- p3 「裏」: 文書なし（非表示） -->") {
 		t.Errorf("document.md: %s", got["book/document.md"])
 	}
+	if said, err := unwrittenPages(work); err != nil || strings.Join(said, "\n") != "p2 「メモ」: 文書なし（書くことが無いとして外した）\np3 「裏」: 文書なし（非表示）" {
+		t.Errorf("unwritten pages said %q %v", said, err)
+	}
 }
 
 func jsonEqual(a, b any) bool {
