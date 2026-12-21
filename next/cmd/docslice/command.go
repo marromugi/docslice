@@ -29,6 +29,7 @@ var commands = []command{
 	{"format", "", []string{"DOC.md"}, "", "takes out the empty lines inside the document's tables, which cut them; check does it too", "format WORK/p4/document.md"},
 	{"render", "", []string{"DOC.md"}, "[-o DIR]", "the document, or a part of one, and each of its Mermaid charts as a PNG; without -o, into the render folder of its page", "render WORK/p4/document.md"},
 	{"join", "", []string{"WORK"}, "", "the documents of the pages as one, WORK/document.md, notes numbered anew, with their pictures", "join WORK"},
+	{"pack", "", []string{"WORK"}, "-o OUT[.zip] [--pictures] [--source]", "what is handed on: the joined document, the files it names, and what the folder records of each page; with the pages' looks, and the file itself", "pack WORK -o book.zip"},
 	{"leave", "", []string{"WORK", "PAGE"}, "", "marks a page left out of the document, for nothing on it is to be written", "leave WORK 3"},
 	{"ask", "", []string{"DOC.md", "LINES", "QUESTION"}, "[--option X]...", "ask the person of lines 4 or 4-6 of the document, or of all of it (0)", "ask WORK/document.md 4-6 'QUESTION' --option A --option B"},
 	{"comments", "", []string{"WORK"}, "[--wait]", "what the person said that has no answer yet; with --wait, once there is any", "comments WORK"},

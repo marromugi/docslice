@@ -33,7 +33,7 @@ func parse(argv []string) said {
 		switch a := argv[i]; a {
 		case "-h":
 			s.flags["--help"] = true
-		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden":
+		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden", "--pictures", "--source":
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
 			if i++; i >= len(argv) {
@@ -224,6 +224,14 @@ func main() {
 			fail(err)
 		}
 		fmt.Println(out)
+	case "pack":
+		if s.values["-o"] == "" {
+			fail(c.lacking("-o OUT.zip, or -o OUT for a folder"))
+		}
+		if err := pack(review.Work(s.places[0]), s.values["-o"], s.flags["--pictures"], s.flags["--source"], time.Now()); err != nil {
+			fail(err)
+		}
+		fmt.Println(s.values["-o"])
 	case "leave":
 		n, err := strconv.Atoi(s.places[1])
 		if err != nil {
