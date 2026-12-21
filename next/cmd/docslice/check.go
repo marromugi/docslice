@@ -14,6 +14,7 @@ import (
 
 	"github.com/marromugi/docslice/internal/document"
 	"github.com/marromugi/docslice/internal/model"
+	"github.com/marromugi/docslice/internal/review"
 )
 
 var (
@@ -143,11 +144,29 @@ func (v *view) worn(shape int, says string) bool {
 	return made(says, over, false)
 }
 
+// sentIn are the marks of the comments sent on the pages of the work folder that holds doc; none outside one.
+func sentIn(doc string) map[string]bool {
+	w, _, _, err := placeOf(doc)
+	out := map[string]bool{}
+	if must(w, err) == "" {
+		return out
+	}
+	for _, p := range must(w.Pages()) {
+		for _, c := range must(review.Comments(w.Document(p.N))) {
+			if c.Sent {
+				out[fmt.Sprintf("p%d comment %d", p.N, c.ID)] = true
+			}
+		}
+	}
+	return out
+}
+
 // report is what the file settles (places, copied, lines, unread) and what it does not (the rest).
 type report struct {
 	places, copied, lines, unread []string
 	loose                         []string // closing tags of nothing
 	drawn, left, pictures, signs  []string
+	asked                         []string // words not in the file, of parts marked with a comment that asked for them
 	none, fewer                   []string
 }
 
@@ -192,12 +211,20 @@ func (r report) failed() int {
 }
 
 // judge takes the document, and the same document with its charts as Mermaid reads them; "" when one cannot be read.
-func judge(text, plain string, b book, pages, asked []int) report {
+// sent are the marks of the comments sent, which a part may take words from that the file does not hold.
+func judge(text, plain string, b book, pages, asked []int, sent map[string]bool) report {
 	var r report
 	text = barred(text)
 	seen := map[string]bool{}
 	for _, m := range document.From.FindAllStringSubmatch(text, -1) {
 		for _, mark := range document.Split(m[2]) {
+			if document.Said.MatchString(mark) {
+				if !sent[mark] && !seen[mark] {
+					seen[mark] = true
+					r.places = append(r.places, "送られていないコメント: "+mark)
+				}
+				continue
+			}
 			if _, _, err := b.place(mark); err != nil && !seen[mark] {
 				seen[mark] = true
 				r.places = append(r.places, err.Error())
@@ -242,7 +269,8 @@ func judge(text, plain string, b book, pages, asked []int) report {
 			}
 			near = append(near, known[m]...)
 		}
-		if p.kind == heading {
+		by := slices.DeleteFunc(slices.Clone(p.marks), func(m string) bool { return !sent[m] })
+		if p.kind == heading || len(by) > 0 {
 			near = everywhere
 		}
 		away := foreign(p.text, near)
@@ -251,6 +279,10 @@ func judge(text, plain string, b book, pages, asked []int) report {
 			r.signs = append(r.signs, at)
 		}
 		if away = words; len(away) == 0 {
+			continue
+		}
+		if len(by) > 0 {
+			r.asked = append(r.asked, fmt.Sprintf("%s → 「%s」（%s）", at, strings.Join(away, "」「"), strings.Join(by, ", ")))
 			continue
 		}
 		why := "ファイルに無い"
@@ -476,7 +508,7 @@ func check(file, doc, only string, filled []string) {
 		redrawn = plain(text, charts)
 	}
 	linked, changed := forms(doc, text, b)
-	r := judge(text+linked, redrawn, b, pages, asked)
+	r := judge(text+linked, redrawn, b, pages, asked, sentIn(doc))
 	r.unread = unread
 	r.loose = loose(text)
 	r.places = append(r.places, changed...)
@@ -541,6 +573,7 @@ func check(file, doc, only string, filled []string) {
 	}
 	section("ファイルに両端の記録があって、図にも、両方の番号を付けた行にも無い線（意味のあるものなら足す）", r.left)
 	section("画像から読んだ文字（絵で確かめる）", r.pictures)
+	section("人のコメントで足した、資料に無い言葉（コメントのとおりか確かめる）", r.asked)
 	section("文書にあって、資料の文字には無い記号（丸や塗りを表したものか、絵で確かめる）", r.signs)
 	section("資料の同じ行が、文書では別々の表に書かれている所", splitRows(text, b))
 	section("書き落とし: 資料のその場所の文字が、その場所を示した所に無い（位置と内容。意味のあるものなら足す）", r.none)

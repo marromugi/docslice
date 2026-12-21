@@ -55,7 +55,7 @@ func TestCheckSettlesOnlyWhatTheFileRecords(t *testing.T) {
 		{"a text from nowhere", "受理\n", 1, 0, 0, 0},
 		{"a page that is not there", "<!-- from: p7 -->\n# 審査\n", 1, 0, 0, 0},
 	} {
-		r := judge(c.doc, c.doc, slide(), []int{1}, []int{1})
+		r := judge(c.doc, c.doc, slide(), []int{1}, []int{1}, nil)
 		got := [4]int{len(r.places), len(r.copied), len(r.lines), len(r.drawn)}
 		if want := [4]int{c.places, c.copied, c.lines, c.drawn}; got != want {
 			t.Errorf("%s: got %v, want %v\n%+v", c.name, got, want, r)
@@ -73,7 +73,7 @@ func TestABoxMayWearWhatIsDrawnOverIt(t *testing.T) {
 	b := book{1, func(int) *model.Page { return p }}
 	for says, want := range map[string]bool{"1 審査": true, "審査 1": true, "1<br>審査": true, "審査": true, "2 審査": false, "1 1 審査": false, "1": false, "11 審査": false} {
 		doc := "```mermaid\nflowchart LR\n  p1s1[\"" + says + "\"]\n```\n<!-- from: p1 -->\n"
-		if r := judge(doc, doc, b, []int{1}, []int{1}); (len(r.copied) == 0) != want {
+		if r := judge(doc, doc, b, []int{1}, []int{1}, nil); (len(r.copied) == 0) != want {
 			t.Errorf("%s: %q", says, r.copied)
 		}
 	}
@@ -112,7 +112,7 @@ func TestUnusedNamesThePlaceOfEachText(t *testing.T) {
 		{"<!-- from: p1 -->\n登録印鑑\n\n本人\n", "", "p1「登録印鑑」 資料に 2、文書に 1: A1（図形 p1s1）、F1（図形 p1s2）"},
 		{"<!-- from: p1 -->\n登録印鑑\n\n登録印鑑\n\n本人\n", "", ""},
 	} {
-		r := judge(c.doc, c.doc, b, []int{1}, []int{1})
+		r := judge(c.doc, c.doc, b, []int{1}, []int{1}, nil)
 		if none, fewer := strings.Join(r.none, "|"), strings.Join(r.fewer, "|"); none != c.none || fewer != c.fewer {
 			t.Errorf("%q: got none %q fewer %q, want %q %q", c.doc, none, fewer, c.none, c.fewer)
 		}
@@ -139,5 +139,35 @@ func TestASignIsToldOfAndItsWordsAreHeld(t *testing.T) {
 	}
 	if got := foreign("○血圧", source); len(got) != 2 {
 		t.Errorf("foreign: %q", got)
+	}
+}
+
+func TestWordsAPersonAskedForAreToldOfNotFailed(t *testing.T) {
+	sent := map[string]bool{"p1 comment 2": true}
+	for _, c := range []struct {
+		name, doc             string
+		places, copied, asked int
+	}{
+		{"a heading a comment asked for", "# 審査の流れ <!-- from: p1 comment 2 -->\n", 0, 0, 1},
+		{"a sentence a comment asked for, beside its shapes", "審査のあと受理する。<!-- from: p1s1, comment 2 -->\n", 0, 0, 1},
+		{"words of the file under a comment", "<!-- from: p1 comment 2 -->\n受理\n", 0, 0, 0},
+		{"a comment not sent", "# 審査の流れ <!-- from: p1 comment 3 -->\n", 1, 1, 0},
+		{"words beside a comment's, not marked with it", "<!-- from: p1 comment 2 -->\n受理\n\n審査のあと <!-- from: p1s2 -->\n", 0, 1, 0},
+		{"two parts a comment asked for, then one it did not", "# 概要 <!-- from: p1 comment 2 -->\n\n# 補足 <!-- from: p1 comment 2 -->\n\n審査のあと <!-- from: p1s2 -->\n", 0, 1, 2},
+		{"one comment not sent, named twice", "# 概要 <!-- from: p1 comment 3 -->\n\n# 補足 <!-- from: p1 comment 3 -->\n", 1, 2, 0},
+		{"two comments not sent, and a shape not there", "# 概要 <!-- from: p1 comment 3, comment 4, s9 -->\n", 3, 1, 0},
+	} {
+		r := judge(c.doc, c.doc, slide(), []int{1}, []int{1}, sent)
+		got := [3]int{len(r.places), len(r.copied), len(r.asked)}
+		if want := [3]int{c.places, c.copied, c.asked}; got != want {
+			t.Errorf("%s: got %v, want %v\n%+v", c.name, got, want, r)
+		}
+	}
+}
+
+func TestOnlyAWholeMarkNamesAComment(t *testing.T) {
+	r := judge("# 概要 <!-- from: xp1 comment 2 -->\n", "", slide(), []int{1}, []int{1}, map[string]bool{"xp1 comment 2": true})
+	if len(r.places) != 1 || !strings.HasPrefix(r.places[0], "読めない書き方") {
+		t.Errorf("places %q", r.places)
 	}
 }

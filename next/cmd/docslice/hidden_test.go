@@ -73,18 +73,18 @@ func TestCheckFindsAHiddenTextInItsOwnRow(t *testing.T) {
 	withHidden = true
 	defer func() { withHidden = false }()
 	b := book{1, func(int) *model.Page { p, _ := asShown{onePage{page: folding}}.Page(1); return p }}
-	r := judge("<!-- from: p1 A3 -->\n社内メモ\n\n<!-- from: p1 A4 -->\n期限", "", b, []int{1}, []int{1})
+	r := judge("<!-- from: p1 A3 -->\n社内メモ\n\n<!-- from: p1 A4 -->\n期限", "", b, []int{1}, []int{1}, nil)
 	if len(r.copied) != 0 || slices.ContainsFunc(r.none, func(l string) bool { return strings.Contains(l, "社内メモ") }) {
 		t.Errorf("copied %q, none %q", r.copied, r.none)
 	}
-	if r = judge("<!-- from: p1 A4 -->\n社内メモ", "", b, []int{1}, []int{1}); len(r.copied) != 1 {
+	if r = judge("<!-- from: p1 A4 -->\n社内メモ", "", b, []int{1}, []int{1}, nil); len(r.copied) != 1 {
 		t.Errorf("a hidden text marked with the row below is taken: %q", r.copied)
 	}
 }
 
 func TestCheckSaysThatATextIsHidden(t *testing.T) {
 	b := book{1, func(int) *model.Page { p, _ := asShown{onePage{page: folding}}.Page(1); return p }}
-	r := judge("<!-- from: p1 -->\n仕入値", "", b, []int{1}, []int{1})
+	r := judge("<!-- from: p1 -->\n仕入値", "", b, []int{1}, []int{1}, nil)
 	if len(r.copied) != 1 || !strings.Contains(r.copied[0], "隠れた所にある") {
 		t.Errorf("copied %q", r.copied)
 	}

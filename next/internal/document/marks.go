@@ -9,14 +9,17 @@ var (
 	// From is a mark of where in the file a part comes from; read-from-picture is one whose words were read from a picture.
 	From    = regexp.MustCompile(`<!--\s*(from|read-from-picture):\s*(.*?)\s*-->`)
 	Comment = regexp.MustCompile(`(?s)<!--.*?-->`)
+	// Said is a mark of words a person asked for in a comment: comment 2 of page 3 is "p3 comment 2".
+	Said = regexp.MustCompile(`^p(\d+) comment (\d+)$`)
 	// NodeID is the id of a box of a chart: a shape (p1s2) or a cell (p1B2).
 	NodeID = regexp.MustCompile(`\bp\d+(?:s\d+|[A-Z]{1,3}\d+)\b`)
 
 	onPage = regexp.MustCompile(`^p\d+`)
-	noPage = regexp.MustCompile(`^(?:[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?|s\d+)$`)
+	noPage = regexp.MustCompile(`^(?:[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?|s\d+|comment \d+)$`)
 )
 
-// Split parts marks at their commas; one that names no page is on the page of the one before: "p7 O11, S9", "p3s39, s26".
+// Split parts marks at their commas; one that names no page is on the page of the one before: "p7 O11, S9", "p3s39, s26",
+// "p3s39, comment 2".
 func Split(marks string) []string {
 	var out []string
 	page := ""

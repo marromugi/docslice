@@ -47,7 +47,7 @@ func TestACellOfAChartKeepsItsText(t *testing.T) {
 	b := book{1, func(int) *model.Page { return boxesOfCells().page }}
 	for says, wrong := range map[string]int{"消防署": 0, "消防署 / 電話": 0, "電話": 1} {
 		doc := "```mermaid\nflowchart TD\np1A1[\"発見者\"] --> p1D1[\"" + says + "\"]\n```\n"
-		if r := judge(doc, doc, b, []int{1}, []int{1}); len(r.copied) != wrong || len(r.places) > 0 {
+		if r := judge(doc, doc, b, []int{1}, []int{1}, nil); len(r.copied) != wrong || len(r.places) > 0 {
 			t.Errorf("%s: %q %q", says, r.copied, r.places)
 		}
 	}

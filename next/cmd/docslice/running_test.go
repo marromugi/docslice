@@ -21,7 +21,7 @@ func TestADocumentsRunningTextIsToldAndHeldAgainst(t *testing.T) {
 		t.Error("a shape's own text is told of as running text")
 	}
 	b := book{1, func(int) *model.Page { return page }}
-	r := judge("# 背景\n<!-- from: p1 A6:L12 -->\n申請は郵送で受け付ける。\n", "", b, []int{1}, []int{1})
+	r := judge("# 背景\n<!-- from: p1 A6:L12 -->\n申請は郵送で受け付ける。\n", "", b, []int{1}, []int{1}, nil)
 	if len(r.copied) != 1 || !strings.Contains(r.copied[0], "郵送") {
 		t.Errorf("a word the file does not hold: %v", r.copied)
 	}

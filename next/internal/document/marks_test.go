@@ -23,3 +23,16 @@ func TestAChartThatNamesNoBoxComesFromWhereItIsSaidTo(t *testing.T) {
 		}
 	}
 }
+
+func TestACommentIsOnThePageOfTheMarkBefore(t *testing.T) {
+	for marks, want := range map[string][]string{
+		"p3 comment 2":           {"p3 comment 2"},
+		"p3s39, comment 2":       {"p3s39", "p3 comment 2"},
+		"p3s39, my comment 2":    {"p3s39", "my comment 2"},
+		"p3s39, comment 2 and 3": {"p3s39", "comment 2 and 3"},
+	} {
+		if got := Split(marks); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %q", marks, got)
+		}
+	}
+}
