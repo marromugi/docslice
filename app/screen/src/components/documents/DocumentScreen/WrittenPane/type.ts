@@ -10,6 +10,6 @@ export type WrittenPaneProps = {
   onShow: (next: Shown) => void;
   /** Where the files beside the document are. */
   files: PageFiles;
-  /** Shown in place of a document not written yet. */
+  /** Shown in place of a document not written yet, above what is said of the page. */
   children: ReactNode;
 };

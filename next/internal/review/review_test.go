@@ -310,3 +310,67 @@ func TestOnlyAPageThereAndUnwrittenIsLeftOut(t *testing.T) {
 		}
 	}
 }
+
+func TestAPageNotWrittenTakesCommentsOfAllOfIt(t *testing.T) {
+	w, _ := workOf(t)
+	if err := w.Keep([]Page{{N: 1}, {N: 2}, {N: 3}, {N: 4, Hidden: true}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{3, 4} { // as pages makes them
+		if err := os.MkdirAll(w.Dir(n), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Leave(2); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{2, 3, 4} {
+		doc := w.Document(n)
+		if _, err := Take(doc, "", []Comment{{From: 1, To: 1, Said: "x"}}); !errors.Is(err, ErrNoLine) {
+			t.Errorf("page %d takes a comment of a line it has not: %v", n, err)
+		}
+		if _, err := Ask(doc, "1", "x", nil); !errors.Is(err, ErrNoLine) {
+			t.Errorf("page %d is asked of a line it has not: %v", n, err)
+		}
+		if _, err := Take(doc, "", []Comment{{Said: "page " + strconv.Itoa(n)}}); err != nil {
+			t.Fatalf("page %d: %v", n, err)
+		}
+		if _, err := Ask(doc, "0", "書く？", nil); err != nil {
+			t.Fatalf("page %d: %v", n, err)
+		}
+		v, err := w.View(n)
+		if err != nil || v.Written || v.Mark != "" || v.Body != "" || len(v.Comments) != 1 || len(v.Asked) != 1 {
+			t.Errorf("page %d shows %+v %v", n, v, err)
+		}
+	}
+	if v, err := w.View(1); err != nil || !v.Written || v.Mark == "" {
+		t.Errorf("a page written shows %+v %v", v, err)
+	}
+	if n, err := w.Send(); err != nil || n != 3 {
+		t.Fatalf("sent %d %v", n, err)
+	}
+	said, n, err := w.Unanswered()
+	for _, want := range []string{"p2/document.md（文書なし: 外したページ） のコメント 1: 文書全体", "p3/document.md（文書なし: まだ書かれていない） のコメント 1", "p4/document.md（文書なし: 資料で隠してあるページ） のコメント 1"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("not told %q: %s", want, said)
+		}
+	}
+	if n != 3 || err != nil {
+		t.Errorf("%d told, %v", n, err)
+	}
+	if err := Answer(w.Document(2), "1", "done", ""); err != nil {
+		t.Error(err)
+	}
+	if err := os.Symlink("document.md", w.Document(3)); err != nil { // a document that cannot be read is not one not written
+		t.Fatal(err)
+	}
+	if _, _, err := w.Unanswered(); err == nil {
+		t.Error("a page whose document cannot be read is told of")
+	}
+	if _, err := w.View(3); err == nil {
+		t.Error("a page whose document cannot be read shows")
+	}
+	if _, err := Take(w.Document(3), "", []Comment{{Said: "y"}}); err == nil {
+		t.Error("a page whose document cannot be read takes a comment")
+	}
+}
