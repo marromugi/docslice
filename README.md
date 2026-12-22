@@ -217,6 +217,7 @@ docslice html FILE PAGE [RANGE] --table       # 範囲を表にする（ほか�
 docslice html FILE PAGE [RANGE] -o X.html     # 範囲を、見た目ごと HTML に写す
 docslice extract FILE PAGE -o SHEET           # 図形と線のつながり。記録で決まらない所は ? になる
 docslice check [FILE] DOC.md                  # 文書と資料の違い。WORK の文書なら FILE は要らない。先に format と同じことをする
+docslice compare BEFORE.md AFTER.md           # 直す前と後の文書で、無くなった言葉と、新しく入った言葉。並び順や、見出し・表といった形は比べない
 docslice format DOC.md                        # 表を切ってしまう、表の途中の何も無い行を消す
 docslice render DOC.md [-o DIR]               # 文書と、その中の Mermaid の図を絵にする。WORK/pN の下の文書は -o が無ければ WORK/pN/render へ
 docslice join WORK                            # ページの文書を 1 つにつなぐ（返事の無いコメントが残っていれば、つながない）
