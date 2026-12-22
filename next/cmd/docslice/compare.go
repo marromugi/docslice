@@ -30,7 +30,9 @@ var (
 	parting = regexp.MustCompile(`(?i)</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|br|hr|p|div|section|details|summary|ul|ol|li|dl|dt|dd|figure|figcaption|blockquote|pre|center|img|h[1-6])(?:\s[^<>]*)?/?>`)
 	opening = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+)?`)
 	divider = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
-	ordinal = regexp.MustCompile(`^\s*(\d+[.)])\s+`)
+	ordinal = regexp.MustCompile(`^\s*(\d+[.)])(?:\D|$)`)
+	defined = regexp.MustCompile(`^(\s*\[\^[^\]]+\]):`)
+	anchor  = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>([^<>]*)</a>`)
 )
 
 // parted stands where a cell, a line of a cell or another block of the document ends.
@@ -69,6 +71,21 @@ func literal(s string) string {
 
 // lineBreaks are the ends of lines in s: what takes its place keeps every later line where it is.
 func lineBreaks(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) }
+
+// unlessItself is a link, or only its text when that is the address it goes to.
+func unlessItself(link, text, to string) string {
+	if to = html.UnescapeString(to); html.UnescapeString(text) == strings.TrimPrefix(to, "mailto:") || html.UnescapeString(text) == to {
+		return text
+	}
+	return link
+}
+
+// unformed is the wording of a note without its form and its spaces.
+func unformed(said string) string {
+	said = linkMark.ReplaceAllString(imageMark.ReplaceAllString(said, "$1"), "$1")
+	said = parting.ReplaceAllString(around.ReplaceAllString(said, ""), " ")
+	return strings.Join(strings.Fields(html.UnescapeString(said)), "")
+}
 
 // versionOf reads a document without what gives it its form: headings, lists, tables, and tags.
 func versionOf(text string) version {
@@ -109,14 +126,22 @@ func versionOf(text string) version {
 	text = document.Comment.ReplaceAllStringFunc(text, lineBreaks)
 	notes := document.ReadNotes(text).Said
 	text = address.ReplaceAllString(text, "$1")
+	text = anchor.ReplaceAllStringFunc(text, func(s string) string {
+		m := anchor.FindStringSubmatch(s)
+		return unlessItself(s, m[3], m[1]+m[2])
+	})
+	text = linkMark.ReplaceAllStringFunc(text, func(s string) string {
+		m := linkMark.FindStringSubmatch(s)
+		return unlessItself(s, m[1], m[2]+m[3])
+	})
 	for i, l := range strings.Split(text, "\n") {
 		v.name(document.WithoutNames(l), i+1)
-		for _, m := range document.NoteMark.FindAllStringSubmatch(strings.Replace(l, "]:", "", 1), -1) {
+		for _, m := range document.NoteMark.FindAllStringSubmatch(defined.ReplaceAllString(l, ""), -1) {
 			said, ok := notes[m[1]]
 			if !ok {
 				said = m[1]
 			}
-			v.targets = append(v.targets, piece{"注釈: " + strings.Join(strings.Fields(said), " "), i + 1})
+			v.targets = append(v.targets, piece{"注釈: " + unformed(said), i + 1})
 		}
 	}
 	text = document.WithoutNames(text)
@@ -139,7 +164,7 @@ func versionOf(text string) version {
 		for _, s := range strings.Split(strings.ReplaceAll(l, "|", parted), parted) {
 			if m := ordinal.FindStringSubmatch(s); m != nil {
 				v.signs = append(v.signs, piece{m[1], i + 1})
-				s = s[len(m[0]):]
+				s = strings.TrimLeft(s, " \t")[len(m[1]):]
 			}
 			v.read(html.UnescapeString(s), i+1)
 		}
