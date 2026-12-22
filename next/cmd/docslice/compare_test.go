@@ -4,66 +4,132 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
-const earlier = "# 対策\n\n<!-- from: p1 A1:C9 -->\n<table>\n<tr><td>ガス</td><td colspan=\"2\"></td></tr>\n<tr><td>設備</td><td>代替策</td></tr>\n" +
-	"<tr><td>暖房&amp;給湯</td><td>湯たんぽ、毛布<br>第<b>1</b>号</td></tr>\n<tr><td>無線機</td><td>●</td></tr>\n<tr><td>電話</td><td>●</td></tr>\n</table>\n\n什器　転倒を防ぐ\n"
+const aChart = "```mermaid\nflowchart TD\n  p1s1[\"受付\"] -->|\"可\"| p1s2[\"検品\"]\n```\n"
 
-// The words may be put in another order and another form: a table's row as a heading, one line as two and two as one.
+// The words may be put in another order and another form.
 func TestADocumentPutInAnotherFormIsTheSame(t *testing.T) {
-	for name, after := range map[string]string{
-		"itself": earlier,
-		"another form": "# 対策\n\n## 什器\n\n転倒を防ぐ <!-- from: p1 C9 -->\n\n## ガス\n\n<!-- from: p1 A2:B5 -->\n\n| 設備 | 代替策 |\n|---|---|\n" +
-			"| 電話 | ● |\n| 無線機 | ● |\n| 暖房&給湯 | 湯たんぽ、毛布 第**1**号 |\n",
-		"lines joined": strings.ReplaceAll(earlier, "什器　転倒", "什器転倒"),
-		"line ends":    strings.ReplaceAll(earlier, "\n", "\r\n"),
+	for _, c := range []struct{ name, before, after string }{
+		{"rows as headings", "<table>\n<tr><td>経過<br>目安</td><td>6時間</td></tr>\n<tr><td colspan=\"2\">ガス</td></tr>\n</table>\n", "## 経過<br>目安\n\n6時間\n\n### ガス\n"},
+		{"a table in Markdown", "<table>\n<tr><td>設備</td><td>策</td></tr>\n<tr><td>暖房&amp;給湯</td><td>●</td></tr>\n<tr><td></td><td>●</td></tr>\n</table>\n", "| 設備 | 策 |\n|:---|---:|\n| 暖房&給湯 | ● |\n|  | ● |\n"},
+		{"a list", "<table><tr><td>甲</td></tr><tr><td>乙</td></tr></table>\n", "- 甲\n* 乙\n"},
+		{"a numbered list", "- 甲\n- 乙\n", "1. 甲\n2) 乙\n"},
+		{"a quote", "> - 甲\n", "甲\n"},
+		{"a line parted", "什器　転倒を防ぐ対策\n", "## 什器\n\n転倒を\n\n防ぐ対策\n"},
+		{"lines joined", "<td>応援体制が<br>整うまで<br>なし</td>\n", "応援体制が整うまでなし\n"},
+		{"joined two ways", "<td>利用者<br>登録<br>画面</td>\n<td>利用者<br>登録</td>\n", "利用者登録、利用者登録画面\n"},
+		{"the parts that are missing are taken first", "あい\nう\n\nあ\nいう\n", "あいう\n\nあ\n\nいう\n"},
+		{"the ends of lines", "甲\n\n" + aChart, strings.ReplaceAll("甲\n\n"+aChart, "\n", "\r\n")},
+		{"letters set off", "第<b>1</b>号、<STRONG>重</STRONG><i>要</i><em>な</em><u>事</u><s>項</s><del>を</del><ins>先</ins>に<sub>書</sub><sup>く</sup><span class=\"x\">欄</span><font>と</font><mark>印</mark><small>の</small><code>例</code><a id=\"x\">文</a>\n",
+			"第1号、重要な事項を先に書く欄と印の例文\n"},
+		{"letters set off in Markdown", "第**1**号と~~二~~号と*三*号\n", "第1号と二号と三号\n"},
+		{"a sheet's link", "<a href=\"#'本文(自然災害BCP)'!A1\"><u>本文へ戻る</u></a>\n", "[本文へ戻る](#'本文(自然災害BCP)'!A1)\n"},
+		{"a sheet's link with a space", "<a href=\"#'Sheet 1'!A1\">戻る</a>\n", "[戻る](<#'Sheet 1'!A1>)\n"},
+		{"a link in single quotes", "<a href='u.html'>戻る</a>\n", "[戻る]( u.html \"題\" )\n"},
+		{"a link's name in brackets", "<a href=\"#a\">[1] 本文</a>\n", "[[1] 本文](#a)\n"},
+		{"a picture", "<img alt=\"構成図\" src=\"a(1).png\">\n", "![構成図](a(1).png)\n"},
+		{"a picture that is a link", "<a href=\"b\"><img src=\"a.png\" alt=\"図\"></a>\n", "[![図](a.png)](b)\n"},
+		{"an address", "https://example.com/x と a@example.com\n", "<https://example.com/x> と <a@example.com>\n"},
+		{"signs escaped", "10~20、1.1、\\<甲\\>、[a](b)\n", "10\\~20、1\\.1、&lt;甲&gt;、[a](b)\n"},
+		{"code", "&lt;name&gt; と **\n", "`<name>` と `**`\n"},
+		{"a tag over two lines", "<td>甲</td><td>乙</td>\n", "<td\n style=\"color:red\">甲</td><td>乙</td>\n"},
+		{"notes numbered anew", "受付[^1]と検品[^2]\n\n[^1]: 窓口\n[^2]: 外部\n", "受付[^b]と検品[^a]\n\n[^a]: 外部\n[^b]: 窓口\n"},
+		{"a chart's note", strings.ReplaceAll(aChart, "受付", "受付[^1]") + "\n[^1]: 窓口\n", strings.ReplaceAll(aChart, "受付", "受付[^2]") + "\n[^2]: 窓口\n"},
 	} {
-		if said, same := compare(earlier, after); !same {
-			t.Errorf("%s:\n%s", name, said)
-		}
-	}
-	if said, same := compare("什器転倒を防ぐ\n", "什器\n\n転倒を防ぐ\n"); !same {
-		t.Errorf("a line parted:\n%s", said)
-	}
-}
-
-func TestWhatADocumentLostOrGainedIsTold(t *testing.T) {
-	for _, c := range []struct {
-		name, before, after string
-		same                bool
-		says                []string
-	}{
-		{"a word gone", "| 甲 | 乙 |\n\n丙\n", "丙\n\n乙\n", false, []string{"# 不合格: 確かめる所 1\n", "無くなった言葉: 1\n- 「甲」 前に 1、後に 0（前の 1 行目）\n"}},
-		{"one of the same words gone", "| 甲 | ● |\n| 乙 | ● |\n| 丙 | ● |\n", "| 甲 | ● |\n| 乙 | ● |\n| 丙 |  |\n", false, []string{"- 「●」 前に 3、後に 2（前の 1、2、3 行目）\n"}},
-		{"words gone from one line", "甲、乙\n丙\n", "丙\n", false, []string{"無くなった言葉: 1\n- 「甲」「乙」 前に 1、後に 0（前の 1 行目）\n"}},
-		{"a word of its own", "甲\n", "甲\n\n要約\n", false, []string{"前に無かった言葉: 1\n- 「要約」 前に 0、後に 1（後の 3 行目）\n"}},
-		{"a word written twice", "甲\n", "# 甲\n\n甲\n", true, []string{"# 合格", "前より増えた言葉（見出しにも書いた時など）: 1\n- 「甲」 前に 1、後に 2（後の 1、3 行目）\n"}},
-		{"a joined word that takes one too many", "甲\n乙\n", "甲乙\n甲乙\n", false, []string{"前に無かった言葉: 1\n- 「甲乙」"}},
-		{"a word of two the same, of which there was one", "甲\n甲\n", "甲甲\n甲\n", false, []string{"前に無かった言葉: 1\n- 「甲甲」"}},
-		{"a link's end", "[本文](#a)\n", "本文\n", false, []string{"無くなった、絵とリンクの行き先: 1\n- 「#a」 前に 1、後に 0"}},
-		{"a link in HTML", "<a href=\"#&#39;a&#39;\">本文</a>\n", "[本文](#'a')\n", true, nil},
-		{"another picture", "![絵](images/a.png)\n", "<img src=\"images/b.png\">絵\n", false, []string{"- 「images/a.png」 前に 1、後に 0", "前に無かった、絵とリンクの行き先: 1\n- 「images/b.png」 前に 0、後に 1"}},
-		{"a bare address", "見る <https://example.com/x>\n", "見る\n", false, []string{"「https://example.com/x」"}},
-		{"a picture shown twice", "![絵](a.png)\n", "![絵](a.png) ![](a.png)\n", true, []string{"前より増えた、絵とリンクの行き先: 1\n- 「a.png」 前に 1、後に 2"}},
-		{"signs", "甲→乙※\n", "甲、乙\n", true, []string{"無くなった記号（、→※ など）: 1\n- 「→」「※」", "前に無かった記号: 1\n- 「、」"}},
-		{"where it is from", "<!-- from: p1 A1, B2 -->\n甲\n", "<!-- from: p1 A1, C3 -->\n甲\n", true, []string{"後に無い出どころ: 1\n- 「p1 B2」", "後にだけある出どころ: 1\n- 「p1 C3」"}},
-		{"a chart's words", "```mermaid\nflowchart TD\n  p1s1[\"受付\"] -->|\"可\"| p1s2[\"検品\"]\n```\n", "```mermaid\nflowchart TD\n  p1s1[\"受付\"] --> p1s2[\"検品\"]\n```\n", false, []string{"- 「可」 前に 1、後に 0（前の 3 行目）"}},
-		{"a note", "受付[^1]\n\n[^1]: 窓口\n", "受付[^2]\n\n[^2]: 外部\n", false, []string{"- 「窓口」", "- 「外部」"}},
-		{"what no reader sees", "甲\n<!-- 二行の\n覚え -->\n乙\n", "甲\n乙\n丙\n", false, []string{"確かめる所 1\n", "- 「丙」"}},
-	} {
-		said, same := compare(c.before, c.after)
-		if same != c.same {
-			t.Errorf("%s: same is %v\n%s", c.name, same, said)
-		}
-		for _, want := range c.says {
-			if !strings.Contains(said, want) {
-				t.Errorf("%s: no %q in\n%s", c.name, want, said)
+		for _, p := range [][2]string{{c.before, c.after}, {c.after, c.before}} {
+			if said, same := compare(p[0], p[1]); !same {
+				t.Errorf("%s, from %q:\n%s", c.name, p[0], said)
 			}
 		}
 	}
 }
 
-// compare ends as check does: 0 when nothing is lost or new, else 1. It leaves both files as they are.
+func TestWhatADocumentLostOrGainedIsTold(t *testing.T) {
+	const (
+		lost, added = "前より減ったか、無くなった言葉", "前に無かった言葉"
+		gone, put   = "前より減ったか、無くなった、リンクの行き先、絵、注釈の印", "前に無かった、リンクの行き先、絵、注釈の印"
+	)
+	for _, c := range []struct {
+		name, before, after string
+		says                map[string]string // what each part holds; any other part that decides holds nothing
+	}{
+		{"a word gone", "| 甲 | 乙 |\n\n丙\n", "丙\n\n乙\n", map[string]string{lost: "「甲」 前に 1、後に 0（前の 1 行目）"}},
+		{"one of the same", "| 甲 | ● | ● |\n| 乙 | ● |\n", "| 甲 | ● | ● |\n| 乙 | |\n", map[string]string{lost: "「●」 前に 3、後に 2（前の 1、2 行目）"}},
+		{"a cross", "| 甲 | × |\n", "| 甲 | |\n", map[string]string{lost: "「×」 前に 1、後に 0（前の 1 行目）"}},
+		{"words of one line, and of another", "甲、乙\n丙\n", "\n", map[string]string{lost: "「甲」「乙」 前に 1、後に 0（前の 1 行目）\n- 「丙」 前に 1、後に 0（前の 2 行目）"}},
+		{"a new word", "甲\n", "甲\n\n要約\n", map[string]string{added: "「要約」 前に 0、後に 1（後の 3 行目）"}},
+		{"another case and width", "ABC\n①\n", "abc\n1\n", map[string]string{lost: "「ABC」 前に 1、後に 0（前の 1 行目）\n- 「①」 前に 1、後に 0（前の 2 行目）", added: "「abc」 前に 0、後に 1（後の 1 行目）\n- 「1」 前に 0、後に 1（後の 2 行目）"}},
+		{"two numbers made one", "| 1 | 0 |\n", "| 10 |\n", map[string]string{lost: "「1」「0」 前に 1、後に 0（前の 1 行目）", added: "「10」 前に 0、後に 1（後の 1 行目）"}},
+		{"a number parted", "| 12 |\n", "| 1 | 2 |\n", map[string]string{lost: "「12」 前に 1、後に 0（前の 1 行目）", added: "「1」「2」 前に 0、後に 1（後の 1 行目）"}},
+		{"the signs of numbers", "1,234 -5 9:30 1.5\n", "1234 5 930 15\n", map[string]string{lost: "「1,234」「-5」「9:30」「1.5」 前に 1、後に 0（前の 1 行目）", added: "「1234」「5」「930」「15」 前に 0、後に 1（後の 1 行目）"}},
+		{"a word twice in a row", "甲\n甲\n", "甲甲\n甲\n", map[string]string{"前より増えた言葉（見出しにも書いた時など）": "「甲」 前に 2、後に 3（後の 2 行目）"}},
+		{"words joined, one also a heading", "<td>利用者<br>登録</td>\n", "## 利用者\n\n利用者登録\n", map[string]string{"前より増えた言葉（見出しにも書いた時など）": "「利用者」 前に 1、後に 2（後の 1 行目）"}},
+		{"words not one after the other", "甲\n丙\n乙\n", "甲乙\n丙\n", map[string]string{lost: "「甲」 前に 1、後に 0（前の 1 行目）\n- 「乙」 前に 1、後に 0（前の 3 行目）", added: "「甲乙」 前に 0、後に 1（後の 1 行目）"}},
+		{"what is no tag", "甲 <A社> 乙\n", "甲 乙\n", map[string]string{lost: "「A社」 前に 1、後に 0（前の 1 行目）"}},
+		{"code", "```\n<td>\n```\n`<br>`\n", "```\n```\n", map[string]string{lost: "「td」 前に 1、後に 0（前の 2 行目）\n- 「br」 前に 1、後に 0（前の 4 行目）"}},
+		{"a word written twice", "甲\n", "# 甲\n\n甲\n", map[string]string{"前より増えた言葉（見出しにも書いた時など）": "「甲」 前に 1、後に 2（後の 1、3 行目）"}},
+		{"a link", "[本文](#a)\n", "本文\n", map[string]string{gone: "「#a」 前に 1、後に 0（前の 1 行目）"}},
+		{"another sheet", "[戻る](<#'Sheet 1'!A1>)\n", "[戻る](<#'Sheet 2'!A1>)\n", map[string]string{gone: "「#'Sheet 1'!A1」 前に 1、後に 0（前の 1 行目）", put: "「#'Sheet 2'!A1」 前に 0、後に 1（後の 1 行目）"}},
+		{"a new picture", "甲\n", "甲\n\n<IMG SRC='a.png'>\n", map[string]string{put: "「a.png」 前に 0、後に 1（後の 3 行目）"}},
+		{"what a picture shows", "<img src=\"a.png\" alt=\"構成図\">\n", "<img src=\"a.png\">\n", map[string]string{lost: "「構成図」 前に 1、後に 0（前の 1 行目）"}},
+		{"a picture shown twice", "![](a.png)\n", "![](a.png)\n![](a.png)\n", map[string]string{"前より増えた、リンクの行き先、絵、注釈の印": "「a.png」 前に 1、後に 2（後の 1、2 行目）"}},
+		{"a note no longer pointed to", "受付[^1]と検品\n\n[^1]: 窓口\n", "受付と検品\n\n[^1]: 窓口\n", map[string]string{gone: "「注釈: 窓口」 前に 1、後に 0（前の 1 行目）"}},
+		{"a note without words", "受付[^1]\n", "受付\n", map[string]string{gone: "「注釈: 1」 前に 1、後に 0（前の 1 行目）"}},
+		{"signs", "甲→乙 5+3 ※\n", "甲、乙 5 3\n", map[string]string{"前より減ったか、無くなった、記号と箇条書きの番号": "「→」「+」「※」 前に 1、後に 0（前の 1 行目）", "前より増えたか、前に無かった、記号と箇条書きの番号": "「、」 前に 0、後に 1（後の 1 行目）"}},
+		{"more of a sign", "甲、乙\n", "甲、\n、乙\n", map[string]string{"前より増えたか、前に無かった、記号と箇条書きの番号": "「、」 前に 1、後に 2（後の 1、2 行目）"}},
+		{"a list's number", "3. 甲\n", "甲\n", map[string]string{"前より減ったか、無くなった、記号と箇条書きの番号": "「3.」 前に 1、後に 0（前の 1 行目）"}},
+		{"where it is from", "<!-- from: p1 A1, B2 -->\n甲\n<!-- read-from-picture: p2 -->\n", "<!-- from: p1 A1, C3 -->\n甲\n<!-- from: p2 -->\n", map[string]string{"前にあって、後に無い出どころ": "「p1 B2」 前に 1、後に 0（前の 1 行目）\n- 「read-from-picture: p2」 前に 1、後に 0（前の 3 行目）", "後にだけある出どころ": "「p1 C3」 前に 0、後に 1（後の 1 行目）\n- 「p2」 前に 0、後に 1（後の 3 行目）"}},
+		{"a chart's word", "\n" + aChart, "\n" + strings.Replace(aChart, `|"可"|`, "", 1), map[string]string{lost: "「可」 前に 1、後に 0（前の 4 行目）"}},
+		{"a chart's line", aChart, strings.Replace(aChart, "-->", "---", 1), map[string]string{"前にあって、後に無い図の行（線のつながりもここで見る）": "「p1s1[\"受付\"] -->|\"可\"| p1s2[\"検品\"]」 前に 1、後に 0（前の 3 行目）", "後にだけある図の行": "「p1s1[\"受付\"] ---|\"可\"| p1s2[\"検品\"]」 前に 0、後に 1（後の 3 行目）"}},
+		{"a chart of messages", "```mermaid\nsequenceDiagram\n  A->>B: 依頼\n```\n", "```mermaid\nsequenceDiagram\n  A->>B: 回答\n```\n", map[string]string{lost: "「依頼」 前に 1、後に 0（前の 3 行目）", added: "「回答」 前に 0、後に 1（後の 3 行目）"}},
+		{"what no reader sees", "<!-- 二行の\n覚え -->\n甲\n乙\n", "甲\n", map[string]string{lost: "「乙」 前に 1、後に 0（前の 4 行目）"}},
+	} {
+		said, same := compare(c.before, c.after)
+		decided := 0
+		for _, part := range []string{lost, added, gone, put} {
+			if want := c.says[part]; want != "" {
+				decided++
+			} else if strings.Contains(said, "## "+part+": ") && !strings.Contains(said, "## "+part+": 0\n") {
+				t.Errorf("%s: %s is not empty\n%s", c.name, part, said)
+			}
+		}
+		if same != (decided == 0) || strings.HasPrefix(said, "# 合格") != same {
+			t.Errorf("%s: same is %v\n%s", c.name, same, said)
+		}
+		for part, want := range c.says {
+			_, list, _ := strings.Cut(said, "## "+part+": ")
+			_, list, _ = strings.Cut(list, "\n")
+			if !strings.HasPrefix(list, "- "+want+"\n") || strings.HasPrefix(strings.TrimPrefix(list, "- "+want+"\n"), "- ") {
+				t.Errorf("%s: %s does not hold only %q\n%s", c.name, part, want, said)
+			}
+		}
+	}
+	if said, _ := compare("甲\n", "甲\n"); strings.Contains(said, "- 「") || !strings.HasSuffix(said, uncompared) {
+		t.Errorf("a document and itself:\n%s", said)
+	}
+}
+
+// A document with nothing left of it is told of at once, however long it was.
+func TestALongDocumentIsCompared(t *testing.T) {
+	var b strings.Builder
+	for i := range 5000 {
+		b.WriteString("項" + strings.Repeat("目", i%7+1) + string(rune('一'+i%2500)) + "\n")
+	}
+	start := time.Now()
+	if _, same := compare(b.String(), "\n"); same {
+		t.Error("nothing is left, and that is the same")
+	}
+	if _, same := compare(b.String(), strings.ReplaceAll(b.String(), "目", "日")); same {
+		t.Error("other words are the same")
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}
+
+// compare ends as check does: 0 when nothing that decides is lost or new, else 1.
 func TestCompareEndsWithWhetherItIsTheSame(t *testing.T) {
 	dir := t.TempDir()
 	before, after := filepath.Join(dir, "before.md"), filepath.Join(dir, "after.md")
@@ -73,7 +139,7 @@ func TestCompareEndsWithWhetherItIsTheSame(t *testing.T) {
 		t.Errorf("the same words: %+v", r)
 	}
 	write(t, after, "甲\n")
-	if r := run(t, "compare", before, after); r.code != 1 || !strings.HasPrefix(r.stdout, "# 不合格") {
+	if r := run(t, "compare", before, after); r.code != 1 || !strings.Contains(r.stdout, "「乙」 前に 1、後に 0") {
 		t.Errorf("a word gone: %+v", r)
 	}
 	if r := run(t, "compare", before, filepath.Join(dir, "none.md")); r.code != 1 || !strings.Contains(r.stderr, "none.md") {
