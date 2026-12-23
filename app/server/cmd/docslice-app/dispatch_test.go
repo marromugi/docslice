@@ -31,6 +31,10 @@ import (
 // TestMain keeps every test away from a real claude, which costs money, and from the person's own herdr: claude on
 // PATH is a stand-in that says it runs in the mode asked for, and herdr's sockets are looked for in a folder of the tests' own.
 func TestMain(m *testing.M) {
+	if os.Getenv(asProgram) != "" {
+		main()
+		os.Exit(0)
+	}
 	if runtime.GOOS == "windows" { // the stand-in is a shell script, which windows would pass over for a real claude
 		fmt.Println("skipped: the tests need a shell script for claude")
 		os.Exit(0)

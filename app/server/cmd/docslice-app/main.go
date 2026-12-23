@@ -15,8 +15,12 @@
 // With add it only records FILE and the WORK folder its documents are written in, both left where they are, whether or not the app
 // is running.
 //
+// With list it prints the documents recorded, or those filed in FOLDER on the screen, and which of them a person marked
+// reviewed.
+//
 //	docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]
 //	docslice-app [-db PATH] add FILE WORK
+//	docslice-app [-db PATH] list [FOLDER]
 package main
 
 import (
@@ -33,9 +37,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/marromugi/docslice/app/internal/server"
 	"github.com/marromugi/docslice/app/internal/store"
@@ -48,12 +57,13 @@ func main() {
 	log.SetPrefix("docslice-app: ")
 	dbFlag, opts := defineFlags(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n")
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	adding := flag.NArg() == 3 && flag.Arg(0) == "add"
-	if flag.NArg() > 0 && !adding {
+	listing := flag.Arg(0) == "list" && flag.NArg() <= 2
+	if flag.NArg() > 0 && !adding && !listing {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -61,6 +71,13 @@ func main() {
 	defer stop()
 	if adding {
 		if err := add(ctx, *dbFlag, flag.Arg(1), flag.Arg(2), os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
+	if listing {
+		if err := list(ctx, *dbFlag, flag.Arg(1), os.Stdout); err != nil {
 			log.Print(err)
 			os.Exit(1)
 		}
@@ -212,6 +229,51 @@ func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
 		said += ", uploaded on the screen"
 	}
 	_, err = fmt.Fprintln(out, said)
+	return err
+}
+
+// list prints on out one line per document, its fields parted by tabs: whether a person marked it reviewed, its folder on
+// the screen, its name, its WORK folder, and its file. A field that holds a control character is quoted as in Go, so that
+// no name can end its line or pass for another field. With a folder it lists only the documents filed there, and fails when
+// there is none.
+func list(ctx context.Context, dbPath, folder string, out io.Writer) error {
+	st, _, err := openStore(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	docs, err := st.Documents(ctx)
+	if err != nil {
+		return err
+	}
+	folder = norm.NFC.String(strings.TrimSpace(folder))
+	var lines strings.Builder
+	var folders []string
+	for _, d := range docs {
+		in := norm.NFC.String(d.Folder) // the screen keeps a folder's name as it was typed
+		if in != "" {
+			folders = append(folders, in)
+		}
+		if folder != "" && in != folder {
+			continue
+		}
+		mark := "not reviewed"
+		if d.Reviewed {
+			mark = "reviewed"
+		}
+		fields := []string{mark, d.Folder, d.Name, d.Work, d.File}
+		for i, f := range fields {
+			if strings.ContainsFunc(f, unicode.IsControl) {
+				fields[i] = strconv.Quote(f)
+			}
+		}
+		lines.WriteString(strings.Join(fields, "\t") + "\n")
+	}
+	if folder != "" && lines.Len() == 0 {
+		slices.Sort(folders)
+		return fmt.Errorf("no document is in the folder %q; the folders are: %s", folder, strings.Join(slices.Compact(folders), ", "))
+	}
+	_, err = fmt.Fprint(out, "mark\tfolder\tname\tWORK\tFILE\n"+lines.String())
 	return err
 }
 

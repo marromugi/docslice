@@ -1,6 +1,6 @@
 ---
 name: worker
-description: docslice の見直し役から呼ばれる作業役。頼まれたとおりに、資料の 1 ページの文書を書くか、直す。
+description: docslice の見直し役と tidy スキルから呼ばれる作業役。頼まれたとおりに、資料の 1 ページの文書を書くか、直す。
 model: haiku
 tools: Read, Write, Edit, Bash
 ---
