@@ -30,7 +30,7 @@ var (
 	parting = regexp.MustCompile(`(?i)</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|br|hr|p|div|section|details|summary|ul|ol|li|dl|dt|dd|figure|figcaption|blockquote|pre|center|img|h[1-6])(?:\s[^<>]*)?/?>`)
 	opening = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+)?`)
 	divider = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
-	ordinal = regexp.MustCompile(`^\s*(\d+)([.)])(\s*)`)
+	ordinal = regexp.MustCompile(`^\s*(\d+)([.)])(?:(\s+)|\D|$)`)
 	defined = regexp.MustCompile(`^(\s*\[\^[^\]]+\]):`)
 	anchor  = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>(.*?)</a>`)
 	anyLink = regexp.MustCompile(`!?` + linkText + linkEnd)
@@ -55,8 +55,8 @@ type version struct {
 	signs   []piece // what stands between the words, and the numbers of a list
 	marks   []piece // where in the file it says it comes from
 	charts  []piece // the lines of its charts
-	items   []piece // the numbers of a list
-	leading []piece // the numbers a line or a cell starts with as an item does, but for the space after it
+	items   []piece // the numbers of a list, each with the word after it
+	leading []piece // the numbers written before a word as an item's is, but as words, each with the word after it
 }
 
 // literal writes the signs of a text so that none is read as a mark.
@@ -101,16 +101,17 @@ func unformed(text string) string {
 	})
 }
 
-// wording is the words of a note written as one, or the note as it is when it has none.
+// wording is the words of a note written as one, or its signs when it has none.
 func wording(said string) string {
 	var v version
 	v.read(html.UnescapeString(unformed(document.WithoutNames(said))), 0)
-	words := ""
-	for _, w := range v.words {
-		words += w.text
+	all := v.words
+	if len(all) == 0 {
+		all = v.signs
 	}
-	if words == "" {
-		return strings.TrimSpace(said)
+	words := ""
+	for _, p := range all {
+		words += p.text
 	}
 	return words
 }
@@ -181,13 +182,22 @@ func versionOf(text string) version {
 			continue
 		}
 		l = opening.ReplaceAllString(l, "")
-		for _, s := range strings.Split(strings.ReplaceAll(l, "|", parted), parted) {
-			if m := ordinal.FindStringSubmatch(s); m != nil && m[3] != "" {
-				v.signs = append(v.signs, piece{m[1] + m[2], i + 1})
-				v.items = append(v.items, piece{m[1], i + 1})
-				s = s[len(m[0]):]
-			} else if m != nil {
-				v.leading = append(v.leading, piece{m[1], i + 1})
+		for j, s := range strings.Split(strings.ReplaceAll(l, "|", parted), parted) {
+			if m := ordinal.FindStringSubmatch(s); m != nil {
+				after := strings.TrimLeft(s, " \t")[len(m[1]+m[2]):]
+				var next version
+				next.read(html.UnescapeString(after), 0)
+				key := m[1] + parted
+				if len(next.words) > 0 {
+					key += next.words[0].text
+				}
+				if j == 0 && m[3] != "" && !strings.Contains(l, "|") {
+					v.signs = append(v.signs, piece{m[1] + m[2], i + 1})
+					v.items = append(v.items, piece{key, i + 1})
+					s = after
+				} else {
+					v.leading = append(v.leading, piece{key, i + 1})
+				}
 			}
 			v.read(html.UnescapeString(s), i+1)
 		}
@@ -275,13 +285,17 @@ func tallied(before, after []piece) tally {
 	return tally{before, after, count(before), count(after)}
 }
 
-// numbered counts a number written before a word as there still when a list took it as an item's number.
+// numbered counts a number written before a word as there still when it is now an item's, before the same word.
 func (t tally) numbered(leading, items tally) {
-	for n := range leading.countBefore {
-		t.countAfter[n] += max(0, min(t.countBefore[n]-t.countAfter[n], leading.countBefore[n]-leading.countAfter[n], items.countAfter[n]-items.countBefore[n]))
-	}
-	for n := range leading.countAfter {
-		t.countBefore[n] += max(0, min(t.countAfter[n]-t.countBefore[n], leading.countAfter[n]-leading.countBefore[n], items.countBefore[n]-items.countAfter[n]))
+	taken(t.countBefore, t.countAfter, leading.countBefore, leading.countAfter, items.countBefore, items.countAfter)
+	taken(t.countAfter, t.countBefore, leading.countAfter, leading.countBefore, items.countAfter, items.countBefore)
+}
+
+// taken adds to the words of there the numbers that are words here and items there.
+func taken(here, there, leadingHere, leadingThere, itemsHere, itemsThere map[string]int) {
+	for key := range leadingHere {
+		n, _, _ := strings.Cut(key, parted)
+		there[n] += max(0, min(here[n]-there[n], leadingHere[key]-leadingThere[key], itemsThere[key]-itemsHere[key]))
 	}
 }
 
