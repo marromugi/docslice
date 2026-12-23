@@ -214,6 +214,8 @@ func main() {
 			fail(c.lacking("DOC.md, not the page " + s.places[1] + "; a page goes after --pages"))
 		}
 		check(s.places[0], s.places[1], s.values["--pages"], s.filled)
+	case "compare":
+		compareFiles(s.places[0], s.places[1])
 	case "format":
 		format(s.places[0])
 	case "render":
