@@ -30,9 +30,10 @@ var (
 	parting = regexp.MustCompile(`(?i)</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|br|hr|p|div|section|details|summary|ul|ol|li|dl|dt|dd|figure|figcaption|blockquote|pre|center|img|h[1-6])(?:\s[^<>]*)?/?>`)
 	opening = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+)?`)
 	divider = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
-	ordinal = regexp.MustCompile(`^\s*(\d+[.)])(?:\D|$)`)
+	ordinal = regexp.MustCompile(`^\s*(\d+)([.)])(\s*)`)
 	defined = regexp.MustCompile(`^(\s*\[\^[^\]]+\]):`)
-	anchor  = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>([^<>]*)</a>`)
+	anchor  = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>(.*?)</a>`)
+	anyLink = regexp.MustCompile(`!?` + linkText + linkEnd)
 )
 
 // parted stands where a cell, a line of a cell or another block of the document ends.
@@ -54,6 +55,8 @@ type version struct {
 	signs   []piece // what stands between the words, and the numbers of a list
 	marks   []piece // where in the file it says it comes from
 	charts  []piece // the lines of its charts
+	items   []piece // the numbers of a list
+	leading []piece // the numbers a line or a cell starts with as an item does, but for the space after it
 }
 
 // literal writes the signs of a text so that none is read as a mark.
@@ -72,19 +75,44 @@ func literal(s string) string {
 // lineBreaks are the ends of lines in s: what takes its place keeps every later line where it is.
 func lineBreaks(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) }
 
-// unlessItself is a link, or only its text when that is the address it goes to.
+// unlessItself is a link, or only its text when that is the web or mail address it goes to.
 func unlessItself(link, text, to string) string {
-	if to = html.UnescapeString(to); html.UnescapeString(text) == strings.TrimPrefix(to, "mailto:") || html.UnescapeString(text) == to {
+	to = html.UnescapeString(to)
+	shown := strings.TrimSpace(html.UnescapeString(around.ReplaceAllString(text, "")))
+	bare := strings.TrimPrefix(to, "mailto:")
+	if shown == to && strings.Contains(to, "://") || bare != to && (shown == bare || shown == to) {
 		return text
 	}
 	return link
 }
 
-// unformed is the wording of a note without its form and its spaces.
-func unformed(said string) string {
-	said = linkMark.ReplaceAllString(imageMark.ReplaceAllString(said, "$1"), "$1")
-	said = parting.ReplaceAllString(around.ReplaceAllString(said, ""), " ")
-	return strings.Join(strings.Fields(html.UnescapeString(said)), "")
+// unformed is a text without its links, pictures and tags, with a mark where one of them parts it.
+func unformed(text string) string {
+	text = linkMark.ReplaceAllString(imageMark.ReplaceAllString(text, " $1 "), "$1")
+	text = around.ReplaceAllString(text, "")
+	return parting.ReplaceAllStringFunc(text, func(t string) string {
+		alt := ""
+		for _, m := range attribute.FindAllStringSubmatch(t, -1) {
+			if strings.EqualFold(m[1], "alt") {
+				alt = m[2] + m[3]
+			}
+		}
+		return parted + alt + parted + lineBreaks(t)
+	})
+}
+
+// wording is the words of a note written as one, or the note as it is when it has none.
+func wording(said string) string {
+	var v version
+	v.read(html.UnescapeString(unformed(document.WithoutNames(said))), 0)
+	words := ""
+	for _, w := range v.words {
+		words += w.text
+	}
+	if words == "" {
+		return strings.TrimSpace(said)
+	}
+	return words
 }
 
 // versionOf reads a document without what gives it its form: headings, lists, tables, and tags.
@@ -124,16 +152,19 @@ func versionOf(text string) version {
 		}
 	}
 	text = document.Comment.ReplaceAllStringFunc(text, lineBreaks)
-	notes := document.ReadNotes(text).Said
 	text = address.ReplaceAllString(text, "$1")
 	text = anchor.ReplaceAllStringFunc(text, func(s string) string {
 		m := anchor.FindStringSubmatch(s)
 		return unlessItself(s, m[3], m[1]+m[2])
 	})
-	text = linkMark.ReplaceAllStringFunc(text, func(s string) string {
+	text = anyLink.ReplaceAllStringFunc(text, func(s string) string {
+		if s[0] == '!' {
+			return s
+		}
 		m := linkMark.FindStringSubmatch(s)
 		return unlessItself(s, m[1], m[2]+m[3])
 	})
+	notes := document.ReadNotes(text).Said
 	for i, l := range strings.Split(text, "\n") {
 		v.name(document.WithoutNames(l), i+1)
 		for _, m := range document.NoteMark.FindAllStringSubmatch(defined.ReplaceAllString(l, ""), -1) {
@@ -141,30 +172,22 @@ func versionOf(text string) version {
 			if !ok {
 				said = m[1]
 			}
-			v.targets = append(v.targets, piece{"注釈: " + unformed(said), i + 1})
+			v.targets = append(v.targets, piece{"注釈: " + wording(said), i + 1})
 		}
 	}
-	text = document.WithoutNames(text)
-	text = linkMark.ReplaceAllString(imageMark.ReplaceAllString(text, " $1 "), "$1")
-	text = around.ReplaceAllString(text, "")
-	text = parting.ReplaceAllStringFunc(text, func(t string) string {
-		alt := ""
-		for _, m := range attribute.FindAllStringSubmatch(t, -1) {
-			if strings.EqualFold(m[1], "alt") {
-				alt = m[2] + m[3]
-			}
-		}
-		return parted + alt + parted + lineBreaks(t)
-	})
+	text = unformed(document.WithoutNames(text))
 	for i, l := range strings.Split(text, "\n") {
 		if divider.MatchString(l) {
 			continue
 		}
 		l = opening.ReplaceAllString(l, "")
 		for _, s := range strings.Split(strings.ReplaceAll(l, "|", parted), parted) {
-			if m := ordinal.FindStringSubmatch(s); m != nil {
-				v.signs = append(v.signs, piece{m[1], i + 1})
-				s = strings.TrimLeft(s, " \t")[len(m[1]):]
+			if m := ordinal.FindStringSubmatch(s); m != nil && m[3] != "" {
+				v.signs = append(v.signs, piece{m[1] + m[2], i + 1})
+				v.items = append(v.items, piece{m[1], i + 1})
+				s = s[len(m[0]):]
+			} else if m != nil {
+				v.leading = append(v.leading, piece{m[1], i + 1})
 			}
 			v.read(html.UnescapeString(s), i+1)
 		}
@@ -250,6 +273,16 @@ func tallied(before, after []piece) tally {
 		return n
 	}
 	return tally{before, after, count(before), count(after)}
+}
+
+// numbered counts a number written before a word as there still when a list took it as an item's number.
+func (t tally) numbered(leading, items tally) {
+	for n := range leading.countBefore {
+		t.countAfter[n] += max(0, min(t.countBefore[n]-t.countAfter[n], leading.countBefore[n]-leading.countAfter[n], items.countAfter[n]-items.countBefore[n]))
+	}
+	for n := range leading.countAfter {
+		t.countBefore[n] += max(0, min(t.countAfter[n]-t.countBefore[n], leading.countAfter[n]-leading.countBefore[n], items.countBefore[n]-items.countAfter[n]))
+	}
 }
 
 // rejoin counts a word that the other version writes as several, one after the other, as those.
@@ -392,6 +425,7 @@ func compare(before, after string) (said string, same bool) {
 	a, b := versionOf(before), versionOf(after)
 	words, targets := tallied(a.words, b.words), tallied(a.targets, b.targets)
 	signs, marks, charts := tallied(a.signs, b.signs), tallied(a.marks, b.marks), tallied(a.charts, b.charts)
+	words.numbered(tallied(a.leading, b.leading), tallied(a.items, b.items))
 	words.rejoin()
 	var out strings.Builder
 	section := func(title string, list []string) {
