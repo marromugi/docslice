@@ -55,8 +55,8 @@ type version struct {
 	signs   []piece // what stands between the words, and the numbers of a list
 	marks   []piece // where in the file it says it comes from
 	charts  []piece // the lines of its charts
-	items   []piece // the numbers of a list, each with the word after it
-	leading []piece // the numbers written before a word as an item's is, but as words, each with the word after it
+	items   []piece // the numbers of a list, each with the letter after it
+	leading []piece // the numbers written before a word as an item's is, but as words, each with the letter after it
 }
 
 // literal writes the signs of a text so that none is read as a mark.
@@ -101,13 +101,17 @@ func unformed(text string) string {
 	})
 }
 
-// wording is the words of a note written as one, or its signs when it has none.
+// wording is the words of a note written as one, or its signs, or its pictures, when it has none.
 func wording(said string) string {
 	var v version
 	v.read(html.UnescapeString(unformed(document.WithoutNames(said))), 0)
 	all := v.words
 	if len(all) == 0 {
 		all = v.signs
+	}
+	if len(all) == 0 {
+		v.name(said, 0)
+		all = v.targets
 	}
 	words := ""
 	for _, p := range all {
@@ -182,14 +186,16 @@ func versionOf(text string) version {
 			continue
 		}
 		l = opening.ReplaceAllString(l, "")
-		for j, s := range strings.Split(strings.ReplaceAll(l, "|", parted), parted) {
+		cells := strings.Split(strings.ReplaceAll(l, "|", parted), parted)
+		for j, s := range cells {
 			if m := ordinal.FindStringSubmatch(s); m != nil {
 				after := strings.TrimLeft(s, " \t")[len(m[1]+m[2]):]
 				var next version
-				next.read(html.UnescapeString(after), 0)
+				next.read(html.UnescapeString(after+parted+strings.Join(cells[j+1:], parted)), 0)
 				key := m[1] + parted
 				if len(next.words) > 0 {
-					key += next.words[0].text
+					first, _ := utf8.DecodeRuneInString(next.words[0].text)
+					key += string(first)
 				}
 				if j == 0 && m[3] != "" && !strings.Contains(l, "|") {
 					v.signs = append(v.signs, piece{m[1] + m[2], i + 1})
@@ -285,17 +291,18 @@ func tallied(before, after []piece) tally {
 	return tally{before, after, count(before), count(after)}
 }
 
-// numbered counts a number written before a word as there still when it is now an item's, before the same word.
+// numbered counts a number written before a word as there still when it is now an item's, before the same
+// letter: the word itself may be parted another way.
 func (t tally) numbered(leading, items tally) {
-	taken(t.countBefore, t.countAfter, leading.countBefore, leading.countAfter, items.countBefore, items.countAfter)
-	taken(t.countAfter, t.countBefore, leading.countAfter, leading.countBefore, items.countAfter, items.countBefore)
+	taken(t.countAfter, leading.countBefore, leading.countAfter, items.countBefore, items.countAfter)
+	taken(t.countBefore, leading.countAfter, leading.countBefore, items.countAfter, items.countBefore)
 }
 
 // taken adds to the words of there the numbers that are words here and items there.
-func taken(here, there, leadingHere, leadingThere, itemsHere, itemsThere map[string]int) {
+func taken(there, leadingHere, leadingThere, itemsHere, itemsThere map[string]int) {
 	for key := range leadingHere {
 		n, _, _ := strings.Cut(key, parted)
-		there[n] += max(0, min(here[n]-there[n], leadingHere[key]-leadingThere[key], itemsThere[key]-itemsHere[key]))
+		there[n] += max(0, min(leadingHere[key]-leadingThere[key], itemsThere[key]-itemsHere[key]))
 	}
 }
 
