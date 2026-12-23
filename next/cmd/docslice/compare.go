@@ -26,14 +26,15 @@ var (
 	linkMark    = regexp.MustCompile(linkText + linkEnd)
 	attribute   = regexp.MustCompile(`(?i)\s(src|href|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 	// around are the tags and marks that go around letters without parting them, and parting those that do.
-	around  = regexp.MustCompile(`(?i)</?(?:b|strong|i|em|u|s|del|ins|sub|sup|span|a|font|mark|small|code)(?:\s[^<>]*)?>|\*\*|~~`)
-	parting = regexp.MustCompile(`(?i)</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|br|hr|p|div|section|details|summary|ul|ol|li|dl|dt|dd|figure|figcaption|blockquote|pre|center|img|h[1-6])(?:\s[^<>]*)?/?>`)
-	opening = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+)?`)
-	divider = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
-	ordinal = regexp.MustCompile(`^\s*(\d+)([.)])(?:(\s+)|\D|$)`)
-	defined = regexp.MustCompile(`^(\s*\[\^[^\]]+\]):`)
-	anchor  = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>(.*?)</a>`)
-	anyLink = regexp.MustCompile(`!?` + linkText + linkEnd)
+	around     = regexp.MustCompile(`(?i)</?(?:b|strong|i|em|u|s|del|ins|sub|sup|span|a|font|mark|small|code)(?:\s[^<>]*)?>|\*\*|~~`)
+	parting    = regexp.MustCompile(`(?i)</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|br|hr|p|div|section|details|summary|ul|ol|li|dl|dt|dd|figure|figcaption|blockquote|pre|center|img|h[1-6])(?:\s[^<>]*)?/?>`)
+	opening    = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+)?`)
+	divider    = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
+	ordinal    = regexp.MustCompile(`^\s*(\d+)([.)])(?:(\s+)|\D|$)`)
+	defined    = regexp.MustCompile(`^(\s*\[\^[^\]]+\]):`)
+	anchor     = regexp.MustCompile(`(?i)<a\s[^<>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>(.*?)</a>`)
+	styleBlock = regexp.MustCompile(`(?is)<style[^<>]*>.*?</style>`)
+	anyLink    = regexp.MustCompile(`!?` + linkText + linkEnd)
 )
 
 // parted stands where a cell, a line of a cell or another block of the document ends.
@@ -101,23 +102,25 @@ func unformed(text string) string {
 	})
 }
 
-// wording is the words of a note written as one, or its signs, or its pictures, when it has none.
+// wording is the words of a note written as one, or its signs when it has none, and where its links and pictures go.
 func wording(said string) string {
 	var v version
-	v.read(html.UnescapeString(unformed(document.WithoutNames(said))), 0)
+	said = document.WithoutNames(said)
+	v.read(html.UnescapeString(unformed(said)), 0)
+	v.name(said, 0)
 	all := v.words
 	if len(all) == 0 {
 		all = v.signs
-	}
-	if len(all) == 0 {
-		v.name(said, 0)
-		all = v.targets
 	}
 	words := ""
 	for _, p := range all {
 		words += p.text
 	}
-	return words
+	slices.SortFunc(v.targets, func(a, b piece) int { return strings.Compare(a.text, b.text) })
+	for _, p := range v.targets {
+		words += " " + p.text
+	}
+	return strings.TrimSpace(words)
 }
 
 // versionOf reads a document without what gives it its form: headings, lists, tables, and tags.
@@ -157,6 +160,7 @@ func versionOf(text string) version {
 		}
 	}
 	text = document.Comment.ReplaceAllStringFunc(text, lineBreaks)
+	text = styleBlock.ReplaceAllStringFunc(text, lineBreaks)
 	text = address.ReplaceAllString(text, "$1")
 	text = anchor.ReplaceAllStringFunc(text, func(s string) string {
 		m := anchor.FindStringSubmatch(s)
