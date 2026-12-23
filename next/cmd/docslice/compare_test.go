@@ -172,6 +172,9 @@ func TestWhatADocumentLostOrGainedIsTold(t *testing.T) {
 			}
 		}
 	}
+	if said, _ := compare("| 甲 | 乙 |\n|:---|---|\n| 丙 | 丁 |\n", "# 甲\n\n乙\n\n## 丙\n\n丁\n"); strings.Contains(said, "- 「") {
+		t.Errorf("a table made headings lists its lines:\n%s", said)
+	}
 	if said, _ := compare("甲\n", "甲\n"); strings.Contains(said, "- 「") || !strings.HasSuffix(said, uncompared) {
 		t.Errorf("a document and itself:\n%s", said)
 	}
