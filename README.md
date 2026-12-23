@@ -187,7 +187,7 @@ claude plugin update docslice@docslice
 | サブエージェント `docslice:worker` | 作業役。言われたとおりに直す |
 | サブエージェント `docslice:tidier` | `docslice:tidy` で、1 つの資料の文書を通しで読み、形の直しを提案する。文書は直さない |
 
-サブエージェントは、どれも安いモデル（Haiku）で動く。手引きは、それぞれのエージェントの定義の終わりに入れてある。同じものが `docslice guide deciding` と `docslice guide writing` で出るので、CLI を自分のエージェントから使う時も、そのまま使える。
+サブエージェントは、どれも安いモデル（Haiku）で動く。書き手、見直し役、作業役の手引きは、それぞれの定義の終わりに入れてある。同じものが `docslice guide deciding` と `docslice guide writing` で出るので、CLI を自分のエージェントから使う時も、そのまま使える。
 
 ### 毎回守らせたい決まり
 

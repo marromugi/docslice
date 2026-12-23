@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: docslice の slice スキルから呼ばれる見直し役。出来た 1 ページの文書を、そのページを初めて見る人として確かめ、直す所を作業役に直させる。
+description: docslice の slice スキルと tidy スキルから呼ばれる見直し役。出来た 1 ページの文書を、そのページを初めて見る人として確かめ、直す所を作業役に直させる。
 model: haiku
 tools: Read, Bash, Agent
 ---

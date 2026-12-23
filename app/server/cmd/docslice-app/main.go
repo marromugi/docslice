@@ -42,6 +42,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -232,8 +233,9 @@ func add(ctx context.Context, dbPath, file, work string, out io.Writer) error {
 }
 
 // list prints on out one line per document, its fields parted by tabs: whether a person marked it reviewed, its folder on
-// the screen, its name, its WORK folder, and its file. With a folder it lists only the documents filed there, and fails
-// when there is none.
+// the screen, its name, its WORK folder, and its file. A field that holds a control character is quoted as in Go, so that
+// no name can end its line or pass for another field. With a folder it lists only the documents filed there, and fails when
+// there is none.
 func list(ctx context.Context, dbPath, folder string, out io.Writer) error {
 	st, _, err := openStore(ctx, dbPath)
 	if err != nil {
@@ -248,21 +250,28 @@ func list(ctx context.Context, dbPath, folder string, out io.Writer) error {
 	var lines strings.Builder
 	var folders []string
 	for _, d := range docs {
-		if d.Folder != "" && !slices.Contains(folders, d.Folder) {
-			folders = append(folders, d.Folder)
+		in := norm.NFC.String(d.Folder) // the screen keeps a folder's name as it was typed
+		if in != "" {
+			folders = append(folders, in)
 		}
-		if folder != "" && norm.NFC.String(d.Folder) != folder {
+		if folder != "" && in != folder {
 			continue
 		}
 		mark := "not reviewed"
 		if d.Reviewed {
 			mark = "reviewed"
 		}
-		fmt.Fprintf(&lines, "%s\t%s\t%s\t%s\t%s\n", mark, d.Folder, d.Name, d.Work, d.File)
+		fields := []string{mark, d.Folder, d.Name, d.Work, d.File}
+		for i, f := range fields {
+			if strings.ContainsFunc(f, unicode.IsControl) {
+				fields[i] = strconv.Quote(f)
+			}
+		}
+		lines.WriteString(strings.Join(fields, "\t") + "\n")
 	}
 	if folder != "" && lines.Len() == 0 {
 		slices.Sort(folders)
-		return fmt.Errorf("no document is in the folder %q; the folders are: %s", folder, strings.Join(folders, ", "))
+		return fmt.Errorf("no document is in the folder %q; the folders are: %s", folder, strings.Join(slices.Compact(folders), ", "))
 	}
 	_, err = fmt.Fprint(out, "mark\tfolder\tname\tWORK\tFILE\n"+lines.String())
 	return err
