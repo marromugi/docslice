@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
 )
@@ -63,23 +64,27 @@ func TestListTellsWhichDocumentsOfAFolderAreReviewed(t *testing.T) {
 	}
 }
 
-func TestListKeepsANameOfSeveralLinesInItsField(t *testing.T) {
-	dir := t.TempDir()
-	dbPath, book, work := filepath.Join(dir, "app.db"), bookIn(t, dir), filepath.Join(dir, "work")
-	odd := filepath.Join(dir, "n\nreviewed\tg\tfake.xlsx")
-	if err := os.Rename(book, odd); err != nil {
-		t.Fatal(err)
-	}
-	if err := add(context.Background(), dbPath, odd, work, &bytes.Buffer{}); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := list(context.Background(), dbPath, "", &out); err != nil {
-		t.Fatal(err)
-	}
-	want := "mark\tfolder\tname\tWORK\tFILE\nnot reviewed\t\t" + `"n\nreviewed\tg\tfake.xlsx"` + "\t" + work + "\t\"" + dir + `/n\nreviewed\tg\tfake.xlsx"` + "\n"
-	if out.String() != want {
-		t.Errorf("list printed\n%s\nwant\n%s", out.String(), want)
+func TestListQuotesAFieldThatWouldBreakItsLine(t *testing.T) {
+	for _, odd := range []struct{ name, quoted string }{
+		{"n\nreviewed", `n\nreviewed`},
+		{"資\t料", `資\t料`},
+	} {
+		dir := t.TempDir()
+		dbPath, book := filepath.Join(dir, "app.db"), filepath.Join(dir, odd.name+".xlsx")
+		if err := os.Rename(bookIn(t, dir), book); err != nil {
+			t.Fatal(err)
+		}
+		if err := add(context.Background(), dbPath, book, filepath.Join(dir, odd.name), &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := list(context.Background(), dbPath, "", &out); err != nil {
+			t.Fatal(err)
+		}
+		want := "mark\tfolder\tname\tWORK\tFILE\nnot reviewed\t\t\"" + odd.quoted + ".xlsx\"\t\"" + dir + "/" + odd.quoted + "\"\t\"" + dir + "/" + odd.quoted + ".xlsx\"\n"
+		if out.String() != want {
+			t.Errorf("list printed\n%s\nwant\n%s", out.String(), want)
+		}
 	}
 }
 
@@ -91,7 +96,9 @@ func TestListAsACommand(t *testing.T) {
 	dbPath, work := filepath.Join(dir, "app.db"), filepath.Join(dir, "work")
 	const head = "mark\tfolder\tname\tWORK\tFILE\n"
 	run := func(args ...string) (stdout, stderr string, code int) {
-		cmd := exec.Command(os.Args[0], append([]string{"-db", dbPath}, args...)...)
+		ctx, stop := context.WithTimeout(context.Background(), 20*time.Second) // were list not known, the server would start and stay
+		defer stop()
+		cmd := exec.CommandContext(ctx, os.Args[0], append([]string{"-db", dbPath}, args...)...)
 		cmd.Env = append(os.Environ(), asProgram+"=1", "HOME="+dir)
 		var out, errs bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &errs
@@ -110,6 +117,12 @@ func TestListAsACommand(t *testing.T) {
 	}
 	if out, errs, code := run("list", "無い"); out != "" || !strings.Contains(errs, `"無い"`) || code != 1 {
 		t.Errorf("list of no such folder: %q, %q, exit %d", out, errs, code)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "no.db"), []byte("no database, only words that say so"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, errs, code := run("-db", filepath.Join(dir, "no.db"), "list"); out != "" || errs == "" || code != 1 {
+		t.Errorf("list of what is no database: %q, %q, exit %d", out, errs, code)
 	}
 	for _, args := range [][]string{{"list", "a", "b"}, {"lists"}} {
 		if out, errs, code := run(args...); out != "" || !strings.Contains(errs, "list [FOLDER]") || code != 2 {
