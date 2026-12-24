@@ -1,7 +1,7 @@
 {
   "name": "docslice",
   "description": "Excel・PowerPoint・Word の資料を読み取り、LLM にも人にも読める 1 つの Markdown にまとめる",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "author": {
     "name": "marromugi"
   },
