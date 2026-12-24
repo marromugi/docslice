@@ -42,7 +42,7 @@ export function StartTidy({ target, name, label, why, drops = [] }: StartTidyPro
       >
         <h2 className="text-base font-semibold wrap-anywhere">Tidy {name}</h2>
         <p className="mt-2 text-[13px] text-muted">Claude reads the reviewed documents and proposes how to tidy their form. Nothing is changed until you answer.</p>
-        {drops.length === 0 ? null : <p className="mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-[13px] text-warning">Proposals that wait for your answer are dropped: {drops.join(", ")}</p>}
+        {drops.length === 0 ? null : <p className="mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-[13px] text-warning">Proposals being made or waiting for your answer are dropped: {drops.join(", ")}</p>}
         <label htmlFor={field} className="mt-4 mb-1 block text-[13px] font-medium">
           Only for this time (optional)
         </label>

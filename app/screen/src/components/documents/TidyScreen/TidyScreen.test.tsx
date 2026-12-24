@@ -10,6 +10,9 @@ const proposal = { n: 1, what: "題名を見出しにする", why: "題名なの
 const at = (page: number) => ({ document: 7, page, words: ["**受付**"] });
 const choice = { ...proposal, n: 2, what: "表の形を揃える", example: "", options: [{ name: "Markdown", note: "", example: "| 甲 |\n|---|" }, { name: "HTML", note: "「項目」が 2 回減る", example: "<table><tr><td>乙</td></tr></table>" }], places: [at(1)] };
 
+/** The page's document, as the app reads it. */
+let body: string;
+
 /** The tidying the app holds; each test has one of its own ID, for answers not sent are kept by it. */
 let tidy: { id: number; state: string; proposals: unknown[]; [key: string]: unknown };
 let sent: { url: string; body: unknown }[];
@@ -26,7 +29,7 @@ function answer(url: string, init?: RequestInit): Response {
   if (url === "api/tidies") return Response.json({ tidies: [tidy] });
   if (url.startsWith("api/tidies/")) return Response.json({ tidy });
   if (url === "api/documents") return Response.json({ documents: [document7, { ...document7, id: 8, name: "new.xlsx", reviewed: false }] });
-  if (url.includes("/pages/")) return Response.json({ view: { written: true, mark: "a", body: "# 窓口\n\n**受付**\n", notes: [{ line: 5, text: "原本を持参" }], spots: [[], [], [spot]], places: {}, comments: [], questions: [] } });
+  if (url.includes("/pages/")) return Response.json({ view: { written: true, mark: "a", body, notes: [{ line: 5, text: "原本を持参" }], spots: [[], [], [spot]], places: {}, comments: [], questions: [] } });
   const progress = { state: "written", pages: 1, written: 1, drafts: 0, waiting: 0, questions: 0, handed: false };
   if (url.endsWith("/progress")) return Response.json(progress);
   return Response.json({ document: document7, progress, pages: [1, 2].map((n) => ({ n, name: "受付", title: "", hidden: false, left: false, ratio: 1.5, written: true, drafts: 0, questions: 0 })) });
@@ -49,6 +52,7 @@ beforeEach(() => {
   tidy = { id: last, folder: "帳票 A", wish: "表だけ", state: "proposed", startedAt: "2026-12-24T03:00:00Z", documents: [document7], proposals: [{ ...proposal, places: [at(1), at(2)] }, choice], noticed: [{ ...at(2), said: "番号が合わない" }] };
   sent = [];
   refusal = null;
+  body = "# 窓口\n\n**受付**\n";
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => Promise.resolve().then(() => answer(url, init)));
 });
@@ -273,7 +277,7 @@ it("says whose waiting proposals another tidying of the folder drops", async () 
   tidy = { ...tidy, folder: "" };
   open("");
   fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
-  expect(screen.getByText("Proposals that wait for your answer are dropped: book.xlsx")).toBeDefined();
+  expect(screen.getByText("Proposals being made or waiting for your answer are dropped: book.xlsx")).toBeDefined();
 });
 
 it("moves only the panes, and puts the person in the box they asked for", async () => {
@@ -290,4 +294,43 @@ it("moves only the panes, and puts the person in the box they asked for", async 
     expect(how.length).toBeGreaterThan(1);
   });
   for (const options of how) expect(options).toMatchObject({ container: "nearest" });
+});
+
+it("marks the words anew when the page is written again, without moving to them", async () => {
+  class Marks extends Set<Range> {
+    constructor(...ranges: Range[]) {
+      super(ranges);
+    }
+  }
+  const highlights = new Map<string, Marks>();
+  vi.stubGlobal("Highlight", Marks);
+  vi.stubGlobal("CSS", { highlights });
+  const marked = () => [...(highlights.get("said") ?? [])].map((range) => range.toString());
+  const brought = vi.fn();
+  open(`tidy/${String(tidy.id)}`);
+  await waitFor(() => {
+    expect(marked()).toEqual(["受付"]);
+  });
+  Element.prototype.scrollIntoView = brought;
+  body = "# 窓口\n\n## **受付**\n";
+  await screen.findByRole("heading", { name: "受付", level: 2 }, { timeout: 3500 });
+  expect(marked()).toEqual(["受付"]);
+  expect(brought).not.toHaveBeenCalled();
+});
+
+it("counts only what was taken as being made, and forgets the answers once sent", async () => {
+  const page = open(`tidy/${String(tidy.id)}`);
+  press(await cardOf(1), "Skip");
+  fireEvent.click(screen.getByRole("button", { name: "Make the rest" }));
+  fireEvent.click(sendButton());
+  await screen.findByText(`/docslice:tidy --id ${String(tidy.id)}`);
+  page.unmount();
+  const again = open(`tidy/${String(tidy.id)}`);
+  tidy = { ...tidy, state: "proposed" };
+  expect(await screen.findByText("2 left to answer", {}, { timeout: 3500 })).toBeDefined();
+  again.unmount();
+  const answered = (n: number, said: string) => ({ n, answer: said, option: 1, except: [], said: "" });
+  tidy = { ...tidy, state: "making", proposals: [{ ...proposal, places: [at(1)], answer: answered(1, "skip") }, { ...choice, answer: answered(2, "make") }] };
+  open("");
+  expect(await screen.findByText("Making 1 change")).toBeDefined();
 });
