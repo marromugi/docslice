@@ -286,10 +286,7 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 			wrong = append(wrong, fmt.Errorf("%s: no place is given", at))
 		}
 		for _, place := range p.Places {
-			if len(place.Words) == 0 {
-				wrong = append(wrong, fmt.Errorf("%s: no words are given of page %d", at, place.Page))
-			}
-			wrong = append(wrong, pages.check(at, place)...)
+			wrong = append(wrong, pages.checkWords(at, place)...)
 		}
 	}
 	for i, n := range said.Noticed {
@@ -297,7 +294,7 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 		if strings.TrimSpace(n.Said) == "" {
 			wrong = append(wrong, fmt.Errorf("%s: said is empty", at))
 		}
-		wrong = append(wrong, pages.check(at, n.Place)...)
+		wrong = append(wrong, pages.checkWords(at, n.Place)...)
 	}
 	if err := errors.Join(wrong...); err != nil {
 		return store.Tidy{}, fmt.Errorf("nothing was recorded:\n%w", err)
@@ -313,7 +310,16 @@ type pageWords struct {
 
 func even(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// check says what is wrong with a place that the thing named at gives.
+// checkWords is check for a place that has to give words.
+func (w pageWords) checkWords(at string, p store.Place) []error {
+	wrong := w.check(at, p)
+	if len(p.Words) == 0 {
+		wrong = append(wrong, fmt.Errorf("%s: no words are given of page %d", at, p.Page))
+	}
+	return wrong
+}
+
+// check says what is wrong with a place that the thing named at gives. One with no words is the whole page.
 func (w pageWords) check(at string, p store.Place) []error {
 	i := slices.IndexFunc(w.docs, func(d store.Document) bool { return d.ID == p.Document })
 	if i < 0 {

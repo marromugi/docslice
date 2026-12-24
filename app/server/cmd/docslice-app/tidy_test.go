@@ -185,7 +185,7 @@ func TestProposalsThatDoNotMatchThePagesAreToldOfAtOnce(t *testing.T) {
 		{"what":"x","why":"w","options":[{"name":"A"}],"places":[{"document":`+a+`,"page":2,"words":["x"]},{"document":`+b+`,"page":1,"words":["x"]}]},
 		{"what":"x","why":"w","options":[{"name":"A"},{"name":""}],"places":[]},
 		{"what":"x","why":"w","places":[{"document":`+a+`,"page":1,"words":[]}]}],
-		"noticed":[{"document":`+a+`,"page":1,"words":["題名"],"said":""}]}`)
+		"noticed":[{"document":`+a+`,"page":1,"words":["題名"],"said":""},{"document":`+a+`,"page":1,"words":[],"said":"x"}]}`)
 	_, err = runTidy(t, dbPath, "propose", n, file)
 	if err == nil {
 		t.Fatal("proposals that do not match were taken")
@@ -193,7 +193,7 @@ func TestProposalsThatDoNotMatchThePagesAreToldOfAtOnce(t *testing.T) {
 	for _, want := range []string{
 		"proposal 1: what and why", `proposal 1: book.xlsx page 1 has no "無い言葉"`, `proposal 1: book.xlsx page 1 has no ""`,
 		"proposal 2: one option is no choice", "proposal 2: book.xlsx has no document of page 2", "proposal 2: document " + b + " is not in",
-		"proposal 3: an option has no name", "proposal 3: no place", "proposal 4: no words", "noticed 1: said is empty",
+		"proposal 3: an option has no name", "proposal 3: no place", "proposal 4: no words", "noticed 1: said is empty", "noticed 2: no words",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error lacks %q:\n%v", want, err)
