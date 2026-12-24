@@ -291,8 +291,8 @@ it("tells a document's row of its own proposals alone, and lets only a reviewed 
   expect(screen.getAllByText("Nothing changed").length).toBeGreaterThan(0);
 });
 
-it("says whose waiting proposals another tidying of the folder drops", async () => {
-  tidy = { ...tidy, folder: "" };
+it.each(["proposed", "looking"])("says whose proposals another tidying of the folder drops, one %s", async (state) => {
+  tidy = { ...tidy, folder: "", state };
   open("");
   fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
   expect(screen.getByText("Proposals being made or waiting for your answer are dropped: book.xlsx")).toBeDefined();
