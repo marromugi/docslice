@@ -111,8 +111,10 @@ it("sends every answer once all are given, with what the person adds", async () 
   fireEvent.click(screen.getByRole("button", { name: "Make the rest" }));
   expect(sendButton().disabled).toBe(true);
   fireEvent.change(screen.getByRole("textbox", { name: "What to change" }), { target: { value: "備考を上へ" } });
+  fireEvent.click(within(screen.getByRole("listitem", { name: "Your own" })).getByRole("button", { name: /p\. 1/ }));
   fireEvent.click(sendButton());
   expect(await screen.findByText(`/docslice:tidy --id ${String(tidy.id)}`)).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "窓口" })).toBeDefined(); // no longer on the own change, which is gone
   expect(sent).toEqual([
     {
       url: `api/tidies/${String(tidy.id)}/answers`,
