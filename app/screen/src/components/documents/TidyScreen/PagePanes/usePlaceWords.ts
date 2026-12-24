@@ -7,6 +7,7 @@ export type Lines = { from: number; to: number; words: string };
 function plain(words: string): string {
   return words
     .replace(/<[^>]*>/g, "")
+    .replace(/\[\^[^\]\s]+\]:?/g, "")
     .replace(/^\s*(?:#+|[-*]|\d+\.)\s+/gm, "")
     .replace(/[|*`]/g, "");
 }

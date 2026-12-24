@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/marromugi/docslice/app/internal/places"
 	"github.com/marromugi/docslice/app/internal/store"
 	"github.com/marromugi/docslice/internal/review"
 )
@@ -101,8 +102,12 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 		if err := readJSON(rest[1], &said); err != nil {
 			return err
 		}
-		if err := checkOwn(ctx, st, id, said.Own); err != nil {
-			return err
+		before, err2 := st.Tidy(ctx, id)
+		if err2 != nil {
+			return err2
+		}
+		if err := places.CheckOwn(before.Documents, said.Own); err != nil {
+			return fmt.Errorf("nothing was recorded:\n%w", err)
 		}
 		t, err = st.AnswerTidy(ctx, id, said.Answers, said.Own, time.Now())
 	case do == "result" && len(rest) >= 3:
@@ -135,25 +140,6 @@ func listTidies(ctx context.Context, st *store.Store, out io.Writer) error {
 	}
 	_, err = fmt.Fprint(out, lines)
 	return err
-}
-
-// checkOwn looks that the places the person's own changes name are pages with a document, and hold the words given.
-func checkOwn(ctx context.Context, st *store.Store, id int64, own []store.Own) error {
-	t, err := st.Tidy(ctx, id)
-	if err != nil {
-		return err
-	}
-	pages := pageWords{docs: t.Documents, read: map[string]string{}}
-	var wrong []error
-	for i, o := range own {
-		for _, p := range o.Places {
-			wrong = append(wrong, pages.check(fmt.Sprintf("own %d", i+1), p)...)
-		}
-	}
-	if err := errors.Join(wrong...); err != nil {
-		return fmt.Errorf("nothing was recorded:\n%w", err)
-	}
-	return nil
 }
 
 func printTidy(out io.Writer, t store.Tidy, left []leftOut) error {
@@ -267,7 +253,7 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 	if err != nil {
 		return store.Tidy{}, err
 	}
-	pages := pageWords{docs: t.Documents, read: map[string]string{}}
+	pages := places.New(t.Documents)
 	var wrong []error
 	for i, p := range said.Proposals {
 		at := fmt.Sprintf("proposal %d", i+1)
@@ -286,7 +272,7 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 			wrong = append(wrong, fmt.Errorf("%s: no place is given", at))
 		}
 		for _, place := range p.Places {
-			wrong = append(wrong, pages.checkWords(at, place)...)
+			wrong = append(wrong, pages.CheckWords(at, place)...)
 		}
 	}
 	for i, n := range said.Noticed {
@@ -294,55 +280,10 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 		if strings.TrimSpace(n.Said) == "" {
 			wrong = append(wrong, fmt.Errorf("%s: said is empty", at))
 		}
-		wrong = append(wrong, pages.checkWords(at, n.Place)...)
+		wrong = append(wrong, pages.CheckWords(at, n.Place)...)
 	}
 	if err := errors.Join(wrong...); err != nil {
 		return store.Tidy{}, fmt.Errorf("nothing was recorded:\n%w", err)
 	}
 	return st.Propose(ctx, id, said.Proposals, said.Noticed, time.Now())
-}
-
-// pageWords reads the pages' documents, each once, their white space made even.
-type pageWords struct {
-	docs []store.Document
-	read map[string]string
-}
-
-func even(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// checkWords is check for a place that has to give words.
-func (w pageWords) checkWords(at string, p store.Place) []error {
-	wrong := w.check(at, p)
-	if len(p.Words) == 0 {
-		wrong = append(wrong, fmt.Errorf("%s: no words are given of page %d", at, p.Page))
-	}
-	return wrong
-}
-
-// check says what is wrong with a place that the thing named at gives. One with no words is the whole page.
-func (w pageWords) check(at string, p store.Place) []error {
-	i := slices.IndexFunc(w.docs, func(d store.Document) bool { return d.ID == p.Document })
-	if i < 0 {
-		return []error{fmt.Errorf("%s: document %d is not in this tidying", at, p.Document)}
-	}
-	path := review.Work(w.docs[i].Work).Document(p.Page)
-	text, known := w.read[path]
-	if !known {
-		data, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			return []error{fmt.Errorf("%s: %s has no document of page %d", at, w.docs[i].Name, p.Page)}
-		}
-		if err != nil {
-			return []error{fmt.Errorf("%s: %w", at, err)}
-		}
-		text = even(string(data))
-		w.read[path] = text
-	}
-	var wrong []error
-	for _, words := range p.Words {
-		if s := even(words); s == "" || !strings.Contains(text, s) {
-			wrong = append(wrong, fmt.Errorf("%s: %s page %d has no %q", at, w.docs[i].Name, p.Page, words))
-		}
-	}
-	return wrong
 }

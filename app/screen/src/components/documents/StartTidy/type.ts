@@ -7,4 +7,6 @@ export type StartTidyProps = {
   label: string;
   /** Why it can't be started; null when it can. */
   why: string | null;
+  /** The documents whose proposals not answered yet it drops. */
+  drops?: string[];
 };

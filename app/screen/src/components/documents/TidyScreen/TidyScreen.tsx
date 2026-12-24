@@ -12,6 +12,7 @@ import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { dropTidy, readTidy, type Tidy, type TidyPlace } from "@/lib/documents/tidies";
 import { makeCommand } from "@/lib/documents/tidyCommand";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
+import { GiveUp } from "./GiveUp";
 import { PagePanes } from "./PagePanes";
 import { PlaceChoice } from "./PlaceChoice";
 import { ProposalCard } from "./ProposalCard";
@@ -27,13 +28,19 @@ const states = {
   dropped: { label: "Given up", tone: "neutral" },
 } as const;
 
+/** What a proposal shows that was given up before the person answered. */
+const unanswered = { answer: null, option: 0, except: [], said: "" };
+
 /** What a tidying proposes, on a page of its own: the proposals to answer on the left, and beside them the page each is
  * about. Once the answers are sent, what became of each. */
 export function TidyScreen({ id }: TidyScreenProps) {
   const { link } = useRoute();
   const { value: tidy, failure, change } = usePolled(useCallback((signal: AbortSignal) => readTidy(id, signal), [id]));
-  const answers = useAnswers(id, tidy, change);
   const [looked, setLooked] = useState<Looked>({ of: "proposal", n: 1, place: 0 });
+  const answers = useAnswers(id, tidy, (sent) => {
+    change(sent);
+    if (looked.of === "own") setLooked({ of: "proposal", n: 1, place: 0 });
+  });
   const [problem, setProblem] = useState<string | null>(null);
 
   const answering = tidy?.state === "proposed";
@@ -78,10 +85,15 @@ export function TidyScreen({ id }: TidyScreenProps) {
             <Button type="button" tone="outline" disabled={answers.left === 0 || answers.sending} onClick={answers.makeRest}>
               Make the rest
             </Button>
-            <Button type="button" tone="accent" disabled={answers.left > 0 || answers.sending} onClick={answers.send}>
+            <Button type="button" tone="accent" disabled={answers.left > 0 || answers.unreviewed.length > 0 || answers.sending} onClick={answers.send}>
               {answers.sending ? "Sending…" : "Send"}
             </Button>
           </div>
+        ) : null}
+        {answering && answers.unreviewed.length > 0 ? (
+          <p role="status" className="w-full text-warning">
+            No longer marked reviewed, so nothing can be changed there: {answers.unreviewed.join(", ")}. Mark it reviewed again, or skip what is for it.
+          </p>
         ) : null}
         {tidy?.state === "making" ? (
           <div role="status" className="flex w-full flex-wrap items-center gap-2">
@@ -91,9 +103,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
         ) : null}
         {tidy?.state === "looking" ? <p className="w-full text-muted">Claude is reading the documents. What it proposes shows here.</p> : null}
         {tidy?.state === "looking" || tidy?.state === "making" ? (
-          <Button type="button" tone="outline" className="ml-auto" title="Pages changed already stay as they are" onClick={drop}>
-            Give up
-          </Button>
+          <GiveUp making={tidy.state === "making"} onGiveUp={drop} />
         ) : null}
       </header>
       {tidy === undefined ? (
@@ -109,7 +119,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
                   key={p.n}
                   proposal={p}
                   documents={documents}
-                  given={answering ? answers.of(p.n) : (p.answer ?? answers.of(p.n))}
+                  given={answering ? answers.of(p.n) : (p.answer ?? unanswered)}
                   onGive={
                     answering && !answers.sending
                       ? (given) => {
@@ -123,7 +133,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
                   }}
                 />
               ))}
-              {answers.own.map((o) => (
+              {(answering ? answers.own : []).map((o) => (
                 <li key={o.key} aria-label="Your own" className={clsx(card, placeOf("own", o.key) === null ? "border-line" : "border-accent ring-1 ring-accent")}>
                   <p className="text-sm font-semibold">Your own</p>
                   <PlaceChoice
@@ -176,7 +186,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
             {tidy.noticed.length === 0 ? null : (
               <section aria-label="Noticed in the content" className="mt-5 px-1">
                 <h2 className="font-semibold">Noticed in the content</h2>
-                <p className="text-xs text-muted">Not changed by tidying. To have one corrected, open the document and comment.</p>
+                <p className="text-xs text-muted">Not changed by tidying. To have one corrected, comment on it in the document once this tidying is finished: a comment takes the reviewed mark off.</p>
                 <ul className="mt-2 flex flex-col gap-3">
                   {tidy.noticed.map((n, i) => (
                     <li key={`${String(n.document)} ${String(n.page)} ${n.said}`}>

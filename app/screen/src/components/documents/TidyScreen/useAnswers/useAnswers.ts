@@ -28,6 +28,13 @@ export function useAnswers(id: number, tidy: Tidy | undefined, onSent: (tidy: Ti
     setProblem(null);
   };
   const of = (n: number) => state.given.get(n) ?? fresh(proposals.find((p) => p.n === n));
+  const taken = [
+    ...proposals.flatMap((p) => {
+      const { answer, except } = of(p.n);
+      return answer === null || answer === "skip" ? [] : p.places.filter((_, i) => !except.includes(i + 1));
+    }),
+    ...(tidy?.state === "proposed" ? state.own.map((o) => o.place) : []),
+  ].map((place) => place.document);
   const lacking = (given: Given) => given.answer === null || (given.answer === "change" && given.said.trim() === "");
   const unsent = tidy?.state === "proposed" && (state.own.length > 0 || state.given.size > 0);
 
@@ -58,6 +65,7 @@ export function useAnswers(id: number, tidy: Tidy | undefined, onSent: (tidy: Ti
       change({ ...state, own: state.own.filter((o) => o.key !== key) });
     },
     left: proposals.filter((p) => lacking(of(p.n))).length + state.own.filter((o) => o.said.trim() === "").length,
+    unreviewed: (tidy?.documents ?? []).filter((d) => !d.reviewed && taken.includes(d.id)).map((d) => d.name),
     makeRest: () => {
       const given = new Map(state.given);
       for (const { n } of proposals) if (of(n).answer === null) given.set(n, { ...of(n), answer: "make" });

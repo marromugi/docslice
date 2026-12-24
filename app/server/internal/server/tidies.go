@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/places"
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
@@ -141,7 +142,15 @@ func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies) {
 		http.Error(w, `send the answers as {"answers": [...], "own": [...]}, of at most 1 MiB`, http.StatusBadRequest)
 		return
 	}
-	t, err := to.AnswerTidy(r.Context(), id, in.Answers, in.Own, time.Now())
+	t, err := to.Tidy(r.Context(), id)
+	if err == nil {
+		if wrong := places.CheckOwn(t.Documents, in.Own); wrong != nil {
+			log.Printf("answers to tidying %d: %v", id, wrong)
+			http.Error(w, "a page that a change of your own is for is not there any more", http.StatusConflict)
+			return
+		}
+		t, err = to.AnswerTidy(r.Context(), id, in.Answers, in.Own, time.Now())
+	}
 	tidyAnswered(w, id, t, err)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,12 +16,20 @@ import (
 func newTidyApp(t *testing.T) (http.Handler, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
+	base := t.TempDir()
+	work := filepath.Join(base, "a")
+	if err := os.MkdirAll(filepath.Join(work, "p2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "p2", "document.md"), []byte("題名"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, filepath.Join(base, "app.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	d, _, err := st.Add(ctx, store.NewDocument{Name: "a.xlsx", File: "/d/a.xlsx", Work: "/d/a", SHA256: "a", CreatedAt: time.Now()})
+	d, _, err := st.Add(ctx, store.NewDocument{Name: "a.xlsx", File: "/d/a.xlsx", Work: work, SHA256: "a", CreatedAt: time.Now()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +92,7 @@ func TestATidyingRefusesWhatItCannotTake(t *testing.T) {
 		{"POST", "/api/tidies/9/answers", `{}`, http.StatusNotFound, "no such tidying"},
 		{"POST", "/api/tidies/2/answers", `nothing`, http.StatusBadRequest, `{"answers"`},
 		{"POST", "/api/tidies/2/answers", `{"answers":[]}`, http.StatusConflict, "proposal 1 has no answer"},
+		{"POST", "/api/tidies/2/answers", `{"answers":[{"n":1,"answer":"skip"}],"own":[{"said":"x","places":[{"document":1,"page":0}]}]}`, http.StatusConflict, "not there any more"},
 		{"POST", "/api/tidies/1/drop", "", http.StatusConflict, "dropped already"},
 	} {
 		if w := call(t, h, c.method, host, "/"+token+c.path, c.body); w.Code != c.status || !strings.Contains(w.Body.String(), c.said) {

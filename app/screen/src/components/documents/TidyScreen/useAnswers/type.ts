@@ -15,6 +15,8 @@ export type Answers = {
   remove: (key: number) => void;
   /** How many have no answer yet, or one that says too little to be sent. */
   left: number;
+  /** The documents a change is taken to that are no longer marked reviewed: nothing can be sent while there are any. */
+  unreviewed: string[];
   /** Takes every proposal that has no answer yet. */
   makeRest: () => void;
   sending: boolean;

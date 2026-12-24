@@ -26,7 +26,7 @@ function answer(url: string, init?: RequestInit): Response {
   if (url === "api/tidies") return Response.json({ tidies: [tidy] });
   if (url.startsWith("api/tidies/")) return Response.json({ tidy });
   if (url === "api/documents") return Response.json({ documents: [document7, { ...document7, id: 8, name: "new.xlsx", reviewed: false }] });
-  if (url.includes("/pages/")) return Response.json({ view: { written: true, mark: "a", body: "# 窓口\n\n**受付**\n", notes: [], spots: [[], [], [spot]], places: {}, comments: [], questions: [] } });
+  if (url.includes("/pages/")) return Response.json({ view: { written: true, mark: "a", body: "# 窓口\n\n**受付**\n", notes: [{ line: 5, text: "原本を持参" }], spots: [[], [], [spot]], places: {}, comments: [], questions: [] } });
   const progress = { state: "written", pages: 1, written: 1, drafts: 0, waiting: 0, questions: 0, handed: false };
   if (url.endsWith("/progress")) return Response.json(progress);
   return Response.json({ document: document7, progress, pages: [1, 2].map((n) => ({ n, name: "受付", title: "", hidden: false, left: false, ratio: 1.5, written: true, drafts: 0, questions: 0 })) });
@@ -36,8 +36,12 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.open = true;
   };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
 });
 afterAll(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
 });
 beforeEach(() => {
@@ -138,6 +142,7 @@ it("tells what became of each once it is made, and takes no more answers", async
   open(`tidy/${String(tidy.id)}`);
   expect(within(await cardOf(1)).getByText("Made")).toBeDefined();
   expect(within(await cardOf(2)).getByText("言葉が消える")).toBeDefined();
+  expect(within(await cardOf(2)).getByText("Not made")).toBeDefined();
   expect(within(await cardOf(3)).getByText("Skipped")).toBeDefined();
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   expect(within(await cardOf(1)).queryByRole("button", { name: "Make it" })).toBeNull();
@@ -147,6 +152,8 @@ it("gives up a tidying whose proposals never came", async () => {
   tidy = { ...tidy, state: "looking", proposals: [], noticed: [] };
   open(`tidy/${String(tidy.id)}`);
   fireEvent.click(await screen.findByRole("button", { name: "Give up" }));
+  expect(sent).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Give it up" }));
   expect(await screen.findByText("Given up")).toBeDefined();
 });
 
@@ -171,4 +178,100 @@ it("gives the line that tidies a folder, with what is asked of this time", async
   expect(within(dialog).getByText("/docslice:tidy '帳票 A'")).toBeDefined();
   fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "表だけ" } });
   expect(within(dialog).getByText("/docslice:tidy '帳票 A' '表だけ'")).toBeDefined();
+});
+
+it("brings the place into sight once, and leaves the page alone while what it reads stays the same", async () => {
+  const brought = vi.fn();
+  Element.prototype.scrollIntoView = function (this: Element) {
+    brought(this.textContent);
+  };
+  open(`tidy/${String(tidy.id)}`);
+  await waitFor(() => {
+    expect(brought).toHaveBeenCalledWith("受付");
+  });
+  await waitFor(() => {
+    expect(document.querySelector("[data-spot]")).not.toBeNull();
+  });
+  brought.mockClear();
+  tidy = { ...tidy, documents: [{ ...document7, reviewed: false }] };
+  press(await cardOf(1), "Make it");
+  expect(await screen.findByText(/No longer marked reviewed/, {}, { timeout: 3500 })).toBeDefined();
+  expect(brought).not.toHaveBeenCalled();
+});
+
+it("sends nothing while a change is taken to a document no longer reviewed", async () => {
+  tidy = { ...tidy, documents: [{ ...document7, reviewed: false }] };
+  open(`tidy/${String(tidy.id)}`);
+  press(await cardOf(1), "Make it");
+  press(await cardOf(2), "Skip");
+  expect(screen.getByText(/No longer marked reviewed.*book\.xlsx/)).toBeDefined();
+  expect(sendButton().disabled).toBe(true);
+  press(await cardOf(1), "Skip");
+  expect(sendButton().disabled).toBe(false);
+});
+
+it("takes an own change back, and sends once however often it is pressed", async () => {
+  open(`tidy/${String(tidy.id)}`);
+  await cardOf(1);
+  fireEvent.click(screen.getByRole("button", { name: "Add one of your own for p. 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  expect(screen.queryByRole("listitem", { name: "Your own" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Make the rest" }));
+  fireEvent.click(sendButton());
+  fireEvent.click(screen.getByRole("button", { name: "Sending…" }));
+  await screen.findByText(`/docslice:tidy --id ${String(tidy.id)}`);
+  expect(sent).toHaveLength(1);
+});
+
+it("asks before the window is left with answers not sent, and not after", async () => {
+  const leave = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  open(`tidy/${String(tidy.id)}`);
+  await cardOf(1);
+  expect(leave()).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Make the rest" }));
+  expect(leave()).toBe(true);
+  fireEvent.click(sendButton());
+  await screen.findByText(`/docslice:tidy --id ${String(tidy.id)}`);
+  expect(leave()).toBe(false);
+});
+
+it("shows none of the answers that were not sent once it was answered elsewhere", async () => {
+  const page = open(`tidy/${String(tidy.id)}`);
+  press(await cardOf(1), "Make it");
+  fireEvent.click(screen.getByRole("button", { name: "Add one of your own for p. 1" }));
+  page.unmount();
+  tidy = { ...tidy, state: "dropped" };
+  open(`tidy/${String(tidy.id)}`);
+  expect(within(await cardOf(1)).getByText("Not answered")).toBeDefined();
+  expect(screen.queryByRole("listitem", { name: "Your own" })).toBeNull();
+});
+
+it("draws the page's footnotes, which a proposal may be about", async () => {
+  open(`tidy/${String(tidy.id)}`);
+  await cardOf(1);
+  expect(await screen.findByText("原本を持参")).toBeDefined();
+});
+
+it("tells a document's row of its own proposals alone, and lets only a reviewed one start", async () => {
+  const other = { ...at(1), document: 9 };
+  tidy = { ...tidy, proposals: [{ ...proposal, places: [other] }] };
+  const page = open("folder?name=帳票 A");
+  fireEvent.click(await screen.findByRole("tab", { name: /^Reviewed/ }));
+  expect(await screen.findByRole("link", { name: "Nothing to tidy" })).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: /^To review/ }));
+  expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Tidy: new.xlsx" })).disabled).toBe(true);
+  page.unmount();
+  const given = { n: 1, answer: "skip", option: 0, except: [], said: "" };
+  tidy = { ...tidy, state: "finished", proposals: [{ ...proposal, places: [at(1)], answer: given }] };
+  open("folder?name=帳票 A");
+  fireEvent.click(await screen.findByRole("tab", { name: /^Reviewed/ }));
+  expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Tidy: book.xlsx" })).disabled).toBe(false);
+  expect(screen.getAllByText("Nothing changed").length).toBeGreaterThan(0);
+});
+
+it("says whose waiting proposals another tidying of the folder drops", async () => {
+  tidy = { ...tidy, folder: "" };
+  open("");
+  fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
+  expect(screen.getByText("Proposals that wait for your answer are dropped: book.xlsx")).toBeDefined();
 });

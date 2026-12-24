@@ -25,7 +25,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUG
 
 ## 対象を決める
 
-`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`making` は、人が画面で返事を済ませたもの。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
+`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`making` は、人が画面で返事を済ませたものか、直しかけのもの。`result` の無い提案だけを直す。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
 
 対象は、画面のフォルダか、1 つの資料。何も渡されなければ、`docslice-app list` の `reviewed` の資料とフォルダを見せて、どれを整えるかを聞く。
 

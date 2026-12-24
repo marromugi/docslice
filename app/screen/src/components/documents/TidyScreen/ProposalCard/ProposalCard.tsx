@@ -71,6 +71,7 @@ export function ProposalCard({ proposal, documents, given, onGive, looked, onLoo
       )}
       {onGive === undefined ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {given.answer === null ? <Pill>Not answered</Pill> : null}
           {given.answer === "skip" ? <Pill>Skipped</Pill> : null}
           {given.answer !== null && given.answer !== "skip" ? (
             <>

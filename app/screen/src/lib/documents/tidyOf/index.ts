@@ -1,1 +1,1 @@
-export { tidyOfDocument, tidyOfFolder } from "./tidyOf";
+export { tidyOfDocument, tidyOfFolder, waitingIn } from "./tidyOf";

@@ -15,6 +15,8 @@ export function PlaceChoice({ places, documents, looked, onLook, except, onExcep
           {places.map((place, i) => {
             if (place.document !== id) return null;
             const left = except.includes(i + 1);
+            const twice = places.filter((p) => p.document === id && p.page === place.page).length > 1;
+            const label = `p. ${String(place.page)}${twice ? ` ${(place.words[0] ?? "").slice(0, 10)}` : ""}`;
             return (
               <li
                 key={`${String(place.page)} ${place.words.join(" ")}`}
@@ -30,7 +32,7 @@ export function PlaceChoice({ places, documents, looked, onLook, except, onExcep
                 {onExcept === undefined || places.length < 2 ? null : (
                   <input
                     type="checkbox"
-                    aria-label={`Change p. ${String(place.page)} of ${name ?? "a document deleted since"} too`}
+                    aria-label={`Change ${label} of ${name ?? "a document deleted since"} too`}
                     checked={!left}
                     disabled={!left && taken === 1}
                     onChange={() => {
@@ -47,7 +49,7 @@ export function PlaceChoice({ places, documents, looked, onLook, except, onExcep
                     onLook(i);
                   }}
                 >
-                  p. {place.page}
+                  {label}
                 </button>
               </li>
             );

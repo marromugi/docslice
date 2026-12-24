@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { TidyStanding } from "@/components/documents/TidyStanding";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { useRoute } from "@/hooks/common/useRoute";
-import { tidyOfFolder } from "@/lib/documents/tidyOf";
+import { tidyOfFolder, waitingIn } from "@/lib/documents/tidyOf";
 import type { FolderListProps } from "./type";
 
 /** One row per folder: a link that opens it, how many documents it holds and how many are reviewed, and its tidying. */
@@ -36,6 +36,7 @@ export function FolderList({ folders, tidies }: FolderListProps) {
                 target={g.folder}
                 name={g.folder}
                 start={`Tidy ${String(reviewed)} reviewed`}
+                drops={waitingIn(tidies, g.documents.map((d) => d.id))}
                 why={reviewed === 0 ? "Mark a document reviewed first" : null}
               />
             )}

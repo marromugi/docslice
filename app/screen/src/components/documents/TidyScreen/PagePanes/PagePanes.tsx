@@ -6,6 +6,7 @@ import { PageFilesContext } from "@/components/documents/DocumentScreen/WrittenP
 import { Note } from "@/components/ui/Note";
 import { Tabs } from "@/components/ui/Tabs";
 import { useRoute } from "@/hooks/common/useRoute";
+import { useSame } from "@/hooks/common/useSame";
 import { usePolled } from "@/hooks/documents/usePolled";
 import { linesWith } from "@/lib/documents/linesWith";
 import { pageTitle } from "@/lib/documents/pageTitle";
@@ -22,7 +23,8 @@ const tabId = (key: "now" | "made") => `tidy-tab-${key}`;
 /** The page a change would be made on as it looks in the file, and its document as it is now, with the place marked in
  * both; or a few lines as they would be. */
 export function PagePanes({ place, name, made }: PagePanesProps) {
-  const { document: id, page, words } = place;
+  const { document: id, page } = place;
+  const words = useSame(place.words);
   const { link } = useRoute();
   const pages = usePolled(useCallback((signal: AbortSignal) => readDocument(id, signal), [id]));
   const { value: view, failure } = usePolled(useCallback((signal: AbortSignal) => readView(id, page, signal), [id, page]));
@@ -30,21 +32,19 @@ export function PagePanes({ place, name, made }: PagePanesProps) {
   const [tab, setTab] = useState<"now" | "made">("now");
   const shown = made === null ? "now" : tab;
   const article = useRef<HTMLElement>(null);
-  const lines = useMemo(
+  const found = useMemo(
     () =>
-      view === undefined || shown === "made"
+      view === undefined
         ? []
         : words.flatMap((w) => {
-            const at = linesWith(view.body, w);
+            const at = linesWith(view, w);
             return at === null ? [] : [{ ...at, words: w }];
           }),
-    [view, words, shown],
-  );
-  usePlaceWords(article, lines);
-  const light = useMemo(
-    () => ({ spots: words.flatMap((w) => (view === undefined ? null : linesWith(view.body, w)) ?? []).flatMap(({ from, to }) => view?.spots.slice(from - 1, to).flat() ?? []), bring: true }),
     [view, words],
   );
+  const lines = useSame(shown === "made" ? [] : found);
+  usePlaceWords(article, lines);
+  const light = useSame({ spots: found.flatMap(({ from, to }) => view?.spots.slice(from - 1, to).flat() ?? []), bring: true });
   const summary = pages.value?.pages.find(({ n }) => n === page);
   return (
     <>
@@ -68,7 +68,23 @@ export function PagePanes({ place, name, made }: PagePanesProps) {
               </>
             ) : view !== undefined ? (
               view.written ? (
-                <WrittenMarkdown markdown={view.body} plain />
+                <>
+                  <WrittenMarkdown markdown={view.body} plain />
+                  {view.notes.length === 0 ? null : (
+                    <div className="mt-8 border-t border-line pt-4">
+                      {view.notes.map(({ line, text }, i) => (
+                        <section key={line} data-from={line} data-to={line} className="mb-2 flex gap-2.5">
+                          <span data-added className="font-semibold text-accent">
+                            [{i + 1}]
+                          </span>
+                          <div>
+                            <WrittenMarkdown markdown={text} inside />
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <Note>This page has no document.</Note>
               )

@@ -8,7 +8,7 @@ import type { StartTidyProps } from "./type";
 
 /** A button that opens how to have a folder or a document looked over for what to tidy: what to ask of this time alone,
  * and the line to paste into Claude Code. */
-export function StartTidy({ target, name, label, why }: StartTidyProps) {
+export function StartTidy({ target, name, label, why, drops = [] }: StartTidyProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [wish, setWish] = useState("");
   const field = useId();
@@ -42,6 +42,7 @@ export function StartTidy({ target, name, label, why }: StartTidyProps) {
       >
         <h2 className="text-base font-semibold wrap-anywhere">Tidy {name}</h2>
         <p className="mt-2 text-[13px] text-muted">Claude reads the reviewed documents and proposes how to tidy their form. Nothing is changed until you answer.</p>
+        {drops.length === 0 ? null : <p className="mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-[13px] text-warning">Proposals that wait for your answer are dropped: {drops.join(", ")}</p>}
         <label htmlFor={field} className="mt-4 mb-1 block text-[13px] font-medium">
           Only for this time (optional)
         </label>

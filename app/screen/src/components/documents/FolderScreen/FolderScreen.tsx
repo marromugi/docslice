@@ -15,7 +15,7 @@ import { failureMessage } from "@/lib/documents/failureMessage";
 import { groupByFolder } from "@/lib/documents/groupByFolder";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { renameFolder } from "@/lib/documents/renameFolder";
-import { tidyOfFolder } from "@/lib/documents/tidyOf";
+import { tidyOfFolder, waitingIn } from "@/lib/documents/tidyOf";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { FolderScreenProps } from "./type";
 
@@ -76,7 +76,7 @@ export function FolderScreen({ folder }: FolderScreenProps) {
             </Button>
             {tidies.value === undefined || here.length === 0 || tidy?.state === "proposed" ? null : (
               <div className="ml-auto shrink-0">
-                <TidyStanding tidy={tidy} target={folder} name={folder} start={`Tidy ${String(reviewed)} reviewed`} why={reviewed === 0 ? "Mark a document reviewed first" : null} />
+                <TidyStanding tidy={tidy} drops={waitingIn(tidies.value, here.map((d) => d.id))} target={folder} name={folder} start={`Tidy ${String(reviewed)} reviewed`} why={reviewed === 0 ? "Mark a document reviewed first" : null} />
               </div>
             )}
           </>
