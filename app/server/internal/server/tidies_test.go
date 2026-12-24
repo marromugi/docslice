@@ -46,7 +46,7 @@ func newTidyAppWith(t *testing.T, deliveries Deliveries) (http.Handler, *store.S
 			t.Fatal(err)
 		}
 	}
-	for name, text := range map[string]string{"pages.json": `[{"n":1},{"n":2}]`, "p2/work/before-2.md": "前の題名[^1]\n\n[^1]: 注\n"} {
+	for name, text := range map[string]string{"pages.json": `[{"n":1},{"n":2}]`, "tidy-2.pages": "2", "p2/work/before-2.md": "前の題名[^1]\n\n[^1]: 注\n"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(work, name)), 0o755); err != nil {
 			t.Fatal(err)
 		}

@@ -234,6 +234,9 @@ func written(ctx context.Context, st *store.Store, cli tidying.CLI, id int64, pa
 	if t.State != store.TidyWriting {
 		return store.Tidy{}, &store.TidyStateError{ID: id, State: t.State}
 	}
+	if err := tidying.SetAside(ctx, cli, t); err != nil {
+		return store.Tidy{}, err
+	}
 	changed, err := tidying.Changed(t)
 	if err != nil {
 		return store.Tidy{}, err

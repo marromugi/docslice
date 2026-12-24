@@ -160,10 +160,23 @@ func TestPagesGoBackWhenTheReviewSaysSoOrItIsGivenUp(t *testing.T) {
 			t.Fatal(err)
 		}
 		put(t, page, "# 題名 a\n")
+		// a page that had no document is written, with an earlier version made up for it
+		put(t, filepath.Join(work, "pages.json"), `[{"n":1},{"n":2}]`)
+		if err := os.MkdirAll(filepath.Join(work, "p2", "work"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(work, "p2", "document.md"), "作った")
+		put(t, filepath.Join(work, "p2", "work", "before-"+jsonOf(t, started.ID)+".md"), "作り話")
 		n := jsonOf(t, started.ID)
 		put(t, file, `{"pages":[{"document":`+jsonOf(t, id["a"])+`,"page":1,"what":"x"}]}`)
-		if _, err := runTidy(t, dbPath, "written", n, file); err != nil {
-			t.Fatal(err)
+		if got, err := runTidy(t, dbPath, "written", n, file); err != nil || len(got.Pages) != 1 {
+			t.Fatalf("written = %+v, %v; want page 1 alone", got, err)
+		}
+		if aside, _ := os.ReadFile(filepath.Join(work, "p2", "work", "added-"+n+".md")); string(aside) != "作った" {
+			t.Errorf("the page added = %q; want it set aside", aside)
+		}
+		if _, err := os.Stat(filepath.Join(work, "p2", "document.md")); !os.IsNotExist(err) {
+			t.Errorf("the page added is still there: %v", err)
 		}
 		put(t, file, `{"answers":[{"n":1,"answer":"back"}]}`)
 		args := map[string][]string{"answer": {"answer", n, file}, "drop": {"drop", n}}[how]

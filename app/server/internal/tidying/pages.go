@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,6 +56,7 @@ func keepBefore(t store.Tidy) error {
 		if err != nil {
 			return err
 		}
+		had := []string{}
 		for _, p := range pages {
 			text, err := os.ReadFile(review.Work(d.Work).Document(p.N))
 			if errors.Is(err, fs.ErrNotExist) {
@@ -70,12 +72,63 @@ func keepBefore(t store.Tidy) error {
 			if err := os.WriteFile(to, text, 0o644); err != nil {
 				return err
 			}
+			had = append(had, strconv.Itoa(p.N))
+		}
+		if err := os.WriteFile(kept(d.Work, t.ID), []byte(strings.Join(had, " ")+"\n"), 0o644); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// Changed lists the pages that are not as they were before t, in the order of its documents.
+// SetAside moves the documents written of pages that had none before t to pN/work, and joins the rest anew: the person
+// never read those pages, so they are no clean copy. Which had one is
+// told by the list made at the start, for the writer can leave an earlier version of its own making.
+func SetAside(ctx context.Context, cli CLI, t store.Tidy) error {
+	for _, d := range t.Documents {
+		if !d.Reviewed {
+			continue
+		}
+		pages, err := review.Work(d.Work).Pages()
+		if err != nil {
+			return err
+		}
+		had, err := os.ReadFile(kept(d.Work, t.ID))
+		if err != nil {
+			return err
+		}
+		moved := false
+		for _, p := range pages {
+			if slices.Contains(strings.Fields(string(had)), strconv.Itoa(p.N)) {
+				continue
+			}
+			from, to := review.Work(d.Work).Document(p.N), filepath.Join(review.Work(d.Work).Dir(p.N), "work", fmt.Sprintf("added-%d.md", t.ID))
+			if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+				return err
+			}
+			if err := os.Rename(from, to); err != nil {
+				return err
+			}
+			moved = true
+		}
+		if moved {
+			if _, _, err := cli(ctx, "join", d.Work); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// kept is the file naming the pages of a WORK folder that had a document before tidying id.
+func kept(work string, id int64) string {
+	return filepath.Join(work, fmt.Sprintf("tidy-%d.pages", id))
+}
+
+// Changed lists the pages that had a document before t and are not as they were, in the order of its documents.
 func Changed(t store.Tidy) ([]store.Place, error) {
 	var out []store.Place
 	for _, d := range t.Documents {
@@ -83,6 +136,11 @@ func Changed(t store.Tidy) ([]store.Place, error) {
 		if err != nil {
 			return nil, err
 		}
+		list, err := os.ReadFile(kept(d.Work, t.ID))
+		if err != nil {
+			return nil, err
+		}
+		had := strings.Fields(string(list))
 		for _, p := range pages {
 			now, err := os.ReadFile(review.Work(d.Work).Document(p.N))
 			gone := errors.Is(err, fs.ErrNotExist)
@@ -91,18 +149,15 @@ func Changed(t store.Tidy) ([]store.Place, error) {
 			}
 			before, err := os.ReadFile(Before(d.Work, p.N, t.ID))
 			if errors.Is(err, fs.ErrNotExist) {
-				if !gone {
-					return nil, fmt.Errorf("%s page %d had no document before the tidying", d.Name, p.N)
-				}
 				continue
 			}
 			if err != nil {
 				return nil, err
 			}
-			if gone {
-				return nil, fmt.Errorf("%s page %d lost its document", d.Name, p.N)
+			if gone && !slices.Contains(had, strconv.Itoa(p.N)) {
+				continue
 			}
-			if string(now) != string(before) {
+			if gone || string(now) != string(before) {
 				out = append(out, store.Place{Document: d.ID, Page: p.N})
 			}
 		}
@@ -165,6 +220,9 @@ func putAllBack(ctx context.Context, cli CLI, t store.Tidy) error {
 		_, err := os.Stat(d.Work)
 		return errors.Is(err, fs.ErrNotExist)
 	})
+	if err := SetAside(ctx, cli, t); err != nil {
+		return err
+	}
 	changed, err := Changed(t)
 	if err != nil {
 		return err
