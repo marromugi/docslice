@@ -257,3 +257,16 @@ func TestATidyingsLinesNameTheDatabaseThatHoldsIt(t *testing.T) {
 		}
 	}
 }
+
+func TestAPaneWhoseShellIsNotUpYetIsTriedOnceMore(t *testing.T) {
+	r := newRig(t, 5)
+	r.herdr.failing("StartAgent", &herdr.Error{Code: "agent_pane_busy", Message: "not an available shell"})
+	r.tidy("", r.add("a.xlsx"))
+	if err := r.d.Step(r.ctx); err == nil {
+		t.Error("Step: no error; want the refusal passed on")
+	}
+	want(t, "jobs", r.jobs(), []string{"1 tidy queued"})
+	r.herdr.failing("StartAgent", nil)
+	r.step()
+	want(t, "jobs once it is up", r.jobs(), []string{"1 tidy starting"})
+}

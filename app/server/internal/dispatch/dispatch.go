@@ -543,16 +543,19 @@ func (d *Dispatcher) prompt(ctx context.Context, j store.Job, a herdr.Agent) (st
 	return j, err
 }
 
+// paneBusy is herdr's refusal to start an agent in a pane whose shell is not up yet, as in a session just started.
+const paneBusy = "agent_pane_busy"
+
 // final reports whether err, a failed answer to method asked for job j, is final; err is not nil. herdr away or the
-// step stopping is not. A refusal is. An answer not read is final the second time for that job and method: the
-// request may have gone through, and asking again for good would hold the job for good.
+// step stopping is not. A refusal is, but for paneBusy, which counts as an answer not read. That is final the second time
+// for that job and method: the request may have gone through, and asking again for good would hold the job for good.
 func (d *Dispatcher) final(ctx context.Context, j store.Job, method string, err error) bool {
 	c := call{j.ID, j.QueuedAt, method}
 	var refusal *herdr.Error
 	switch {
 	case errors.Is(err, herdr.ErrUnavailable) || ctx.Err() != nil:
 		return false
-	case errors.As(err, &refusal) || d.unread[c]:
+	case errors.As(err, &refusal) && refusal.Code != paneBusy || d.unread[c]:
 		return true
 	}
 	d.unread[c] = true
