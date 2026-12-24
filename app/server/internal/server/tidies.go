@@ -5,24 +5,28 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/dispatch"
-	"github.com/marromugi/docslice/app/internal/places"
 	"github.com/marromugi/docslice/app/internal/store"
 	tidystart "github.com/marromugi/docslice/app/internal/tidying"
+	written "github.com/marromugi/docslice/internal/document"
+	"github.com/marromugi/docslice/internal/review"
 )
 
-// Tidies is where the server reads what tidying proposes, and keeps what the person answers.
+// Tidies is where the server reads what tidying wrote, and keeps what the person answers.
 type Tidies interface {
 	Tidies(ctx context.Context) ([]store.Tidy, error)
 	Tidy(ctx context.Context, id int64) (store.Tidy, error)
-	AnswerTidy(ctx context.Context, id int64, answers []store.Answer, own []store.Own, now time.Time) (store.Tidy, error)
-	StartTidy(ctx context.Context, folder string, docs []int64, wish string, now time.Time) (store.Tidy, error)
+	AnswerTidy(ctx context.Context, id int64, answers []store.Answer, now time.Time) (store.Tidy, error)
+	StartTidy(ctx context.Context, folder string, docs []int64, wish, model string, now time.Time) (store.Tidy, error)
 	DropTidy(ctx context.Context, id int64, now time.Time) error
 }
 
@@ -33,40 +37,36 @@ type tidying struct {
 	ID        int64            `json:"id"`
 	Folder    string           `json:"folder"`
 	Wish      string           `json:"wish"`
+	Model     string           `json:"model"`
 	State     store.TidyState  `json:"state"`
 	StartedAt time.Time        `json:"startedAt"`
 	Documents []document       `json:"documents"`
-	Proposals []store.Proposal `json:"proposals"`
+	Pages     []store.TidyPage `json:"pages"`
 	Noticed   []store.Noticed  `json:"noticed"`
 }
 
 func tidyingOf(t store.Tidy) tidying {
-	out := tidying{t.ID, t.Folder, t.Wish, t.State, t.StartedAt, []document{}, []store.Proposal{}, []store.Noticed{}}
+	out := tidying{t.ID, t.Folder, t.Wish, t.Model, t.State, t.StartedAt, []document{}, []store.TidyPage{}, []store.Noticed{}}
 	for _, d := range t.Documents {
 		out.Documents = append(out.Documents, documentOf(d))
 	}
-	for _, p := range t.Proposals {
-		if p.Options == nil {
-			p.Options = []store.Option{}
+	for _, p := range t.Pages {
+		look := make([]store.Look, len(p.Look))
+		for i, l := range p.Look {
+			if look[i] = l; l.Words == nil {
+				look[i].Words = []string{}
+			}
 		}
-		p.Places = withWords(p.Places)
-		out.Proposals = append(out.Proposals, p)
+		if p.Look = look; p.Compared == nil {
+			p.Compared = []string{}
+		}
+		out.Pages = append(out.Pages, p)
 	}
 	for _, n := range t.Noticed {
-		n.Place = withWords([]store.Place{n.Place})[0]
-		out.Noticed = append(out.Noticed, n)
-	}
-	return out
-}
-
-// withWords returns places with an empty list for no words, so the screen always gets lists.
-func withWords(places []store.Place) []store.Place {
-	out := make([]store.Place, len(places))
-	for i, p := range places {
-		if p.Words == nil {
-			p.Words = []string{}
+		if n.Words == nil {
+			n.Words = []string{}
 		}
-		out[i] = p
+		out.Noticed = append(out.Noticed, n)
 	}
 	return out
 }
@@ -127,38 +127,64 @@ func oneTidy(w http.ResponseWriter, r *http.Request, from Tidies) {
 	}
 }
 
-// answerTidy keeps what the person answers to every proposal, and what they ask for besides, as {"answers": [...],
-// "own": [...]}, hands on what there is to make, and answers with the tidying as it then stands.
-func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies, deliveries Deliveries) {
+// answerTidy keeps what the person answers to every page, as {"answers": [...]}, puts back what they want as it was, hands
+// on what there is to make, and answers with the tidying as it then stands.
+func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies, cli tidystart.CLI, deliveries Deliveries) {
 	id, ok := tidyNamed(w, r)
 	if !ok {
 		return
 	}
 	var in struct {
 		Answers []store.Answer `json:"answers"`
-		Own     []store.Own    `json:"own"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAnswersBody))
 	if err == nil {
 		err = json.Unmarshal(body, &in)
 	}
 	if err != nil {
-		http.Error(w, `send the answers as {"answers": [...], "own": [...]}, of at most 1 MiB`, http.StatusBadRequest)
+		http.Error(w, `send the answers as {"answers": [...]}, of at most 1 MiB`, http.StatusBadRequest)
 		return
 	}
-	t, err := to.Tidy(r.Context(), id)
-	if err == nil {
-		if wrong := places.CheckOwn(t.Documents, in.Own); wrong != nil {
-			log.Printf("answers to tidying %d: %v", id, wrong)
-			http.Error(w, "a page that a change of your own is for is not there any more", http.StatusConflict)
-			return
-		}
-		t, err = to.AnswerTidy(r.Context(), id, in.Answers, in.Own, time.Now())
-	}
-	if err == nil && t.State == store.TidyMaking {
+	t, err := tidystart.Answer(r.Context(), to, cli, id, in.Answers, time.Now())
+	if t.State == store.TidyRedoing {
 		handTidy(r.Context(), id, deliveries)
 	}
+	if err != nil && t.ID != 0 { // recorded, and the pages not all put back
+		log.Printf("tidying %d: %v", id, err)
+		http.Error(w, "the answers were kept, but not every page could be put back; its earlier version is in the WORK folder, in pN/work", http.StatusInternalServerError)
+		return
+	}
 	tidyAnswered(w, id, t, err)
+}
+
+// pageBefore answers with a page's document as it was before a tidying.
+func pageBefore(w http.ResponseWriter, r *http.Request, from Documents) {
+	doc, page, ok := pageNamed(w, r, from)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("tidy"), 10, 64)
+	if err != nil {
+		http.Error(w, "there is no such tidying", http.StatusNotFound)
+		return
+	}
+	text, err := os.ReadFile(tidystart.Before(doc.Work, page, id))
+	if errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, "the page was not kept before that tidying", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		unread(w, doc, err)
+		return
+	}
+	n := written.ReadNotes(strings.ReplaceAll(string(text), "\r\n", "\n"))
+	v := review.View{Written: true, Body: n.Body, Notes: []review.Note{}, Spots: [][]review.Spot{}, Places: map[string]review.Spot{}, Comments: []review.Comment{}, Asked: []review.Question{}}
+	for _, name := range n.Names {
+		v.Notes = append(v.Notes, review.Note{Line: n.At[name], Text: strings.TrimSpace(n.Said[name])})
+	}
+	writeJSON(w, http.StatusOK, struct {
+		View review.View `json:"view"`
+	}{v}, "a page before a tidying")
 }
 
 // handTidy hands on what there is to do for tidying id, and reports whether it was queued. A failure is logged: the
@@ -174,18 +200,22 @@ func handTidy(ctx context.Context, id int64, deliveries Deliveries) bool {
 // startTidy starts tidying the documents of a folder, {"folder": "...", "wish": "..."}, or one document, {"document": 7,
 // "wish": ""}, and hands it on. It answers with the tidying, or, when herdr takes no work, with
 // null and the line the person starts it with in Claude Code: nothing is started then.
-func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies, deliveries Deliveries, db string) {
+func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies, cli tidystart.CLI, deliveries Deliveries, db string) {
 	var in struct {
 		Folder   string `json:"folder"`
 		Document int64  `json:"document"`
 		Wish     string `json:"wish"`
+		Model    string `json:"model"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAnswersBody))
 	if err == nil {
 		err = json.Unmarshal(body, &in)
 	}
-	if err != nil || (in.Folder == "") == (in.Document == 0) {
-		http.Error(w, `send what to tidy as {"folder": "...", "wish": "..."} or {"document": 7, "wish": "..."}`, http.StatusBadRequest)
+	if in.Model == "" {
+		in.Model = store.Haiku
+	}
+	if err != nil || (in.Folder == "") == (in.Document == 0) || in.Model != store.Haiku && in.Model != store.Sonnet {
+		http.Error(w, `send what to tidy as {"folder": "...", "wish": "..."} or {"document": 7, "wish": "..."}, with "model": "haiku" or "sonnet"`, http.StatusBadRequest)
 		return
 	}
 	docs, err := from.Documents(r.Context())
@@ -212,10 +242,10 @@ func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies
 		writeJSON(w, http.StatusOK, struct {
 			Tidy    *tidying `json:"tidy"`
 			Command string   `json:"command"`
-		}{nil, dispatch.TidyLine(db, target, in.Wish)}, "that nothing was started")
+		}{nil, dispatch.TidyLine(db, target, in.Wish, in.Model)}, "that nothing was started")
 		return
 	}
-	t, _, err := tidystart.Start(r.Context(), to, docs, in.Folder, in.Wish, time.Now())
+	t, _, err := tidystart.Start(r.Context(), to, cli, docs, in.Folder, in.Wish, in.Model, time.Now())
 	var none *tidystart.NoneError
 	if errors.As(err, &none) {
 		http.Error(w, none.Error(), http.StatusConflict)
@@ -249,7 +279,7 @@ func tidyHandoffOf(w http.ResponseWriter, r *http.Request, from Tidies, deliveri
 		http.Error(w, "herdr could not be asked about the tidying's pane", http.StatusBadGateway)
 		return 0, handoff{}, false
 	}
-	h = handoff{State: now.State, Note: now.Note, Left: t.State == store.TidyLooking || t.State == store.TidyMaking}
+	h = handoff{State: now.State, Note: now.Note, Left: t.State == store.TidyWriting || t.State == store.TidyRedoing}
 	h.Again = h.Left && !h.State.Busy() && h.State != dispatch.PaneAway && h.State != paneOff
 	return id, h, true
 }
@@ -283,15 +313,11 @@ func handTidyAgain(w http.ResponseWriter, r *http.Request, from Tidies, deliveri
 }
 
 // dropTidy gives a tidying up.
-func dropTidy(w http.ResponseWriter, r *http.Request, to Tidies) {
+func dropTidy(w http.ResponseWriter, r *http.Request, to Tidies, cli tidystart.CLI) {
 	id, ok := tidyNamed(w, r)
 	if !ok {
 		return
 	}
-	err := to.DropTidy(r.Context(), id, time.Now())
-	var t store.Tidy
-	if err == nil {
-		t, err = to.Tidy(r.Context(), id)
-	}
+	t, err := tidystart.Drop(r.Context(), to, cli, id, time.Now())
 	tidyAnswered(w, id, t, err)
 }

@@ -1,53 +1,41 @@
 import type { Document } from "@/lib/documents/parseDocument";
 
-/** looking: proposals are being made; proposed: they wait for the person; making: what they took is being made. */
-export type TidyState = "looking" | "proposed" | "making" | "finished" | "dropped";
+/** writing: the clean copy is being written; review: it waits for the person; redoing: what they asked for is being made. */
+export type TidyState = "writing" | "review" | "redoing" | "finished" | "dropped";
+
+export type TidyModel = "haiku" | "sonnet";
 
 /** Where in a document something is: words as its page's document has them, or the whole page with none. */
 export type TidyPlace = { document: number; page: number; words: string[] };
 
-export type TidyOption = { name: string; note: string; example: string };
+/** keep: as the clean copy has it; back: as it was before; change: as said tells. */
+export type TidyAnswer = { n: number; answer: "keep" | "back" | "change"; said: string };
 
-export type TidyAnswer = {
+/** A page the clean copy changed. */
+export type TidyPage = {
   n: number;
-  answer: "make" | "skip" | "change";
-  /** The option taken, from 1; 0 for none. */
-  option: number;
-  /** The places to leave as they are, from 1. */
-  except: number[];
-  said: string;
-};
-
-/** One change of form, wherever it is to be made. */
-export type Proposal = {
-  n: number;
+  document: number;
+  page: number;
   what: string;
-  why: string;
-  /** What else comes with it, such as words there are fewer of. */
-  note: string;
-  /** A few lines as they would be, in Markdown. */
-  example: string;
-  options: TidyOption[];
-  places: TidyPlace[];
-  /** The person added it. */
-  own: boolean;
+  /** Where the writer was in doubt. */
+  look: { words: string[]; said: string }[];
+  /** What the page lost or gained since before, a line each. */
+  compared: string[];
   answer: TidyAnswer | null;
-  /** Empty until something became of it. */
+  /** What became of the change asked for; empty until something did. */
   result: "" | "made" | "undone";
   said: string;
 };
-
-/** A change the person asks for that nothing proposed. */
-export type Own = { said: string; places: TidyPlace[] };
 
 export type Tidy = {
   id: number;
   /** Empty when it was started for one document. */
   folder: string;
   wish: string;
+  model: TidyModel;
   state: TidyState;
   startedAt: Date;
   documents: Document[];
-  proposals: Proposal[];
+  pages: TidyPage[];
   noticed: (TidyPlace & { said: string })[];
 };

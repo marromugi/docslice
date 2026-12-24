@@ -18,7 +18,7 @@ func (r *rig) tidy(folder string, docs ...store.Document) int64 {
 		}
 		ids = append(ids, d.ID)
 	}
-	t, err := r.store.StartTidy(r.ctx, folder, ids, "", r.clock.Now())
+	t, err := r.store.StartTidy(r.ctx, folder, ids, "", store.Haiku, r.clock.Now())
 	if err != nil {
 		r.t.Fatalf("StartTidy: %v", err)
 	}
@@ -33,17 +33,17 @@ func (r *rig) hand(id int64) {
 	}
 }
 
-// propose records one proposal, for the whole tidying.
-func (r *rig) propose(id int64) {
+// write records one page changed.
+func (r *rig) write(id int64) {
 	r.t.Helper()
-	if _, err := r.store.Propose(r.ctx, id, []store.Proposal{{What: "見出しにする"}}, nil, r.clock.Now()); err != nil {
-		r.t.Fatalf("Propose: %v", err)
+	if _, err := r.store.Written(r.ctx, id, []store.TidyPage{{Page: 1, What: "見出しにした"}}, nil, r.clock.Now()); err != nil {
+		r.t.Fatalf("Written: %v", err)
 	}
 }
 
 func (r *rig) take(id int64) {
 	r.t.Helper()
-	if _, err := r.store.AnswerTidy(r.ctx, id, []store.Answer{{N: 1, Answer: store.AnswerMake}}, nil, r.clock.Now()); err != nil {
+	if _, err := r.store.AnswerTidy(r.ctx, id, []store.Answer{{N: 1, Answer: store.AnswerChange, Said: "直して"}}, r.clock.Now()); err != nil {
 		r.t.Fatalf("AnswerTidy: %v", err)
 	}
 	r.hand(id)
@@ -56,7 +56,7 @@ func (r *rig) pane(id int64, state PaneState) {
 	}
 }
 
-func TestATidyingGetsAPaneForItsProposalsAndAnotherForWhatWasTaken(t *testing.T) {
+func TestATidyingGetsAPaneForItsCleanCopyAndAnotherForWhatWasAsked(t *testing.T) {
 	r := newRig(t, 3)
 	a, b := r.add("a.xlsx"), r.add("b.xlsx")
 	id := r.tidy("帳票", a, b)
@@ -68,10 +68,10 @@ func TestATidyingGetsAPaneForItsProposalsAndAnotherForWhatWasTaken(t *testing.T)
 	r.pane(id, PaneWorking)
 
 	r.clock.pass(time.Minute)
-	r.herdr.set(t, 1, herdr.Idle, 7) // its tidiers are still reading
+	r.herdr.set(t, 1, herdr.Idle, 7) // its tidiers are still writing
 	r.step()
-	want(t, "jobs with nothing proposed", r.jobs(), []string{"1 tidy prompted"})
-	r.propose(id)
+	want(t, "jobs with nothing written", r.jobs(), []string{"1 tidy prompted"})
+	r.write(id)
 	// answered before the dispatcher saw the first pane end: that is no reason to wait for it
 	r.clock.pass(time.Second)
 	r.take(id)
@@ -84,7 +84,7 @@ func TestATidyingGetsAPaneForItsProposalsAndAnotherForWhatWasTaken(t *testing.T)
 	r.step()
 	want(t, "jobs while it is being made", r.jobs(), []string{"1 tidy closed", "2 tidy prompted"})
 	r.clock.pass(time.Second)
-	if _, err := r.store.TidyResult(r.ctx, id, 1, "made", "", r.clock.Now()); err != nil {
+	if _, err := r.store.TidyResult(r.ctx, id, 1, "made", "", nil, r.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	r.step()
@@ -111,7 +111,7 @@ func TestATidyingAndAJobOnOneOfItsDocumentsWaitForEachOther(t *testing.T) {
 	r.step()
 	want(t, "with comments on b and c", r.jobs(), []string{"1 slice finished", "2 slice closed", "3 tidy prompted", "4 replies queued", "5 replies starting"})
 	r.clock.pass(time.Second)
-	r.propose(id)
+	r.write(id)
 	r.finished(3)
 	want(t, "once the proposals are made", r.jobs(), []string{"1 slice finished", "2 slice closed", "3 tidy finished", "4 replies starting", "5 replies starting"})
 }
@@ -129,7 +129,7 @@ func waitsForFinishedTidyPane(t *testing.T, status herdr.Status) {
 	r.step()
 	want(t, "workspaces", r.herdr.workspaces, []string{"/w|a.xlsx（tidy）"})
 	r.prompted(1)
-	r.propose(id)
+	r.write(id)
 	r.finished(1)
 	r.herdr.set(t, 1, status, 0)
 	r.send(a, 1)
@@ -211,7 +211,7 @@ func TestAPaneIsNotSentATidyingThatWaitsForThePerson(t *testing.T) {
 	r := newRig(t, 5)
 	id := r.tidy("", r.add("a.xlsx"))
 	r.step()
-	r.propose(id) // by hand, while the pane starts
+	r.write(id) // by hand, while the pane starts
 	r.herdr.set(t, 1, herdr.Idle, 0)
 	r.step()
 	want(t, "jobs", r.jobs(), []string{"1 tidy closed"})
@@ -241,7 +241,7 @@ func TestAPaneThePersonPutToWorkIsNotClosedToMakeRoom(t *testing.T) {
 		id := r.tidy("", a)
 		r.step()
 		r.prompted(1)
-		r.propose(id)
+		r.write(id)
 		r.finished(1)
 		r.herdr.set(t, 1, status, 0)
 		r.upload("b.xlsx")
@@ -253,8 +253,8 @@ func TestAPaneThePersonPutToWorkIsNotClosedToMakeRoom(t *testing.T) {
 
 func TestATidyingsLinesNameTheDatabaseThatHoldsIt(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
-		{TidyLine("", "帳票 A", " "), "/docslice:tidy '帳票 A'"},
-		{TidyLine("/d/my app.db", "/w/a", "it's"), `/docslice:tidy --db '/d/my app.db' /w/a 'it'\''s'`},
+		{TidyLine("", "帳票 A", " ", store.Haiku), "/docslice:tidy '帳票 A'"},
+		{TidyLine("/d/my app.db", "/w/a", "it's", store.Sonnet), `/docslice:tidy --db '/d/my app.db' --model sonnet /w/a 'it'\''s'`},
 		{TidyOnLine("", 4), "/docslice:tidy --id 4"},
 		{TidyOnLine("/d/app.db", 4), "/docslice:tidy --db /d/app.db --id 4"},
 	} {
@@ -283,9 +283,9 @@ func TestATidyingAnsweredInItsOwnPaneIsWaitedForThoughThePaneIsIdle(t *testing.T
 	id := r.tidy("", a)
 	r.step()
 	r.prompted(1)
-	r.propose(id)
+	r.write(id)
 	r.finished(1)
-	if _, err := r.store.AnswerTidy(r.ctx, id, []store.Answer{{N: 1, Answer: store.AnswerMake}}, nil, r.clock.Now()); err != nil {
+	if _, err := r.store.AnswerTidy(r.ctx, id, []store.Answer{{N: 1, Answer: store.AnswerChange, Said: "直して"}}, r.clock.Now()); err != nil {
 		t.Fatalf("AnswerTidy: %v", err)
 	}
 	r.send(a, 1)

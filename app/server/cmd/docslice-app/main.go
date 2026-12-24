@@ -18,13 +18,13 @@
 // With list it prints the documents recorded, or those filed in FOLDER on the screen, and which of them a person marked
 // reviewed.
 //
-// With tidy it keeps a tidying of the form of reviewed documents: what is proposed, what the person decided, and what
+// With tidy it keeps a tidying of the form of reviewed documents: what was written, what the person decided, and what
 // became of it. Each prints the tidying as JSON.
 //
 //	docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]
 //	docslice-app [-db PATH] add FILE WORK
 //	docslice-app [-db PATH] list [FOLDER]
-//	docslice-app [-db PATH] tidy new|propose|answer|result|show|list|drop ...
+//	docslice-app [-db PATH] tidy new|written|answer|result|show|list|drop ...
 package main
 
 import (
@@ -52,6 +52,7 @@ import (
 
 	"github.com/marromugi/docslice/app/internal/server"
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/tidying"
 	"github.com/marromugi/docslice/app/internal/upload"
 	"github.com/marromugi/docslice/app/screen"
 )
@@ -61,14 +62,14 @@ func main() {
 	log.SetPrefix("docslice-app: ")
 	dbFlag, opts := defineFlags(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n       docslice-app [-db PATH] tidy new|propose|answer|result|show|list|drop ...\n")
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n       docslice-app [-db PATH] tidy new|written|answer|result|show|list|drop ...\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	adding := flag.NArg() == 3 && flag.Arg(0) == "add"
 	listing := flag.Arg(0) == "list" && flag.NArg() <= 2
-	tidying := flag.Arg(0) == "tidy"
-	if flag.NArg() > 0 && !adding && !listing && !tidying {
+	isTidy := flag.Arg(0) == "tidy"
+	if flag.NArg() > 0 && !adding && !listing && !isTidy {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -88,8 +89,8 @@ func main() {
 		}
 		return
 	}
-	if tidying {
-		if err := tidy(ctx, *dbFlag, flag.Args()[1:], os.Stdout); err != nil {
+	if isTidy {
+		if err := tidy(ctx, *dbFlag, tidying.Beside, flag.Args()[1:], os.Stdout); err != nil {
 			log.Print(err)
 			os.Exit(1)
 		}
@@ -340,7 +341,7 @@ func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.W
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Tidies: st, Deliveries: deliveries, DB: db, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Tidies: st, CLI: tidying.Beside, Deliveries: deliveries, DB: db, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,

@@ -159,10 +159,14 @@ func Label(doc store.Document, kind store.JobKind) string {
 }
 
 // TidyLine is the line that starts tidying target, a folder of the screen or a document's WORK, with what the person
-// asks of this time alone; TidyOnLine the one that carries tidying id on. db is the database's path, empty for the one
+// asks of this time alone and the model when it is not Haiku; TidyOnLine the one that carries tidying id on. db is the database's path, empty for the one
 // docslice-app opens when none is named.
-func TidyLine(db, target, wish string) string {
-	line := tidyWith(db) + " " + quote(target)
+func TidyLine(db, target, wish, model string) string {
+	line := tidyWith(db)
+	if model != store.Haiku {
+		line += " --model " + model
+	}
+	line += " " + quote(target)
 	if wish = strings.TrimSpace(wish); wish != "" {
 		line += " " + quote(wish)
 	}
@@ -204,8 +208,8 @@ func (d *Dispatcher) subjectOf(ctx context.Context, j store.Job) (subject, error
 	return subject{name: name, label: name + "（tidy）", line: TidyOnLine(d.cfg.DB, t.ID), docs: t.Documents, tidy: t}, nil
 }
 
-// toDo reports whether Claude has something to do for t: proposals to make, or what was taken of them.
-func toDo(t store.Tidy) bool { return t.State == store.TidyLooking || t.State == store.TidyMaking }
+// toDo reports whether Claude has something to do for t: its clean copy to write, or what the person asked for to make.
+func toDo(t store.Tidy) bool { return t.State == store.TidyWriting || t.State == store.TidyRedoing }
 
 // sameSubject reports whether a and b are for one document or one tidying.
 func sameSubject(a, b store.Job) bool { return a.DocumentID == b.DocumentID && a.TidyID == b.TidyID }
@@ -252,7 +256,7 @@ func (d *Dispatcher) Takes(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
-// Tidy queues what there is to do for tidying id, making its proposals or what was taken of them, and reports whether
+// Tidy queues what there is to do for tidying id, writing its clean copy or making what the person asked for, and reports whether
 // it did: not while herdr does not answer.
 func (d *Dispatcher) Tidy(ctx context.Context, id int64) (bool, error) {
 	return d.hand(ctx, func() error { return d.jobs.QueueTidy(ctx, id, d.cfg.Now()) })
@@ -656,12 +660,12 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, a
 			return open, false, err
 		}
 		if resting {
-			// answered in the pane that proposed, a tidying is made there, by agents that may leave the pane idle
+			// answered in the pane that wrote it, a tidying is carried on there, by agents that may leave the pane idle
 			last, _, err := d.jobs.CurrentTidy(ctx, o.TidyID)
 			if err != nil {
 				return open, false, err
 			}
-			if other.tidy.State != store.TidyMaking || last.ID != o.ID {
+			if other.tidy.State != store.TidyRedoing || last.ID != o.ID {
 				continue
 			}
 		}

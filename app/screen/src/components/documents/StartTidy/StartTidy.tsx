@@ -2,18 +2,20 @@ import { clsx } from "clsx";
 import { useId, useRef, useState } from "react";
 import { CommandLine } from "@/components/documents/CommandLine";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { useRoute } from "@/hooks/common/useRoute";
-import { startTidy } from "@/lib/documents/tidies";
+import { startTidy, type TidyModel } from "@/lib/documents/tidies";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { StartTidyProps } from "./type";
 
-/** A button that opens how to have a folder or a document looked over for what to tidy: what to ask of this time alone,
- * and the button that starts it in a pane of herdr, then moving to the tidying's page. When herdr takes no work, the line
+/** A button that opens how to have a folder or a document written anew as a clean copy: which model writes, what to ask of
+ * this time alone, and the button that starts it in a pane of herdr, then moving to the tidying's page. When herdr takes no work, the line
  * to paste into Claude Code. */
 export function StartTidy({ of, name, label, why, drops = [] }: StartTidyProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [wish, setWish] = useState("");
+  const [model, setModel] = useState<TidyModel>("haiku");
   const field = useId();
   const { go } = useRoute();
   const [starting, setStarting] = useState(false);
@@ -22,7 +24,7 @@ export function StartTidy({ of, name, label, why, drops = [] }: StartTidyProps) 
   const begin = () => {
     setStarting(true);
     setProblem(null);
-    void startTidy(of, wish.trim()).then((started) => {
+    void startTidy(of, wish.trim(), model).then((started) => {
       setStarting(false);
       if (!started.ok) setProblem(writeFailureMessage(started, "start tidying"));
       else if ("command" in started.value) setCommand(started.value.command);
@@ -59,8 +61,23 @@ export function StartTidy({ of, name, label, why, drops = [] }: StartTidyProps) 
         )}
       >
         <h2 className="text-base font-semibold wrap-anywhere">Tidy {name}</h2>
-        <p className="mt-2 text-[13px] text-muted">Claude reads the reviewed documents and proposes how to tidy their form. Nothing is changed until you answer.</p>
-        {drops.length === 0 ? null : <p className="mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-[13px] text-warning">Proposals being made or waiting for your answer are dropped: {drops.join(", ")}</p>}
+        <p className="mt-2 text-[13px] text-muted">Claude writes a clean copy of the reviewed documents, changing their form and not their words. You review each page after, and can put any back.</p>
+        {drops.length === 0 ? null : <p className="mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-[13px] text-warning">A clean copy not reviewed yet is dropped, and its pages go back first: {drops.join(", ")}</p>}
+        <label htmlFor={`${field}-model`} className="mt-4 mb-1 block text-[13px] font-medium">
+          Written by
+        </label>
+        <Select
+          id={`${field}-model`}
+          value={model}
+          disabled={starting}
+          onChange={(event) => {
+            setModel(event.target.value === "sonnet" ? "sonnet" : "haiku");
+            setCommand(null);
+          }}
+        >
+          <option value="haiku">Haiku</option>
+          <option value="sonnet">Sonnet, when Haiku&apos;s copy is not good enough</option>
+        </Select>
         <label htmlFor={field} className="mt-4 mb-1 block text-[13px] font-medium">
           Only for this time (optional)
         </label>

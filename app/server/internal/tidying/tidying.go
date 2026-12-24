@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,12 +34,16 @@ func (e *NoneError) Error() string {
 
 // Tidies records a tidying that starts.
 type Tidies interface {
-	StartTidy(ctx context.Context, folder string, docs []int64, wish string, now time.Time) (store.Tidy, error)
+	Tidies(ctx context.Context) ([]store.Tidy, error)
+	StartTidy(ctx context.Context, folder string, docs []int64, wish, model string, now time.Time) (store.Tidy, error)
+	DropTidy(ctx context.Context, id int64, now time.Time) error
 }
 
 // Start starts tidying docs, filed in folder, or in "" for one document alone. Those not marked reviewed, those with a
 // comment nothing was done about yet, and those whose WORK folder is gone are left out; with none left it is a *NoneError.
-func Start(ctx context.Context, in Tidies, docs []store.Document, folder, wish string, now time.Time) (store.Tidy, []LeftOut, error) {
+// The pages of a tidying it takes the place of, which the person had not reviewed, are put back first, and every page is
+// then kept as it is.
+func Start(ctx context.Context, in Tidies, cli CLI, docs []store.Document, folder, wish, model string, now time.Time) (store.Tidy, []LeftOut, error) {
 	var ids []int64
 	var left []LeftOut
 	for _, d := range docs {
@@ -61,6 +66,25 @@ func Start(ctx context.Context, in Tidies, docs []store.Document, folder, wish s
 	if len(ids) == 0 {
 		return store.Tidy{}, nil, &NoneError{left}
 	}
-	t, err := in.StartTidy(ctx, folder, ids, strings.TrimSpace(wish), now)
-	return t, left, err
+	all, err := in.Tidies(ctx)
+	if err != nil {
+		return store.Tidy{}, nil, err
+	}
+	t, err := in.StartTidy(ctx, folder, ids, strings.TrimSpace(wish), model, now)
+	if err != nil {
+		return t, left, err
+	}
+	for _, o := range all {
+		waits := o.State == store.TidyWriting || o.State == store.TidyReview
+		if waits && slices.ContainsFunc(o.Documents, func(d store.Document) bool { return slices.Contains(ids, d.ID) }) {
+			err = errors.Join(err, putAllBack(ctx, cli, o))
+		}
+	}
+	if err == nil {
+		err = keepBefore(t)
+	}
+	if err != nil { // with nothing to go back to, nothing may be written
+		return store.Tidy{}, nil, errors.Join(err, in.DropTidy(ctx, t.ID, now))
+	}
+	return t, left, nil
 }
