@@ -15,8 +15,8 @@ export type Writing = {
   ask: number;
 };
 
-/** What is lit on the page's picture. bring: scroll to it. */
-export type Light = { spots: Spot[]; bring: boolean };
+/** What is lit on the page's picture. bring: scroll to it, or, with "pane", within its own pane alone. */
+export type Light = { spots: Spot[]; bring: boolean | "pane" };
 
 export type Review = {
   /** What was written of the page and said of it; undefined until it is read. */

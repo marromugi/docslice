@@ -330,3 +330,19 @@ it("hands a tidying whose pane was lost to herdr again", async () => {
   expect(screen.queryByText(/^\/docslice:tidy/)).toBeNull();
   expect(sent).toEqual([{ url: `api/tidies/${String(tidy.id)}/handoff`, body: undefined }]);
 });
+
+it("moves only the panes, and puts the person in the box they asked for", async () => {
+  const how: unknown[] = [];
+  Element.prototype.scrollIntoView = (options) => {
+    how.push(options);
+  };
+  open(`tidy/${String(tidy.id)}`);
+  press(await cardOf(1), "Change it…");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "How to change 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add one of your own for p. 1" }));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What to change" }));
+  await waitFor(() => {
+    expect(how.length).toBeGreaterThan(1);
+  });
+  for (const options of how) expect(options).toMatchObject({ container: "nearest" });
+});

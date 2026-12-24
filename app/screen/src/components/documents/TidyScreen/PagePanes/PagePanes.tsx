@@ -36,15 +36,12 @@ export function PagePanes({ place, name, made }: PagePanesProps) {
     () =>
       view === undefined
         ? []
-        : words.flatMap((w) => {
-            const at = linesWith(view, w);
-            return at === null ? [] : [{ ...at, words: w }];
-          }),
+        : linesWith(view, words).flatMap((at, i) => (at === null ? [] : [{ ...at, words: words[i] ?? "" }])),
     [view, words],
   );
   const lines = useSame(shown === "made" ? [] : found);
   usePlaceWords(article, lines);
-  const light = useSame({ spots: found.flatMap(({ from, to }) => view?.spots.slice(from - 1, to).flat() ?? []), bring: true });
+  const light = useSame({ spots: found.flatMap(({ from, to }) => view?.spots.slice(from - 1, to).flat() ?? []), bring: "pane" as const });
   const summary = pages.value?.pages.find(({ n }) => n === page);
   return (
     <>

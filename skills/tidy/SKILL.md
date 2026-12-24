@@ -71,6 +71,8 @@ docslice-app tidy new WORK
  "noticed": [{"document": 3, "page": 4, "words": ["その場所の言葉"], "said": "中身で気づいたこと"}]}
 ```
 
+見本は、画面でそれだけを表示する。Markdown の表なら見出しの行から、HTML の表なら `<table>` から `</table>` まで書き、途中を「…」で切らずに行を減らす。
+
 どちらに揃えるかを選ぶ提案では、`options` に `{"name": "Markdown の表に揃える", "note": "", "example": "見本"}` の形で 2 つ以上並べる。
 
 ```bash
