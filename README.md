@@ -113,6 +113,8 @@ docslice-app
 
 `docslice-app list` は、登録した資料を 1 行ずつ出す（「Mark reviewed」の印、フォルダ、名前、作業フォルダ、ファイルを、タブ区切りで）。`docslice-app list フォルダの名前` なら、そのフォルダの資料だけ。
 
+`docslice-app tidy` は、`/docslice:tidy` の 1 回ごとに、対象の資料、提案、人の返事、結果をデータベースに残す（`new`、`propose`、`answer`、`result`、`show`、`list`、`drop`）。提案に書かれた言葉が、そのページの文書に無ければ記録しない。同じ資料をもう一度整え始めると、まだ返事をしていない前の回は捨てる。
+
 ## herdr と使う
 
 [herdr](https://herdr.dev) の名前付きセッション `docslice` が動いていれば、画面から取り込んだ資料と、送ったコメントは、そこに開く新しい Claude Code のペインに渡る。
@@ -216,7 +218,9 @@ claude plugin update docslice@docslice
 /docslice:tidy WORK              # 1 つの資料
 ```
 
-提案は、同じ直しを資料をまたいで 1 つにまとめた一覧で出る。番号で返事をすると直す。一覧に無い直しも、言葉の直しも、言えばそのとおりに直す。`docslice compare` で言葉が落ちていないかを確かめ、見直し役が元の絵と見比べる。直す前の文書は `WORK/pN/work/before.md` に残る。直した後も、会話で言うか、画面でコメントすれば、また直す。
+後ろに「表だけ見て」のように続けると、今回だけの希望になる。整える時にいつも守らせたいことは、`DOCSLICE.tidy.md` に書く。置き場所と読まれ方は `DOCSLICE.md`（[毎回守らせたい決まり](#毎回守らせたい決まり)）と同じで、近いものを別々に探す。`/docslice:tidy` は両方を読み、食い違えば `DOCSLICE.tidy.md` に従う。`/docslice:slice` は `DOCSLICE.tidy.md` を読まない。
+
+提案は、同じ直しを資料をまたいで 1 つにまとめた一覧で出る。番号で返事をすると直す。一覧に無い直しも、言葉の直しも、言えばそのとおりに直す。`docslice compare` で言葉が落ちていないかを確かめ、見直し役が元の絵と見比べる。直す前の文書は `WORK/pN/work/before-番号.md`（番号は `tidy` の回の番号） に残る。直した後も、会話で言うか、画面でコメントすれば、また直す。
 
 ## CLI の使い方
 
