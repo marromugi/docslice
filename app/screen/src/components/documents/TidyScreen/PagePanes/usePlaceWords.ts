@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { blockSelector, linesOf, rangeOf } from "@/lib/documents/chosenWords";
 import { bringInPane } from "@/lib/ui/bringInPane";
 
@@ -14,8 +14,10 @@ function plain(words: string): string {
 }
 
 /** Marks in the document drawn in root the words at lines, or the whole blocks that hold them when the words are not
- * drawn as they are written, and brings the first into sight. */
-export function usePlaceWords(root: RefObject<HTMLElement | null>, lines: Lines[]): void {
+ * drawn as they are written, anew whenever body, what is drawn, changes; and brings the first into sight once for each
+ * lines given. */
+export function usePlaceWords(root: RefObject<HTMLElement | null>, lines: Lines[], body: string): void {
+  const brought = useRef<Lines[]>(null);
   useEffect(() => {
     const element = root.current;
     if (element === null) return;
@@ -31,11 +33,12 @@ export function usePlaceWords(root: RefObject<HTMLElement | null>, lines: Lines[
       });
     });
     const first = ranges[0]?.startContainer;
-    bringInPane(first instanceof Element ? first : first?.parentElement, { block: "center" });
+    if (brought.current !== lines) bringInPane(first instanceof Element ? first : first?.parentElement, { block: "center" });
+    brought.current = lines;
     if (!("highlights" in CSS)) return;
     CSS.highlights.set("said", new Highlight(...ranges));
     return () => {
       CSS.highlights.delete("said");
     };
-  }, [root, lines]);
+  }, [root, lines, body]);
 }

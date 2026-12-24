@@ -317,6 +317,7 @@ func addProposal(ctx context.Context, tx *sql.Tx, id int64, p Proposal, answer *
 }
 
 // Propose records what tidying id proposes, numbered from 1 in the order given. With no proposal it is finished.
+// One for a document whose reviewed mark was taken off since is an *AnswerError.
 func (s *Store) Propose(ctx context.Context, id int64, proposals []Proposal, noticed []Noticed, now time.Time) (Tidy, error) {
 	return s.change(ctx, id, TidyLooking, func(tx *sql.Tx, t Tidy) error {
 		if noticed == nil {
@@ -327,6 +328,11 @@ func (s *Store) Propose(ctx context.Context, id int64, proposals []Proposal, not
 			return err
 		}
 		for i, p := range proposals {
+			for _, place := range p.Places {
+				if err := stillReviewed(t, place.Document); err != nil {
+					return fmt.Errorf("proposal %d: %w", i+1, err)
+				}
+			}
 			p.N, p.Own = i+1, false
 			if err := addProposal(ctx, tx, id, p, nil); err != nil {
 				return fmt.Errorf("record proposal %d: %w", p.N, err)

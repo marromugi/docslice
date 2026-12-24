@@ -70,10 +70,10 @@ export function readTidy(id: number, signal: AbortSignal): Promise<Read<Tidy>> {
   return getJson(`api/tidies/${String(id)}`, signal, one);
 }
 
-/** Starts tidying the documents of a folder, or one document, in a pane of herdr. The value is null when herdr takes no
- * work: nothing was started then. */
-export function startTidy(of: { folder: string } | { document: number }, wish: string): Promise<Written<Tidy | null>> {
-  return writeJson("api/tidies", "POST", { ...of, wish }, (body) => (isRecord(body) && body.tidy === null ? null : one(body)));
+/** Starts tidying the documents of a folder, or one document, in a pane of herdr. When herdr takes no work nothing
+ * is started, and the value is the line to paste into Claude Code. */
+export function startTidy(of: { folder: string } | { document: number }, wish: string): Promise<Written<Tidy | { command: string }>> {
+  return writeJson("api/tidies", "POST", { ...of, wish }, (body) => (isRecord(body) && body.tidy === null && typeof body.command === "string" ? { command: body.command } : one(body)));
 }
 
 /** Sends what the person decided on every proposal, and what they ask for besides. */

@@ -2,8 +2,8 @@
 name: tidy
 description: docslice で作り、人が中身を確認し終えた文書の形を整える。見出し、表の切り方、ページどうしの不揃いなどの直しを提案し、人が選んだものだけを直して、言葉が落ちていないかを比べる。1 つの資料でも、画面のフォルダにまとめた資料の一括でもよい。利用者が、作った文書の見た目や形を整えたい、清書したい、揃えたいと言った時に使う。
 disable-model-invocation: true
-argument-hint: "[フォルダの名前 | WORK] [今回だけの希望] | --id 番号"
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" list), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" list *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" tidy *), Read(/${CLAUDE_PLUGIN_ROOT}/skills/slice/SKILL.md), Read(/${CLAUDE_PLUGIN_ROOT}/skills/ui/SKILL.md)
+argument-hint: "[--db PATH] [フォルダの名前 | WORK] [今回だけの希望] | --id 番号"
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" list), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" list *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" tidy *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice-app" -db *), Read(/${CLAUDE_PLUGIN_ROOT}/skills/slice/SKILL.md), Read(/${CLAUDE_PLUGIN_ROOT}/skills/ui/SKILL.md)
 ---
 
 # 文書の形を整える
@@ -25,7 +25,9 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUG
 
 ## 対象を決める
 
-`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`looking` なら、対象（`documents`）と今回だけの希望（`wish`）は決まっているので、下の「資料ごとに `docslice join WORK`」から始める。`making` は、人が画面で返事を済ませたものか、直しかけのもの。`result` の無い提案だけを直す。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
+`--db PATH` が渡されたら、以下の `docslice-app` は全部 `docslice-app -db PATH` と書いて動かす（例: `docslice-app -db PATH tidy show 番号`）。付け忘れると、別のデータベースの、同じ番号の別の回を動かしてしまう。
+
+`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`looking` なら、対象（`documents`）と今回だけの希望（`wish`）は決まっているので、下の「資料ごとに `docslice join WORK`」から始める。`documents` の `reviewed` が `false` の資料は、始めた後に人がコメントしたので、読まず、提案もしない。全部がそうなら、空の一覧で記録して、そう伝える。`making` は、人が画面で返事を済ませたものか、直しかけのもの。`result` の無い提案だけを直す。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
 
 対象は、画面のフォルダか、1 つの資料。何も渡されなければ、`docslice-app list` の `reviewed` の資料とフォルダを見せて、どれを整えるかを聞く。
 
@@ -122,7 +124,7 @@ docslice-app tidy propose 番号 WORK/tidy.json
 5. 元に戻さなかったページごとに、見直し役（`docslice:reviewer`）を新しく起こす。依頼には、docslice のコマンド、FILE、WORK、ページの番号、直す前の文書（`before-番号.md`）の絶対パスと、「形を整えた後。値や言葉が、違う見出しや項目のものになっていないかと、頼まれた所の外が変わっていないかだけを見る。採用された提案と人の言葉のとおりの所は、元に戻させない」と、このページでこれまでに採用された提案と人の言葉を、前の回の分も全部書く。見直し役が作業役を起こす時は、それも渡すように書く。`compare` は、値が別の見出しの下に移ったことに気づかない。見直し役が直させたら、3 をもう一度動かす。
 6. 頼まれたことが全部、今の文書にあるかを見る。元の言葉に戻されていても、`compare` と `check` は合格する。無くなっていれば、新しい作業役に入れ直させ、3 を動かす。
 
-終わったら、資料ごとに `docslice join WORK`。続けて、直したものごとに `docslice-app tidy result 番号 N made`、整えられなかったものは `docslice-app tidy result 番号 N undone '理由'` を動かす。一部のページだけ直せなかったものは、`made` の後にそのページと理由を書く。全部に付けると、今回の `tidy` は終わりになる（`state` が `finished`）。
+終わったら、資料ごとに `docslice join WORK`。返事の無いコメントがあると言って止まったら、直している間に人がコメントした資料なので、つながずに先へ進む。コメントには、ここでは応えない。応える時に `join` もされる。続けて、直したものごとに `docslice-app tidy result 番号 N made`、整えられなかったものは `docslice-app tidy result 番号 N undone '理由'` を動かす。一部のページだけ直せなかったものは、`made` の後にそのページと理由を書く。全部に付けると、今回の `tidy` は終わりになる（`state` が `finished`）。
 
 ## 渡す
 

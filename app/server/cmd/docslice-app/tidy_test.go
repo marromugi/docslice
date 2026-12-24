@@ -261,3 +261,22 @@ func TestTidyTellsHowItIsWritten(t *testing.T) {
 		}
 	}
 }
+
+func TestTidyShowSaysWhetherAPaneHasIt(t *testing.T) {
+	dbPath, _, _ := tidyFixture(t)
+	st, err := store.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	started, err := runTidy(t, dbPath, "new", "帳票a")
+	if err != nil || started.Handed {
+		t.Fatalf("new = %+v, %v; want it with no pane", started, err)
+	}
+	if err := st.QueueTidy(context.Background(), started.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := runTidy(t, dbPath, "show", "1"); err != nil || !got.Handed {
+		t.Errorf("show = %+v, %v; want it handed", got, err)
+	}
+}

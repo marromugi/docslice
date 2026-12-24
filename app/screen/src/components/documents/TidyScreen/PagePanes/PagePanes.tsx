@@ -40,7 +40,7 @@ export function PagePanes({ place, name, made }: PagePanesProps) {
     [view, words],
   );
   const lines = useSame(shown === "made" ? [] : found);
-  usePlaceWords(article, lines);
+  usePlaceWords(article, lines, view?.body ?? "");
   const light = useSame({ spots: found.flatMap(({ from, to }) => view?.spots.slice(from - 1, to).flat() ?? []), bring: "pane" as const });
   const summary = pages.value?.pages.find(({ n }) => n === page);
   return (

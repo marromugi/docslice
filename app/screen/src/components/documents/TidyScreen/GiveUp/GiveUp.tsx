@@ -35,7 +35,7 @@ export function GiveUp({ making, onGiveUp }: GiveUpProps) {
       >
         <h2 className="text-base font-semibold">Give this tidying up?</h2>
         <p className="mt-2">
-          {making ? "Pages changed already stay as they are, and what is left is not made. " : "What Claude finds from here on is not kept. "}It can&apos;t be taken up again. A Claude Code at work on it doesn&apos;t stop by itself.
+          {making ? "Pages changed already stay as they are, and what is left is not made. " : "What Claude finds from here on is not kept. "}It can&apos;t be taken up again. Its pane in herdr closes; a Claude Code you pasted the line into doesn&apos;t stop by itself.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button type="button" tone="outline" onClick={close}>

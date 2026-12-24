@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { CommandLine } from "@/components/documents/CommandLine";
 import { Button } from "@/components/ui/Button";
 import { usePolled } from "@/hooks/documents/usePolled";
-import { handAgain, type PaneState, readHandoff } from "@/lib/documents/handoff";
-import { makeCommand } from "@/lib/documents/tidyCommand";
+import { handAgain, type PaneState, readTidyHandoff } from "@/lib/documents/handoff";
+import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { TidyPaneProps } from "./type";
 
@@ -20,10 +20,17 @@ const busy: Partial<Record<PaneState, string>> = {
 /** While Claude has something to do for a tidying: what the pane in herdr that has it does, or, when none has it, the
  * ways to have it done. */
 export function TidyPane({ id, making }: TidyPaneProps) {
-  const { value, change } = usePolled(useCallback((signal: AbortSignal) => readHandoff("tidies", id, signal), [id]));
+  const { value, failure, change } = usePolled(useCallback((signal: AbortSignal) => readTidyHandoff(id, signal), [id]));
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const what = making ? "What you took is made in Claude Code." : "Claude reads the documents. What it proposes shows here.";
+  if (failure !== null) {
+    return (
+      <p role="alert" className="w-full text-error">
+        {what} Whether a pane in herdr is at it can&apos;t be told now. {readFailureMessage(failure, "tidying")}
+      </p>
+    );
+  }
   if (value === undefined) return <p className="w-full text-muted">{what}</p>;
   const doing = busy[value.state];
   if (doing !== undefined) {
@@ -47,7 +54,7 @@ export function TidyPane({ id, making }: TidyPaneProps) {
       <span>
         {what} {value.state === "lost" ? `The pane in herdr was lost${value.note === "" ? "" : ` (${value.note})`}.` : "No pane in herdr has it."} Unless a Claude Code of yours is at it, paste this line into one:
       </span>
-      <CommandLine command={makeCommand(id)} />
+      <CommandLine command={value.command} />
       {value.again ? (
         <Button type="button" tone="outline" disabled={sending} onClick={send}>
           {sending ? "Sending…" : "Send to herdr"}

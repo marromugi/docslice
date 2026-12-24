@@ -280,7 +280,7 @@ func TestADocumentIsHandedWhileASliceJobOfItIsQueuedStartingOrPrompted(t *testin
 
 func TestJobsAreKeptWhenTheyMayBeATidyings(t *testing.T) {
 	ctx := context.Background()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "app.db"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "app.db")+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatal(err)
 	}

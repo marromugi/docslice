@@ -177,3 +177,13 @@ func TestWhatWasTakenIsHandedOnOnceAndNothingWhenAllWasSkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLineToPasteIsGivenWhenHerdrTakesNoWork(t *testing.T) {
+	h, _ := newTidyApp(t)
+	if got := answer(t, h, "POST", "/api/tidies", `{"document":1,"wish":"表だけ"}`, http.StatusOK); got["tidy"] != nil || !strings.HasSuffix(got["command"].(string), "/a '表だけ'") {
+		t.Errorf("answered %v", got)
+	}
+	if got := answer(t, h, "GET", "/api/tidies/2/handoff", "", http.StatusOK); got["state"] != "off" || got["left"] != false || got["command"] != "/docslice:tidy --id 2" {
+		t.Errorf("handoff = %v; want nothing left while the person has to answer", got)
+	}
+}

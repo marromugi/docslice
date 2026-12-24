@@ -181,3 +181,79 @@ func TestNoTidyingIsQueuedWhileHerdrIsAway(t *testing.T) {
 	}
 	want(t, "jobs", r.jobs(), []string{})
 }
+
+func TestAPaneWhoseTidyingWasGivenUpClosesSoTheNextStarts(t *testing.T) {
+	r := newRig(t, 5)
+	a := r.add("a.xlsx")
+	r.tidy("", a)
+	r.step()
+	r.tidy("", a) // started again while the first one's pane starts
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 tidy closed", "2 tidy starting"})
+	r.prompted(2)
+	if err := r.store.DropTidy(r.ctx, 2, r.clock.Now()); err != nil { // given up while it works
+		t.Fatal(err)
+	}
+	r.send(a, 1)
+	r.step()
+	want(t, "jobs once given up", r.jobs(), []string{"1 tidy closed", "2 tidy closed", "3 replies starting"})
+	want(t, "closed", r.herdr.closed, []string{"w1:p1", "w2:p1"})
+	want(t, "prompts", r.herdr.prompts, []string{"w2:p1 /docslice:tidy --id 2"})
+}
+
+func TestAPaneIsNotSentATidyingThatWaitsForThePerson(t *testing.T) {
+	r := newRig(t, 5)
+	id := r.tidy("", r.add("a.xlsx"))
+	r.step()
+	r.propose(id) // by hand, while the pane starts
+	r.herdr.set(t, 1, herdr.Idle, 0)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 tidy closed"})
+	want(t, "prompts", r.herdr.prompts, nil)
+	r.take(id)
+	r.step()
+	want(t, "jobs once taken", r.jobs(), []string{"1 tidy closed", "2 tidy starting"})
+}
+
+func TestALaterJobDoesNotOvertakeATidyingThatWaits(t *testing.T) {
+	r := newRig(t, 5)
+	a, b := r.add("a.xlsx"), r.upload("b.xlsx")
+	r.step()
+	r.tidy("帳票", a, b)
+	r.send(a, 1)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 slice starting", "2 tidy queued", "3 replies queued"})
+	r.prompted(1)
+	r.finished(1)
+	want(t, "jobs once b is sliced", r.jobs(), []string{"1 slice finished", "2 tidy starting", "3 replies queued"})
+}
+
+func TestAPaneThePersonPutToWorkIsNotClosedToMakeRoom(t *testing.T) {
+	for _, status := range []herdr.Status{herdr.Working, herdr.Blocked} {
+		r := newRig(t, 1)
+		a := r.add("a.xlsx")
+		id := r.tidy("", a)
+		r.step()
+		r.prompted(1)
+		r.propose(id)
+		r.finished(1)
+		r.herdr.set(t, 1, status, 0)
+		r.upload("b.xlsx")
+		r.send(a, 1)
+		r.step()
+		want(t, "jobs", r.jobs(), []string{"1 tidy finished", "2 slice queued", "3 replies queued"})
+	}
+}
+
+func TestATidyingsLinesNameTheDatabaseThatHoldsIt(t *testing.T) {
+	for _, c := range []struct{ got, want string }{
+		{TidyLine("", "帳票 A", " "), "/docslice:tidy '帳票 A'"},
+		{TidyLine("/d/my app.db", "/w/a", "it's"), `/docslice:tidy --db '/d/my app.db' /w/a 'it'\''s'`},
+		{TidyOnLine("", 4), "/docslice:tidy --id 4"},
+		{TidyOnLine("/d/app.db", 4), "/docslice:tidy --db /d/app.db --id 4"},
+	} {
+		if c.got != c.want {
+			t.Errorf("the line is %s, want %s", c.got, c.want)
+		}
+	}
+}

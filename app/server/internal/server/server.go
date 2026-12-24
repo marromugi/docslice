@@ -83,6 +83,8 @@ type Config struct {
 	// Deliveries, when set, is told of uploads and sent comments, and the answer says whether it queued the work. Its
 	// failures are logged and answered as nothing queued.
 	Deliveries Deliveries
+	// DB is the database's path, for the lines a person pastes; empty for the one docslice-app opens by itself.
+	DB string
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -136,8 +138,8 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("GET "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { listTidies(w, r, c.Tidies) })
 	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}", func(w http.ResponseWriter, r *http.Request) { oneTidy(w, r, c.Tidies) })
 	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/answers", func(w http.ResponseWriter, r *http.Request) { answerTidy(w, r, c.Tidies, deliveries) })
-	routes.HandleFunc("POST "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { startTidy(w, r, c.Documents, c.Tidies, deliveries) })
-	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}/handoff", func(w http.ResponseWriter, r *http.Request) { tidyHandoff(w, r, c.Tidies, deliveries) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { startTidy(w, r, c.Documents, c.Tidies, deliveries, c.DB) })
+	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}/handoff", func(w http.ResponseWriter, r *http.Request) { tidyHandoff(w, r, c.Tidies, deliveries, c.DB) })
 	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/handoff", func(w http.ResponseWriter, r *http.Request) { handTidyAgain(w, r, c.Tidies, deliveries) })
 	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/drop", func(w http.ResponseWriter, r *http.Request) { dropTidy(w, r, c.Tidies) })
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {

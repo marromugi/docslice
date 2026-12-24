@@ -172,9 +172,9 @@ func handTidy(ctx context.Context, id int64, deliveries Deliveries) bool {
 }
 
 // startTidy starts tidying the documents of a folder, {"folder": "...", "wish": "..."}, or one document, {"document": 7,
-// "wish": ""}, and hands it on. It answers with the tidying, or with null when herdr takes no work: nothing is started
-// then, and the person starts it in Claude Code.
-func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies, deliveries Deliveries) {
+// "wish": ""}, and hands it on. It answers with the tidying, or, when herdr takes no work, with
+// null and the line the person starts it with in Claude Code: nothing is started then.
+func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies, deliveries Deliveries, db string) {
 	var in struct {
 		Folder   string `json:"folder"`
 		Document int64  `json:"document"`
@@ -205,15 +205,25 @@ func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies
 		log.Printf("ask whether herdr takes a tidying: %v", err)
 	}
 	if !takes {
+		target := in.Folder
+		if target == "" {
+			target = docs[0].Work
+		}
 		writeJSON(w, http.StatusOK, struct {
-			Tidy *tidying `json:"tidy"`
-		}{}, "that nothing was started")
+			Tidy    *tidying `json:"tidy"`
+			Command string   `json:"command"`
+		}{nil, dispatch.TidyLine(db, target, in.Wish)}, "that nothing was started")
 		return
 	}
 	t, _, err := tidystart.Start(r.Context(), to, docs, in.Folder, in.Wish, time.Now())
 	var none *tidystart.NoneError
 	if errors.As(err, &none) {
 		http.Error(w, none.Error(), http.StatusConflict)
+		return
+	}
+	var busy *store.TidyStateError
+	if errors.As(err, &busy) {
+		http.Error(w, "one of these documents is in a tidying whose changes are being made; let it finish, or give it up on its page", http.StatusConflict)
 		return
 	}
 	if err == nil {
@@ -244,9 +254,12 @@ func tidyHandoffOf(w http.ResponseWriter, r *http.Request, from Tidies, deliveri
 	return id, h, true
 }
 
-func tidyHandoff(w http.ResponseWriter, r *http.Request, from Tidies, deliveries Deliveries) {
-	if _, h, ok := tidyHandoffOf(w, r, from, deliveries); ok {
-		writeJSON(w, http.StatusOK, h, "the tidying's pane")
+func tidyHandoff(w http.ResponseWriter, r *http.Request, from Tidies, deliveries Deliveries, db string) {
+	if id, h, ok := tidyHandoffOf(w, r, from, deliveries); ok {
+		writeJSON(w, http.StatusOK, struct {
+			handoff
+			Command string `json:"command"` // the line that carries it on in a Claude Code of the person's
+		}{h, dispatch.TidyOnLine(db, id)}, "the tidying's pane")
 	}
 }
 

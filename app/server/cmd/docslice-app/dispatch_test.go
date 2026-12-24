@@ -219,25 +219,25 @@ func openTestStore(t *testing.T, dbPath string) *store.Store {
 func TestASecondAppOnTheDatabaseRunsNoDispatcher(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "app.db")
-	first, stopFirst, err := startDispatcher(ctx, dbPath, defaults(t), openTestStore(t, dbPath))
+	first, stopFirst, err := startDispatcher(ctx, dbPath, "", defaults(t), openTestStore(t, dbPath))
 	if err != nil || first == nil {
 		t.Fatalf("first app: %v, %v; want a dispatcher", first, err)
 	}
-	second, stopSecond, err := startDispatcher(ctx, dbPath, defaults(t), openTestStore(t, dbPath))
+	second, stopSecond, err := startDispatcher(ctx, dbPath, "", defaults(t), openTestStore(t, dbPath))
 	if err != nil || second != nil {
 		t.Fatalf("second app on the same database: %v, %v; want none", second, err)
 	}
 	stopSecond()
 
 	other := filepath.Join(t.TempDir(), "app.db")
-	another, stopAnother, err := startDispatcher(ctx, other, defaults(t), openTestStore(t, other))
+	another, stopAnother, err := startDispatcher(ctx, other, "", defaults(t), openTestStore(t, other))
 	if err != nil || another == nil {
 		t.Fatalf("an app on another database: %v, %v; want a dispatcher", another, err)
 	}
 	stopAnother()
 
 	stopFirst()
-	third, stopThird, err := startDispatcher(ctx, dbPath, defaults(t), openTestStore(t, dbPath))
+	third, stopThird, err := startDispatcher(ctx, dbPath, "", defaults(t), openTestStore(t, dbPath))
 	if err != nil || third == nil {
 		t.Fatalf("an app after the first stopped: %v, %v; want a dispatcher", third, err)
 	}
@@ -253,7 +253,7 @@ func TestTheAppThatHandsWorkToHerdrSaysSo(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "app.db")
 	o := defaults(t)
 	o.herdrSession = "s"
-	first, stopFirst, err := startDispatcher(ctx, dbPath, o, openTestStore(t, dbPath))
+	first, stopFirst, err := startDispatcher(ctx, dbPath, "", o, openTestStore(t, dbPath))
 	if err != nil || first == nil {
 		t.Fatalf("first app: %v, %v; want a dispatcher", first, err)
 	}
@@ -263,7 +263,7 @@ func TestTheAppThatHandsWorkToHerdrSaysSo(t *testing.T) {
 		t.Errorf("the first app logged %q, want %q once", logged.String(), says)
 	}
 	logged.Reset()
-	_, stopSecond, err := startDispatcher(ctx, dbPath, o, openTestStore(t, dbPath))
+	_, stopSecond, err := startDispatcher(ctx, dbPath, "", o, openTestStore(t, dbPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestALinkToTheDatabaseTakesTheSameLock(t *testing.T) {
 	if err := os.Symlink("app.db", link); err != nil {
 		t.Fatal(err)
 	}
-	first, stop, err := startDispatcher(ctx, dbPath, defaults(t), st)
+	first, stop, err := startDispatcher(ctx, dbPath, "", defaults(t), st)
 	if err != nil || first == nil {
 		t.Fatalf("first app: %v, %v; want a dispatcher", first, err)
 	}
@@ -290,7 +290,7 @@ func TestALinkToTheDatabaseTakesTheSameLock(t *testing.T) {
 	if _, err := os.Stat(dbPath + ".dispatch.lock"); err != nil {
 		t.Errorf("the lock beside the database: %v", err)
 	}
-	second, stopSecond, err := startDispatcher(ctx, link, defaults(t), openTestStore(t, link))
+	second, stopSecond, err := startDispatcher(ctx, link, "", defaults(t), openTestStore(t, link))
 	if err != nil || second != nil {
 		t.Fatalf("second app through a link: %v, %v; want none", second, err)
 	}
@@ -306,7 +306,7 @@ func TestNoDispatcherWhenTheLockOrHerdrCantBeHad(t *testing.T) {
 	if err := os.Mkdir(dbPath+".dispatch.lock", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if d, stop, err := startDispatcher(ctx, dbPath, defaults(t), st); err != nil || d != nil {
+	if d, stop, err := startDispatcher(ctx, dbPath, "", defaults(t), st); err != nil || d != nil {
 		t.Errorf("lock path is a folder: %v, %v; want no dispatcher and no error", d, err)
 	} else {
 		stop()
@@ -318,13 +318,13 @@ func TestNoDispatcherWhenTheLockOrHerdrCantBeHad(t *testing.T) {
 	xdg := os.Getenv("XDG_CONFIG_HOME")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
-	if d, stop, err := startDispatcher(ctx, dbPath, defaults(t), st); err != nil || d != nil {
+	if d, stop, err := startDispatcher(ctx, dbPath, "", defaults(t), st); err != nil || d != nil {
 		t.Errorf("no home for herdr's socket: %v, %v; want no dispatcher and no error", d, err)
 	} else {
 		stop()
 	}
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	d, stop, err := startDispatcher(ctx, dbPath, defaults(t), st)
+	d, stop, err := startDispatcher(ctx, dbPath, "", defaults(t), st)
 	if err != nil || d == nil {
 		t.Fatalf("afterwards: %v, %v; want a dispatcher", d, err)
 	}
@@ -337,10 +337,10 @@ func TestARefusedDispatcherLetsGoOfTheLock(t *testing.T) {
 	st := openTestStore(t, dbPath)
 	o := defaults(t)
 	o.panes = 0
-	if _, _, err := startDispatcher(context.Background(), dbPath, o, st); err == nil {
+	if _, _, err := startDispatcher(context.Background(), dbPath, "", o, st); err == nil {
 		t.Error("-panes 0: no error")
 	}
-	d, stop, err := startDispatcher(context.Background(), dbPath, defaults(t), st)
+	d, stop, err := startDispatcher(context.Background(), dbPath, "", defaults(t), st)
 	if err != nil || d == nil {
 		t.Fatalf("after a refused start: %v, %v; want a dispatcher", d, err)
 	}
@@ -350,7 +350,7 @@ func TestARefusedDispatcherLetsGoOfTheLock(t *testing.T) {
 // Bad flags stop the app, whether or not another app hands the database's work to herdr.
 func TestRunRefusesBadFlags(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "app.db")
-	d, stop, err := startDispatcher(context.Background(), dbPath, defaults(t), openTestStore(t, dbPath))
+	d, stop, err := startDispatcher(context.Background(), dbPath, "", defaults(t), openTestStore(t, dbPath))
 	if err != nil || d == nil {
 		t.Fatalf("first app: %v, %v", d, err)
 	}
@@ -382,7 +382,7 @@ func TestRunRefusesBadFlags(t *testing.T) {
 
 func TestDispatchConfig(t *testing.T) {
 	o := options{panes: 3, closeAfter: 2 * time.Minute, herdrSession: "s"}
-	c := dispatchConfig("/db", o, "acceptEdits")
+	c := dispatchConfig("/db", "", o, "acceptEdits")
 	want := []string{"--permission-mode", "acceptEdits"}
 	if c.Panes != 3 || c.CloseAfter != 2*time.Minute || c.Cwd != "/db" || !slices.Equal(c.Args, want) || c.Unanswered == nil || c.Ended == nil || c.Now == nil {
 		t.Errorf("dispatchConfig: %+v; want Args %q", c, want)

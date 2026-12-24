@@ -56,6 +56,7 @@ type Config struct {
 	Panes      int           // the most panes open at once
 	CloseAfter time.Duration // how long a finished pane stays waiting before it is closed
 	Cwd        string        // the folder every pane starts in
+	DB         string        // the database's path, for a tidying's line; empty for the one docslice-app opens by itself
 	Args       []string      // Claude Code's command line, as the permission mode; a job adds --add-dir as args says
 	// Unanswered says the comments sent on the document with WORK folder work that nothing was done about yet, and
 	// counts them, as review.Work(work).Unanswered does. The same comments are said the same way.
@@ -157,6 +158,28 @@ func Label(doc store.Document, kind store.JobKind) string {
 	return doc.Name
 }
 
+// TidyLine is the line that starts tidying target, a folder of the screen or a document's WORK, with what the person
+// asks of this time alone; TidyOnLine the one that carries tidying id on. db is the database's path, empty for the one
+// docslice-app opens when none is named.
+func TidyLine(db, target, wish string) string {
+	line := tidyWith(db) + " " + quote(target)
+	if wish = strings.TrimSpace(wish); wish != "" {
+		line += " " + quote(wish)
+	}
+	return line
+}
+
+func TidyOnLine(db string, id int64) string {
+	return tidyWith(db) + " --id " + strconv.FormatInt(id, 10)
+}
+
+func tidyWith(db string) string {
+	if db == "" {
+		return "/docslice:tidy"
+	}
+	return "/docslice:tidy --db " + quote(db)
+}
+
 // subject is what a job works on: what a person calls it, its workspace's label, the line that starts the work, and the
 // documents it may change.
 type subject struct {
@@ -178,8 +201,11 @@ func (d *Dispatcher) subjectOf(ctx context.Context, j store.Job) (subject, error
 	if name == "" && len(t.Documents) > 0 {
 		name = t.Documents[0].Name
 	}
-	return subject{name: name, label: name + "（tidy）", line: "/docslice:tidy --id " + strconv.FormatInt(t.ID, 10), docs: t.Documents, tidy: t}, nil
+	return subject{name: name, label: name + "（tidy）", line: TidyOnLine(d.cfg.DB, t.ID), docs: t.Documents, tidy: t}, nil
 }
+
+// toDo reports whether Claude has something to do for t: proposals to make, or what was taken of them.
+func toDo(t store.Tidy) bool { return t.State == store.TidyLooking || t.State == store.TidyMaking }
 
 // sameSubject reports whether a and b are for one document or one tidying.
 func sameSubject(a, b store.Job) bool { return a.DocumentID == b.DocumentID && a.TidyID == b.TidyID }
@@ -373,9 +399,10 @@ func (d *Dispatcher) step(ctx context.Context, errs *[]error) error {
 			delete(d.quiet, c)
 		}
 	}
+	var ahead []store.Job // those that wait for other work on their documents: a later job on one of these waits too
 	for _, j := range queued {
 		var full bool
-		open, full, err = d.begin(ctx, j, open, byName)
+		open, full, err = d.begin(ctx, j, open, &ahead, byName)
 		if err := keep(j.ID, err); err != nil {
 			return err
 		}
@@ -391,6 +418,19 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 	a, ok := byName[Name(j.ID)]
 	if !ok {
 		return d.gone(ctx, j)
+	}
+	if j.TidyID != 0 && j.State != store.JobFinished {
+		if t, err := d.jobs.Tidy(ctx, j.TidyID); err != nil {
+			return j, err
+		} else if t.State == store.TidyDropped || j.State == store.JobStarting && !toDo(t) {
+			// what it has started in the background would go on writing beside the next job, so its pane closes
+			j.EndedAt, j.Note = d.cfg.Now(), "nothing was left to do for the tidying"
+			if err := d.close(ctx, j); err != nil {
+				return j, err
+			}
+			j.State = store.JobClosed
+			return j, nil
+		}
 	}
 	waiting := a.Status == herdr.Idle || a.Status == herdr.Done
 
@@ -446,7 +486,7 @@ func (d *Dispatcher) finish(ctx context.Context, j store.Job, a herdr.Agent) (st
 	var ended bool
 	var unread error
 	if j.TidyID != 0 {
-		ended = !s.tidy.StoppedAt.Before(j.PromptedAt)
+		ended = !toDo(s.tidy) || !s.tidy.StoppedAt.Before(j.PromptedAt)
 	} else if ended, unread = d.cfg.Ended(s.docs[0].Work, j.PromptedAt); unread != nil {
 		ended, unread = false, fmt.Errorf("read whether the run in %s ended: %w", s.docs[0].Work, unread)
 	}
@@ -578,10 +618,10 @@ func (d *Dispatcher) close(ctx context.Context, j store.Job) error {
 
 // begin starts a queued job in a pane of its own, after closing the finished pane of its document or tidying, unless a
 // job is at work on that or on one of the same documents, or an agent still has its name, or skips it when it has
-// nothing to do. open is the jobs holding a
+// nothing to do. One that waits for work on the same documents, or for one of ahead that does, joins ahead. open is the jobs holding a
 // pane; it comes back with the job added when it started. byName is the agents listed, but for those closed since.
 // full is true when no pane is free and none finished could be closed for it.
-func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
+func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, ahead *[]store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
 	for _, o := range open {
 		if sameSubject(o, j) && o.State != store.JobFinished {
 			return open, false, nil
@@ -594,11 +634,11 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	if err != nil {
 		return open, false, err
 	}
-	if j.TidyID != 0 && (len(s.docs) == 0 || s.tidy.State != store.TidyLooking && s.tidy.State != store.TidyMaking) {
+	if j.TidyID != 0 && (len(s.docs) == 0 || !toDo(s.tidy)) {
 		j.State, j.EndedAt, j.Note = store.JobSkipped, d.cfg.Now(), "nothing was left to do for the tidying"
 		return open, false, d.jobs.SetJob(ctx, j)
 	}
-	for _, o := range open {
+	for _, o := range slices.Concat(open, *ahead) {
 		// two jobs on one document, one of them a tidying's, would write its pages at once
 		if sameSubject(o, j) || o.TidyID == 0 && j.TidyID == 0 {
 			continue
@@ -614,6 +654,7 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		if slices.ContainsFunc(other.docs, func(a store.Document) bool {
 			return slices.ContainsFunc(s.docs, func(b store.Document) bool { return a.ID == b.ID })
 		}) {
+			*ahead = append(*ahead, j)
 			return open, false, nil
 		}
 	}
@@ -638,7 +679,7 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 	}
 
 	for len(open) >= d.cfg.Panes {
-		i := oldestFinished(open)
+		i := oldestFinished(open, byName)
 		if i < 0 {
 			return open, true, nil
 		}
@@ -728,10 +769,14 @@ func startFailure(err error) string {
 	return "herdr refused it: " + refusal.Message
 }
 
-// oldestFinished is the index in open of the job that finished first, or -1 when none has.
-func oldestFinished(open []store.Job) int {
+// oldestFinished is the index in open of the job that finished first, or -1 when none has. One whose pane the person put
+// to work again is passed over.
+func oldestFinished(open []store.Job, byName map[string]herdr.Agent) int {
 	at := -1
 	for i, o := range open {
+		if status := byName[Name(o.ID)].Status; status == herdr.Working || status == herdr.Blocked {
+			continue
+		}
 		if o.State == store.JobFinished && (at < 0 || o.EndedAt.Before(open[at].EndedAt)) {
 			at = i
 		}

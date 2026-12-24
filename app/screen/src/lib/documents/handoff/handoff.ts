@@ -32,9 +32,17 @@ export function parseHandoff(body: unknown): Handoff | undefined {
 /** What a pane works on: a document, or a tidying of several. */
 export type Handed = "documents" | "tidies";
 
-/** Reads where the document or the tidying with id stands with herdr. */
-export function readHandoff(of: Handed, id: number, signal: AbortSignal): Promise<Read<Handoff>> {
-  return getJson(`api/${of}/${String(id)}/handoff`, signal, parseHandoff);
+/** Reads where the document with id stands with herdr. */
+export function readHandoff(id: number, signal: AbortSignal): Promise<Read<Handoff>> {
+  return getJson(`api/documents/${String(id)}/handoff`, signal, parseHandoff);
+}
+
+/** Reads where the tidying with id stands with herdr, and the line that carries it on in a Claude Code of the person's. */
+export function readTidyHandoff(id: number, signal: AbortSignal): Promise<Read<Handoff & { command: string }>> {
+  return getJson(`api/tidies/${String(id)}/handoff`, signal, (body) => {
+    const handoff = parseHandoff(body);
+    return handoff !== undefined && isRecord(body) && typeof body.command === "string" ? { ...handoff, command: body.command } : undefined;
+  });
 }
 
 /** Has the app queue the work of the document or the tidying with id for herdr once more. */

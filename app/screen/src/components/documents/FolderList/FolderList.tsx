@@ -33,7 +33,6 @@ export function FolderList({ folders, tidies }: FolderListProps) {
             {tidies === undefined ? null : (
               <TidyStanding
                 tidy={tidyOfFolder(tidies, g.folder)}
-                target={g.folder}
                 of={{ folder: g.folder }}
                 name={g.folder}
                 start={`Tidy ${String(reviewed)} reviewed`}
