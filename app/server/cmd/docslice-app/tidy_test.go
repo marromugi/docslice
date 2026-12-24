@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/tidying"
 )
 
 // tidyFixture records a, b and c in the folder 帳票 and d in none, each with a document of page 1; a and d are reviewed.
@@ -168,7 +169,7 @@ func TestTidyTakesOnlyWhatAPersonIsDoneWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Close()
-	if got, err := runTidy(t, dbPath, "new", "帳票a"); err != nil || len(got.Documents) != 1 || len(got.LeftOut) != 1 || got.LeftOut[0] != (leftOut{"e.pptx", "not marked reviewed"}) {
+	if got, err := runTidy(t, dbPath, "new", "帳票a"); err != nil || len(got.Documents) != 1 || len(got.LeftOut) != 1 || got.LeftOut[0] != (tidying.LeftOut{Name: "e.pptx", Why: "not marked reviewed"}) {
 		t.Errorf("new of a folder half reviewed = %+v, %v", got, err)
 	}
 }

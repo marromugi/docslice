@@ -27,14 +27,14 @@ const busy: ReadonlySet<PaneState> = new Set(["queued", "starting", "working", "
 /** In the header: whether a pane in herdr is at work on the document with id, read every few seconds, and handing the
  * document to herdr again when none is. Nothing shows once nothing is left to do and no pane is at it. */
 export function PaneStatus({ id, onSentAgain }: PaneStatusProps) {
-  const read = useCallback((signal: AbortSignal) => readHandoff(id, signal), [id]);
+  const read = useCallback((signal: AbortSignal) => readHandoff("documents", id, signal), [id]);
   const { value, failure, change } = usePolled(read);
   const [sending, setSending] = useState<{ busy: boolean; problem: string | null; of: Handoff | null }>({ busy: false, problem: null, of: null });
   if (value === undefined || (!value.left && !busy.has(value.state))) return null;
   const { text, tone } = failure === null ? said[value.state] : { text: "Pane not known", tone: "neutral" as const };
   const send = () => {
     setSending({ busy: true, problem: null, of: null });
-    void handAgain(id).then((written) => {
+    void handAgain("documents", id).then((written) => {
       if (written.ok) {
         change({ ...value, state: "queued", note: "", again: false });
         onSentAgain();

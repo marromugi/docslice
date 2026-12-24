@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -274,5 +275,30 @@ func TestADocumentIsHandedWhileASliceJobOfItIsQueuedStartingOrPrompted(t *testin
 	queue(t, s, replies.ID, JobReplies, jobTime)
 	if d, err := s.Document(ctx, replies.ID); err != nil || d.Handed {
 		t.Errorf("a document with only a replies job queued: Handed %v, %v; want false", d.Handed, err)
+	}
+}
+
+func TestJobsAreKeptWhenTheyMayBeATidyings(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate(ctx, db, migrations()[:11]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO documents (id, name, file, work, created_at) VALUES (7, 'a', '/a', '/w', '2026-12-24T00:00:00Z');
+		INSERT INTO jobs (id, document_id, kind, state, queued_at, pane, line, prompt_seq, prompted_at, blocked_at, ended_at, closed_at, note)
+		VALUES (3, 7, 'replies', 'closed', '2026-12-24T01:00:00Z', 'p', 'l', 5, '2026-12-24T02:00:00Z', '2026-12-24T03:00:00Z', '2026-12-24T04:00:00Z', '2026-12-24T05:00:00Z', 'n')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, migrations()); err != nil {
+		t.Fatal(err)
+	}
+	at := func(hour int) time.Time { return time.Date(2026, 12, 24, hour, 0, 0, 0, time.UTC) }
+	want := Job{ID: 3, DocumentID: 7, Kind: JobReplies, State: JobClosed, QueuedAt: at(1), Pane: "p", Line: "l", PromptSeq: 5, PromptedAt: at(2), BlockedAt: at(3), EndedAt: at(4), ClosedAt: at(5), Note: "n"}
+	if got, ok, err := (&Store{db: db}).Current(ctx, 7); err != nil || !ok || got != want {
+		t.Errorf("the job is %+v, %v, %v; want %+v", got, ok, err, want)
 	}
 }

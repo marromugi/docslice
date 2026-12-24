@@ -76,7 +76,7 @@ export function FolderScreen({ folder }: FolderScreenProps) {
             </Button>
             {tidies.value === undefined || here.length === 0 || tidy?.state === "proposed" ? null : (
               <div className="ml-auto shrink-0">
-                <TidyStanding tidy={tidy} drops={waitingIn(tidies.value, here.map((d) => d.id))} target={folder} name={folder} start={`Tidy ${String(reviewed)} reviewed`} why={reviewed === 0 ? "Mark a document reviewed first" : null} />
+                <TidyStanding tidy={tidy} drops={waitingIn(tidies.value, here.map((d) => d.id))} target={folder} of={{ folder }} name={folder} start={`Tidy ${String(reviewed)} reviewed`} why={reviewed === 0 ? "Mark a document reviewed first" : null} />
               </div>
             )}
           </>

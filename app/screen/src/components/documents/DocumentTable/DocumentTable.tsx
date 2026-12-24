@@ -102,7 +102,7 @@ export function DocumentTable({ documents, folders, tidies, onChanged }: Documen
                     )}
                   </td>
                   <td>
-                    {tidies === undefined ? null : <TidyStanding tidy={tidyOfDocument(tidies, d.id)} document={d.id} target={d.work} name={d.name} start="Tidy" why={d.reviewed ? null : "Mark it reviewed first"} />}
+                    {tidies === undefined ? null : <TidyStanding tidy={tidyOfDocument(tidies, d.id)} document={d.id} target={d.work} of={{ document: d.id }} name={d.name} start="Tidy" why={d.reviewed ? null : "Mark it reviewed first"} />}
                   </td>
                   <td>
                     <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onChanged} />

@@ -1,4 +1,4 @@
-// Package dispatch hands a document's work to Claude Code panes in herdr: each job a fresh pane, started, sent its one
+// Package dispatch hands the work of a document, or of a tidying of several, to Claude Code panes in herdr: each job a fresh pane, started, sent its one
 // line when the pane is really waiting, finished once the pane waits again and the run the line started has written
 // its end in the document's WORK folder, or has waited EndWait with none, and closed a while after it finishes, or
 // sooner when its document or the pane limit needs it closed.
@@ -35,11 +35,14 @@ type Herdr interface {
 // Jobs is what the dispatcher keeps in the store.
 type Jobs interface {
 	Queue(ctx context.Context, docID int64, kind store.JobKind, at time.Time) error
+	QueueTidy(ctx context.Context, id int64, at time.Time) error
 	Live(ctx context.Context) ([]store.Job, error)
 	Queued(ctx context.Context) ([]store.Job, error)
 	Current(ctx context.Context, docID int64) (store.Job, bool, error)
+	CurrentTidy(ctx context.Context, id int64) (store.Job, bool, error)
 	SetJob(ctx context.Context, j store.Job) error
 	Document(ctx context.Context, id int64) (store.Document, error)
+	Tidy(ctx context.Context, id int64) (store.Tidy, error)
 	Documents(ctx context.Context) ([]store.Document, error)
 }
 
@@ -154,6 +157,33 @@ func Label(doc store.Document, kind store.JobKind) string {
 	return doc.Name
 }
 
+// subject is what a job works on: what a person calls it, its workspace's label, the line that starts the work, and the
+// documents it may change.
+type subject struct {
+	name, label, line string
+	docs              []store.Document
+	tidy              store.Tidy // the tidying, of a job that has one
+}
+
+func (d *Dispatcher) subjectOf(ctx context.Context, j store.Job) (subject, error) {
+	if j.TidyID == 0 {
+		doc, err := d.jobs.Document(ctx, j.DocumentID)
+		return subject{name: doc.Name, label: Label(doc, j.Kind), line: Line(doc.File, doc.Work), docs: []store.Document{doc}}, err
+	}
+	t, err := d.jobs.Tidy(ctx, j.TidyID)
+	if err != nil {
+		return subject{}, err
+	}
+	name := t.Folder
+	if name == "" && len(t.Documents) > 0 {
+		name = t.Documents[0].Name
+	}
+	return subject{name: name, label: name + "（tidy）", line: "/docslice:tidy --id " + strconv.FormatInt(t.ID, 10), docs: t.Documents, tidy: t}, nil
+}
+
+// sameSubject reports whether a and b are for one document or one tidying.
+func sameSubject(a, b store.Job) bool { return a.DocumentID == b.DocumentID && a.TidyID == b.TidyID }
+
 var plainPath = regexp.MustCompile(`^[\w./-]+$`)
 
 // Line is the line that slices file into work, `/docslice:slice FILE WORK`, quoted as the screen's sliceCommand quotes it.
@@ -184,13 +214,30 @@ func (d *Dispatcher) queue(ctx context.Context, doc store.Document, kind store.J
 	if !doc.Kept {
 		return false, nil
 	}
-	if _, err := d.herdr.Agents(ctx); err != nil {
-		if errors.Is(err, herdr.ErrUnavailable) {
-			return false, nil
-		}
+	return d.hand(ctx, func() error { return d.jobs.Queue(ctx, doc.ID, kind, d.cfg.Now()) })
+}
+
+// Takes reports whether herdr answers, so that work can be handed to it.
+func (d *Dispatcher) Takes(ctx context.Context) (bool, error) {
+	_, err := d.herdr.Agents(ctx)
+	if errors.Is(err, herdr.ErrUnavailable) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Tidy queues what there is to do for tidying id, making its proposals or what was taken of them, and reports whether
+// it did: not while herdr does not answer.
+func (d *Dispatcher) Tidy(ctx context.Context, id int64) (bool, error) {
+	return d.hand(ctx, func() error { return d.jobs.QueueTidy(ctx, id, d.cfg.Now()) })
+}
+
+// hand queues a job with queue while herdr answers, and has it looked at right away.
+func (d *Dispatcher) hand(ctx context.Context, queue func() error) (bool, error) {
+	if ok, err := d.Takes(ctx); !ok {
 		return false, err
 	}
-	if err := d.jobs.Queue(ctx, doc.ID, kind, d.cfg.Now()); err != nil {
+	if err := queue(); err != nil {
 		return false, err
 	}
 	select {
@@ -392,13 +439,16 @@ func (d *Dispatcher) follow(ctx context.Context, j store.Job, byName map[string]
 // finish finishes a prompted job whose agent a waits past its line, once the run the line started has written its end,
 // or once a has waited EndWait after the same completion and no end came. An end that can't be read is none.
 func (d *Dispatcher) finish(ctx context.Context, j store.Job, a herdr.Agent) (store.Job, error) {
-	doc, err := d.jobs.Document(ctx, j.DocumentID)
+	s, err := d.subjectOf(ctx, j)
 	if err != nil {
 		return j, err
 	}
-	ended, unread := d.cfg.Ended(doc.Work, j.PromptedAt)
-	if unread != nil {
-		ended, unread = false, fmt.Errorf("read whether the run in %s ended: %w", doc.Work, unread)
+	var ended bool
+	var unread error
+	if j.TidyID != 0 {
+		ended = !s.tidy.StoppedAt.Before(j.PromptedAt)
+	} else if ended, unread = d.cfg.Ended(s.docs[0].Work, j.PromptedAt); unread != nil {
+		ended, unread = false, fmt.Errorf("read whether the run in %s ended: %w", s.docs[0].Work, unread)
 	}
 	now := d.cfg.Now()
 	if !ended {
@@ -489,7 +539,7 @@ func (d *Dispatcher) blocked(ctx context.Context, j store.Job) (store.Job, error
 	if !j.BlockedAt.IsZero() {
 		return j, nil
 	}
-	name := d.documentName(ctx, j.DocumentID)
+	name := d.nameOf(ctx, j)
 	if err := d.herdr.Notify(ctx, "docslice is waiting on you",
 		fmt.Sprintf("The Claude Code pane %s working on %s is asking something. Answer it in herdr.", Name(j.ID), name)); err != nil {
 		return j, err
@@ -506,7 +556,7 @@ func (d *Dispatcher) gone(ctx context.Context, j store.Job) (store.Job, error) {
 		j.State, j.ClosedAt = store.JobClosed, d.cfg.Now()
 		return j, d.jobs.SetJob(ctx, j)
 	}
-	name := d.documentName(ctx, j.DocumentID)
+	name := d.nameOf(ctx, j)
 	refused, stop := d.tell(ctx, j, "docslice lost a pane",
 		fmt.Sprintf("The Claude Code pane %s working on %s went away before it finished. It is not started again.", Name(j.ID), name))
 	if stop != nil {
@@ -526,25 +576,49 @@ func (d *Dispatcher) close(ctx context.Context, j store.Job) error {
 	return d.jobs.SetJob(ctx, j)
 }
 
-// begin starts a queued job in a pane of its own, after closing its document's finished pane, unless its document
-// has a job at work or an agent still has its name, or skips it when it has nothing to do. open is the jobs holding a
+// begin starts a queued job in a pane of its own, after closing the finished pane of its document or tidying, unless a
+// job is at work on that or on one of the same documents, or an agent still has its name, or skips it when it has
+// nothing to do. open is the jobs holding a
 // pane; it comes back with the job added when it started. byName is the agents listed, but for those closed since.
 // full is true when no pane is free and none finished could be closed for it.
 func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, byName map[string]herdr.Agent) ([]store.Job, bool, error) {
 	for _, o := range open {
-		if o.DocumentID == j.DocumentID && o.State != store.JobFinished {
+		if sameSubject(o, j) && o.State != store.JobFinished {
 			return open, false, nil
 		}
 	}
 	if _, ok := byName[Name(j.ID)]; ok {
 		return open, false, nil
 	}
-	doc, err := d.jobs.Document(ctx, j.DocumentID)
+	s, err := d.subjectOf(ctx, j)
 	if err != nil {
 		return open, false, err
 	}
+	if j.TidyID != 0 && (len(s.docs) == 0 || s.tidy.State != store.TidyLooking && s.tidy.State != store.TidyMaking) {
+		j.State, j.EndedAt, j.Note = store.JobSkipped, d.cfg.Now(), "nothing was left to do for the tidying"
+		return open, false, d.jobs.SetJob(ctx, j)
+	}
+	for _, o := range open {
+		// two jobs on one document, one of them a tidying's, would write its pages at once
+		if sameSubject(o, j) || o.TidyID == 0 && j.TidyID == 0 {
+			continue
+		}
+		a := byName[Name(o.ID)]
+		if o.State == store.JobFinished && a.Status != herdr.Working && a.Status != herdr.Blocked {
+			continue
+		}
+		other, err := d.subjectOf(ctx, o)
+		if err != nil {
+			return open, false, err
+		}
+		if slices.ContainsFunc(other.docs, func(a store.Document) bool {
+			return slices.ContainsFunc(s.docs, func(b store.Document) bool { return a.ID == b.ID })
+		}) {
+			return open, false, nil
+		}
+	}
 	if j.Kind == store.JobReplies {
-		_, n, err := d.cfg.Unanswered(doc.Work)
+		_, n, err := d.cfg.Unanswered(s.docs[0].Work)
 		if err != nil {
 			return open, false, err
 		}
@@ -554,9 +628,9 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		}
 	}
 
-	// One pane per document (#238): its own finished pane closes before its next job starts, as in BeforeSend.
-	sameDocument := func(o store.Job) bool { return o.DocumentID == j.DocumentID }
-	for i := slices.IndexFunc(open, sameDocument); i >= 0; i = slices.IndexFunc(open, sameDocument) {
+	// One pane per document (#238), and per tidying: its own finished pane closes before its next job starts, as in BeforeSend.
+	same := func(o store.Job) bool { return sameSubject(o, j) }
+	for i := slices.IndexFunc(open, same); i >= 0; i = slices.IndexFunc(open, same) {
 		if err := d.close(ctx, open[i]); err != nil {
 			return open, false, err
 		}
@@ -574,25 +648,25 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, b
 		open = slices.Delete(slices.Clone(open), i, i+1)
 	}
 
-	pane, err := d.herdr.CreateWorkspace(ctx, d.cfg.Cwd, Label(doc, j.Kind))
+	pane, err := d.herdr.CreateWorkspace(ctx, d.cfg.Cwd, s.label)
 	if err != nil {
 		return open, false, err
 	}
-	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.args(doc)); err != nil {
+	if err := d.herdr.StartAgent(ctx, pane.ID, Name(j.ID), d.args(s.docs)); err != nil {
 		closeErr := d.herdr.ClosePane(ctx, pane.ID)
 		if !d.final(ctx, j, "agent.start", err) {
 			return open, false, errors.Join(err, closeErr)
 		}
 		why := startFailure(err)
 		refused, stop := d.tell(ctx, j, "docslice could not start Claude Code",
-			fmt.Sprintf("Claude Code could not be started for %s, so it is not worked on: %s.", doc.Name, why))
+			fmt.Sprintf("Claude Code could not be started for %s, so it is not worked on: %s.", s.name, why))
 		if stop != nil {
 			return open, false, errors.Join(err, closeErr, stop)
 		}
 		j.State, j.EndedAt, j.Note = store.JobLost, d.cfg.Now(), "Claude Code could not be started: "+why
 		return open, false, errors.Join(err, closeErr, refused, d.jobs.SetJob(ctx, j))
 	}
-	j.State, j.Pane, j.Line = store.JobStarting, pane.ID, Line(doc.File, doc.Work)
+	j.State, j.Pane, j.Line = store.JobStarting, pane.ID, s.line
 	if err := d.jobs.SetJob(ctx, j); err != nil {
 		return open, false, err
 	}
@@ -665,19 +739,25 @@ func oldestFinished(open []store.Job) int {
 	return at
 }
 
-// args is Claude Code's command line for a job on doc: Args, and --add-dir WORK when doc's WORK is outside Cwd.
-func (d *Dispatcher) args(doc store.Document) []string {
-	if rel, err := filepath.Rel(d.cfg.Cwd, doc.Work); err == nil && filepath.IsLocal(rel) {
-		return d.cfg.Args
+// args is Claude Code's command line for a job on docs: Args, and --add-dir WORK for each whose WORK is outside Cwd.
+func (d *Dispatcher) args(docs []store.Document) []string {
+	args := slices.Clone(d.cfg.Args)
+	for _, doc := range docs {
+		if rel, err := filepath.Rel(d.cfg.Cwd, doc.Work); err != nil || !filepath.IsLocal(rel) {
+			args = append(args, "--add-dir", doc.Work)
+		}
 	}
-	return append(slices.Clone(d.cfg.Args), "--add-dir", doc.Work)
+	return args
 }
 
-// documentName is the document's name for a message, or its number when the store cannot say.
-func (d *Dispatcher) documentName(ctx context.Context, id int64) string {
-	doc, err := d.jobs.Document(ctx, id)
-	if err != nil {
-		return fmt.Sprintf("document %d", id)
+// nameOf is what j works on for a message, or its number when the store cannot say.
+func (d *Dispatcher) nameOf(ctx context.Context, j store.Job) string {
+	s, err := d.subjectOf(ctx, j)
+	switch {
+	case err == nil:
+		return s.name
+	case j.TidyID != 0:
+		return fmt.Sprintf("tidying %d", j.TidyID)
 	}
-	return doc.Name
+	return fmt.Sprintf("document %d", j.DocumentID)
 }

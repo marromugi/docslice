@@ -25,7 +25,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUG
 
 ## 対象を決める
 
-`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`making` は、人が画面で返事を済ませたものか、直しかけのもの。`result` の無い提案だけを直す。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
+`--id 番号` が渡されたら、その回の続き。`docslice-app tidy show 番号` を見て、`proposed` なら「人が決める」、`making` なら「直す」に進む。`looking` なら、対象（`documents`）と今回だけの希望（`wish`）は決まっているので、下の「資料ごとに `docslice join WORK`」から始める。`making` は、人が画面で返事を済ませたものか、直しかけのもの。`result` の無い提案だけを直す。`new` は動かさない。それ以外の状態なら、そう伝えて止まる。
 
 対象は、画面のフォルダか、1 つの資料。何も渡されなければ、`docslice-app list` の `reviewed` の資料とフォルダを見せて、どれを整えるかを聞く。
 
@@ -33,6 +33,8 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/docslice" *), Bash("${CLAUDE_PLUG
 docslice-app tidy new 'フォルダの名前' '今回だけの希望'
 docslice-app tidy new WORK
 ```
+
+`--id` を渡されていない時、`tidy show` の `handed` が `true` なら、画面から herdr のペインに渡した回で、そのペインが進めている。ここでは進めも捨てもせず、画面で見られると伝えて止まる。
 
 先に `docslice-app tidy list` を見る（番号、状態、始めた時、フォルダ、資料）。同じ対象に終わっていない回があれば、`docslice-app tidy show 番号` で中身を見て、利用者に聞く。
 
@@ -81,7 +83,9 @@ docslice-app tidy propose 番号 WORK/tidy.json
 
 提案を番号付きの一覧で見せる。番号は `propose` が出したもの。それぞれに、何をどうするか、理由、資料とページ、見本、`note` を付ける。選ぶものは、選べるように書く。「中身で気づいたこと」は、提案と分けて伝える。自分からは直さない。
 
-返事は、ここでしても、画面でしてもよいことを伝える。画面なら、フォルダか資料の行の「See … proposals」から開き、元の資料と並べて選んで「Send」を押す。画面が開いていなければ、`/docslice:ui` で開ける。画面で返事をしたと言われたら、`docslice-app tidy show 番号` で確かめ、`making` なら「直す」に進む。`answer` は動かさない。
+提案を作るように `--id` で頼まれた回は、画面から始めたもの。一覧を見せ、画面で返事ができると伝えて、番を終える。画面の「Send」の後は、別の Claude Code が直すことがある。
+
+返事は、ここでしても、画面でしてもよいことを伝える。画面なら、フォルダか資料の行の「See … proposals」から開き、元の資料と並べて選んで「Send」を押す。画面が開いていなければ、`/docslice:ui` で開ける。画面で返事をしたと言われたら、`docslice-app tidy show 番号` で確かめ、`making` で `handed` が `false` なら「直す」に進む。`handed` が `true` なら、herdr のペインが直しているので、そう伝えて止まる。`answer` は動かさない。
 
 返事をもらうまで、文書に触らない。「全部」「2 はこの資料だけ」「3 はこうして」のような返事でよい。採用されなかったものは直さない。
 

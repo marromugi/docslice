@@ -70,6 +70,12 @@ export function readTidy(id: number, signal: AbortSignal): Promise<Read<Tidy>> {
   return getJson(`api/tidies/${String(id)}`, signal, one);
 }
 
+/** Starts tidying the documents of a folder, or one document, in a pane of herdr. The value is null when herdr takes no
+ * work: nothing was started then. */
+export function startTidy(of: { folder: string } | { document: number }, wish: string): Promise<Written<Tidy | null>> {
+  return writeJson("api/tidies", "POST", { ...of, wish }, (body) => (isRecord(body) && body.tidy === null ? null : one(body)));
+}
+
 /** Sends what the person decided on every proposal, and what they ask for besides. */
 export function answerTidy(id: number, answers: TidyAnswer[], own: Own[]): Promise<Written<Tidy>> {
   return writeJson(`api/tidies/${String(id)}/answers`, "POST", { answers, own }, one);

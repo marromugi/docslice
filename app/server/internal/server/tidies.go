@@ -7,11 +7,14 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/dispatch"
 	"github.com/marromugi/docslice/app/internal/places"
 	"github.com/marromugi/docslice/app/internal/store"
+	tidystart "github.com/marromugi/docslice/app/internal/tidying"
 )
 
 // Tidies is where the server reads what tidying proposes, and keeps what the person answers.
@@ -19,6 +22,7 @@ type Tidies interface {
 	Tidies(ctx context.Context) ([]store.Tidy, error)
 	Tidy(ctx context.Context, id int64) (store.Tidy, error)
 	AnswerTidy(ctx context.Context, id int64, answers []store.Answer, own []store.Own, now time.Time) (store.Tidy, error)
+	StartTidy(ctx context.Context, folder string, docs []int64, wish string, now time.Time) (store.Tidy, error)
 	DropTidy(ctx context.Context, id int64, now time.Time) error
 }
 
@@ -124,8 +128,8 @@ func oneTidy(w http.ResponseWriter, r *http.Request, from Tidies) {
 }
 
 // answerTidy keeps what the person answers to every proposal, and what they ask for besides, as {"answers": [...],
-// "own": [...]}, and answers with the tidying as it then stands.
-func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies) {
+// "own": [...]}, hands on what there is to make, and answers with the tidying as it then stands.
+func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies, deliveries Deliveries) {
 	id, ok := tidyNamed(w, r)
 	if !ok {
 		return
@@ -151,7 +155,118 @@ func answerTidy(w http.ResponseWriter, r *http.Request, to Tidies) {
 		}
 		t, err = to.AnswerTidy(r.Context(), id, in.Answers, in.Own, time.Now())
 	}
+	if err == nil && t.State == store.TidyMaking {
+		handTidy(r.Context(), id, deliveries)
+	}
 	tidyAnswered(w, id, t, err)
+}
+
+// handTidy hands on what there is to do for tidying id, and reports whether it was queued. A failure is logged: the
+// screen shows that nothing is at work on it, and lets the person hand it on again.
+func handTidy(ctx context.Context, id int64, deliveries Deliveries) bool {
+	queued, err := deliveries.Tidy(ctx, id)
+	if err != nil {
+		log.Printf("tidying %d: hand it on: %v", id, err)
+	}
+	return queued && err == nil
+}
+
+// startTidy starts tidying the documents of a folder, {"folder": "...", "wish": "..."}, or one document, {"document": 7,
+// "wish": ""}, and hands it on. It answers with the tidying, or with null when herdr takes no work: nothing is started
+// then, and the person starts it in Claude Code.
+func startTidy(w http.ResponseWriter, r *http.Request, from Documents, to Tidies, deliveries Deliveries) {
+	var in struct {
+		Folder   string `json:"folder"`
+		Document int64  `json:"document"`
+		Wish     string `json:"wish"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAnswersBody))
+	if err == nil {
+		err = json.Unmarshal(body, &in)
+	}
+	if err != nil || (in.Folder == "") == (in.Document == 0) {
+		http.Error(w, `send what to tidy as {"folder": "...", "wish": "..."} or {"document": 7, "wish": "..."}`, http.StatusBadRequest)
+		return
+	}
+	docs, err := from.Documents(r.Context())
+	if err != nil {
+		tidyAnswered(w, 0, store.Tidy{}, err)
+		return
+	}
+	docs = slices.DeleteFunc(slices.Clone(docs), func(d store.Document) bool {
+		return in.Folder != "" && d.Folder != in.Folder || in.Document != 0 && d.ID != in.Document
+	})
+	if len(docs) == 0 {
+		http.Error(w, "there is no such folder or document any more", http.StatusNotFound)
+		return
+	}
+	takes, err := deliveries.Takes(r.Context())
+	if err != nil {
+		log.Printf("ask whether herdr takes a tidying: %v", err)
+	}
+	if !takes {
+		writeJSON(w, http.StatusOK, struct {
+			Tidy *tidying `json:"tidy"`
+		}{}, "that nothing was started")
+		return
+	}
+	t, _, err := tidystart.Start(r.Context(), to, docs, in.Folder, in.Wish, time.Now())
+	var none *tidystart.NoneError
+	if errors.As(err, &none) {
+		http.Error(w, none.Error(), http.StatusConflict)
+		return
+	}
+	if err == nil {
+		handTidy(r.Context(), t.ID, deliveries)
+	}
+	tidyAnswered(w, t.ID, t, err)
+}
+
+// tidyHandoffOf reads where the tidying the request names stands with herdr. On false it has answered the request.
+func tidyHandoffOf(w http.ResponseWriter, r *http.Request, from Tidies, deliveries Deliveries) (id int64, h handoff, ok bool) {
+	id, ok = tidyNamed(w, r)
+	if !ok {
+		return 0, handoff{}, false
+	}
+	t, err := from.Tidy(r.Context(), id)
+	if err != nil {
+		tidyAnswered(w, id, t, err)
+		return 0, handoff{}, false
+	}
+	now, err := deliveries.TidyHandoff(r.Context(), id)
+	if err != nil {
+		log.Printf("tidying %d: read its pane: %v", id, err)
+		http.Error(w, "herdr could not be asked about the tidying's pane", http.StatusBadGateway)
+		return 0, handoff{}, false
+	}
+	h = handoff{State: now.State, Note: now.Note, Left: t.State == store.TidyLooking || t.State == store.TidyMaking}
+	h.Again = h.Left && !h.State.Busy() && h.State != dispatch.PaneAway && h.State != paneOff
+	return id, h, true
+}
+
+func tidyHandoff(w http.ResponseWriter, r *http.Request, from Tidies, deliveries Deliveries) {
+	if _, h, ok := tidyHandoffOf(w, r, from, deliveries); ok {
+		writeJSON(w, http.StatusOK, h, "the tidying's pane")
+	}
+}
+
+// handTidyAgain hands a tidying on once more, when Claude has something to do for it and no job of it is on its way.
+func handTidyAgain(w http.ResponseWriter, r *http.Request, from Tidies, deliveries Deliveries) {
+	id, h, ok := tidyHandoffOf(w, r, from, deliveries)
+	if !ok {
+		return
+	}
+	if !h.Again {
+		http.Error(w, "there is nothing to hand to herdr again", http.StatusConflict)
+		return
+	}
+	if !handTidy(r.Context(), id, deliveries) {
+		http.Error(w, "herdr did not take the tidying; see that it is running", http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Queued bool `json:"queued"`
+	}{true}, "that the tidying was handed on")
 }
 
 // dropTidy gives a tidying up.
