@@ -291,6 +291,19 @@ it("tells a document's row of its own proposals alone, and lets only a reviewed 
   expect(screen.getAllByText("Nothing changed").length).toBeGreaterThan(0);
 });
 
+it("starts a folder's tidying from its own page, after the same warning", async () => {
+  pane = { state: "working", note: "", again: false };
+  tidy = { ...tidy, folder: "", state: "looking" };
+  open("folder?name=帳票 A");
+  fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
+  const dialog = screen.getByRole("dialog", { name: "Tidy 帳票 A" });
+  expect(within(dialog).getByText("Proposals being made or waiting for your answer are dropped: book.xlsx")).toBeDefined();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+  await waitFor(() => {
+    expect(sent).toEqual([{ url: "api/tidies", body: { folder: "帳票 A", wish: "" } }]);
+  });
+});
+
 it.each(["proposed", "looking"])("says whose proposals another tidying of the folder drops, one %s", async (state) => {
   tidy = { ...tidy, folder: "", state };
   open("");
@@ -373,7 +386,9 @@ it("marks the words anew when the page is written again, without moving to them"
   Element.prototype.scrollIntoView = brought;
   body = "# 窓口\n\n## **受付**\n";
   await screen.findByRole("heading", { name: "受付", level: 2 }, { timeout: 3500 });
-  expect(marked()).toEqual(["受付"]);
+  await waitFor(() => {
+    expect(marked()).toEqual(["受付"]);
+  });
   expect(brought).not.toHaveBeenCalled();
 });
 
