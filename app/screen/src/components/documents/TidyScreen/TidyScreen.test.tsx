@@ -17,16 +17,28 @@ let body: string;
 let tidy: { id: number; state: string; proposals: unknown[]; [key: string]: unknown };
 let sent: { url: string; body: unknown }[];
 let refusal: string | null;
+/** Where the tidying stands with herdr; "away" takes no work. */
+let pane: { state: string; note: string; again: boolean };
 let last = 0;
 
 function answer(url: string, init?: RequestInit): Response {
   if (init?.method === "POST") {
     sent.push({ url, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
     if (refusal !== null) return new Response(refusal, { status: 409 });
+    if (url.endsWith("/handoff")) {
+      pane = { state: "working", note: "", again: false };
+      return Response.json({ queued: true });
+    }
+    if (url === "api/tidies") {
+      if (pane.state === "away") return Response.json({ tidy: null, command: `/docslice:tidy '帳票 A'${typeof init.body === "string" && init.body.includes("表だけ") ? " '表だけ'" : ""}` });
+      tidy = { ...tidy, state: "looking", proposals: [], noticed: [] };
+      return Response.json({ tidy });
+    }
     tidy = { ...tidy, state: url.endsWith("/drop") ? "dropped" : "making" };
     return Response.json({ tidy });
   }
   if (url === "api/tidies") return Response.json({ tidies: [tidy] });
+  if (/^api\/tidies\/\d+\/handoff$/.test(url)) return Response.json({ ...pane, left: true, command: `/docslice:tidy --id ${String(tidy.id)}` });
   if (url.startsWith("api/tidies/")) return Response.json({ tidy });
   if (url === "api/documents") return Response.json({ documents: [document7, { ...document7, id: 8, name: "new.xlsx", reviewed: false }] });
   if (url.includes("/pages/")) return Response.json({ view: { written: true, mark: "a", body, notes: [{ line: 5, text: "原本を持参" }], spots: [[], [], [spot]], places: {}, comments: [], questions: [] } });
@@ -52,6 +64,7 @@ beforeEach(() => {
   tidy = { id: last, folder: "帳票 A", wish: "表だけ", state: "proposed", startedAt: "2026-12-24T03:00:00Z", documents: [document7], proposals: [{ ...proposal, places: [at(1), at(2)] }, choice], noticed: [{ ...at(2), said: "番号が合わない" }] };
   sent = [];
   refusal = null;
+  pane = { state: "away", note: "", again: false };
   body = "# 窓口\n\n**受付**\n";
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => Promise.resolve().then(() => answer(url, init)));
@@ -181,9 +194,12 @@ it("gives the line that tidies a folder, with what is asked of this time", async
   open("");
   fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
   const dialog = screen.getByRole("dialog", { name: "Tidy 帳票 A" });
-  expect(within(dialog).getByText("/docslice:tidy '帳票 A'")).toBeDefined();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+  expect(await within(dialog).findByText("/docslice:tidy '帳票 A'")).toBeDefined();
   fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "表だけ" } });
-  expect(within(dialog).getByText("/docslice:tidy '帳票 A' '表だけ'")).toBeDefined();
+  expect(within(dialog).queryByText("/docslice:tidy '帳票 A'")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+  expect(await within(dialog).findByText("/docslice:tidy '帳票 A' '表だけ'")).toBeDefined();
 });
 
 it("brings the place into sight once, and leaves the page alone while what it reads stays the same", async () => {
@@ -275,11 +291,65 @@ it("tells a document's row of its own proposals alone, and lets only a reviewed 
   expect(screen.getAllByText("Nothing changed").length).toBeGreaterThan(0);
 });
 
-it("says whose waiting proposals another tidying of the folder drops", async () => {
-  tidy = { ...tidy, folder: "" };
+it("starts a folder's tidying from its own page, after the same warning", async () => {
+  pane = { state: "working", note: "", again: false };
+  tidy = { ...tidy, folder: "", state: "looking" };
+  open("folder?name=帳票 A");
+  fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
+  const dialog = screen.getByRole("dialog", { name: "Tidy 帳票 A" });
+  expect(within(dialog).getByText("Proposals being made or waiting for your answer are dropped: book.xlsx")).toBeDefined();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+  await waitFor(() => {
+    expect(sent).toEqual([{ url: "api/tidies", body: { folder: "帳票 A", wish: "" } }]);
+  });
+});
+
+it.each(["proposed", "looking"])("says whose proposals another tidying of the folder drops, one %s", async (state) => {
+  tidy = { ...tidy, folder: "", state };
   open("");
   fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
   expect(screen.getByText("Proposals being made or waiting for your answer are dropped: book.xlsx")).toBeDefined();
+});
+
+const startOf = (name: string) => {
+  fireEvent.click(within(screen.getByRole("dialog", { name: `Tidy ${name}` })).getByRole("button", { name: "Start" }));
+};
+
+it("starts a folder's tidying in a pane, and shows what the pane does", async () => {
+  tidy = { ...tidy, state: "dropped" };
+  pane = { state: "queued", note: "", again: false };
+  open("");
+  fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Only for this time (optional)" }), { target: { value: " 表だけ " } });
+  startOf("帳票 A");
+  expect(await screen.findByText(/Waiting for a pane in herdr/)).toBeDefined();
+  expect(window.location.pathname).toBe(`/TOKEN/tidy/${String(tidy.id)}`);
+  expect(sent).toEqual([{ url: "api/tidies", body: { folder: "帳票 A", wish: "表だけ" } }]);
+  expect(screen.queryByText(/^\/docslice:tidy/)).toBeNull();
+});
+
+it("starts one document alone, and says why when it can't", async () => {
+  tidy = { ...tidy, state: "dropped" };
+  refusal = "no document of it can be tidied:\nbook.xlsx: 1 comments have no answer yet";
+  open("folder?name=帳票 A");
+  fireEvent.click(await screen.findByRole("tab", { name: /^Reviewed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Tidy: book.xlsx" }));
+  startOf("book.xlsx");
+  expect((await screen.findByRole("alert")).textContent).toContain("1 comments have no answer yet");
+  expect(sent).toEqual([{ url: "api/tidies", body: { document: 7, wish: "" } }]);
+  expect(window.location.pathname).toBe("/TOKEN/folder");
+});
+
+it("hands a tidying whose pane was lost to herdr again", async () => {
+  tidy = { ...tidy, state: "making" };
+  pane = { state: "lost", note: "closed", again: true };
+  open(`tidy/${String(tidy.id)}`);
+  expect(await screen.findByText(/The pane in herdr was lost \(closed\)/)).toBeDefined();
+  expect(screen.getByText(`/docslice:tidy --id ${String(tidy.id)}`)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Send to herdr" }));
+  expect(await screen.findByText(/Waiting for a pane in herdr|A pane in herdr is at work on it/)).toBeDefined();
+  expect(screen.queryByText(/^\/docslice:tidy/)).toBeNull();
+  expect(sent).toEqual([{ url: `api/tidies/${String(tidy.id)}/handoff`, body: undefined }]);
 });
 
 it("moves only the panes, and puts the person in the box they asked for", async () => {
@@ -316,7 +386,9 @@ it("marks the words anew when the page is written again, without moving to them"
   Element.prototype.scrollIntoView = brought;
   body = "# 窓口\n\n## **受付**\n";
   await screen.findByRole("heading", { name: "受付", level: 2 }, { timeout: 3500 });
-  expect(marked()).toEqual(["受付"]);
+  await waitFor(() => {
+    expect(marked()).toEqual(["受付"]);
+  });
   expect(brought).not.toHaveBeenCalled();
 });
 
@@ -335,4 +407,11 @@ it("counts only what was taken as being made, and forgets the answers once sent"
   tidy = { ...tidy, state: "making", proposals: [{ ...proposal, places: [at(1)], answer: answered(1, "skip") }, { ...choice, answer: answered(2, "make") }] };
   open("");
   expect(await screen.findByText("Making 1 change")).toBeDefined();
+});
+
+it("says so when it can't be told whether a pane has it", async () => {
+  tidy = { ...tidy, state: "making" };
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => Promise.resolve(url.endsWith("/handoff") ? new Response("herdr could not be asked", { status: 502 }) : answer(url, init)));
+  open(`tidy/${String(tidy.id)}`);
+  expect((await screen.findByRole("alert")).textContent).toContain("can't be told now");
 });

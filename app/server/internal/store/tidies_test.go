@@ -211,3 +211,30 @@ func TestATidyingFollowsItsFolderAndDocuments(t *testing.T) {
 		t.Error("a document not there was tidied")
 	}
 }
+
+func TestNothingIsProposedForADocumentNoLongerReviewed(t *testing.T) {
+	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
+	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
+	for _, d := range docs {
+		if _, err := s.SetReviewed(ctx, d.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started, err := s.StartTidy(ctx, "", ids(docs), "", tidyAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetReviewed(ctx, docs[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	about := func(id int64) []Proposal {
+		return []Proposal{{What: "x", Places: []Place{{Document: id, Page: 1}}}}
+	}
+	var wrong *AnswerError
+	if _, err := s.Propose(ctx, started.ID, about(docs[0].ID), nil, tidyAt); !errors.As(err, &wrong) {
+		t.Errorf("proposing for it: %v, want an AnswerError", err)
+	}
+	if got, err := s.Propose(ctx, started.ID, about(docs[1].ID), nil, tidyAt); err != nil || got.State != TidyProposed {
+		t.Errorf("proposing for the other = %+v, %v", got, err)
+	}
+}

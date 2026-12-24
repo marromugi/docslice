@@ -1,6 +1,5 @@
 import { clsx } from "clsx";
 import { useCallback, useState } from "react";
-import { CommandLine } from "@/components/documents/CommandLine";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
@@ -10,13 +9,13 @@ import { useRoute } from "@/hooks/common/useRoute";
 import { usePolled } from "@/hooks/documents/usePolled";
 import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 import { dropTidy, readTidy, type Tidy, type TidyPlace } from "@/lib/documents/tidies";
-import { makeCommand } from "@/lib/documents/tidyCommand";
 import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import { GiveUp } from "./GiveUp";
 import { PagePanes } from "./PagePanes";
 import { PlaceChoice } from "./PlaceChoice";
 import { ProposalCard } from "./ProposalCard";
 import { card } from "./ProposalCard/ProposalCard";
+import { TidyPane } from "./TidyPane";
 import type { Looked, TidyScreenProps } from "./type";
 import { useAnswers } from "./useAnswers";
 
@@ -95,15 +94,12 @@ export function TidyScreen({ id }: TidyScreenProps) {
             No longer marked reviewed, so nothing can be changed there: {answers.unreviewed.join(", ")}. Mark it reviewed again, or skip what is for it.
           </p>
         ) : null}
-        {tidy?.state === "making" ? (
-          <div role="status" className="flex w-full flex-wrap items-center gap-2">
-            <span>To have the changes made, paste this line into Claude Code, unless it is making them already:</span>
-            <CommandLine command={makeCommand(id)} />
-          </div>
-        ) : null}
-        {tidy?.state === "looking" ? <p className="w-full text-muted">Claude is reading the documents. What it proposes shows here.</p> : null}
         {tidy?.state === "looking" || tidy?.state === "making" ? (
-          <GiveUp making={tidy.state === "making"} onGiveUp={drop} />
+          <>
+            {/* what a pane did for the proposals says nothing of the changes */}
+            <TidyPane key={tidy.state} id={id} making={tidy.state === "making"} />
+            <GiveUp making={tidy.state === "making"} onGiveUp={drop} />
+          </>
         ) : null}
       </header>
       {tidy === undefined ? (

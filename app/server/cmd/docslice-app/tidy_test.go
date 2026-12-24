@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +15,7 @@ import (
 	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
+	"github.com/marromugi/docslice/app/internal/tidying"
 )
 
 // tidyFixture records a, b and c in the folder 帳票 and d in none, each with a document of page 1; a and d are reviewed.
@@ -168,7 +172,7 @@ func TestTidyTakesOnlyWhatAPersonIsDoneWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Close()
-	if got, err := runTidy(t, dbPath, "new", "帳票a"); err != nil || len(got.Documents) != 1 || len(got.LeftOut) != 1 || got.LeftOut[0] != (leftOut{"e.pptx", "not marked reviewed"}) {
+	if got, err := runTidy(t, dbPath, "new", "帳票a"); err != nil || len(got.Documents) != 1 || len(got.LeftOut) != 1 || got.LeftOut[0] != (tidying.LeftOut{Name: "e.pptx", Why: "not marked reviewed"}) {
 		t.Errorf("new of a folder half reviewed = %+v, %v", got, err)
 	}
 }
@@ -258,5 +262,89 @@ func TestTidyTellsHowItIsWritten(t *testing.T) {
 		if _, err := runTidy(t, dbPath, args...); err == nil || !strings.Contains(err.Error(), "usage:") {
 			t.Errorf("tidy %v: %v; want how it is written", args, err)
 		}
+	}
+}
+
+func TestTidyShowSaysWhetherAPaneHasIt(t *testing.T) {
+	dbPath, _, _ := tidyFixture(t)
+	st, err := store.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	started, err := runTidy(t, dbPath, "new", "帳票a")
+	if err != nil || started.Handed {
+		t.Fatalf("new = %+v, %v; want it with no pane", started, err)
+	}
+	if err := st.QueueTidy(context.Background(), started.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := runTidy(t, dbPath, "show", "1"); err != nil || !got.Handed {
+		t.Errorf("show = %+v, %v; want it handed", got, err)
+	}
+}
+
+// The lines Claude Code tidies by name the database -db named: with another's, they would be of that one's tidying.
+func TestTheLinesOfATidyingNameTheAppsDatabase(t *testing.T) {
+	dbPath, _, id := tidyFixture(t)
+	h := newHerdrAt(t, "s")
+	ask := func(t *testing.T, u *url.URL, method, path, body string, into any) {
+		t.Helper()
+		req, err := http.NewRequest(method, u.String()+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "http://"+u.Host)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if err := json.NewDecoder(res.Body).Decode(into); err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("%s %s: status %d, %v", method, path, res.StatusCode, err)
+		}
+	}
+	body := fmt.Sprintf(`{"document":%d}`, id["a"])
+
+	away := defaults(t)
+	away.herdrSession = "none"
+	u, stop := startRunWith(t, dbPath, away)
+	var pasted struct{ Command string }
+	ask(t, u, "POST", "api/tidies", body, &pasted)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/docslice:tidy --db " + dbPath + " "; !strings.HasPrefix(pasted.Command, want) {
+		t.Errorf("with herdr away, the line is %q, want it to start with %q", pasted.Command, want)
+	}
+
+	o := defaults(t)
+	o.herdrSession = "s"
+	u, stop = startRunWith(t, dbPath, o)
+	defer stop()
+	var started struct{ Tidy struct{ ID int64 } }
+	ask(t, u, "POST", "api/tidies", body, &started)
+	want := fmt.Sprintf("/docslice:tidy --db %s --id %d", dbPath, started.Tidy.ID)
+	var handoff struct{ Command string }
+	ask(t, u, "GET", fmt.Sprintf("api/tidies/%d/handoff", started.Tidy.ID), "", &handoff)
+	if handoff.Command != want {
+		t.Errorf("the tidying's line is %q, want %q", handoff.Command, want)
+	}
+	h.params(t, "agent.start")
+	st := openTestStore(t, dbPath)
+	var j store.Job
+	for range 100 { // the job is recorded as started after herdr answers
+		var err error
+		if j, _, err = st.CurrentTidy(context.Background(), started.Tidy.ID); err != nil {
+			t.Fatal(err)
+		}
+		if j.Line != "" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if j.Line != want {
+		t.Errorf("the pane's line is %q, want %q", j.Line, want)
 	}
 }

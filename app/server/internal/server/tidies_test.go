@@ -6,14 +6,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/marromugi/docslice/app/internal/dispatch"
 	"github.com/marromugi/docslice/app/internal/store"
 )
 
-func newTidyApp(t *testing.T) (http.Handler, *store.Store) {
+func newTidyApp(t *testing.T) (http.Handler, *store.Store) { return newTidyAppWith(t, nil) }
+
+// newTidyAppWith is newTidyApp handing work to deliveries.
+func newTidyAppWith(t *testing.T, deliveries Deliveries) (http.Handler, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	base := t.TempDir()
@@ -45,7 +50,7 @@ func newTidyApp(t *testing.T) (http.Handler, *store.Store) {
 	if _, err := st.Propose(ctx, 2, []store.Proposal{{What: "見出しにする", Why: "題名なので", Example: "## 題名", Places: places}}, []store.Noticed{{Place: places[1], Said: "値が合わない"}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{Host: host, Token: token, Documents: st, Tidies: st, Screen: screen}), st
+	return New(Config{Host: host, Token: token, Documents: st, Tidies: st, Deliveries: deliveries, Screen: screen}), st
 }
 
 func TestATidyingIsReadAndAnswered(t *testing.T) {
@@ -101,5 +106,84 @@ func TestATidyingRefusesWhatItCannotTake(t *testing.T) {
 	}
 	if got, err := st.Tidy(context.Background(), 2); err != nil || got.State != store.TidyProposed {
 		t.Errorf("after refusals = %+v, %v; want it still proposed", got, err)
+	}
+}
+
+func TestATidyingStartedOnTheScreenIsHandedOn(t *testing.T) {
+	d := &recording{t: t, queued: true, pane: dispatch.PaneNone}
+	h, st := newTidyAppWith(t, d)
+	if _, err := st.SetFolder(context.Background(), 1, "帳票"); err != nil {
+		t.Fatal(err)
+	}
+	got := answer(t, h, "POST", "/api/tidies", `{"folder":"帳票","wish":" 表だけ "}`, http.StatusOK)["tidy"].(map[string]any)
+	if got["id"] != 3.0 || got["state"] != "looking" || got["folder"] != "帳票" || got["wish"] != "表だけ" {
+		t.Errorf("started %v", got)
+	}
+	got = answer(t, h, "POST", "/api/tidies", `{"document":1,"wish":""}`, http.StatusOK)["tidy"].(map[string]any)
+	if got["id"] != 4.0 || got["folder"] != "" {
+		t.Errorf("started %v; want one of the document alone", got)
+	}
+	if got := answer(t, h, "GET", "/api/tidies/4/handoff", "", http.StatusOK); got["left"] != true || got["again"] != true {
+		t.Errorf("handoff = %v; want it can be handed on again", got)
+	}
+	answer(t, h, "POST", "/api/tidies/4/handoff", "", http.StatusOK)
+	if got, want := d.said(), []string{"tidy 3", "tidy 4", "tidy 4"}; !slices.Equal(got, want) {
+		t.Errorf("told %q, want %q", got, want)
+	}
+}
+
+func TestATidyingIsNotStartedWhenItCantBe(t *testing.T) {
+	taking := func() *recording { return &recording{t: t, queued: true, pane: dispatch.PaneWorking} }
+	for _, c := range []struct {
+		name, body string
+		d          *recording
+		reviewed   bool
+		code       int
+	}{
+		{"herdr takes no work", `{"document":1}`, &recording{t: t}, true, http.StatusOK},
+		{"nothing is named", `{"wish":"x"}`, taking(), true, http.StatusBadRequest},
+		{"both are named", `{"folder":"a","document":1}`, taking(), true, http.StatusBadRequest},
+		{"no such folder", `{"folder":"無い"}`, taking(), true, http.StatusNotFound},
+		{"not reviewed", `{"document":1}`, taking(), false, http.StatusConflict},
+	} {
+		h, st := newTidyAppWith(t, c.d)
+		if _, err := st.SetReviewed(context.Background(), 1, c.reviewed); err != nil {
+			t.Fatal(err)
+		}
+		if w := call(t, h, "POST", host, "/"+token+"/api/tidies", c.body); w.Code != c.code {
+			t.Errorf("%s: answers %d %s, want %d", c.name, w.Code, w.Body, c.code)
+		}
+		if all, err := st.Tidies(context.Background()); err != nil || len(all) != 2 || all[0].State != store.TidyProposed {
+			t.Errorf("%s: the tidyings are %v, %v; want the proposals still waiting", c.name, all, err)
+		}
+		if got := c.d.said(); len(got) != 0 {
+			t.Errorf("%s: told %q", c.name, got)
+		}
+	}
+}
+
+func TestWhatWasTakenIsHandedOnOnceAndNothingWhenAllWasSkipped(t *testing.T) {
+	for _, c := range []struct {
+		answers string
+		want    []string
+	}{{`{"answers":[{"n":1,"answer":"make"}]}`, []string{"tidy 2"}}, {`{"answers":[{"n":1,"answer":"skip"}]}`, nil}} {
+		d := &recording{t: t, queued: true, pane: dispatch.PaneWorking}
+		h, _ := newTidyAppWith(t, d)
+		answer(t, h, "POST", "/api/tidies/2/answers", c.answers, http.StatusOK)
+		refused(t, h, "POST", "/api/tidies/2/answers", c.answers, http.StatusConflict, "already")
+		refused(t, h, "POST", "/api/tidies/2/handoff", "", http.StatusConflict, "nothing to hand") // a pane is at it, or nothing is left
+		if got := d.said(); !slices.Equal(got, c.want) {
+			t.Errorf("after %s told %q, want %q", c.answers, got, c.want)
+		}
+	}
+}
+
+func TestTheLineToPasteIsGivenWhenHerdrTakesNoWork(t *testing.T) {
+	h, _ := newTidyApp(t)
+	if got := answer(t, h, "POST", "/api/tidies", `{"document":1,"wish":"表だけ"}`, http.StatusOK); got["tidy"] != nil || !strings.HasSuffix(got["command"].(string), "/a '表だけ'") {
+		t.Errorf("answered %v", got)
+	}
+	if got := answer(t, h, "GET", "/api/tidies/2/handoff", "", http.StatusOK); got["state"] != "off" || got["left"] != false || got["command"] != "/docslice:tidy --id 2" {
+		t.Errorf("handoff = %v; want nothing left while the person has to answer", got)
 	}
 }

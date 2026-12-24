@@ -13,7 +13,7 @@ type PaneState string
 
 const (
 	PaneAway     PaneState = "away"     // herdr does not answer
-	PaneNone     PaneState = "none"     // the document never had a job
+	PaneNone     PaneState = "none"     // it never had a job
 	PaneQueued   PaneState = "queued"   // waiting for a pane
 	PaneStarting PaneState = "starting" // its pane is being started
 	PaneWorking  PaneState = "working"
@@ -33,7 +33,7 @@ func (s PaneState) Busy() bool {
 	return false
 }
 
-// A Handoff is a document's PaneState, and why when the job says.
+// A Handoff is the PaneState of a document or a tidying, and why when the job says.
 type Handoff struct {
 	State PaneState
 	Note  string
@@ -42,7 +42,16 @@ type Handoff struct {
 // Handoff reads where doc's work stands with herdr. It moves no job. The job is read before the agents: one seen as
 // started has its agent listed by then. A finished job whose open pane works or asks again reads as that.
 func (d *Dispatcher) Handoff(ctx context.Context, doc store.Document) (Handoff, error) {
-	j, ok, err := d.jobs.Current(ctx, doc.ID)
+	return d.handoff(ctx, func() (store.Job, bool, error) { return d.jobs.Current(ctx, doc.ID) })
+}
+
+// TidyHandoff is Handoff for tidying id.
+func (d *Dispatcher) TidyHandoff(ctx context.Context, id int64) (Handoff, error) {
+	return d.handoff(ctx, func() (store.Job, bool, error) { return d.jobs.CurrentTidy(ctx, id) })
+}
+
+func (d *Dispatcher) handoff(ctx context.Context, current func() (store.Job, bool, error)) (Handoff, error) {
+	j, ok, err := current()
 	if err != nil {
 		return Handoff{}, err
 	}

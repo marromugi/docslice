@@ -45,6 +45,19 @@ func (d *recording) Handoff(context.Context, store.Document) (dispatch.Handoff, 
 	return dispatch.Handoff{State: d.pane}, d.err
 }
 
+func (d *recording) Takes(context.Context) (bool, error) { return d.queued, d.err }
+
+func (d *recording) Tidy(_ context.Context, id int64) (bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.calls = append(d.calls, fmt.Sprintf("tidy %d", id))
+	return d.queued, d.err
+}
+
+func (d *recording) TidyHandoff(context.Context, int64) (dispatch.Handoff, error) {
+	return dispatch.Handoff{State: d.pane}, d.err
+}
+
 func (d *recording) note(what string, doc store.Document) error {
 	sent := 0
 	if doc.Work != "" {

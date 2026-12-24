@@ -34,7 +34,7 @@ export function PaneStatus({ id, onSentAgain }: PaneStatusProps) {
   const { text, tone } = failure === null ? said[value.state] : { text: "Pane not known", tone: "neutral" as const };
   const send = () => {
     setSending({ busy: true, problem: null, of: null });
-    void handAgain(id).then((written) => {
+    void handAgain("documents", id).then((written) => {
       if (written.ok) {
         change({ ...value, state: "queued", note: "", again: false });
         onSentAgain();

@@ -15,6 +15,7 @@ type JobKind string
 const (
 	JobSlice   JobKind = "slice"   // slice a document just added
 	JobReplies JobKind = "replies" // answer the comments sent on a document
+	JobTidy    JobKind = "tidy"    // make a tidying's proposals, or what was taken of them
 )
 
 // A JobState is where a job is on its way through herdr.
@@ -30,11 +31,12 @@ const (
 	JobSkipped  JobState = "skipped" // nothing was left to do when its turn came
 )
 
-// A Job is one piece of work for a document, handed to a pane of its own. The text fields are empty, PromptSeq 0, and
+// A Job is one piece of work for a document, or for a tidying, handed to a pane of its own. The other one's ID is 0. The text fields are empty, PromptSeq 0, and
 // the times zero until set.
 type Job struct {
 	ID         int64
 	DocumentID int64
+	TidyID     int64
 	Kind       JobKind
 	State      JobState
 	QueuedAt   time.Time
@@ -51,7 +53,7 @@ type Job struct {
 // ErrNoJob is returned for a job the database doesn't hold.
 var ErrNoJob = errors.New("no such job")
 
-const jobColumns = "id, document_id, kind, state, queued_at, coalesce(pane, ''), coalesce(line, ''), coalesce(prompt_seq, 0), " +
+const jobColumns = "id, coalesce(document_id, 0), coalesce(tidy_id, 0), kind, state, queued_at, coalesce(pane, ''), coalesce(line, ''), coalesce(prompt_seq, 0), " +
 	"coalesce(prompted_at, ''), coalesce(blocked_at, ''), coalesce(ended_at, ''), coalesce(closed_at, ''), coalesce(note, '')"
 
 // Queue queues a job of kind for document docID, unless one of that kind is queued for it already.
@@ -60,6 +62,16 @@ func (s *Store) Queue(ctx context.Context, docID int64, kind JobKind, at time.Ti
 		"INSERT INTO jobs (document_id, kind, state, queued_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
 		docID, kind, JobQueued, formatTime(at)); err != nil {
 		return fmt.Errorf("queue a %s job for document %d: %w", kind, docID, err)
+	}
+	return nil
+}
+
+// QueueTidy queues a job for tidying id, unless one is queued for it already.
+func (s *Store) QueueTidy(ctx context.Context, id int64, at time.Time) error {
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO jobs (tidy_id, kind, state, queued_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+		id, JobTidy, JobQueued, formatTime(at)); err != nil {
+		return fmt.Errorf("queue a job for tidying %d: %w", id, err)
 	}
 	return nil
 }
@@ -77,14 +89,24 @@ func (s *Store) Queued(ctx context.Context) ([]Job, error) {
 // Current is the job that says where document docID stands with herdr: the one starting or prompted, else the queued
 // one, else the last one queued. ok is false when the document never had a job.
 func (s *Store) Current(ctx context.Context, docID int64) (j Job, ok bool, err error) {
-	j, err = scanJob(s.db.QueryRowContext(ctx, "SELECT "+jobColumns+` FROM jobs WHERE document_id = ?
+	return s.current(ctx, "document", docID)
+}
+
+// CurrentTidy is Current for tidying id.
+func (s *Store) CurrentTidy(ctx context.Context, id int64) (j Job, ok bool, err error) {
+	return s.current(ctx, "tidy", id)
+}
+
+// current is Current for the document or the tidy with id, as of says.
+func (s *Store) current(ctx context.Context, of string, id int64) (j Job, ok bool, err error) {
+	j, err = scanJob(s.db.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE "+of+`_id = ?
 		ORDER BY CASE WHEN state IN (?, ?) THEN 0 WHEN state = ? THEN 1 ELSE 2 END, id DESC LIMIT 1`,
-		docID, JobStarting, JobPrompted, JobQueued))
+		id, JobStarting, JobPrompted, JobQueued))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, false, nil
 	}
 	if err != nil {
-		return Job{}, false, fmt.Errorf("find the job of document %d: %w", docID, err)
+		return Job{}, false, fmt.Errorf("find the job of %s %d: %w", of, id, err)
 	}
 	return j, true, nil
 }
@@ -149,7 +171,7 @@ func optionalTime(t time.Time) string {
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var queued, prompted, blocked, ended, closed string
-	if err := row.Scan(&j.ID, &j.DocumentID, &j.Kind, &j.State, &queued, &j.Pane, &j.Line, &j.PromptSeq,
+	if err := row.Scan(&j.ID, &j.DocumentID, &j.TidyID, &j.Kind, &j.State, &queued, &j.Pane, &j.Line, &j.PromptSeq,
 		&prompted, &blocked, &ended, &closed, &j.Note); err != nil {
 		return Job{}, fmt.Errorf("read a job row: %w", err)
 	}

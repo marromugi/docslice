@@ -313,13 +313,18 @@ func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.W
 	if err := opts.check(); err != nil {
 		return err
 	}
+	named := dbPath != ""
 	st, dbPath, err := openStore(ctx, dbPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 	folder := filepath.Dir(dbPath)
-	deliveries, stopDispatch, err := startDispatcher(ctx, dbPath, opts, st)
+	db := "" // for the lines that Claude Code runs docslice-app by
+	if named {
+		db = dbPath
+	}
+	deliveries, stopDispatch, err := startDispatcher(ctx, dbPath, db, opts, st)
 	if err != nil {
 		return err
 	}
@@ -335,7 +340,7 @@ func run(ctx context.Context, dbPath string, opts options, files fs.FS, out io.W
 	host := ln.Addr().String()
 	token := rand.Text()
 	srv := &http.Server{
-		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Tidies: st, Deliveries: deliveries, Screen: files}),
+		Handler:           server.New(server.Config{Host: host, Token: token, Documents: st, Uploads: upload.New(filepath.Join(folder, "documents"), st), Folders: st, Reviews: st, Tidies: st, Deliveries: deliveries, DB: db, Screen: files}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// OPTIONS * would otherwise be answered by net/http itself, without the Host and token check.
 		DisableGeneralOptionsHandler: true,

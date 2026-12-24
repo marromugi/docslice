@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +17,7 @@ import (
 
 	"github.com/marromugi/docslice/app/internal/places"
 	"github.com/marromugi/docslice/app/internal/store"
-	"github.com/marromugi/docslice/internal/review"
+	"github.com/marromugi/docslice/app/internal/tidying"
 )
 
 const tidyUsage = `usage: docslice-app [-db PATH] tidy new FOLDER|WORK [WISH]
@@ -31,14 +30,15 @@ const tidyUsage = `usage: docslice-app [-db PATH] tidy new FOLDER|WORK [WISH]
 
 // shownTidy is a tidying as the command prints it.
 type shownTidy struct {
-	ID        int64            `json:"id"`
-	State     store.TidyState  `json:"state"`
-	Folder    string           `json:"folder"`
-	Wish      string           `json:"wish"`
-	Documents []shownDocument  `json:"documents"`
-	LeftOut   []leftOut        `json:"left_out,omitempty"`
-	Proposals []store.Proposal `json:"proposals"`
-	Noticed   []store.Noticed  `json:"noticed"`
+	ID        int64             `json:"id"`
+	State     store.TidyState   `json:"state"`
+	Folder    string            `json:"folder"`
+	Wish      string            `json:"wish"`
+	Handed    bool              `json:"handed"` // the app handed it to a pane in herdr that is not done with it
+	Documents []shownDocument   `json:"documents"`
+	LeftOut   []tidying.LeftOut `json:"left_out,omitempty"`
+	Proposals []store.Proposal  `json:"proposals"`
+	Noticed   []store.Noticed   `json:"noticed"`
 }
 
 type shownDocument struct {
@@ -47,12 +47,6 @@ type shownDocument struct {
 	Work     string `json:"work"`
 	File     string `json:"file"`
 	Reviewed bool   `json:"reviewed"`
-}
-
-// leftOut is a document of the folder that is not tidied, and why.
-type leftOut struct {
-	Name string `json:"name"`
-	Why  string `json:"why"`
 }
 
 // tidy runs one of the commands tidyUsage tells of, args without the word tidy, and prints the tidying it leaves, or, with
@@ -77,7 +71,7 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 		if err != nil {
 			return err
 		}
-		return printTidy(out, t, left)
+		return printTidy(ctx, st, out, t, left)
 	}
 	id, err := strconv.ParseInt(rest[0], 10, 64)
 	if err != nil {
@@ -122,7 +116,7 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 	if err != nil {
 		return err
 	}
-	return printTidy(out, t, nil)
+	return printTidy(ctx, st, out, t, nil)
 }
 
 func listTidies(ctx context.Context, st *store.Store, out io.Writer) error {
@@ -142,8 +136,13 @@ func listTidies(ctx context.Context, st *store.Store, out io.Writer) error {
 	return err
 }
 
-func printTidy(out io.Writer, t store.Tidy, left []leftOut) error {
-	s := shownTidy{t.ID, t.State, t.Folder, t.Wish, []shownDocument{}, left, t.Proposals, t.Noticed}
+func printTidy(ctx context.Context, st *store.Store, out io.Writer, t store.Tidy, left []tidying.LeftOut) error {
+	j, ok, err := st.CurrentTidy(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	handed := ok && (j.State == store.JobQueued || j.State == store.JobStarting || j.State == store.JobPrompted)
+	s := shownTidy{t.ID, t.State, t.Folder, t.Wish, handed, []shownDocument{}, left, t.Proposals, t.Noticed}
 	for _, d := range t.Documents {
 		s.Documents = append(s.Documents, shownDocument{d.ID, d.Name, d.Work, d.File, d.Reviewed})
 	}
@@ -155,7 +154,7 @@ func printTidy(out io.Writer, t store.Tidy, left []leftOut) error {
 
 // startTidy starts tidying the documents filed in the folder named target, or the one whose WORK folder it is. Those not
 // marked reviewed, and those with a comment nothing was done about yet, are left out; with none left it fails.
-func startTidy(ctx context.Context, st *store.Store, target, wish string) (store.Tidy, []leftOut, error) {
+func startTidy(ctx context.Context, st *store.Store, target, wish string) (store.Tidy, []tidying.LeftOut, error) {
 	docs, err := st.Documents(ctx)
 	if err != nil {
 		return store.Tidy{}, nil, err
@@ -184,38 +183,15 @@ func startTidy(ctx context.Context, st *store.Store, target, wish string) (store
 	if len(of) == 0 {
 		return store.Tidy{}, nil, fmt.Errorf("%q is no folder on the screen and no recorded document's WORK; docslice-app list shows both", target)
 	}
-	var ids []int64
-	var left []leftOut
-	for _, d := range of {
-		why := ""
-		if !d.Reviewed {
-			why = "not marked reviewed"
-		} else if _, err := os.Stat(d.Work); errors.Is(err, fs.ErrNotExist) {
-			why = "its WORK folder is gone"
-		} else if _, n, err := review.Work(d.Work).Unanswered(); err != nil {
-			return store.Tidy{}, nil, fmt.Errorf("read the comments on %s: %w", d.Name, err)
-		} else if n > 0 {
-			why = fmt.Sprintf("%d comments have no answer yet", n)
-		}
-		if why != "" {
-			left = append(left, leftOut{d.Name, why})
-			continue
-		}
-		ids = append(ids, d.ID)
-	}
-	if len(ids) == 0 {
-		var said strings.Builder
-		for _, l := range left {
-			fmt.Fprintf(&said, "\n%s: %s", l.Name, l.Why)
-		}
-		return store.Tidy{}, nil, fmt.Errorf("no document of %q can be tidied:%s", target, said.String())
-	}
-	t, err := st.StartTidy(ctx, folder, ids, wish, time.Now())
+	t, left, err := tidying.Start(ctx, st, of, folder, wish, time.Now())
 	var busy *store.TidyStateError
 	if errors.As(err, &busy) {
 		return store.Tidy{}, nil, fmt.Errorf("%w: what was taken of it is being made; docslice-app tidy show %d tells how far it is, and tidy drop %d gives it up", err, busy.ID, busy.ID)
 	}
-	return t, left, err
+	if err != nil {
+		return store.Tidy{}, nil, fmt.Errorf("tidy %q: %w", target, err)
+	}
+	return t, left, nil
 }
 
 // readJSON fills v from the file at path, and takes no field v has no place for.

@@ -29,6 +29,7 @@ type Tidy struct {
 	Wish      string // what the person asked of this one alone
 	State     TidyState
 	StartedAt time.Time
+	StoppedAt time.Time  // when Claude last had nothing more to do: it proposed, all was made, or it was given up; zero before
 	Documents []Document // those of it still in the database
 	Noticed   []Noticed
 	Proposals []Proposal
@@ -166,9 +167,9 @@ func (s *Store) Tidy(ctx context.Context, id int64) (Tidy, error) {
 func tidyIn(ctx context.Context, tx *sql.Tx, id int64) (Tidy, error) {
 	bad := func(err error) (Tidy, error) { return Tidy{}, fmt.Errorf("read tidying %d: %w", id, err) }
 	t := Tidy{ID: id, Documents: []Document{}, Proposals: []Proposal{}}
-	var noticed, started string
-	err := tx.QueryRowContext(ctx, "SELECT folder, wish, noticed, started_at, "+tidyState+" FROM tidies WHERE id = ?", id).
-		Scan(&t.Folder, &t.Wish, &noticed, &started, &t.State)
+	var noticed, started, proposed, finished, dropped string
+	err := tx.QueryRowContext(ctx, "SELECT folder, wish, noticed, started_at, coalesce(proposed_at, ''), coalesce(finished_at, ''), coalesce(dropped_at, ''), "+tidyState+" FROM tidies WHERE id = ?", id).
+		Scan(&t.Folder, &t.Wish, &noticed, &started, &proposed, &finished, &dropped, &t.State)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Tidy{}, ErrNoTidy
 	}
@@ -177,6 +178,18 @@ func tidyIn(ctx context.Context, tx *sql.Tx, id int64) (Tidy, error) {
 	}
 	if t.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {
 		return bad(err)
+	}
+	for _, at := range []string{proposed, finished, dropped} {
+		if at == "" {
+			continue
+		}
+		stopped, err := time.Parse(time.RFC3339Nano, at)
+		if err != nil {
+			return bad(err)
+		}
+		if stopped.After(t.StoppedAt) {
+			t.StoppedAt = stopped
+		}
 	}
 	if err := json.Unmarshal([]byte(noticed), &t.Noticed); err != nil {
 		return bad(err)
@@ -304,6 +317,7 @@ func addProposal(ctx context.Context, tx *sql.Tx, id int64, p Proposal, answer *
 }
 
 // Propose records what tidying id proposes, numbered from 1 in the order given. With no proposal it is finished.
+// One for a document whose reviewed mark was taken off since is an *AnswerError.
 func (s *Store) Propose(ctx context.Context, id int64, proposals []Proposal, noticed []Noticed, now time.Time) (Tidy, error) {
 	return s.change(ctx, id, TidyLooking, func(tx *sql.Tx, t Tidy) error {
 		if noticed == nil {
@@ -314,6 +328,11 @@ func (s *Store) Propose(ctx context.Context, id int64, proposals []Proposal, not
 			return err
 		}
 		for i, p := range proposals {
+			for _, place := range p.Places {
+				if err := stillReviewed(t, place.Document); err != nil {
+					return fmt.Errorf("proposal %d: %w", i+1, err)
+				}
+			}
 			p.N, p.Own = i+1, false
 			if err := addProposal(ctx, tx, id, p, nil); err != nil {
 				return fmt.Errorf("record proposal %d: %w", p.N, err)

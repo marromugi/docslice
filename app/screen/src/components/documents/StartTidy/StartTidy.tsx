@@ -3,16 +3,32 @@ import { useId, useRef, useState } from "react";
 import { CommandLine } from "@/components/documents/CommandLine";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/TextInput";
-import { tidyCommand } from "@/lib/documents/tidyCommand";
+import { useRoute } from "@/hooks/common/useRoute";
+import { startTidy } from "@/lib/documents/tidies";
+import { writeFailureMessage } from "@/lib/documents/writeFailureMessage";
 import type { StartTidyProps } from "./type";
 
 /** A button that opens how to have a folder or a document looked over for what to tidy: what to ask of this time alone,
- * and the line to paste into Claude Code. */
-export function StartTidy({ target, name, label, why, drops = [] }: StartTidyProps) {
+ * and the button that starts it in a pane of herdr, then moving to the tidying's page. When herdr takes no work, the line
+ * to paste into Claude Code. */
+export function StartTidy({ of, name, label, why, drops = [] }: StartTidyProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [wish, setWish] = useState("");
   const field = useId();
-  const command = tidyCommand(target, wish);
+  const { go } = useRoute();
+  const [starting, setStarting] = useState(false);
+  const [command, setCommand] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const begin = () => {
+    setStarting(true);
+    setProblem(null);
+    void startTidy(of, wish.trim()).then((started) => {
+      setStarting(false);
+      if (!started.ok) setProblem(writeFailureMessage(started, "start tidying"));
+      else if ("command" in started.value) setCommand(started.value.command);
+      else if (dialog.current?.open === true) go({ screen: "tidy", id: started.value.id });
+    });
+  };
   return (
     <>
       <Button
@@ -23,6 +39,8 @@ export function StartTidy({ target, name, label, why, drops = [] }: StartTidyPro
         disabled={why !== null}
         title={why ?? undefined}
         onClick={() => {
+          setCommand(null); // herdr may take work by now
+          setProblem(null);
           dialog.current?.showModal();
         }}
       >
@@ -50,14 +68,24 @@ export function StartTidy({ target, name, label, why, drops = [] }: StartTidyPro
           id={field}
           className="w-full"
           value={wish}
+          disabled={starting}
           onChange={(event) => {
             setWish(event.target.value);
+            setCommand(null);
           }}
         />
-        <p className="mt-4 mb-1 text-[13px]">Paste this line into Claude Code:</p>
-        {/* a new line starts with nothing copied */}
-        <CommandLine key={command} command={command} />
-        <div className="mt-4 flex justify-end">
+        {command === null ? null : (
+          <div role="status">
+            <p className="mt-4 mb-1 text-[13px]">herdr isn&apos;t taking work, so paste this line into Claude Code:</p>
+            <CommandLine command={command} />
+          </div>
+        )}
+        {problem === null ? null : (
+          <p role="alert" className="mt-3 text-[13px] text-error">
+            {problem}
+          </p>
+        )}
+        <div className="mt-4 flex justify-end gap-2">
           <Button
             type="button"
             tone="outline"
@@ -67,6 +95,11 @@ export function StartTidy({ target, name, label, why, drops = [] }: StartTidyPro
           >
             Close
           </Button>
+          {command === null ? (
+            <Button type="button" tone="accent" disabled={starting} onClick={begin}>
+              {starting ? "Starting…" : "Start"}
+            </Button>
+          ) : null}
         </div>
       </dialog>
     </>

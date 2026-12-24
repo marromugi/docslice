@@ -24,10 +24,10 @@ import (
 var _ server.Deliveries = (*dispatch.Dispatcher)(nil)
 
 // startDispatcher starts handing the work of the database at dbPath to herdr, in panes that start in the database's
-// folder, and returns what the server tells of uploads and sent comments, and the func that stops it. When another app
+// folder, their lines naming db when it is not empty, and returns what the server tells of uploads and sent comments, and the func that stops it. When another app
 // already does this for the database, or the lock that says so can't be made, it returns no Deliveries, and the app
 // runs as it did before there was a dispatcher.
-func startDispatcher(ctx context.Context, dbPath string, opts options, st *store.Store) (server.Deliveries, func(), error) {
+func startDispatcher(ctx context.Context, dbPath, db string, opts options, st *store.Store) (server.Deliveries, func(), error) {
 	// The lock goes beside the file the path leads to, so two paths to one database take one lock.
 	file, err := filepath.EvalSymlinks(dbPath)
 	if err != nil {
@@ -55,12 +55,12 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 		lock.Close()
 		return nil, nil, err
 	}
-	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, opts, mode))
+	d, err := dispatch.New(herdr.New(socket), st, dispatchConfig(cwd, db, opts, mode))
 	if err != nil {
 		lock.Close()
 		return nil, nil, err
 	}
-	log.Printf("hands documents uploaded on the screen, and the comments sent on them, to herdr's session %s whenever herdr answers", opts.herdrSession)
+	log.Printf("hands documents uploaded on the screen, the comments sent on them, and tidying to herdr's session %s whenever herdr answers", opts.herdrSession)
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -75,11 +75,12 @@ func startDispatcher(ctx context.Context, dbPath string, opts options, st *store
 }
 
 // dispatchConfig is how the dispatcher runs its panes: in cwd, as opts say, with Claude Code in the permission mode.
-func dispatchConfig(cwd string, opts options, mode string) dispatch.Config {
+func dispatchConfig(cwd, db string, opts options, mode string) dispatch.Config {
 	return dispatch.Config{
 		Panes:      opts.panes,
 		CloseAfter: opts.closeAfter,
 		Cwd:        cwd,
+		DB:         db,
 		Args:       []string{"--permission-mode", mode},
 		Unanswered: func(work string) (string, int, error) {
 			return review.Work(work).Unanswered()

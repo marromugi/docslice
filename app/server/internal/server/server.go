@@ -41,12 +41,16 @@ type Reviews interface {
 
 // Deliveries hands a document's work on to agents: a document uploaded anew, and the comments sent on one. BeforeSend
 // comes before the comments are written into the WORK folder, and Sent after, once at least one was sent. Uploaded and
-// Sent report whether the work was queued for an agent; when it was not, a person hands it on.
+// Sent report whether the work was queued for an agent; when it was not, a person hands it on. Takes reports whether work
+// could be queued now, and Tidy queues what there is to do for a tidying, its proposals or what was taken of them.
 type Deliveries interface {
 	Uploaded(ctx context.Context, d store.Document) (queued bool, err error)
 	BeforeSend(ctx context.Context, d store.Document) error
 	Sent(ctx context.Context, d store.Document) (queued bool, err error)
 	Handoff(ctx context.Context, d store.Document) (dispatch.Handoff, error)
+	Takes(ctx context.Context) (bool, error)
+	Tidy(ctx context.Context, id int64) (queued bool, err error)
+	TidyHandoff(ctx context.Context, id int64) (dispatch.Handoff, error)
 }
 
 // noDeliveries hands nothing on.
@@ -56,6 +60,11 @@ func (noDeliveries) Uploaded(context.Context, store.Document) (bool, error) { re
 func (noDeliveries) BeforeSend(context.Context, store.Document) error       { return nil }
 func (noDeliveries) Sent(context.Context, store.Document) (bool, error)     { return false, nil }
 func (noDeliveries) Handoff(context.Context, store.Document) (dispatch.Handoff, error) {
+	return dispatch.Handoff{State: paneOff}, nil
+}
+func (noDeliveries) Takes(context.Context) (bool, error)       { return false, nil }
+func (noDeliveries) Tidy(context.Context, int64) (bool, error) { return false, nil }
+func (noDeliveries) TidyHandoff(context.Context, int64) (dispatch.Handoff, error) {
 	return dispatch.Handoff{State: paneOff}, nil
 }
 
@@ -74,6 +83,8 @@ type Config struct {
 	// Deliveries, when set, is told of uploads and sent comments, and the answer says whether it queued the work. Its
 	// failures are logged and answered as nothing queued.
 	Deliveries Deliveries
+	// DB is the database's path, for the lines a person pastes; empty for the one docslice-app opens by itself.
+	DB string
 	// Screen holds the built SPA, with index.html at its root.
 	Screen fs.FS
 }
@@ -126,7 +137,10 @@ func New(c Config) http.Handler {
 	})
 	routes.HandleFunc("GET "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { listTidies(w, r, c.Tidies) })
 	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}", func(w http.ResponseWriter, r *http.Request) { oneTidy(w, r, c.Tidies) })
-	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/answers", func(w http.ResponseWriter, r *http.Request) { answerTidy(w, r, c.Tidies) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/answers", func(w http.ResponseWriter, r *http.Request) { answerTidy(w, r, c.Tidies, deliveries) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { startTidy(w, r, c.Documents, c.Tidies, deliveries, c.DB) })
+	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}/handoff", func(w http.ResponseWriter, r *http.Request) { tidyHandoff(w, r, c.Tidies, deliveries, c.DB) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/handoff", func(w http.ResponseWriter, r *http.Request) { handTidyAgain(w, r, c.Tidies, deliveries) })
 	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/drop", func(w http.ResponseWriter, r *http.Request) { dropTidy(w, r, c.Tidies) })
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
