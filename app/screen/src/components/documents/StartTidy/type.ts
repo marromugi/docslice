@@ -1,0 +1,10 @@
+export type StartTidyProps = {
+  /** The folder's name, or the document's WORK folder. */
+  target: string;
+  /** What is tidied, for a person: the folder's name or the document's. */
+  name: string;
+  /** What the button says. */
+  label: string;
+  /** Why it can't be started; null when it can. */
+  why: string | null;
+};

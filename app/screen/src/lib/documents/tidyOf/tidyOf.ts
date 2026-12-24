@@ -1,0 +1,11 @@
+import type { Tidy } from "@/lib/documents/tidies";
+
+/** The last tidying started for folder; tidies has the one started last first. */
+export function tidyOfFolder(tidies: Tidy[], folder: string): Tidy | undefined {
+  return tidies.find((t) => t.folder === folder);
+}
+
+/** The last tidying the document with id is in, whether of its folder or of it alone. */
+export function tidyOfDocument(tidies: Tidy[], id: number): Tidy | undefined {
+  return tidies.find((t) => t.documents.some((d) => d.id === id));
+}

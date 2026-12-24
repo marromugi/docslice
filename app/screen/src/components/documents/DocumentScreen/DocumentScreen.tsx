@@ -88,7 +88,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
             <PageList pages={pageItems(id, shown.pages, page, linkTo)} />
           </div>
           <div className="min-h-0 min-w-0">
-            <OriginalPane key={page} page={page} title={summary === undefined ? "" : pageTitle(summary)} picture={pictureUrl(id, page)} ratio={summary?.ratio ?? 1} />
+            <OriginalPane key={page} page={page} title={summary === undefined ? "" : pageTitle(summary)} picture={pictureUrl(id, page)} ratio={summary?.ratio ?? 1} light={review.light} />
           </div>
           <div className="relative min-h-0 min-w-0">
             <WidthHandle width={width.width} {...width.handle} />

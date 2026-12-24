@@ -13,6 +13,14 @@ import type { WrittenMarkdownProps } from "./type";
 const plugins = [remarkGfm];
 const htmlPlugins = [blocks];
 const components: Components = { section: Block, img: PreviewPicture, a: PreviewLink, pre: CodeBlock, table: WideTable };
+const plains: Components = {
+  ...components,
+  section: ({ children, node }) => (
+    <section data-from={String(node?.properties.dataFrom)} data-to={String(node?.properties.dataTo)} className="mb-4">
+      {children}
+    </section>
+  ),
+};
 const insides: Components = { ...components, section: ({ children }) => children };
 
 export const prose = clsx(
@@ -30,11 +38,11 @@ export const prose = clsx(
   "[&_a]:text-accent [&_a]:underline [&_sup]:font-semibold [&_sup]:text-accent [&_sup[title]]:cursor-help",
 );
 
-/** A document as it reads, in blocks; with inside, only what its blocks hold. Drawn again only when its text changes, so
+/** A document as it reads, in blocks; with inside, only what its blocks hold, and with plain, blocks nothing is said of. Drawn again only when its text changes, so
  * words chosen in it stay chosen. */
-export const WrittenMarkdown = memo(function WrittenMarkdown({ markdown, inside = false }: WrittenMarkdownProps) {
+export const WrittenMarkdown = memo(function WrittenMarkdown({ markdown, inside = false, plain = false }: WrittenMarkdownProps) {
   return (
-    <Markdown remarkPlugins={plugins} rehypePlugins={htmlPlugins} components={inside ? insides : components}>
+    <Markdown remarkPlugins={plugins} rehypePlugins={htmlPlugins} components={inside ? insides : plain ? plains : components}>
       {markdown}
     </Markdown>
   );

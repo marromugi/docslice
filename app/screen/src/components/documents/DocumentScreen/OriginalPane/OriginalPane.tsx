@@ -1,13 +1,11 @@
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { useReviewed } from "../useReview";
 import type { OriginalPaneProps } from "./type";
 import { useZoom } from "./useZoom";
 
 /** The page as it looks in the file, with where what is pointed at in the document comes from. */
-export function OriginalPane({ page, title, picture, ratio }: OriginalPaneProps) {
-  const { light } = useReviewed();
+export function OriginalPane({ page, title, picture, ratio, light }: OriginalPaneProps) {
   const { scale, room, zoomIn, zoomOut, fit } = useZoom();
   const [missing, setMissing] = useState(false);
   const first = useRef<HTMLDivElement>(null);
