@@ -1,1 +1,0 @@
-export { ProposalCard } from "./ProposalCard";

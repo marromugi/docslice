@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -66,10 +67,24 @@ func put(t *testing.T, path, text string) {
 	}
 }
 
+// comparing stands in for docslice: it finds a page of other length wanting, in the words docslice compare uses, and puts
+// joined in the document joined.
+func comparing(_ context.Context, args ...string) (string, int, error) {
+	if args[0] == "join" {
+		return "", 0, os.WriteFile(filepath.Join(args[1], "document.md"), []byte("joined"), 0o644)
+	}
+	a, err := os.ReadFile(args[1])
+	b, err2 := os.ReadFile(args[2])
+	if err := errors.Join(err, err2); err != nil || len(a) == len(b) {
+		return "# 合格\n", 0, err
+	}
+	return "# 不合格: 確かめる所 1\n## 前より減ったか、無くなった言葉: 1\n- 3 行: x\n## 前に無かった言葉: 0\n\n# 知らせ（合否に入らない）\n## 記号: 1\n- |\n", 1, nil
+}
+
 func runTidy(t *testing.T, dbPath string, args ...string) (shownTidy, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := tidy(context.Background(), dbPath, args, &out)
+	err := tidy(context.Background(), dbPath, comparing, args, &out)
 	var got shownTidy
 	if err != nil {
 		if out.Len() > 0 {
@@ -85,33 +100,95 @@ func runTidy(t *testing.T, dbPath string, args ...string) (shownTidy, error) {
 
 func TestTidyFromStartToFinish(t *testing.T) {
 	dbPath, dir, id := tidyFixture(t)
-	got, err := runTidy(t, dbPath, "new", "帳票a", "表だけ", "見て")
-	if err != nil || got.State != store.TidyLooking || got.Folder != "帳票a" || got.Wish != "表だけ 見て" || len(got.Documents) != 1 || got.Documents[0].Document != id["a"] || got.Documents[0].Work != filepath.Join(dir, "a", "work") || !got.Documents[0].Reviewed {
+	page := filepath.Join(dir, "a", "work", "p1", "document.md")
+	first, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := runTidy(t, dbPath, "new", "--model", "sonnet", "帳票a", "表だけ", "見て")
+	if err != nil || got.State != store.TidyWriting || got.Folder != "帳票a" || got.Wish != "表だけ 見て" || got.Model != store.Sonnet || len(got.Documents) != 1 || got.Documents[0].Work != filepath.Join(dir, "a", "work") {
 		t.Fatalf("new = %+v, %v", got, err)
 	}
-	file := filepath.Join(dir, "tidy.json")
-	places := `[{"document":` + jsonOf(t, id["a"]) + `,"page":1,"words":["| 項目 |  値 |","題名\na"]}]`
-	put(t, file, `{"proposals":[{"what":"見出しに","why":"w","places":`+places+`}],"noticed":[]}`)
-	n := jsonOf(t, got.ID)
-	if got, err = runTidy(t, dbPath, "propose", n, file); err != nil || got.State != store.TidyProposed || got.Proposals[0].N != 1 {
-		t.Fatalf("propose = %+v, %v", got, err)
+	put(t, page, "# 題名 a\n\n書きかけ\n")
+	if got, err = runTidy(t, dbPath, "new", "帳票a"); err != nil || got.Model != store.Haiku {
+		t.Fatalf("new again = %+v, %v", got, err)
 	}
-	put(t, file, `{"answers":[{"n":1,"answer":"make"}]}`)
-	if got, err = runTidy(t, dbPath, "answer", n, file); err != nil || got.State != store.TidyMaking {
+	if now, _ := os.ReadFile(page); string(now) != string(first) {
+		t.Errorf("a page of the tidying dropped = %s; want it as it was before", now)
+	}
+	n, a, file := jsonOf(t, got.ID), jsonOf(t, id["a"]), filepath.Join(dir, "tidy.json")
+	put(t, page, "# 題名 a\n\n- 項目: x\n")
+	put(t, file, `{"pages":[]}`)
+	if _, err := runTidy(t, dbPath, "written", n, file); err == nil || !strings.Contains(err.Error(), "page 1 was changed, and what is not told") {
+		t.Errorf("a changed page left out: %v", err)
+	}
+	put(t, file, `{"pages":[{"document":`+a+`,"page":1,"what":"箇条書きに","look":[{"words":["無い"],"said":"迷った"}]}]}`)
+	if _, err := runTidy(t, dbPath, "written", n, file); err == nil || !strings.Contains(err.Error(), `has no "無い"`) {
+		t.Errorf("words not on the page: %v", err)
+	}
+	put(t, file, `{"pages":[{"document":`+a+`,"page":1,"what":"箇条書きに","look":[{"words":["項目: x"],"said":"迷った"}]}]}`)
+	other := filepath.Join(dir, "other.json")
+	put(t, other, `{"noticed":[{"document":`+a+`,"page":1,"words":[],"said":"合わない"}]}`)
+	if got, err = runTidy(t, dbPath, "written", n, file, other); err != nil || got.State != store.TidyReview || len(got.Noticed) != 1 || len(got.Pages[0].Compared) != 1 || got.Pages[0].Compared[0] != "前より減ったか、無くなった言葉: 3 行: x" {
+		t.Fatalf("written = %+v, %v", got, err)
+	}
+	put(t, file, `{"answers":[{"n":1,"answer":"change","said":"表に"}]}`)
+	if got, err = runTidy(t, dbPath, "answer", n, file); err != nil || got.State != store.TidyRedoing {
 		t.Fatalf("answer = %+v, %v", got, err)
 	}
 	if _, err := runTidy(t, dbPath, "new", "帳票a"); err == nil || !strings.Contains(err.Error(), "tidy drop "+n) {
-		t.Errorf("new while one is made: %v; want the way to give it up", err)
+		t.Errorf("new while one is changed: %v; want the way to give it up", err)
 	}
-	if got, err = runTidy(t, dbPath, "result", n, "1", "made", "p1", "だけ"); err != nil || got.State != store.TidyFinished || got.Proposals[0].Said != "p1 だけ" {
+	put(t, page, string(first))
+	if got, err = runTidy(t, dbPath, "result", n, "1", "made", "p1", "だけ"); err != nil || got.State != store.TidyFinished || got.Pages[0].Said != "p1 だけ" || len(got.Pages[0].Compared) != 0 {
 		t.Fatalf("result = %+v, %v", got, err)
 	}
 	var out bytes.Buffer
-	if err := tidy(context.Background(), dbPath, []string{"list"}, &out); err != nil || !strings.Contains(out.String(), "\n"+n+"\tfinished\t") || !strings.HasSuffix(out.String(), "\t\"帳票a\"\t\"book.xlsx\"\n") {
+	if err := tidy(context.Background(), dbPath, comparing, []string{"list"}, &out); err != nil || !strings.Contains(out.String(), "\n"+n+"\tfinished\t") || !strings.HasSuffix(out.String(), "\t\"帳票a\"\t\"book.xlsx\"\n") {
 		t.Errorf("list = %q, %v", out.String(), err)
 	}
-	if got, err = runTidy(t, dbPath, "show", n); err != nil || got.State != store.TidyFinished {
-		t.Errorf("show = %+v, %v", got, err)
+}
+
+func TestPagesGoBackWhenTheReviewSaysSoOrItIsGivenUp(t *testing.T) {
+	for _, how := range []string{"answer", "drop"} {
+		dbPath, dir, id := tidyFixture(t)
+		work := filepath.Join(dir, "a", "work")
+		page, file := filepath.Join(work, "p1", "document.md"), filepath.Join(dir, "tidy.json")
+		first, _ := os.ReadFile(page)
+		started, err := runTidy(t, dbPath, "new", "帳票a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, page, "# 題名 a\n")
+		// a page that had no document is written, with an earlier version made up for it
+		put(t, filepath.Join(work, "pages.json"), `[{"n":1},{"n":2}]`)
+		if err := os.MkdirAll(filepath.Join(work, "p2", "work"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(work, "p2", "document.md"), "作った")
+		put(t, filepath.Join(work, "p2", "work", "before-"+jsonOf(t, started.ID)+".md"), "作り話")
+		n := jsonOf(t, started.ID)
+		put(t, file, `{"pages":[{"document":`+jsonOf(t, id["a"])+`,"page":1,"what":"x"}]}`)
+		if got, err := runTidy(t, dbPath, "written", n, file); err != nil || len(got.Pages) != 1 {
+			t.Fatalf("written = %+v, %v; want page 1 alone", got, err)
+		}
+		if aside, _ := os.ReadFile(filepath.Join(work, "p2", "work", "added-"+n+".md")); string(aside) != "作った" {
+			t.Errorf("the page added = %q; want it set aside", aside)
+		}
+		if _, err := os.Stat(filepath.Join(work, "p2", "document.md")); !os.IsNotExist(err) {
+			t.Errorf("the page added is still there: %v", err)
+		}
+		put(t, file, `{"answers":[{"n":1,"answer":"back"}]}`)
+		args := map[string][]string{"answer": {"answer", n, file}, "drop": {"drop", n}}[how]
+		if _, err := runTidy(t, dbPath, args...); err != nil {
+			t.Errorf("%s: %v", how, err)
+		}
+		if now, _ := os.ReadFile(page); string(now) != string(first) {
+			t.Errorf("after %s the page = %s", how, now)
+		}
+		if joined, _ := os.ReadFile(filepath.Join(work, "document.md")); string(joined) != "joined" {
+			t.Errorf("after %s the documents were not joined anew", how)
+		}
 	}
 }
 
@@ -177,72 +254,6 @@ func TestTidyTakesOnlyWhatAPersonIsDoneWith(t *testing.T) {
 	}
 }
 
-func TestProposalsThatDoNotMatchThePagesAreToldOfAtOnce(t *testing.T) {
-	dbPath, dir, id := tidyFixture(t)
-	started, err := runTidy(t, dbPath, "new", "帳票a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, n, a, b := filepath.Join(dir, "tidy.json"), jsonOf(t, started.ID), jsonOf(t, id["a"]), jsonOf(t, id["b"])
-	put(t, file, `{"proposals":[
-		{"what":"","why":"w","places":[{"document":`+a+`,"page":1,"words":["無い言葉",""]}]},
-		{"what":"x","why":"w","options":[{"name":"A"}],"places":[{"document":`+a+`,"page":2,"words":["x"]},{"document":`+b+`,"page":1,"words":["x"]}]},
-		{"what":"x","why":"w","options":[{"name":"A"},{"name":""}],"places":[]},
-		{"what":"x","why":"w","places":[{"document":`+a+`,"page":1,"words":[]}]}],
-		"noticed":[{"document":`+a+`,"page":1,"words":["題名"],"said":""},{"document":`+a+`,"page":1,"words":[],"said":"x"}]}`)
-	_, err = runTidy(t, dbPath, "propose", n, file)
-	if err == nil {
-		t.Fatal("proposals that do not match were taken")
-	}
-	for _, want := range []string{
-		"proposal 1: what and why", `proposal 1: book.xlsx page 1 has no "無い言葉"`, `proposal 1: book.xlsx page 1 has no ""`,
-		"proposal 2: one option is no choice", "proposal 2: book.xlsx has no document of page 2", "proposal 2: document " + b + " is not in",
-		"proposal 3: an option has no name", "proposal 3: no place", "proposal 4: no words", "noticed 1: said is empty", "noticed 2: no words",
-	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the error lacks %q:\n%v", want, err)
-		}
-	}
-	for text, want := range map[string]string{`{"proposal":[]}`: "unknown field", `{"proposals":[]} {}`: "something follows", `{}`: "has no proposals", `null`: "has no proposals"} {
-		put(t, file, text)
-		if _, err := runTidy(t, dbPath, "propose", n, file); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("propose %s: %v; want %q", text, err, want)
-		}
-	}
-	if got, err := runTidy(t, dbPath, "show", n); err != nil || got.State != store.TidyLooking || len(got.Proposals) != 0 {
-		t.Errorf("after refused proposals = %+v, %v", got, err)
-	}
-	if got, err := runTidy(t, dbPath, "drop", n); err != nil || got.State != store.TidyDropped {
-		t.Errorf("drop = %+v, %v", got, err)
-	}
-}
-
-func TestAChangeOfThePersonsOwnHasToBeOnAPage(t *testing.T) {
-	dbPath, dir, id := tidyFixture(t)
-	started, err := runTidy(t, dbPath, "new", "帳票a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, n, a := filepath.Join(dir, "tidy.json"), jsonOf(t, started.ID), jsonOf(t, id["a"])
-	put(t, file, `{"proposals":[{"what":"x","why":"w","places":[{"document":`+a+`,"page":1,"words":["題名"]}]}]}`)
-	if _, err := runTidy(t, dbPath, "propose", n, file); err != nil {
-		t.Fatal(err)
-	}
-	own := func(page, words string) string {
-		return `{"answers":[{"n":1,"answer":"skip"}],"own":[{"said":"直して","places":[{"document":` + a + `,"page":` + page + `,"words":[` + words + `]}]}]}`
-	}
-	for text, want := range map[string]string{own("99", ""): "no document of page 99", own("1", `"無い"`): `has no "無い"`} {
-		put(t, file, text)
-		if _, err := runTidy(t, dbPath, "answer", n, file); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("answer %s: %v; want %q", text, err, want)
-		}
-	}
-	put(t, file, own("1", ""))
-	if got, err := runTidy(t, dbPath, "answer", n, file); err != nil || got.State != store.TidyMaking {
-		t.Errorf("answer with a whole page = %+v, %v", got, err)
-	}
-}
-
 func TestTidyAsACommand(t *testing.T) {
 	dbPath, _, _ := tidyFixture(t)
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second) // were tidy not known, the server would start and stay
@@ -251,7 +262,7 @@ func TestTidyAsACommand(t *testing.T) {
 	cmd.Env = append(os.Environ(), asProgram+"=1")
 	out, err := cmd.Output()
 	var got shownTidy
-	if err != nil || json.Unmarshal(out, &got) != nil || got.State != store.TidyLooking {
+	if err != nil || json.Unmarshal(out, &got) != nil || got.State != store.TidyWriting {
 		t.Errorf("tidy new as a command: %v\n%s", err, out)
 	}
 }

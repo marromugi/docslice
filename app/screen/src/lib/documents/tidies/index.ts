@@ -1,2 +1,2 @@
-export { answerTidy, dropTidy, listTidies, parseTidy, readTidy, startTidy } from "./tidies";
-export type { Own, Proposal, Tidy, TidyAnswer, TidyOption, TidyPlace, TidyState } from "./type";
+export { answerTidy, dropTidy, listTidies, parseTidy, readBefore, readTidy, startTidy } from "./tidies";
+export type { Tidy, TidyAnswer, TidyModel, TidyPage, TidyPlace, TidyState } from "./type";

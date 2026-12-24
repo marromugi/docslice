@@ -1,2 +1,2 @@
 export { useAnswers } from "./useAnswers";
-export type { Answers, Given, OwnGiven } from "./type";
+export type { Answers, Given } from "./type";

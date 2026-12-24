@@ -11,41 +11,45 @@ export function TidyStanding({ tidy, document, start, ...starting }: TidyStandin
   const begin = <StartTidy {...starting} label={start} />;
   if (tidy === undefined) return begin;
   const to = link({ screen: "tidy", id: tidy.id });
-  const here = tidy.proposals.filter((p) => document === undefined || p.places.some((place, i) => place.document === document && p.answer?.except.includes(i + 1) !== true));
-  const taken = here.filter((p) => p.answer !== null && p.answer.answer !== "skip");
-  // the folder's tidying has to be answered or done before the document can be tidied alone
+  const here = tidy.pages.filter((p) => document === undefined || p.document === document);
+  const asked = here.filter((p) => p.answer?.answer === "change");
+  // the folder's tidying has to be reviewed or done before the document can be tidied alone
   const nothing = (
-    <a {...to} title="The tidying of its folder has nothing for this document" className="text-[13px] whitespace-nowrap text-muted hover:underline">
-      Nothing to tidy
+    <a {...to} title="The tidying of its folder changed nothing in this document" className="text-[13px] whitespace-nowrap text-muted hover:underline">
+      Nothing to review
     </a>
   );
   switch (tidy.state) {
-    case "looking":
+    case "writing":
       return (
         <a {...to}>
-          <Pill tone="accent">Looking for proposals</Pill>
+          <Pill tone="accent">Tidying</Pill>
         </a>
       );
-    case "proposed":
-      if (here.length === 0) return nothing;
+    case "review":
       return (
-        <a {...to} className="text-[13px] font-medium whitespace-nowrap text-accent hover:underline">
-          See {counted(here.length, "proposal")}
-        </a>
+        <span className="inline-flex items-center gap-2">
+          {here.length === 0 ? (
+            nothing
+          ) : (
+            <a {...to} className="text-[13px] font-medium whitespace-nowrap text-accent hover:underline">
+              Review {counted(here.length, "page")}
+            </a>
+          )}
+          {begin}
+        </span>
       );
-    case "making":
-      if (taken.length === 0) return nothing;
+    case "redoing":
+      if (asked.length === 0) return nothing;
       return (
         <a {...to}>
-          <Pill tone="accent">Making {counted(taken.length, "change")}</Pill>
+          <Pill tone="accent">Changing {counted(asked.length, "page")}</Pill>
         </a>
       );
     case "finished":
       return (
         <span className="inline-flex items-center gap-2">
-          <a {...to}>
-            {taken.some((p) => p.result === "made") ? <Pill tone="success">Tidied</Pill> : <Pill>Nothing changed</Pill>}
-          </a>
+          <a {...to}>{here.some((p) => p.answer?.answer === "keep" || p.result === "made") ? <Pill tone="success">Tidied</Pill> : <Pill>Nothing changed</Pill>}</a>
           {begin}
         </span>
       );

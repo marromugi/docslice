@@ -18,8 +18,8 @@ func ids(docs []Document) []int64 {
 	return out
 }
 
-// proposed marks docs reviewed and starts a tidying of them with two proposals: one at two places, and one with two options.
-func proposed(t *testing.T, s *Store, docs []Document) Tidy {
+// written marks docs reviewed and starts a tidying of them that changed a page of the first, and one of each other.
+func written(t *testing.T, s *Store, docs []Document) Tidy {
 	t.Helper()
 	ctx := context.Background()
 	for _, d := range docs {
@@ -27,46 +27,54 @@ func proposed(t *testing.T, s *Store, docs []Document) Tidy {
 			t.Fatal(err)
 		}
 	}
-	started, err := s.StartTidy(ctx, "帳票", ids(docs), "表だけ", tidyAt)
+	started, err := s.StartTidy(ctx, "帳票", ids(docs), "表だけ", Sonnet, tidyAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if started.State != TidyLooking || started.Folder != "帳票" || started.Wish != "表だけ" || len(started.Documents) != len(docs) {
+	if started.State != TidyWriting || started.Folder != "帳票" || started.Wish != "表だけ" || started.Model != Sonnet || len(started.Documents) != len(docs) {
 		t.Fatalf("a tidying just started = %+v", started)
 	}
-	place := Place{docs[0].ID, 1, []string{"a"}}
-	got, err := s.Propose(ctx, started.ID, []Proposal{
-		{What: "見出しに", Why: "w", Places: []Place{place, place}},
-		{What: "揃える", Why: "w", Options: []Option{{Name: "A"}, {Name: "B"}}, Places: []Place{place}},
-	}, []Noticed{{place, "合わない"}}, tidyAt)
+	pages := []TidyPage{{Document: docs[0].ID, Page: 1, What: "見出しに", Look: []Look{{[]string{"a"}, "迷った"}}, Compared: []string{"減った"}}}
+	for _, d := range docs {
+		pages = append(pages, TidyPage{Document: d.ID, Page: 2, What: "x"})
+	}
+	got, err := s.Written(ctx, started.ID, pages, []Noticed{{Place{docs[0].ID, 1, []string{"a"}}, "合わない"}}, tidyAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.State != TidyProposed || len(got.Proposals) != 2 || got.Proposals[1].N != 2 || got.Proposals[1].Options[1].Name != "B" || got.Noticed[0].Said != "合わない" || got.Noticed[0].Words[0] != "a" {
-		t.Fatalf("a tidying just proposed = %+v", got)
+	if p := got.Pages; got.State != TidyReview || len(p) != len(docs)+1 || p[1].N != 2 || p[0].What != "見出しに" || p[0].Look[0].Said != "迷った" || p[0].Compared[0] != "減った" || got.Noticed[0].Said != "合わない" {
+		t.Fatalf("a tidying just written = %+v", got)
 	}
 	return got
+}
+
+func answers(said ...string) []Answer {
+	out := []Answer{}
+	for i, a := range said {
+		out = append(out, Answer{N: i + 1, Answer: a, Said: map[string]string{AnswerChange: "直して"}[a]})
+	}
+	return out
 }
 
 func TestATidyingGoesFromStartToFinish(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
 	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
-	id := proposed(t, s, docs).ID
-	got, err := s.AnswerTidy(ctx, id, []Answer{{N: 1, Answer: AnswerMake, Except: []int{2}}, {N: 2, Answer: AnswerSkip}}, []Own{{Said: "題名も"}}, tidyAt)
+	id := written(t, s, docs).ID
+	got, err := s.AnswerTidy(ctx, id, answers(AnswerChange, AnswerBack, AnswerChange), tidyAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := got.Proposals; got.State != TidyMaking || len(p) != 3 || p[0].Answer.Except[0] != 2 || p[1].Answer.Answer != AnswerSkip || !p[2].Own || p[2].What != "題名も" || p[2].Answer.Answer != AnswerMake {
+	if p := got.Pages; got.State != TidyRedoing || p[0].Answer.Said != "直して" || p[1].Answer.Answer != AnswerBack {
 		t.Fatalf("a tidying just answered = %+v", got)
 	}
-	if got, err = s.TidyResult(ctx, id, 1, "made", "", tidyAt); err != nil || got.State != TidyMaking || got.Proposals[0].Result != "made" {
+	if got, err = s.TidyResult(ctx, id, 1, "made", "", []string{"増えた"}, tidyAt); err != nil || got.State != TidyRedoing || got.Pages[0].Result != "made" || got.Pages[0].Compared[0] != "増えた" || got.Pages[0].What != "見出しに" {
 		t.Fatalf("with one made of two = %+v, %v", got, err)
 	}
-	if got, err = s.TidyResult(ctx, id, 3, "undone", "言葉が落ちた", tidyAt); err != nil || got.State != TidyFinished || got.Proposals[2].Said != "言葉が落ちた" {
+	if got, err = s.TidyResult(ctx, id, 3, "undone", "言葉が落ちた", nil, tidyAt); err != nil || got.State != TidyFinished || got.Pages[2].Said != "言葉が落ちた" {
 		t.Fatalf("with the last done = %+v, %v", got, err)
 	}
 	var state *TidyStateError
-	if _, err := s.TidyResult(ctx, id, 1, "made", "", tidyAt); !errors.As(err, &state) || state.State != TidyFinished {
+	if _, err := s.TidyResult(ctx, id, 1, "made", "", nil, tidyAt); !errors.As(err, &state) || state.State != TidyFinished {
 		t.Errorf("a result after the end: %v", err)
 	}
 	if err := s.DropTidy(ctx, id, tidyAt); !errors.As(err, &state) {
@@ -74,116 +82,106 @@ func TestATidyingGoesFromStartToFinish(t *testing.T) {
 	}
 }
 
-func TestATidyingWithNothingToMakeIsFinished(t *testing.T) {
+func TestATidyingWithNothingLeftToMakeIsFinished(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
 	docs := addNamed(t, s, "a.xlsx")
-	first, err := s.StartTidy(ctx, "", ids(docs), "", tidyAt)
+	first, err := s.StartTidy(ctx, "", ids(docs), "", Haiku, tidyAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Propose(ctx, first.ID, nil, nil, tidyAt); err != nil || got.State != TidyFinished || got.Noticed == nil {
-		t.Errorf("with no proposal = %+v, %v", got, err)
+	if got, err := s.Written(ctx, first.ID, nil, nil, tidyAt); err != nil || got.State != TidyFinished || got.Noticed == nil {
+		t.Errorf("with no page changed = %+v, %v", got, err)
 	}
-	id := proposed(t, s, docs).ID
-	if got, err := s.AnswerTidy(ctx, id, []Answer{{N: 1, Answer: AnswerSkip}, {N: 2, Answer: AnswerSkip}}, nil, tidyAt); err != nil || got.State != TidyFinished {
-		t.Errorf("with all skipped = %+v, %v", got, err)
+	id := written(t, s, docs).ID
+	if got, err := s.AnswerTidy(ctx, id, answers(AnswerKeep, AnswerBack), tidyAt); err != nil || got.State != TidyFinished {
+		t.Errorf("with nothing to change = %+v, %v", got, err)
+	}
+	if _, err := s.StartTidy(ctx, "", ids(docs), "", "opus", tidyAt); err == nil {
+		t.Error("a model that writes no clean copy was taken")
 	}
 }
 
 func TestAnswersThatDoNotFitAreRefusedWhole(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
-	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
-	id := proposed(t, s, docs[:1]).ID
-	ok1, ok2 := Answer{N: 1, Answer: AnswerMake}, Answer{N: 2, Answer: AnswerMake, Option: 1}
-	for name, c := range map[string]struct {
-		answers []Answer
-		own     []Own
-	}{
-		"one missing":            {answers: []Answer{ok1}},
-		"one twice":              {answers: []Answer{ok1, ok1, ok2}},
-		"one not proposed":       {answers: []Answer{ok1, ok2, {N: 3, Answer: AnswerSkip}}},
-		"no such answer":         {answers: []Answer{{N: 1, Answer: "yes"}, ok2}},
-		"no option taken":        {answers: []Answer{ok1, {N: 2, Answer: AnswerMake}}},
-		"no such option":         {answers: []Answer{ok1, {N: 2, Answer: AnswerMake, Option: 3}}},
-		"a change not told":      {answers: []Answer{{N: 1, Answer: AnswerChange, Said: " "}, ok2}},
-		"no such place":          {answers: []Answer{{N: 1, Answer: AnswerMake, Except: []int{3}}, ok2}},
-		"every place left out":   {answers: []Answer{{N: 1, Answer: AnswerMake, Except: []int{2, 1, 1}}, ok2}},
-		"one's own says nothing": {answers: []Answer{ok1, ok2}, own: []Own{{Said: ""}}},
-		"one's own elsewhere":    {answers: []Answer{ok1, ok2}, own: []Own{{Said: "x", Places: []Place{{Document: docs[1].ID, Page: 1}}}}},
+	id := written(t, s, addNamed(t, s, "a.xlsx")).ID
+	keep := Answer{N: 1, Answer: AnswerKeep}
+	for name, given := range map[string][]Answer{
+		"one missing":       {keep},
+		"one twice":         {keep, keep},
+		"one not there":     append(answers(AnswerKeep, AnswerKeep), Answer{N: 3, Answer: AnswerKeep}),
+		"no such answer":    {keep, {N: 2, Answer: "yes"}},
+		"a change not told": {keep, {N: 2, Answer: AnswerChange, Said: " "}},
 	} {
 		var wrong *AnswerError
-		if _, err := s.AnswerTidy(ctx, id, c.answers, c.own, tidyAt); !errors.As(err, &wrong) {
+		if _, err := s.AnswerTidy(ctx, id, given, tidyAt); !errors.As(err, &wrong) {
 			t.Errorf("%s: %v, want an AnswerError", name, err)
 		}
 	}
-	if got, err := s.Tidy(ctx, id); err != nil || got.State != TidyProposed || got.Proposals[0].Answer != nil || len(got.Proposals) != 2 {
+	if got, err := s.Tidy(ctx, id); err != nil || got.State != TidyReview || got.Pages[0].Answer != nil {
 		t.Errorf("after refused answers = %+v, %v; want it as it was", got, err)
 	}
-	if _, err := s.AnswerTidy(ctx, id, []Answer{ok1, ok2}, nil, tidyAt); err != nil {
+	if _, err := s.AnswerTidy(ctx, id, answers(AnswerKeep, AnswerChange), tidyAt); err != nil {
 		t.Error(err)
 	}
 	for _, c := range []struct {
 		n            int
 		result, said string
-	}{{3, "made", ""}, {1, "done", ""}, {1, "undone", ""}} {
+	}{{3, "made", ""}, {1, "made", ""}, {2, "done", ""}, {2, "undone", ""}} {
 		var wrong *AnswerError
-		if _, err := s.TidyResult(ctx, id, c.n, c.result, c.said, tidyAt); !errors.As(err, &wrong) {
+		if _, err := s.TidyResult(ctx, id, c.n, c.result, c.said, nil, tidyAt); !errors.As(err, &wrong) {
 			t.Errorf("result %+v: %v, want an AnswerError", c, err)
 		}
 	}
 }
 
-// A comment sent while the proposals wait takes the mark off: what lies in that document is not taken, the rest is.
-func TestADocumentNoLongerReviewedIsNotTaken(t *testing.T) {
+// A comment sent meanwhile takes the mark off: that document's pages are left as they are, the rest are not.
+func TestADocumentNoLongerReviewedIsNotChanged(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
 	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
-	id := proposed(t, s, docs).ID
+	id := written(t, s, docs).ID
 	if _, err := s.SetReviewed(ctx, docs[0].ID, false); err != nil {
 		t.Fatal(err)
 	}
-	skip := []Answer{{N: 1, Answer: AnswerSkip}, {N: 2, Answer: AnswerSkip}}
-	onA, onB := []Own{{Said: "x", Places: []Place{{Document: docs[0].ID, Page: 1}}}}, []Own{{Said: "x", Places: []Place{{Document: docs[1].ID, Page: 1}}}}
 	var wrong *AnswerError
-	if _, err := s.AnswerTidy(ctx, id, []Answer{{N: 1, Answer: AnswerMake}, skip[1]}, nil, tidyAt); !errors.As(err, &wrong) {
-		t.Errorf("taking a change to it: %v, want an AnswerError", err)
+	for _, a := range []string{AnswerBack, AnswerChange} {
+		if _, err := s.AnswerTidy(ctx, id, answers(a, AnswerKeep, AnswerKeep), tidyAt); !errors.As(err, &wrong) {
+			t.Errorf("%s: %v, want an AnswerError", a, err)
+		}
 	}
-	if _, err := s.AnswerTidy(ctx, id, skip, onA, tidyAt); !errors.As(err, &wrong) {
-		t.Errorf("asking for a change to it: %v, want an AnswerError", err)
-	}
-	if got, err := s.AnswerTidy(ctx, id, skip, onB, tidyAt); err != nil || got.State != TidyMaking {
+	if got, err := s.AnswerTidy(ctx, id, answers(AnswerKeep, AnswerKeep, AnswerChange), tidyAt); err != nil || got.State != TidyRedoing {
 		t.Errorf("a change to the other = %+v, %v", got, err)
 	}
-	if all, err := s.Tidies(ctx); err != nil || len(all) != 1 || all[0].ID != id || len(all[0].Proposals) != 3 {
+	if all, err := s.Tidies(ctx); err != nil || len(all) != 1 || all[0].ID != id || len(all[0].Pages) != 3 {
 		t.Errorf("Tidies = %+v, %v", all, err)
 	}
 }
 
-// A new tidying takes the place of one not answered yet, but not of one being made.
+// A new tidying takes the place of one not reviewed yet, but not of one being changed.
 func TestANewTidyingOfTheSameDocument(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
 	docs := addNamed(t, s, "a.xlsx", "b.xlsx", "c.xlsx")
-	first, other := proposed(t, s, docs[:2]).ID, proposed(t, s, docs[2:]).ID
-	second := proposed(t, s, docs[1:2]).ID
+	first, other := written(t, s, docs[:2]).ID, written(t, s, docs[2:]).ID
+	second := written(t, s, docs[1:2]).ID
 	if got, err := s.Tidy(ctx, first); err != nil || got.State != TidyDropped {
 		t.Errorf("the one before = %+v, %v; want it dropped", got, err)
 	}
-	if got, err := s.Tidy(ctx, other); err != nil || got.State != TidyProposed {
+	if got, err := s.Tidy(ctx, other); err != nil || got.State != TidyReview {
 		t.Errorf("one of another document = %+v, %v; want it as it was", got, err)
 	}
-	if _, err := s.AnswerTidy(ctx, second, []Answer{{N: 1, Answer: AnswerMake}, {N: 2, Answer: AnswerSkip}}, nil, tidyAt); err != nil {
+	if _, err := s.AnswerTidy(ctx, second, answers(AnswerChange, AnswerKeep), tidyAt); err != nil {
 		t.Fatal(err)
 	}
 	var busy *TidyStateError
-	if _, err := s.StartTidy(ctx, "", ids(docs), "", tidyAt); !errors.As(err, &busy) || busy.ID != second || busy.State != TidyMaking {
-		t.Errorf("starting while one is made: %v", err)
+	if _, err := s.StartTidy(ctx, "", ids(docs), "", Haiku, tidyAt); !errors.As(err, &busy) || busy.ID != second || busy.State != TidyRedoing {
+		t.Errorf("starting while one is changed: %v", err)
 	}
-	if got, _ := s.Tidy(ctx, other); got.State != TidyProposed {
+	if got, _ := s.Tidy(ctx, other); got.State != TidyReview {
 		t.Errorf("a refused start left one %s", got.State)
 	}
 	if err := s.DropTidy(ctx, second, tidyAt); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.StartTidy(ctx, "", ids(docs), "", tidyAt); err != nil {
+	if _, err := s.StartTidy(ctx, "", ids(docs), "", Haiku, tidyAt); err != nil {
 		t.Errorf("starting once it is given up: %v", err)
 	}
 }
@@ -194,7 +192,7 @@ func TestATidyingFollowsItsFolderAndDocuments(t *testing.T) {
 	if _, err := s.SetFolder(ctx, docs[0].ID, "帳票"); err != nil {
 		t.Fatal(err)
 	}
-	id := proposed(t, s, docs).ID
+	id := written(t, s, docs).ID
 	if _, err := s.RenameFolder(ctx, "帳票", "様式"); err != nil {
 		t.Fatal(err)
 	}
@@ -207,34 +205,7 @@ func TestATidyingFollowsItsFolderAndDocuments(t *testing.T) {
 	if _, err := s.Tidy(ctx, id+1); !errors.Is(err, ErrNoTidy) {
 		t.Errorf("no such tidying: %v", err)
 	}
-	if _, err := s.StartTidy(ctx, "", []int64{docs[1].ID}, "", tidyAt); err == nil {
+	if _, err := s.StartTidy(ctx, "", []int64{docs[1].ID}, "", Haiku, tidyAt); err == nil {
 		t.Error("a document not there was tidied")
-	}
-}
-
-func TestNothingIsProposedForADocumentNoLongerReviewed(t *testing.T) {
-	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
-	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
-	for _, d := range docs {
-		if _, err := s.SetReviewed(ctx, d.ID, true); err != nil {
-			t.Fatal(err)
-		}
-	}
-	started, err := s.StartTidy(ctx, "", ids(docs), "", tidyAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SetReviewed(ctx, docs[0].ID, false); err != nil {
-		t.Fatal(err)
-	}
-	about := func(id int64) []Proposal {
-		return []Proposal{{What: "x", Places: []Place{{Document: id, Page: 1}}}}
-	}
-	var wrong *AnswerError
-	if _, err := s.Propose(ctx, started.ID, about(docs[0].ID), nil, tidyAt); !errors.As(err, &wrong) {
-		t.Errorf("proposing for it: %v, want an AnswerError", err)
-	}
-	if got, err := s.Propose(ctx, started.ID, about(docs[1].ID), nil, tidyAt); err != nil || got.State != TidyProposed {
-		t.Errorf("proposing for the other = %+v, %v", got, err)
 	}
 }

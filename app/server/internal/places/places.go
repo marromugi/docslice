@@ -24,15 +24,6 @@ func New(docs []store.Document) Pages { return Pages{docs, map[string]string{}} 
 
 func even(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// CheckWords is Check for a place that has to give words.
-func (w Pages) CheckWords(at string, p store.Place) []error {
-	wrong := w.Check(at, p)
-	if len(p.Words) == 0 {
-		wrong = append(wrong, fmt.Errorf("%s: no words are given of page %d", at, p.Page))
-	}
-	return wrong
-}
-
 // Check says what is wrong with a place that the thing named at gives. One with no words is the whole page.
 func (w Pages) Check(at string, p store.Place) []error {
 	i := slices.IndexFunc(w.docs, func(d store.Document) bool { return d.ID == p.Document })
@@ -59,16 +50,4 @@ func (w Pages) Check(at string, p store.Place) []error {
 		}
 	}
 	return wrong
-}
-
-// CheckOwn says all that is wrong with the places of the changes a person asks for in documents docs.
-func CheckOwn(docs []store.Document, own []store.Own) error {
-	pages := New(docs)
-	var wrong []error
-	for i, o := range own {
-		for _, p := range o.Places {
-			wrong = append(wrong, pages.Check(fmt.Sprintf("own %d", i+1), p)...)
-		}
-	}
-	return errors.Join(wrong...)
 }

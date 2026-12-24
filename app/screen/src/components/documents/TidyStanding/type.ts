@@ -6,6 +6,6 @@ export type TidyStandingProps = Omit<StartTidyProps, "label"> & {
   start: string;
   /** The last tidying of it; undefined when there was none. */
   tidy: Tidy | undefined;
-  /** Counts the proposals for this document alone. */
+  /** Counts the pages of this document alone. */
   document?: number;
 };

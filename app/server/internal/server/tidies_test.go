@@ -42,24 +42,33 @@ func newTidyAppWith(t *testing.T, deliveries Deliveries) (http.Handler, *store.S
 		t.Fatal(err)
 	}
 	for range 2 { // the first is dropped by the second
-		if _, err := st.StartTidy(ctx, "帳票", []int64{d.ID}, "表だけ", time.Now()); err != nil {
+		if _, err := st.StartTidy(ctx, "帳票", []int64{d.ID}, "表だけ", store.Haiku, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	places := []store.Place{{Document: d.ID, Page: 1, Words: []string{"題名"}}, {Document: d.ID, Page: 2, Words: []string{"題名"}}}
-	if _, err := st.Propose(ctx, 2, []store.Proposal{{What: "見出しにする", Why: "題名なので", Example: "## 題名", Places: places}}, []store.Noticed{{Place: places[1], Said: "値が合わない"}}, time.Now()); err != nil {
+	for name, text := range map[string]string{"pages.json": `[{"n":1},{"n":2}]`, "tidy-2.pages": "2", "p2/work/before-2.md": "前の題名[^1]\n\n[^1]: 注\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(work, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(work, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := store.TidyPage{Document: d.ID, Page: 2, What: "見出しにした", Look: []store.Look{{Said: "迷った"}}}
+	if _, err := st.Written(ctx, 2, []store.TidyPage{page}, []store.Noticed{{Place: store.Place{Document: d.ID, Page: 2}, Said: "値が合わない"}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{Host: host, Token: token, Documents: st, Tidies: st, Deliveries: deliveries, Screen: screen}), st
+	cli := func(context.Context, ...string) (string, int, error) { return "", 0, nil }
+	return New(Config{Host: host, Token: token, Documents: st, Tidies: st, CLI: cli, Deliveries: deliveries, Screen: screen}), st
 }
 
 func TestATidyingIsReadAndAnswered(t *testing.T) {
-	h, _ := newTidyApp(t)
+	h, st := newTidyApp(t)
 	list, err := json.Marshal(answer(t, h, "GET", "/api/tidies", "", http.StatusOK))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"id":2`, `"folder":"帳票"`, `"wish":"表だけ"`, `"state":"proposed"`, `"name":"a.xlsx"`, `"options":[]`, `"said":"値が合わない"`} {
+	for _, want := range []string{`"id":2`, `"folder":"帳票"`, `"wish":"表だけ"`, `"model":"haiku"`, `"state":"review"`, `"name":"a.xlsx"`, `"words":[]`, `"compared":[]`, `"said":"値が合わない"`} {
 		if !strings.Contains(string(list), want) {
 			t.Errorf("list = %s; want %s", list, want)
 		}
@@ -67,22 +76,27 @@ func TestATidyingIsReadAndAnswered(t *testing.T) {
 	if strings.Contains(string(list), `"dropped"`) {
 		t.Errorf("list = %s; want none given up", list)
 	}
-	got := answer(t, h, "POST", "/api/tidies/2/answers", `{"answers":[{"n":1,"answer":"make","except":[2]}],"own":[{"said":"注記を下へ","places":[{"document":1,"page":2}]}]}`, http.StatusOK)
-	tidy, _ := got["tidy"].(map[string]any)
-	proposals, _ := tidy["proposals"].([]any)
-	if tidy["state"] != "making" || len(proposals) != 2 {
-		t.Fatalf("answered = %v; want it making two", tidy)
+	before, _ := json.Marshal(answer(t, h, "GET", "/api/documents/1/pages/2/before/2", "", http.StatusOK))
+	if !strings.Contains(string(before), "前の題名") || !strings.Contains(string(before), `"text":"注"`) {
+		t.Errorf("before = %s", before)
 	}
-	own, _ := json.Marshal(proposals[1])
-	if !strings.Contains(string(own), `"own":true`) || !strings.Contains(string(own), `"words":[]`) {
-		t.Errorf("the person's own = %s", own)
+	refused(t, h, "GET", "/api/documents/1/pages/2/before/1", "", http.StatusNotFound, "not kept")
+	if got := answer(t, h, "POST", "/api/tidies/2/answers", `{"answers":[{"n":1,"answer":"back"}]}`, http.StatusOK)["tidy"].(map[string]any); got["state"] != "finished" {
+		t.Errorf("answered = %v", got)
 	}
-	if again := answer(t, h, "GET", "/api/tidies/2", "", http.StatusOK); again["tidy"].(map[string]any)["state"] != "making" {
-		t.Errorf("read again = %v", again)
+	now, err := os.ReadFile(filepath.Join(workOf(t, st), "p2", "document.md"))
+	if err != nil || !strings.Contains(string(now), "前の題名") {
+		t.Errorf("the page put back = %s, %v", now, err)
 	}
-	if dropped := answer(t, h, "POST", "/api/tidies/2/drop", "", http.StatusOK); dropped["tidy"].(map[string]any)["state"] != "dropped" {
-		t.Errorf("dropped = %v", dropped)
+}
+
+func workOf(t *testing.T, st *store.Store) string {
+	t.Helper()
+	d, err := st.Document(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return d.Work
 }
 
 func TestATidyingRefusesWhatItCannotTake(t *testing.T) {
@@ -96,16 +110,15 @@ func TestATidyingRefusesWhatItCannotTake(t *testing.T) {
 		{"GET", "/api/tidies/x", "", http.StatusNotFound, "no such tidying"},
 		{"POST", "/api/tidies/9/answers", `{}`, http.StatusNotFound, "no such tidying"},
 		{"POST", "/api/tidies/2/answers", `nothing`, http.StatusBadRequest, `{"answers"`},
-		{"POST", "/api/tidies/2/answers", `{"answers":[]}`, http.StatusConflict, "proposal 1 has no answer"},
-		{"POST", "/api/tidies/2/answers", `{"answers":[{"n":1,"answer":"skip"}],"own":[{"said":"x","places":[{"document":1,"page":0}]}]}`, http.StatusConflict, "not there any more"},
+		{"POST", "/api/tidies/2/answers", `{"answers":[]}`, http.StatusConflict, "1 has no answer"},
 		{"POST", "/api/tidies/1/drop", "", http.StatusConflict, "dropped already"},
 	} {
 		if w := call(t, h, c.method, host, "/"+token+c.path, c.body); w.Code != c.status || !strings.Contains(w.Body.String(), c.said) {
 			t.Errorf("%s %s %s = %d %q; want %d and %q", c.method, c.path, c.body, w.Code, w.Body, c.status, c.said)
 		}
 	}
-	if got, err := st.Tidy(context.Background(), 2); err != nil || got.State != store.TidyProposed {
-		t.Errorf("after refusals = %+v, %v; want it still proposed", got, err)
+	if got, err := st.Tidy(context.Background(), 2); err != nil || got.State != store.TidyReview {
+		t.Errorf("after refusals = %+v, %v; want it still to review", got, err)
 	}
 }
 
@@ -115,8 +128,8 @@ func TestATidyingStartedOnTheScreenIsHandedOn(t *testing.T) {
 	if _, err := st.SetFolder(context.Background(), 1, "帳票"); err != nil {
 		t.Fatal(err)
 	}
-	got := answer(t, h, "POST", "/api/tidies", `{"folder":"帳票","wish":" 表だけ "}`, http.StatusOK)["tidy"].(map[string]any)
-	if got["id"] != 3.0 || got["state"] != "looking" || got["folder"] != "帳票" || got["wish"] != "表だけ" {
+	got := answer(t, h, "POST", "/api/tidies", `{"folder":"帳票","wish":" 表だけ ","model":"sonnet"}`, http.StatusOK)["tidy"].(map[string]any)
+	if got["id"] != 3.0 || got["state"] != "writing" || got["folder"] != "帳票" || got["wish"] != "表だけ" || got["model"] != "sonnet" {
 		t.Errorf("started %v", got)
 	}
 	got = answer(t, h, "POST", "/api/tidies", `{"document":1,"wish":""}`, http.StatusOK)["tidy"].(map[string]any)
@@ -141,6 +154,7 @@ func TestATidyingIsNotStartedWhenItCantBe(t *testing.T) {
 		code       int
 	}{
 		{"herdr takes no work", `{"document":1}`, &recording{t: t}, true, http.StatusOK},
+		{"no such model", `{"document":1,"model":"opus"}`, taking(), true, http.StatusBadRequest},
 		{"nothing is named", `{"wish":"x"}`, taking(), true, http.StatusBadRequest},
 		{"both are named", `{"folder":"a","document":1}`, taking(), true, http.StatusBadRequest},
 		{"no such folder", `{"folder":"無い"}`, taking(), true, http.StatusNotFound},
@@ -153,8 +167,8 @@ func TestATidyingIsNotStartedWhenItCantBe(t *testing.T) {
 		if w := call(t, h, "POST", host, "/"+token+"/api/tidies", c.body); w.Code != c.code {
 			t.Errorf("%s: answers %d %s, want %d", c.name, w.Code, w.Body, c.code)
 		}
-		if all, err := st.Tidies(context.Background()); err != nil || len(all) != 2 || all[0].State != store.TidyProposed {
-			t.Errorf("%s: the tidyings are %v, %v; want the proposals still waiting", c.name, all, err)
+		if all, err := st.Tidies(context.Background()); err != nil || len(all) != 2 || all[0].State != store.TidyReview {
+			t.Errorf("%s: the tidyings are %v, %v; want the review still waiting", c.name, all, err)
 		}
 		if got := c.d.said(); len(got) != 0 {
 			t.Errorf("%s: told %q", c.name, got)
@@ -162,11 +176,11 @@ func TestATidyingIsNotStartedWhenItCantBe(t *testing.T) {
 	}
 }
 
-func TestWhatWasTakenIsHandedOnOnceAndNothingWhenAllWasSkipped(t *testing.T) {
+func TestWhatWasAskedIsHandedOnOnceAndNothingWhenAllWasKept(t *testing.T) {
 	for _, c := range []struct {
 		answers string
 		want    []string
-	}{{`{"answers":[{"n":1,"answer":"make"}]}`, []string{"tidy 2"}}, {`{"answers":[{"n":1,"answer":"skip"}]}`, nil}} {
+	}{{`{"answers":[{"n":1,"answer":"change","said":"直して"}]}`, []string{"tidy 2"}}, {`{"answers":[{"n":1,"answer":"keep"}]}`, nil}} {
 		d := &recording{t: t, queued: true, pane: dispatch.PaneWorking}
 		h, _ := newTidyAppWith(t, d)
 		answer(t, h, "POST", "/api/tidies/2/answers", c.answers, http.StatusOK)

@@ -19,11 +19,11 @@ const busy: Partial<Record<PaneState, string>> = {
 
 /** While Claude has something to do for a tidying: what the pane in herdr that has it does, or, when none has it, the
  * ways to have it done. */
-export function TidyPane({ id, making }: TidyPaneProps) {
+export function TidyPane({ id, redoing }: TidyPaneProps) {
   const { value, failure, change } = usePolled(useCallback((signal: AbortSignal) => readTidyHandoff(id, signal), [id]));
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const what = making ? "What you took is made in Claude Code." : "Claude reads the documents. What it proposes shows here.";
+  const what = redoing ? "What you asked for is made in Claude Code." : "Claude is writing a clean copy. The pages to review show here when it is done.";
   if (failure !== null) {
     return (
       <p role="alert" className="w-full text-error">

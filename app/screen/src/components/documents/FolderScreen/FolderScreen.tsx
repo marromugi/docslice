@@ -74,7 +74,7 @@ export function FolderScreen({ folder }: FolderScreenProps) {
             >
               Rename
             </Button>
-            {tidies.value === undefined || here.length === 0 || tidy?.state === "proposed" ? null : (
+            {tidies.value === undefined || here.length === 0 ? null : (
               <div className="ml-auto shrink-0">
                 <TidyStanding tidy={tidy} drops={waitingIn(tidies.value, here.map((d) => d.id))} of={{ folder }} name={folder} start={`Tidy ${String(reviewed)} reviewed`} why={reviewed === 0 ? "Mark a document reviewed first" : null} />
               </div>
@@ -83,7 +83,7 @@ export function FolderScreen({ folder }: FolderScreenProps) {
         )}
       </div>
       {tidies.failure === null ? null : <Note tone="error">{readFailureMessage(tidies.failure, "tidying")}</Note>}
-      {tidy?.state === "proposed" ? (
+      {tidy?.state === "review" ? (
         <div
           role="status"
           className={clsx(
@@ -95,10 +95,10 @@ export function FolderScreen({ folder }: FolderScreenProps) {
             "bg-selected text-[13px]",
           )}
         >
-          <strong className="font-semibold">{tidy.proposals.length === 1 ? "1 proposal" : `${String(tidy.proposals.length)} proposals`} to tidy this folder</strong>
-          <span className="text-muted">Nothing is changed until you answer.</span>
+          <strong className="font-semibold">A clean copy is ready: {tidy.pages.length === 1 ? "1 page" : `${String(tidy.pages.length)} pages`} changed</strong>
+          <span className="text-muted">Keep each page, put it back, or say what to change.</span>
           <a {...link({ screen: "tidy", id: tidy.id })} className="ml-auto font-medium text-accent hover:underline">
-            See proposals
+            Review
           </a>
         </div>
       ) : null}
