@@ -47,7 +47,7 @@ export function FolderScreen({ folder }: FolderScreenProps) {
       <div
         className={clsx(
           // layout
-          "flex min-h-9 items-center gap-3",
+          "flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2",
           // spacing
           "mb-5",
         )}

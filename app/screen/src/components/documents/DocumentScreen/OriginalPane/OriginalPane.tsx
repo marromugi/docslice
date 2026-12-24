@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { bringInPane } from "@/lib/ui/bringInPane";
 import type { OriginalPaneProps } from "./type";
 import { useZoom } from "./useZoom";
 
@@ -11,7 +12,9 @@ export function OriginalPane({ page, title, picture, ratio, light }: OriginalPan
   const first = useRef<HTMLDivElement>(null);
   const spots = new Map(light.spots.filter((spot) => spot.page === page).map((spot) => [`${String(spot.x)} ${String(spot.y)} ${String(spot.w)} ${String(spot.h)}`, spot]));
   useEffect(() => {
-    if (light.bring) first.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    const near: ScrollIntoViewOptions = { block: "nearest", inline: "nearest", behavior: "smooth" };
+    if (light.bring === "pane") bringInPane(first.current, near);
+    else if (light.bring) first.current?.scrollIntoView(near);
   }, [light]);
   return (
     <section aria-label="Page" className="flex h-full min-h-0 flex-col bg-ground">

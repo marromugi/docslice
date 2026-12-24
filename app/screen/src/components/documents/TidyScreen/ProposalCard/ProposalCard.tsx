@@ -11,9 +11,15 @@ const answers = [
   { answer: "change", label: "Change it…", past: "Taken, changed" },
 ] as const;
 
-export const card = clsx("rounded-lg border bg-white px-3.5 py-3 text-[13px]");
+// relative holds what is hidden from sight but read aloud: placed by the page, it would make the page itself scroll
+export const card = clsx("relative rounded-lg border bg-white px-3.5 py-3 text-[13px]");
 
 const note = clsx("mt-2 rounded-[5px] bg-warning-ground px-2 py-1 text-xs text-warning");
+
+/** Moves to a box the person just asked for. */
+function focusOnce(box: HTMLTextAreaElement | null) {
+  box?.focus();
+}
 
 /** One proposal: what and why, on which pages, and the person's answer; once sent, what became of it. */
 export function ProposalCard({ proposal, documents, given, onGive, looked, onLook }: ProposalCardProps) {
@@ -102,6 +108,7 @@ export function ProposalCard({ proposal, documents, given, onGive, looked, onLoo
           {given.answer === "change" ? (
             <TextArea
               aria-label={`How to change ${String(n)}`}
+              ref={given.said === "" ? focusOnce : undefined}
               placeholder="How it should be instead"
               rows={3}
               className="mt-2"

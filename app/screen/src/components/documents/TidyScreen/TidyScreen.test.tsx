@@ -275,3 +275,19 @@ it("says whose waiting proposals another tidying of the folder drops", async () 
   fireEvent.click(await screen.findByRole("button", { name: "Tidy 1 reviewed: 帳票 A" }));
   expect(screen.getByText("Proposals that wait for your answer are dropped: book.xlsx")).toBeDefined();
 });
+
+it("moves only the panes, and puts the person in the box they asked for", async () => {
+  const how: unknown[] = [];
+  Element.prototype.scrollIntoView = (options) => {
+    how.push(options);
+  };
+  open(`tidy/${String(tidy.id)}`);
+  press(await cardOf(1), "Change it…");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "How to change 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add one of your own for p. 1" }));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What to change" }));
+  await waitFor(() => {
+    expect(how.length).toBeGreaterThan(1);
+  });
+  for (const options of how) expect(options).toMatchObject({ container: "nearest" });
+});

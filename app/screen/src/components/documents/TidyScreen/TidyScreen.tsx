@@ -112,6 +112,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
         <>
           <div className="min-h-0 overflow-auto bg-ground p-3 text-[13px] lg:border-r lg:border-line">
             {tidy.wish === "" ? null : <p className="mb-3 px-1 text-muted">Asked of this time: {tidy.wish}</p>}
+            {tidy.state === "looking" ? <p className="px-1">Reading: {documents.map((d) => d.name).join(", ")}</p> : null}
             {tidy.state === "finished" && tidy.proposals.length === 0 ? <Note>There was nothing to propose.</Note> : null}
             <ul aria-label="Proposals" className="flex flex-col gap-2.5">
               {tidy.proposals.map((p) => (
@@ -147,6 +148,7 @@ export function TidyScreen({ id }: TidyScreenProps) {
                   />
                   <TextArea
                     aria-label="What to change"
+                    autoFocus={o.said === ""}
                     placeholder="What to change on this page"
                     rows={3}
                     className="mt-2"

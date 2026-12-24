@@ -1,5 +1,6 @@
 import { type RefObject, useEffect } from "react";
 import { blockSelector, linesOf, rangeOf } from "@/lib/documents/chosenWords";
+import { bringInPane } from "@/lib/ui/bringInPane";
 
 export type Lines = { from: number; to: number; words: string };
 
@@ -30,7 +31,7 @@ export function usePlaceWords(root: RefObject<HTMLElement | null>, lines: Lines[
       });
     });
     const first = ranges[0]?.startContainer;
-    (first instanceof Element ? first : first?.parentElement)?.scrollIntoView({ block: "center" });
+    bringInPane(first instanceof Element ? first : first?.parentElement, { block: "center" });
     if (!("highlights" in CSS)) return;
     CSS.highlights.set("said", new Highlight(...ranges));
     return () => {
