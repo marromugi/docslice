@@ -18,10 +18,15 @@ func ids(docs []Document) []int64 {
 	return out
 }
 
-// proposed starts a tidying of docs with two proposals: one at two places, and one with two options.
+// proposed marks docs reviewed and starts a tidying of them with two proposals: one at two places, and one with two options.
 func proposed(t *testing.T, s *Store, docs []Document) Tidy {
 	t.Helper()
 	ctx := context.Background()
+	for _, d := range docs {
+		if _, err := s.SetReviewed(ctx, d.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	started, err := s.StartTidy(ctx, "帳票", ids(docs), "表だけ", tidyAt)
 	if err != nil {
 		t.Fatal(err)
