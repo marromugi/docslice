@@ -117,6 +117,12 @@ func TestATidyingAndAJobOnOneOfItsDocumentsWaitForEachOther(t *testing.T) {
 }
 
 func TestAFinishedTidyPaneThePersonPutToWorkIsWaitedFor(t *testing.T) {
+	for _, status := range []herdr.Status{herdr.Working, herdr.Blocked} {
+		t.Run(string(status), func(t *testing.T) { waitsForFinishedTidyPane(t, status) })
+	}
+}
+
+func waitsForFinishedTidyPane(t *testing.T, status herdr.Status) {
 	r := newRig(t, 5)
 	a := r.add("a.xlsx")
 	id := r.tidy("", a)
@@ -125,7 +131,7 @@ func TestAFinishedTidyPaneThePersonPutToWorkIsWaitedFor(t *testing.T) {
 	r.prompted(1)
 	r.propose(id)
 	r.finished(1)
-	r.herdr.set(t, 1, herdr.Working, 0) // answered in the pane itself
+	r.herdr.set(t, 1, status, 0)
 	r.send(a, 1)
 	r.step()
 	want(t, "jobs", r.jobs(), []string{"1 tidy finished", "2 replies queued"})
@@ -269,4 +275,23 @@ func TestAPaneWhoseShellIsNotUpYetIsTriedOnceMore(t *testing.T) {
 	r.herdr.failing("StartAgent", nil)
 	r.step()
 	want(t, "jobs once it is up", r.jobs(), []string{"1 tidy starting"})
+}
+
+func TestATidyingAnsweredInItsOwnPaneIsWaitedForThoughThePaneIsIdle(t *testing.T) {
+	r := newRig(t, 5)
+	a := r.add("a.xlsx")
+	id := r.tidy("", a)
+	r.step()
+	r.prompted(1)
+	r.propose(id)
+	r.finished(1)
+	if _, err := r.store.AnswerTidy(r.ctx, id, []store.Answer{{N: 1, Answer: store.AnswerMake}}, nil, r.clock.Now()); err != nil {
+		t.Fatalf("AnswerTidy: %v", err)
+	}
+	r.send(a, 1)
+	r.step()
+	want(t, "jobs", r.jobs(), []string{"1 tidy finished", "2 replies queued"})
+	r.hand(id) // handed on after all: the replies, queued first, go first
+	r.step()
+	want(t, "jobs once handed on", r.jobs(), []string{"1 tidy finished", "2 replies starting", "3 tidy queued"})
 }

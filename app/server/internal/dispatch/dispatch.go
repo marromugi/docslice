@@ -647,12 +647,23 @@ func (d *Dispatcher) begin(ctx context.Context, j store.Job, open []store.Job, a
 			continue
 		}
 		a := byName[Name(o.ID)]
-		if o.State == store.JobFinished && a.Status != herdr.Working && a.Status != herdr.Blocked {
+		resting := o.State == store.JobFinished && a.Status != herdr.Working && a.Status != herdr.Blocked
+		if resting && o.TidyID == 0 {
 			continue
 		}
 		other, err := d.subjectOf(ctx, o)
 		if err != nil {
 			return open, false, err
+		}
+		if resting {
+			// answered in the pane that proposed, a tidying is made there, by agents that may leave the pane idle
+			last, _, err := d.jobs.CurrentTidy(ctx, o.TidyID)
+			if err != nil {
+				return open, false, err
+			}
+			if other.tidy.State != store.TidyMaking || last.ID != o.ID {
+				continue
+			}
 		}
 		if slices.ContainsFunc(other.docs, func(a store.Document) bool {
 			return slices.ContainsFunc(s.docs, func(b store.Document) bool { return a.ID == b.ID })
