@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Editing } from "../useEditing";
 import type { PageFiles } from "./WrittenMarkdown/pageFiles";
 
 /** The tabs over a page's document. */
@@ -10,6 +11,8 @@ export type WrittenPaneProps = {
   onShow: (next: Shown) => void;
   /** Where the files beside the document are. */
   files: PageFiles;
+  /** The document while it is edited by hand. */
+  editing: Editing;
   /** Shown in place of a document not written yet, above what is said of the page. */
   children: ReactNode;
 };

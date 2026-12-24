@@ -78,6 +78,7 @@ export function useReview(id: number, n: number): Review {
     return {
       view,
       failure,
+      change,
       writing,
       saving,
       problem: state.problem,

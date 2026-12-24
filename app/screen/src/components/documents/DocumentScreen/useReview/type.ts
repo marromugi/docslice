@@ -22,6 +22,8 @@ export type Review = {
   /** What was written of the page and said of it; undefined until it is read. */
   view: View | undefined;
   failure: ReadFailure | null;
+  /** Shows view as the page, until it is read again. */
+  change: (view: View) => void;
   writing: Writing | null;
   saving: boolean;
   /** What stands in the way of what was just tried, in words for people; null for nothing. */

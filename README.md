@@ -101,6 +101,8 @@ Releases から新しい版を取ってきて、置き換える。ソースか�
 
 `docslice-app` は、手元のブラウザで使う画面。資料（.xlsx、.pptx、.docx）を一覧にし、ページごとに元の絵と文書を並べて見せる。コメントは作業フォルダに書かれる。アプリ自身は外と通信しないが、herdr に渡すアプリは起動時に `claude` を 1 度動かし、渡す時に Claude Code を起動する（下を見る）。CLI とは別のプログラムで、プラグインには両方入る。
 
+コメントで頼まずに自分で直したい時は、文書の「Edit」を押すと、そのページの Markdown をその場で書き換えられる（保存は「Save」か ⌘S）。保存すると、つないだ `document.md` にも入る。返事の無いコメントが残っている間は、つなぎ直すのは返事が揃ってからになる。清書している最中の資料は保存できない。
+
 [Releases](https://github.com/marromugi/docslice/releases) から、使う機械に合う `docslice-app-OS-ARCH` を取ってきて、`docslice-app`（Windows は `docslice-app.exe`）という名前で `PATH` の通った所に置く。macOS と Linux は `chmod +x` も要る。`checksums.txt` にも入っている。ソースから作るなら、Go と Node.js と pnpm を入れて `app/build.sh` を打つ（`app/docslice-app` ができる）。
 
 ```bash
@@ -268,6 +270,7 @@ docslice guide deciding|writing               # 形の決め方と書き方の�
 | `pN/page.png`、`pages.json` | 元のページの絵と、ページの一覧 |
 | `source.json` | 元の資料の場所 |
 | `pN/document.comments.json`、`.answers.json`、`.questions.json` | コメント、その返事、エージェントからの質問 |
+| `pN/document.typed.json`、`pN/work/before-edit.md` | 人が画面の「Edit」で手で書いた行と、直前に保存する前の文書。手で書いた言葉は、資料に無くても `check` は不合格にしない |
 
 人に渡す時は `docslice pack` でまとめる。入るのは `document.md`、そこから示す画像や HTML、`about.md`（元の資料の名前・大きさ・SHA-256、まとめた日時、ページごとに文書があるか、無ければ記録にある理由）と、同じ中身の `docslice.json`。`--pictures` で元のページの絵（`pages/pN.png`）を、`--source` で元の資料（`source/`）を足す。作業用のファイルとコメントのやりとりは入れない。返事の無いコメントがある時と、つないだ後にページの文書が変わった時は、まとめずに止まる。
 

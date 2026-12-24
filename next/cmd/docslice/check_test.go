@@ -185,3 +185,14 @@ func TestARenamedBoxNamesEachCommentOnce(t *testing.T) {
 		t.Errorf("asked %q, copied %q", r.asked, r.copied)
 	}
 }
+
+func TestWordsAPersonTypedAreNotHeldAgainstTheFile(t *testing.T) {
+	doc := "郵送でも受け付ける\n\n<!-- from: p1s1 -->\n担当は総務課\n\n勝手な言葉\n"
+	typed := []string{"郵送でも受け付ける", "**担当は総務課** <!-- from: p1s1 -->"}
+	if r := judge(doc, "", slide(), []int{1}, []int{1}, nil); r.failed() != 3 {
+		t.Errorf("with nothing typed, %d failures: %q %q", r.failed(), r.places, r.copied)
+	}
+	if r := judge(doc, "", slide(), []int{1}, []int{1}, nil, typed...); r.failed() != 1 || len(r.copied) != 1 || len(r.typed) != 2 {
+		t.Errorf("copied %q, places %q, typed %q", r.copied, r.places, r.typed)
+	}
+}

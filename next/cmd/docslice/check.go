@@ -167,6 +167,7 @@ type report struct {
 	loose                         []string // closing tags of nothing
 	drawn, left, pictures, signs  []string
 	asked                         []string // words not in the file, of parts marked with a comment that asked for them
+	typed                         []string // words not in the file that a person wrote by hand
 	none, fewer                   []string
 }
 
@@ -211,9 +212,15 @@ func (r report) failed() int {
 }
 
 // judge takes the document, and the same document with its charts as Mermaid reads them; "" when one cannot be read.
-// sent are the marks of the comments sent, which a part may take words from that the file does not hold.
-func judge(text, plain string, b book, pages, asked []int, sent map[string]bool) report {
+// sent are the marks of the comments sent, which a part may take words from that the file does not hold. typed are the
+// lines a person wrote by hand, whose words need not be in the file nor say where they come from.
+func judge(text, plain string, b book, pages, asked []int, sent map[string]bool, typed ...string) report {
 	var r report
+	var hand []line
+	for _, l := range typed {
+		hand = append(hand, plainLine(document.Comment.ReplaceAllString(l, ""), true))
+	}
+	byHand := func(s string) bool { return len(hand) > 0 && len(foreign(s, hand)) == 0 }
 	text = barred(text)
 	seen := map[string]bool{}
 	for _, m := range document.From.FindAllStringSubmatch(text, -1) {
@@ -244,6 +251,10 @@ func judge(text, plain string, b book, pages, asked []int, sent map[string]bool)
 		}
 		at := fmt.Sprintf("%4d 行目 %s", p.line, string(shown))
 		if len(p.marks) == 0 && p.kind != heading {
+			if byHand(p.text) {
+				r.typed = append(r.typed, at)
+				continue
+			}
 			r.places = append(r.places, at+" → 出どころが無い")
 			continue
 		}
@@ -283,6 +294,10 @@ func judge(text, plain string, b book, pages, asked []int, sent map[string]bool)
 		}
 		if len(by) > 0 {
 			r.asked = append(r.asked, fmt.Sprintf("%s → 「%s」（%s）", at, strings.Join(away, "」「"), strings.Join(by, ", ")))
+			continue
+		}
+		if !slices.ContainsFunc(away, func(s string) bool { return !byHand(s) }) {
+			r.typed = append(r.typed, fmt.Sprintf("%s → 「%s」", at, strings.Join(away, "」「")))
 			continue
 		}
 		why := "ファイルに無い"
@@ -525,7 +540,7 @@ func check(file, doc, only string, filled []string) {
 		redrawn = plain(text, charts)
 	}
 	linked, changed := forms(doc, text, b)
-	r := judge(text+linked, redrawn, b, pages, asked, sentIn(doc))
+	r := judge(text+linked, redrawn, b, pages, asked, sentIn(doc), must(review.Typed(doc))...)
 	r.unread = unread
 	r.loose = loose(text)
 	r.places = append(r.places, changed...)
@@ -591,6 +606,7 @@ func check(file, doc, only string, filled []string) {
 	section("ファイルに両端の記録があって、図にも、両方の番号を付けた行にも無い線（意味のあるものなら足す）", r.left)
 	section("画像から読んだ文字（絵で確かめる）", r.pictures)
 	section("人のコメントで足した、資料に無い言葉（コメントのとおりか確かめる）", r.asked)
+	section("人が画面で手で書いた、資料に無い言葉（人が決めたもの。消さず、資料の言葉に戻さない）", r.typed)
 	section("文書にあって、資料の文字には無い記号（丸や塗りを表したものか、絵で確かめる）", r.signs)
 	section("資料の同じ行が、文書では別々の表に書かれている所", splitRows(text, b))
 	section("書き落とし: 資料のその場所の文字が、その場所を示した所に無い（位置と内容。意味のあるものなら足す）", r.none)
