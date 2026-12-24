@@ -17,6 +17,7 @@ import { PaneStatus } from "./PaneStatus";
 import { pageItems } from "./pageItems";
 import type { DocumentScreenProps } from "./type";
 import { useDocumentWidth } from "./useDocumentWidth";
+import { useEditing } from "./useEditing";
 import { ReviewContext, useReview } from "./useReview";
 import { useReviewedMark } from "./useReviewedMark";
 import { useSending } from "./useSending";
@@ -31,7 +32,9 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const read = useCallback((signal: AbortSignal) => readDocument(id, signal), [id]);
   const { value: shown, failure, change } = usePolled(read);
   const review = useReview(id, page);
-  const sending = useSending(id, review.unfinished);
+  const editing = useEditing(id, page, review.change);
+  const unfinished = () => editing.unfinished() || review.unfinished();
+  const sending = useSending(id, unfinished);
   const reviewed = useReviewedMark(shown, change);
   const width = useDocumentWidth();
   const [tab, setTab] = useState<Shown>("preview");
@@ -40,16 +43,16 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
   const progress: ProgressState = failure !== null ? { status: "failed", failure } : shown === undefined ? { status: "loading" } : { status: "loaded", progress: shown.progress };
   const folder = shown?.document.folder ?? "";
   const summary = shown?.pages.find(({ n }) => n === page);
-  const linkTo = (n: number) => {
-    const to = link({ screen: "document", id, page: n });
+  const guarded = (to: ReturnType<typeof link>) => {
     return {
       ...to,
       onClick: (event: Parameters<typeof to.onClick>[0]) => {
-        if (review.unfinished()) event.preventDefault();
+        if (unfinished()) event.preventDefault();
         else to.onClick(event);
       },
     };
   };
+  const linkTo = (n: number) => guarded(link({ screen: "document", id, page: n }));
   const widthStyle: CSSProperties & { "--document-width"?: string } = width.width === null ? {} : { "--document-width": `${String(width.width)}px` };
 
   return (
@@ -70,7 +73,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
         <DocumentHeader
           name={shown?.document.name ?? null}
           progress={progress}
-          trail={[{ label: "Documents", link: link({ screen: "documents" }) }, ...(folder === "" ? [] : [{ label: folder, link: link({ screen: "folder", folder }) }])]}
+          trail={[{ label: "Documents", link: guarded(link({ screen: "documents" })) }, ...(folder === "" ? [] : [{ label: folder, link: guarded(link({ screen: "folder", folder })) }])]}
           reviewed={reviewed}
           sending={sending}
           pane={<PaneStatus id={id} onSentAgain={sending.close} />}
@@ -92,7 +95,7 @@ export function DocumentScreen({ id, page }: DocumentScreenProps) {
           </div>
           <div className="relative min-h-0 min-w-0">
             <WidthHandle width={width.width} {...width.handle} />
-            <WrittenPane key={page} files={files} shown={tab} onShow={setTab}>
+            <WrittenPane key={page} files={files} shown={tab} onShow={setTab} editing={editing}>
               <NotWritten document={shown.document} progress={shown.progress} left={summary === undefined || summary.written ? undefined : summary.hidden ? "hidden" : summary.left ? "blank" : undefined} />
             </WrittenPane>
           </div>

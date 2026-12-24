@@ -22,6 +22,13 @@ function answer(url: string, init: RequestInit): Response {
   const drafts = held.comments.filter((c) => !c.sent).length;
   const progress = { state: held.written ? "written" : "none", pages: 1, written: held.written ? 1 : 0, drafts, waiting: 0, questions: held.questions.length, handed: held.handed };
   const document = { id: 7, name: "book.xlsx", file: "/d/book.xlsx", work: "/d/work", folder: "", kept: true, reviewed: held.reviewed, createdAt: "2026-12-11T08:00:00Z" };
+  if (url === "api/documents/7/pages/1/text") {
+    if (init.method === undefined) return Response.json({ mark: held.mark, text: `${held.body}\n[^1]: 原本\n` });
+    const { mark, text } = JSON.parse(init.body as string) as { mark: string; text: string };
+    if (mark !== held.mark) return new Response("the document was rewritten meanwhile", { status: 409 });
+    held = { ...held, mark: `${mark}+`, body: text.replace(/\n\[\^1\].*\n$/, "") };
+    return Response.json({ view: view(), stale: false });
+  }
   if (init.method === undefined) {
     if (url === "api/documents/7/pages/1") return Response.json({ view: view() });
     return Response.json({ document, progress, pages: [{ n: 1, name: "受付", title: "", hidden: held.hidden, left: held.left, ratio: 1.5, written: held.written, drafts, questions: 0 }] });
@@ -327,4 +334,32 @@ it("lets a document with comments not sent, or not written, wait to be marked re
     expect(mark.title).toBe("Every page has to be written first.");
   });
   expect(mark.hasAttribute("disabled")).toBe(true);
+});
+
+it("saves the document as the person edits it", async () => {
+  await show();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "The document's Markdown" });
+  expect(box.value).toContain("[^1]: 原本");
+  fireEvent.change(box, { target: { value: box.value.replace("# 受付", "# 受付の窓口") } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("heading", { name: "受付の窓口", level: 1 })).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: "The document's Markdown" })).toBeNull();
+});
+
+it("keeps what was edited when the document was rewritten meanwhile, and says so", async () => {
+  await show();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "The document's Markdown" });
+  fireEvent.change(box, { target: { value: "# 別の題\n" } });
+  held.mark = "b";
+  fireEvent.click(screen.getByRole("link", { name: "Documents" }));
+  expect(screen.getByRole("alert").textContent).toContain("Save what you edited");
+  fireEvent.keyDown(box, { key: "s", metaKey: true });
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toContain("rewritten meanwhile");
+  });
+  expect(box.value).toBe("# 別の題\n");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByRole("heading", { name: "受付", level: 1 })).toBeDefined();
 });

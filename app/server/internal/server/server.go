@@ -81,7 +81,7 @@ type Config struct {
 	Folders   Folders
 	Reviews   Reviews
 	Tidies    Tidies
-	// CLI runs docslice, to put back pages and compare them.
+	// CLI runs docslice, to put back pages, compare them, and join them anew.
 	CLI tidystart.CLI
 	// Deliveries, when set, is told of uploads and sent comments, and the answer says whether it queued the work. Its
 	// failures are logged and answered as nothing queued.
@@ -114,6 +114,10 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("DELETE "+prefix+"/api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { deleteDocument(w, r, c.Uploads) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}", func(w http.ResponseWriter, r *http.Request) { onePage(w, r, c.Documents) })
 	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/before/{tidy}", func(w http.ResponseWriter, r *http.Request) { pageBefore(w, r, c.Documents) })
+	routes.HandleFunc("GET "+prefix+"/api/documents/{id}/pages/{n}/text", func(w http.ResponseWriter, r *http.Request) { pageText(w, r, c.Documents) })
+	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/text", func(w http.ResponseWriter, r *http.Request) {
+		editPage(w, r, c.Documents, c.Tidies, c.CLI)
+	})
 	routes.HandleFunc("PUT "+prefix+"/api/documents/{id}/pages/{n}/comments", func(w http.ResponseWriter, r *http.Request) {
 		putComments(w, r, c.Documents)
 	})

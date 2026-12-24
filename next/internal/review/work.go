@@ -162,12 +162,17 @@ func keep(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return put(path, append(data, '\n'))
+}
+
+// put writes a file whole or not at all.
+func put(path string, data []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".half-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if _, err := f.Write(append(data, '\n')); err != nil {
+	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return err
 	}
