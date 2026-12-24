@@ -36,7 +36,8 @@ var commands = []command{
 	{"comments", "", []string{"WORK"}, "[--wait]", "what the person said that has no answer yet; with --wait, once there is any", "comments WORK"},
 	{"answer", "", []string{"DOC.md", "N", "done|kept|asked"}, "[TEXT]", "what was done about comment N, for that person", "answer WORK/document.md 1 done 'TEXT'"},
 	{"guide", "", []string{"deciding|writing"}, "", "how to decide the form of a page, and how to write it", "guide deciding"},
-	{"rules", "", nil, "", "the user's standing rules: the nearest DOCSLICE.md", "rules"},
+	// --tidy is told of in what, not in the form: the guides give the form to those who write pages, and it is not for them.
+	{"rules", "", nil, "", "the user's standing rules: the nearest DOCSLICE.md; with --tidy, those for tidying alone after them, the nearest DOCSLICE.tidy.md", "rules"},
 	{"doctor", "", nil, "", "which outside programs are here, and what can be drawn with them", "doctor"},
 }
 

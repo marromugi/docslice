@@ -33,7 +33,7 @@ func parse(argv []string) said {
 		switch a := argv[i]; a {
 		case "-h":
 			s.flags["--help"] = true
-		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden", "--pictures", "--source":
+		case "--ids", "--grid", "--short", "--table", "--md", "--bare", "--boxed", "--wait", "--hidden", "--pictures", "--source", "--tidy":
 			s.flags[a] = true
 		case "-o", "--pages", "--filled", "--option", "--without":
 			if i++; i >= len(argv) {
@@ -267,15 +267,11 @@ func main() {
 			fail(err)
 		}
 	case "rules":
-		path, text, err := rulesAt(".")
-		switch {
-		case err != nil:
-			fail(err)
-		case path == "":
-			fmt.Println("no rules")
-		default:
-			fmt.Printf("rules %s\n%s\n", path, text)
+		names := []string{rulesFile}
+		if s.flags["--tidy"] {
+			names = append(names, tidyRulesFile)
 		}
+		fmt.Print(must(rulesSaid(".", names...)))
 	case "guide":
 		fmt.Print(must(guide(s.places[0])))
 	case "doctor":

@@ -18,9 +18,13 @@
 // With list it prints the documents recorded, or those filed in FOLDER on the screen, and which of them a person marked
 // reviewed.
 //
+// With tidy it keeps a tidying of the form of reviewed documents: what is proposed, what the person decided, and what
+// became of it. Each prints the tidying as JSON.
+//
 //	docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]
 //	docslice-app [-db PATH] add FILE WORK
 //	docslice-app [-db PATH] list [FOLDER]
+//	docslice-app [-db PATH] tidy new|propose|answer|result|show|drop ...
 package main
 
 import (
@@ -57,13 +61,14 @@ func main() {
 	log.SetPrefix("docslice-app: ")
 	dbFlag, opts := defineFlags(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n")
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n       docslice-app [-db PATH] tidy new|propose|answer|result|show|drop ...\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	adding := flag.NArg() == 3 && flag.Arg(0) == "add"
 	listing := flag.Arg(0) == "list" && flag.NArg() <= 2
-	if flag.NArg() > 0 && !adding && !listing {
+	tidying := flag.Arg(0) == "tidy"
+	if flag.NArg() > 0 && !adding && !listing && !tidying {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -78,6 +83,13 @@ func main() {
 	}
 	if listing {
 		if err := list(ctx, *dbFlag, flag.Arg(1), os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
+	if tidying {
+		if err := tidy(ctx, *dbFlag, flag.Args()[1:], os.Stdout); err != nil {
 			log.Print(err)
 			os.Exit(1)
 		}

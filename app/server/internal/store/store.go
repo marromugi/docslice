@@ -294,6 +294,9 @@ func (s *Store) RenameFolder(ctx context.Context, from, to string) (int64, error
 	if err != nil {
 		return 0, fmt.Errorf("rename folder %q: %w", from, err)
 	}
+	if _, err := tx.ExecContext(ctx, "UPDATE tidies SET folder = ? WHERE folder = ?", to, from); err != nil {
+		return 0, fmt.Errorf("rename folder %q: %w", from, err)
+	}
 	n, err := res.RowsAffected()
 	if err != nil {
 		return 0, fmt.Errorf("rename folder %q: %w", from, err)

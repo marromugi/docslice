@@ -33,7 +33,7 @@ func TestRulesAreTheNearestFile(t *testing.T) {
 		filepath.Join(root, "c", "d", "e"):       {filepath.Join(root, rulesFile), "上の決まり"},
 		filepath.Join(root, "a", "b", "missing"): {"", ""},
 	} {
-		path, text, err := rulesAt(start)
+		path, text, err := rulesAt(start, rulesFile)
 		if err != nil || path != want[0] || text != want[1] {
 			t.Errorf("Rules(%s) = %q, %q, %v; want %q, %q", start, path, text, err, want[0], want[1])
 		}
@@ -42,8 +42,34 @@ func TestRulesAreTheNearestFile(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	if path, _, err := rulesAt(rel); err != nil || path != filepath.Join(root, rulesFile) {
+	if path, _, err := rulesAt(rel, rulesFile); err != nil || path != filepath.Join(root, rulesFile) {
 		t.Errorf("Rules of a relative folder = %q, %v", path, err)
+	}
+}
+
+// Each file is looked for by itself, so one near does not hide the other further up; the rules for tidying come last, and
+// only when asked for.
+func TestRulesForTidyingComeAfterTheOthers(t *testing.T) {
+	root := t.TempDir()
+	near := filepath.Join(root, "a")
+	writeFile(t, filepath.Join(root, "DOCSLICE.md"), "いつも\n")
+	writeFile(t, filepath.Join(near, "DOCSLICE.tidy.md"), "\n整える時だけ\n")
+	always := "rules " + filepath.Join(root, "DOCSLICE.md") + "\nいつも\n"
+	tidying := "rules " + filepath.Join(near, "DOCSLICE.tidy.md") + "\n整える時だけ\n"
+	for _, c := range []struct {
+		start string
+		names []string
+		want  string
+	}{
+		{near, []string{rulesFile}, always},
+		{near, []string{rulesFile, tidyRulesFile}, always + tidying},
+		{root, []string{rulesFile, tidyRulesFile}, always},
+		{near, []string{tidyRulesFile}, tidying},
+		{root, []string{tidyRulesFile}, "no rules\n"},
+	} {
+		if got, err := rulesSaid(c.start, c.names...); err != nil || got != c.want {
+			t.Errorf("rulesSaid(%s, %v) = %q, %v; want %q", c.start, c.names, got, err, c.want)
+		}
 	}
 }
 
