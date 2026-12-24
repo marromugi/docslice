@@ -128,6 +128,31 @@ func TestAnswersThatDoNotFitAreRefusedWhole(t *testing.T) {
 	}
 }
 
+// A comment sent while the proposals wait takes the mark off: what lies in that document is not taken, the rest is.
+func TestADocumentNoLongerReviewedIsNotTaken(t *testing.T) {
+	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))
+	docs := addNamed(t, s, "a.xlsx", "b.xlsx")
+	id := proposed(t, s, docs).ID
+	if _, err := s.SetReviewed(ctx, docs[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	skip := []Answer{{N: 1, Answer: AnswerSkip}, {N: 2, Answer: AnswerSkip}}
+	onA, onB := []Own{{Said: "x", Places: []Place{{Document: docs[0].ID, Page: 1}}}}, []Own{{Said: "x", Places: []Place{{Document: docs[1].ID, Page: 1}}}}
+	var wrong *AnswerError
+	if _, err := s.AnswerTidy(ctx, id, []Answer{{N: 1, Answer: AnswerMake}, skip[1]}, nil, tidyAt); !errors.As(err, &wrong) {
+		t.Errorf("taking a change to it: %v, want an AnswerError", err)
+	}
+	if _, err := s.AnswerTidy(ctx, id, skip, onA, tidyAt); !errors.As(err, &wrong) {
+		t.Errorf("asking for a change to it: %v, want an AnswerError", err)
+	}
+	if got, err := s.AnswerTidy(ctx, id, skip, onB, tidyAt); err != nil || got.State != TidyMaking {
+		t.Errorf("a change to the other = %+v, %v", got, err)
+	}
+	if all, err := s.Tidies(ctx); err != nil || len(all) != 1 || all[0].ID != id || len(all[0].Proposals) != 3 {
+		t.Errorf("Tidies = %+v, %v", all, err)
+	}
+}
+
 // A new tidying takes the place of one not answered yet, but not of one being made.
 func TestANewTidyingOfTheSameDocument(t *testing.T) {
 	ctx, s := context.Background(), open(t, filepath.Join(t.TempDir(), "app.db"))

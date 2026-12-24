@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marromugi/docslice/app/internal/store"
 )
@@ -100,6 +102,10 @@ func TestTidyFromStartToFinish(t *testing.T) {
 	if got, err = runTidy(t, dbPath, "result", n, "1", "made", "p1", "だけ"); err != nil || got.State != store.TidyFinished || got.Proposals[0].Said != "p1 だけ" {
 		t.Fatalf("result = %+v, %v", got, err)
 	}
+	var out bytes.Buffer
+	if err := tidy(context.Background(), dbPath, []string{"list"}, &out); err != nil || !strings.Contains(out.String(), "\n"+n+"\tfinished\t") || !strings.HasSuffix(out.String(), "\t\"帳票a\"\t\"book.xlsx\"\n") {
+		t.Errorf("list = %q, %v", out.String(), err)
+	}
 	if got, err = runTidy(t, dbPath, "show", n); err != nil || got.State != store.TidyFinished {
 		t.Errorf("show = %+v, %v", got, err)
 	}
@@ -140,6 +146,12 @@ func TestTidyTakesOnlyWhatAPersonIsDoneWith(t *testing.T) {
 	}
 	if got, err := runTidy(t, dbPath, "new", filepath.Join(dir, "d", "work")); err != nil || got.Folder != "" || got.Documents[0].Document != id["d"] {
 		t.Errorf("new of one WORK = %+v, %v", got, err)
+	}
+	if err := os.Rename(filepath.Join(dir, "d", "work"), filepath.Join(dir, "d", "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runTidy(t, dbPath, "new", filepath.Join(dir, "d", "work")); err == nil || !strings.Contains(err.Error(), "its WORK folder is gone") {
+		t.Errorf("new of one whose WORK is gone: %v", err)
 	}
 	// In a folder of several, the rest are tidied and those left out are told of.
 	other := filepath.Join(dir, "e.pptx")
@@ -187,7 +199,7 @@ func TestProposalsThatDoNotMatchThePagesAreToldOfAtOnce(t *testing.T) {
 			t.Errorf("the error lacks %q:\n%v", want, err)
 		}
 	}
-	for text, want := range map[string]string{`{"proposal":[]}`: "unknown field", `{} {}`: "something follows"} {
+	for text, want := range map[string]string{`{"proposal":[]}`: "unknown field", `{"proposals":[]} {}`: "something follows", `{}`: "has no proposals", `null`: "has no proposals"} {
 		put(t, file, text)
 		if _, err := runTidy(t, dbPath, "propose", n, file); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("propose %s: %v; want %q", text, err, want)
@@ -198,6 +210,45 @@ func TestProposalsThatDoNotMatchThePagesAreToldOfAtOnce(t *testing.T) {
 	}
 	if got, err := runTidy(t, dbPath, "drop", n); err != nil || got.State != store.TidyDropped {
 		t.Errorf("drop = %+v, %v", got, err)
+	}
+}
+
+func TestAChangeOfThePersonsOwnHasToBeOnAPage(t *testing.T) {
+	dbPath, dir, id := tidyFixture(t)
+	started, err := runTidy(t, dbPath, "new", "帳票a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, n, a := filepath.Join(dir, "tidy.json"), jsonOf(t, started.ID), jsonOf(t, id["a"])
+	put(t, file, `{"proposals":[{"what":"x","why":"w","places":[{"document":`+a+`,"page":1,"words":["題名"]}]}]}`)
+	if _, err := runTidy(t, dbPath, "propose", n, file); err != nil {
+		t.Fatal(err)
+	}
+	own := func(page, words string) string {
+		return `{"answers":[{"n":1,"answer":"skip"}],"own":[{"said":"直して","places":[{"document":` + a + `,"page":` + page + `,"words":[` + words + `]}]}]}`
+	}
+	for text, want := range map[string]string{own("99", ""): "no document of page 99", own("1", `"無い"`): `has no "無い"`} {
+		put(t, file, text)
+		if _, err := runTidy(t, dbPath, "answer", n, file); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("answer %s: %v; want %q", text, err, want)
+		}
+	}
+	put(t, file, own("1", ""))
+	if got, err := runTidy(t, dbPath, "answer", n, file); err != nil || got.State != store.TidyMaking {
+		t.Errorf("answer with a whole page = %+v, %v", got, err)
+	}
+}
+
+func TestTidyAsACommand(t *testing.T) {
+	dbPath, _, _ := tidyFixture(t)
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second) // were tidy not known, the server would start and stay
+	defer stop()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-db", dbPath, "tidy", "new", "帳票a")
+	cmd.Env = append(os.Environ(), asProgram+"=1")
+	out, err := cmd.Output()
+	var got shownTidy
+	if err != nil || json.Unmarshal(out, &got) != nil || got.State != store.TidyLooking {
+		t.Errorf("tidy new as a command: %v\n%s", err, out)
 	}
 }
 

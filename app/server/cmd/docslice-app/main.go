@@ -24,7 +24,7 @@
 //	docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]
 //	docslice-app [-db PATH] add FILE WORK
 //	docslice-app [-db PATH] list [FOLDER]
-//	docslice-app [-db PATH] tidy new|propose|answer|result|show|drop ...
+//	docslice-app [-db PATH] tidy new|propose|answer|result|show|list|drop ...
 package main
 
 import (
@@ -61,7 +61,7 @@ func main() {
 	log.SetPrefix("docslice-app: ")
 	dbFlag, opts := defineFlags(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n       docslice-app [-db PATH] tidy new|propose|answer|result|show|drop ...\n")
+		fmt.Fprint(flag.CommandLine.Output(), "usage: docslice-app [-db PATH] [-panes N] [-permission-mode MODE] [-close-after D] [-herdr-session NAME]\n       docslice-app [-db PATH] add FILE WORK\n       docslice-app [-db PATH] list [FOLDER]\n       docslice-app [-db PATH] tidy new|propose|answer|result|show|list|drop ...\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

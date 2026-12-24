@@ -226,6 +226,38 @@ func tidyIn(ctx context.Context, tx *sql.Tx, id int64) (Tidy, error) {
 	return t, nil
 }
 
+// Tidies lists every tidying, the one started last first.
+func (s *Store) Tidies(ctx context.Context) ([]Tidy, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("list tidyings: %w", err)
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM tidies ORDER BY id DESC")
+	if err != nil {
+		return nil, fmt.Errorf("list tidyings: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list tidyings: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list tidyings: %w", err)
+	}
+	all := make([]Tidy, len(ids))
+	for i, id := range ids {
+		if all[i], err = tidyIn(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
+}
+
 // change reads tidying id, which has to be in state from, lets do write what changes, and returns it as it then stands.
 func (s *Store) change(ctx context.Context, id int64, from TidyState, do func(*sql.Tx, Tidy) error) (Tidy, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -298,11 +330,22 @@ func (s *Store) Propose(ctx context.Context, id int64, proposals []Proposal, not
 }
 
 // AnswerTidy records what the person decided on every proposal of tidying id, and what they ask for besides, which is
-// added as proposals taken. With nothing to make it is finished.
+// added as proposals taken. With nothing to make it is finished. A change to a document whose reviewed mark was taken off
+// since is an *AnswerError.
 func (s *Store) AnswerTidy(ctx context.Context, id int64, answers []Answer, own []Own, now time.Time) (Tidy, error) {
 	return s.change(ctx, id, TidyProposed, func(tx *sql.Tx, t Tidy) error {
 		if err := checkAnswers(t, answers); err != nil {
 			return err
+		}
+		for _, a := range answers {
+			p := t.Proposals[slices.IndexFunc(t.Proposals, func(p Proposal) bool { return p.N == a.N })]
+			for i, place := range p.Places {
+				if a.Answer != AnswerSkip && !slices.Contains(a.Except, i+1) {
+					if err := stillReviewed(t, place.Document); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		making := len(own) > 0
 		for _, a := range answers {
@@ -322,6 +365,9 @@ func (s *Store) AnswerTidy(ctx context.Context, id int64, answers []Answer, own 
 			for _, p := range o.Places {
 				if !slices.ContainsFunc(t.Documents, func(d Document) bool { return d.ID == p.Document }) {
 					return &AnswerError{fmt.Sprintf("document %d is not in this tidying", p.Document)}
+				}
+				if err := stillReviewed(t, p.Document); err != nil {
+					return err
 				}
 			}
 			n := len(t.Proposals) + i + 1
@@ -343,6 +389,16 @@ func (s *Store) AnswerTidy(ctx context.Context, id int64, answers []Answer, own 
 type AnswerError struct{ What string }
 
 func (e *AnswerError) Error() string { return e.What }
+
+// stillReviewed is an *AnswerError when document id of t lost its reviewed mark. One deleted is passed over.
+func stillReviewed(t Tidy, id int64) error {
+	for _, d := range t.Documents {
+		if d.ID == id && !d.Reviewed {
+			return &AnswerError{fmt.Sprintf("%s is no longer marked reviewed", d.Name)}
+		}
+	}
+	return nil
+}
 
 func checkAnswers(t Tidy, answers []Answer) error {
 	byN := map[int]Answer{}

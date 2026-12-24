@@ -25,6 +25,7 @@ const tidyUsage = `usage: docslice-app [-db PATH] tidy new FOLDER|WORK [WISH]
        docslice-app [-db PATH] tidy answer ID ANSWERS.json
        docslice-app [-db PATH] tidy result ID N made|undone [TEXT]
        docslice-app [-db PATH] tidy show ID
+       docslice-app [-db PATH] tidy list
        docslice-app [-db PATH] tidy drop ID`
 
 // shownTidy is a tidying as the command prints it.
@@ -53,10 +54,12 @@ type leftOut struct {
 	Why  string `json:"why"`
 }
 
-// tidy runs one of the commands tidyUsage tells of, args without the word tidy, and prints the tidying it leaves.
+// tidy runs one of the commands tidyUsage tells of, args without the word tidy, and prints the tidying it leaves, or, with
+// list, one line for each: its ID, its state, when it was started, its folder, and its documents.
 func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) error {
 	usage := errors.New(tidyUsage)
-	if len(args) < 2 {
+	listing := len(args) == 1 && args[0] == "list"
+	if len(args) < 2 && !listing {
 		return usage
 	}
 	do, rest := args[0], args[1:]
@@ -65,6 +68,9 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 		return err
 	}
 	defer st.Close()
+	if listing {
+		return listTidies(ctx, st, out)
+	}
 	if do == "new" {
 		t, left, err := startTidy(ctx, st, rest[0], strings.Join(rest[1:], " "))
 		if err != nil {
@@ -95,6 +101,9 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 		if err := readJSON(rest[1], &said); err != nil {
 			return err
 		}
+		if err := checkOwn(ctx, st, id, said.Own); err != nil {
+			return err
+		}
 		t, err = st.AnswerTidy(ctx, id, said.Answers, said.Own, time.Now())
 	case do == "result" && len(rest) >= 3:
 		n, err2 := strconv.Atoi(rest[1])
@@ -109,6 +118,42 @@ func tidy(ctx context.Context, dbPath string, args []string, out io.Writer) erro
 		return err
 	}
 	return printTidy(out, t, nil)
+}
+
+func listTidies(ctx context.Context, st *store.Store, out io.Writer) error {
+	all, err := st.Tidies(ctx)
+	if err != nil {
+		return err
+	}
+	lines := "ID\tstate\tstarted\tfolder\tdocuments\n"
+	for _, t := range all {
+		names := []string{}
+		for _, d := range t.Documents {
+			names = append(names, strconv.Quote(d.Name))
+		}
+		lines += fmt.Sprintf("%d\t%s\t%s\t%s\t%s\n", t.ID, t.State, t.StartedAt.Local().Format(time.DateTime), strconv.Quote(t.Folder), strings.Join(names, " "))
+	}
+	_, err = fmt.Fprint(out, lines)
+	return err
+}
+
+// checkOwn looks that the places the person's own changes name are pages with a document, and hold the words given.
+func checkOwn(ctx context.Context, st *store.Store, id int64, own []store.Own) error {
+	t, err := st.Tidy(ctx, id)
+	if err != nil {
+		return err
+	}
+	pages := pageWords{docs: t.Documents, read: map[string]string{}}
+	var wrong []error
+	for i, o := range own {
+		for _, p := range o.Places {
+			wrong = append(wrong, pages.check(fmt.Sprintf("own %d", i+1), p)...)
+		}
+	}
+	if err := errors.Join(wrong...); err != nil {
+		return fmt.Errorf("nothing was recorded:\n%w", err)
+	}
+	return nil
 }
 
 func printTidy(out io.Writer, t store.Tidy, left []leftOut) error {
@@ -159,6 +204,8 @@ func startTidy(ctx context.Context, st *store.Store, target, wish string) (store
 		why := ""
 		if !d.Reviewed {
 			why = "not marked reviewed"
+		} else if _, err := os.Stat(d.Work); errors.Is(err, fs.ErrNotExist) {
+			why = "its WORK folder is gone"
 		} else if _, n, err := review.Work(d.Work).Unanswered(); err != nil {
 			return store.Tidy{}, nil, fmt.Errorf("read the comments on %s: %w", d.Name, err)
 		} else if n > 0 {
@@ -180,7 +227,7 @@ func startTidy(ctx context.Context, st *store.Store, target, wish string) (store
 	t, err := st.StartTidy(ctx, folder, ids, wish, time.Now())
 	var busy *store.TidyStateError
 	if errors.As(err, &busy) {
-		return store.Tidy{}, nil, fmt.Errorf("%w: what was taken of it is being made; to give it up, docslice-app tidy drop %d", err, busy.ID)
+		return store.Tidy{}, nil, fmt.Errorf("%w: what was taken of it is being made; docslice-app tidy show %d tells how far it is, and tidy drop %d gives it up", err, busy.ID, busy.ID)
 	}
 	return t, left, err
 }
@@ -213,6 +260,9 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 	if err := readJSON(path, &said); err != nil {
 		return store.Tidy{}, err
 	}
+	if said.Proposals == nil {
+		return store.Tidy{}, fmt.Errorf("%s has no proposals; when there are none, give an empty list", path)
+	}
 	t, err := st.Tidy(ctx, id)
 	if err != nil {
 		return store.Tidy{}, err
@@ -236,6 +286,9 @@ func propose(ctx context.Context, st *store.Store, id int64, path string) (store
 			wrong = append(wrong, fmt.Errorf("%s: no place is given", at))
 		}
 		for _, place := range p.Places {
+			if len(place.Words) == 0 {
+				wrong = append(wrong, fmt.Errorf("%s: no words are given of page %d", at, place.Page))
+			}
 			wrong = append(wrong, pages.check(at, place)...)
 		}
 	}
@@ -278,9 +331,6 @@ func (w pageWords) check(at string, p store.Place) []error {
 		}
 		text = even(string(data))
 		w.read[path] = text
-	}
-	if len(p.Words) == 0 {
-		return []error{fmt.Errorf("%s: no words are given of %s page %d", at, w.docs[i].Name, p.Page)}
 	}
 	var wrong []error
 	for _, words := range p.Words {

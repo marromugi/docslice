@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -69,6 +71,23 @@ func TestRulesForTidyingComeAfterTheOthers(t *testing.T) {
 	} {
 		if got, err := rulesSaid(c.start, c.names...); err != nil || got != c.want {
 			t.Errorf("rulesSaid(%s, %v) = %q, %v; want %q", c.start, c.names, got, err, c.want)
+		}
+	}
+}
+
+func TestRulesAsACommand(t *testing.T) {
+	near := t.TempDir()
+	writeFile(t, filepath.Join(near, "DOCSLICE.md"), "いつも")
+	writeFile(t, filepath.Join(near, "DOCSLICE.tidy.md"), "整える時だけ")
+	for _, c := range []struct {
+		argv []string
+		tidy bool
+	}{{[]string{"rules"}, false}, {[]string{"rules", "--tidy"}, true}} {
+		cmd := exec.Command(program, c.argv...)
+		cmd.Dir = near
+		out, err := cmd.Output()
+		if err != nil || !strings.Contains(string(out), "いつも") || strings.Contains(string(out), "整える時だけ") != c.tidy {
+			t.Errorf("%v: %v\n%s", c.argv, err, out)
 		}
 	}
 }
