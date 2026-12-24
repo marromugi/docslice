@@ -4,6 +4,7 @@ import { DeleteDocument } from "@/components/documents/DeleteDocument";
 import { DocumentProgress } from "@/components/documents/DocumentProgress";
 import { FileKindIcon } from "@/components/documents/FileKindIcon";
 import { FolderPicker } from "@/components/documents/FolderPicker";
+import { TidyStanding } from "@/components/documents/TidyStanding";
 import { useId, useState } from "react";
 import { Tabs } from "@/components/ui/Tabs";
 import { useRoute } from "@/hooks/common/useRoute";
@@ -11,15 +12,16 @@ import { useProgresses } from "@/hooks/documents/useProgresses";
 import { fileKind } from "@/lib/documents/fileKind";
 import { sliceCommand } from "@/lib/documents/sliceCommand";
 import { type Status, statuses, statusOf } from "@/lib/documents/statusOf";
+import { tidyOfDocument } from "@/lib/documents/tidyOf";
 import type { DocumentTableProps } from "./type";
 
 const onlyWhenAny: ReadonlySet<Status> = new Set(["checking", "unknown"]);
 
-/** One row per document: its name, where it stands, the line that slices it, the folder it is filed in, and its deletion.
+/** One row per document: its name, where it stands, the line that slices it, its tidying, the folder it is filed in, and its deletion.
  * A tab for each status, with how many documents have it, shows those documents alone. The tabs for a document whose
  * progress is being read or could not be read appear only while one has it. Until a tab is chosen, the first with a
  * document is shown. */
-export function DocumentTable({ documents, folders, onChanged }: DocumentTableProps) {
+export function DocumentTable({ documents, folders, tidies, onChanged }: DocumentTableProps) {
   const { link } = useRoute();
   const progresses = useProgresses(documents.map((d) => d.id));
   const rows = documents.map((d) => {
@@ -61,6 +63,7 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
               <th className="w-full min-w-44">Name</th>
               <th>Progress</th>
               <th title="The line to paste into Claude Code, unless the document was sent to herdr">Command</th>
+              <th>Tidy</th>
               <th>Folder</th>
               <th>
                 <span className="sr-only">Delete</span>
@@ -70,7 +73,7 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
           <tbody>
             {shown?.rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="text-sm text-muted">
+                <td colSpan={6} className="text-sm text-muted">
                   No documents here.
                 </td>
               </tr>
@@ -97,6 +100,9 @@ export function DocumentTable({ documents, folders, onChanged }: DocumentTablePr
                     ) : (
                       <CommandLine command={sliceCommand(d.file, d.work)} hideCommand />
                     )}
+                  </td>
+                  <td>
+                    {tidies === undefined ? null : <TidyStanding tidy={tidyOfDocument(tidies, d.id)} document={d.id} target={d.work} name={d.name} start="Tidy" why={d.reviewed ? null : "Mark it reviewed first"} />}
                   </td>
                   <td>
                     <FolderPicker id={d.id} folder={d.folder} folders={folders} onMoved={onChanged} />

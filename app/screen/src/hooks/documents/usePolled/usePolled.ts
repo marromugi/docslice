@@ -43,7 +43,8 @@ export function usePolled<T>(read: (signal: AbortSignal) => Promise<Read<T>>): U
         setGot((last) => {
           const was = last?.read === read ? last : { read, value: undefined, failure: null };
           if (!result.ok) return was.failure === result.failure ? was : { ...was, failure: result.failure };
-          return was.value !== undefined && was.failure === null && same(was.value, result.value) ? was : { read, value: result.value, failure: null };
+          if (was.value === undefined || !same(was.value, result.value)) return { read, value: result.value, failure: null };
+          return was.failure === null ? was : { ...was, failure: null };
         });
       };
       read(AbortSignal.any([controller.signal, attempt.signal])).then(

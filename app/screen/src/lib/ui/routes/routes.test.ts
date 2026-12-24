@@ -4,6 +4,12 @@ import { parseRoute, pathOf } from "./routes";
 const root = "/TOKEN/";
 
 describe("parseRoute", () => {
+  it("reads one tidying, and writes the path back", () => {
+    expect(parseRoute("/TOKEN/tidy/3", "")).toEqual({ root, view: { screen: "tidy", id: 3 } });
+    expect(parseRoute("/TOKEN/tidy/x", "")).toEqual({ root, view: { screen: "documents" } });
+    expect(pathOf(root, { screen: "tidy", id: 3 })).toBe("/TOKEN/tidy/3");
+  });
+
   it("reads the token's root as the document list", () => {
     expect(parseRoute("/TOKEN/", "")).toEqual({ root, view: { screen: "documents" } });
     expect(parseRoute("/TOKEN", "")).toEqual({ root, view: { screen: "documents" } });

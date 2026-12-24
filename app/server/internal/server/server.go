@@ -70,6 +70,7 @@ type Config struct {
 	Uploads   Uploads
 	Folders   Folders
 	Reviews   Reviews
+	Tidies    Tidies
 	// Deliveries, when set, is told of uploads and sent comments, and the answer says whether it queued the work. Its
 	// failures are logged and answered as nothing queued.
 	Deliveries Deliveries
@@ -123,6 +124,10 @@ func New(c Config) http.Handler {
 	routes.HandleFunc("POST "+prefix+"/api/folders/rename", func(w http.ResponseWriter, r *http.Request) {
 		renameFolder(w, r, c.Folders)
 	})
+	routes.HandleFunc("GET "+prefix+"/api/tidies", func(w http.ResponseWriter, r *http.Request) { listTidies(w, r, c.Tidies) })
+	routes.HandleFunc("GET "+prefix+"/api/tidies/{id}", func(w http.ResponseWriter, r *http.Request) { oneTidy(w, r, c.Tidies) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/answers", func(w http.ResponseWriter, r *http.Request) { answerTidy(w, r, c.Tidies) })
+	routes.HandleFunc("POST "+prefix+"/api/tidies/{id}/drop", func(w http.ResponseWriter, r *http.Request) { dropTidy(w, r, c.Tidies) })
 	routes.HandleFunc(prefix+"/api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such API", http.StatusNotFound)
 	})

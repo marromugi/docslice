@@ -3,9 +3,12 @@ import { DocumentTable } from "@/components/documents/DocumentTable";
 import { FolderList } from "@/components/documents/FolderList";
 import { UploadBox } from "@/components/documents/UploadBox";
 import { Main } from "@/components/ui/Main";
+import { Note } from "@/components/ui/Note";
 import { useDocuments } from "@/hooks/documents/useDocuments";
+import { useTidies } from "@/hooks/documents/useTidies";
 import { failureMessage } from "@/lib/documents/failureMessage";
 import { groupByFolder } from "@/lib/documents/groupByFolder";
+import { readFailureMessage } from "@/lib/documents/readFailureMessage";
 
 const sectionHeading = clsx(
   // typography
@@ -18,6 +21,7 @@ const sectionHeading = clsx(
  * the documents alone, with no headings. */
 export function DocumentsScreen() {
   const { documents, reload } = useDocuments();
+  const tidies = useTidies();
   const groups = documents.status === "loaded" ? groupByFolder(documents.documents) : [];
   const named = groups.filter((g) => g.folder !== "");
   const unfiled = groups.find((g) => g.folder === "")?.documents ?? [];
@@ -38,14 +42,15 @@ export function DocumentsScreen() {
       {documents.status === "loading" ? <p className="text-muted">Loading…</p> : null}
       {documents.status === "failed" ? <p className="text-error">{failureMessage(documents.failure)}</p> : null}
       {documents.status === "loaded" && groups.length === 0 ? <p className="text-muted">No documents yet.</p> : null}
+      {tidies.failure === null ? null : <Note tone="error">{readFailureMessage(tidies.failure, "tidying")}</Note>}
       {named.length === 0 ? null : (
         <>
           <h2 className={sectionHeading}>Folders</h2>
-          <FolderList folders={named} />
+          <FolderList folders={named} tidies={tidies.value} />
           {unfiled.length === 0 ? null : <h2 className={sectionHeading}>Not in a folder</h2>}
         </>
       )}
-      {unfiled.length === 0 ? null : <DocumentTable documents={unfiled} folders={folders} onChanged={reload} />}
+      {unfiled.length === 0 ? null : <DocumentTable documents={unfiled} folders={folders} tidies={tidies.value} onChanged={reload} />}
     </Main>
   );
 }
